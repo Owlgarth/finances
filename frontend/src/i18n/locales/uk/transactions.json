@@ -318,7 +318,18 @@
       "lowConfidence": "Це значення було важко прочитати.",
       "wholeReceipt": "Весь чек",
       "summaryRead": "Прочитано",
-      "summaryToCheck": "До перевірки"
+      "summaryToCheck": "До перевірки",
+      "duplicateTitle_one": "Можливий дублікат",
+      "duplicateTitle_few": "Можливі дублікати",
+      "duplicateTitle_many": "Можливих дублікатів",
+      "duplicateTitle_other": "Можливого дубліката",
+      "openDuplicate": "Відкрити",
+      "notDuplicate": "Це не дублікат",
+      "receiptSays": "На чеку: {{name}}",
+      "useReceiptName": "Використати назву з чека",
+      "suggestedFromHistory": "Підказка з вашої історії",
+      "save": "Зберегти",
+      "saveAndCheckNext": "Зберегти й перевірити наступний"
     }
   }
 }

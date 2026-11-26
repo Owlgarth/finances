@@ -1,11 +1,16 @@
 import { useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { AlertTriangle, ChevronRight, Loader2 } from 'lucide-react'
+import { usePermissions } from '../../hooks/usePermissions'
+import { useReceiptsList } from '../../hooks/useReceipts'
 import { useEnabledCurrencies, useWorkspaceCategories } from '../../hooks/useDomain'
 import { useTransactionForm, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import FormPage from '../layout/FormPage'
 import TransactionFormFields, { type TransactionFormKey } from '../transactions/TransactionFormFields'
+import { primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import { formatAmount, formatFullDate } from '../../utils/format'
 import CheckField from './CheckField'
 import ReceiptImage from './ReceiptImage'
 import {
@@ -37,11 +42,22 @@ const WRAPPER_FIELDS = {
   date: ['date'],
   description: ['description'],
   items: ['items'],
+  account: [],
+  category: [],
 } satisfies Record<TransactionFormKey, readonly ReadField[]>
 
-export default function ReceiptCheck({ receipt }: Props) {
+/** The check screen's shell: the title row, the back action and the footer slot. */
+function ReceiptCheckShell({ footer, children }: { footer?: ReactNode; children: ReactNode }) {
   const { t } = useTranslation('transactions')
   const navigate = useNavigate()
+  return (
+    <FormPage title={t('receipts.stepReady')} onClose={() => navigate('/receipts')} footer={footer}>
+      {children}
+    </FormPage>
+  )
+}
+
+export default function ReceiptCheck({ receipt }: Props) {
   const currencies = useEnabledCurrencies()
   const categories = useWorkspaceCategories()
   const currencyList = currencies.data
@@ -51,20 +67,23 @@ export default function ReceiptCheck({ receipt }: Props) {
   // The enabled currencies decide which read currency the form can book, and the
   // categories where a suggested category lands. The form hook reads its seed on
   // the seeding pass only, so the form mounts once, with the final seed in hand.
-  const seeded = currencyList !== undefined && categoryList !== undefined && result !== null
+  if (currencyList === undefined || categoryList === undefined || result === null) {
+    // Only the shell and the photo can show before that. The body brings the
+    // shell too: its footer needs the form, which exists only there.
+    return (
+      <ReceiptCheckShell>
+        <ReceiptImage receiptId={receipt.id} mode="strip" />
+      </ReceiptCheckShell>
+    )
+  }
   return (
-    <FormPage title={t('receipts.stepReady')} onClose={() => navigate('/receipts')}>
-      <ReceiptImage receiptId={receipt.id} mode="strip" />
-      {seeded && (
-        <ReceiptCheckBody
-          key={receipt.id}
-          receipt={receipt}
-          result={result}
-          enabledCurrencyCodes={enabledCurrencyCodes}
-          categories={categoryList}
-        />
-      )}
-    </FormPage>
+    <ReceiptCheckBody
+      key={receipt.id}
+      receipt={receipt}
+      result={result}
+      enabledCurrencyCodes={enabledCurrencyCodes}
+      categories={categoryList}
+    />
   )
 }
 
@@ -84,6 +103,22 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories }:
     saveAsReceipt: { receiptId: receipt.id },
   })
   const hintBase = useId()
+  const navigate = useNavigate()
+  const { canWrite } = usePermissions()
+  // Shares the list cache with the receipts page, so it adds no request; a
+  // viewer gets none either (the query is gated on the write right).
+  const list = useReceiptsList(canWrite)
+  // "Save and check next" targets the first ready receipt after this one in
+  // the list's newest-first order; it never wraps to an older position.
+  const items = list.data?.items ?? []
+  const currentIndex = items.findIndex((r) => r.id === receipt.id)
+  const anotherIsReady = items.some((r) => r.state === 'ready' && r.id !== receipt.id)
+  const nextReadyId =
+    currentIndex === -1 ? null : (items.slice(currentIndex + 1).find((r) => r.state === 'ready')?.id ?? null)
+  // The duplicate banner stays dismissed for this page visit; the keyed body
+  // gives every receipt its own visit.
+  const [duplicatesDismissed, setDuplicatesDismissed] = useState(false)
+  const [savingAction, setSavingAction] = useState<'save' | 'next' | null>(null)
 
   const current: Record<Exclude<SeedField, 'items'>, string | number | null> = {
     description: form.description,
@@ -148,20 +183,60 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories }:
     // with the ones about the whole receipt.
     if (key === 'items' && noItems) return content
     const flagged = WRAPPER_FIELDS[key].filter((field) => sourceOf(field) === 'check')
+    const note =
+      key === 'description'
+        ? receiptNameRow
+        : key === 'account'
+          ? suggestionNote('accountId')
+          : key === 'category'
+            ? suggestionNote('categoryId')
+            : null
+    // One constant shape around the field: a note arriving or leaving swaps
+    // its slot only, so the field never remounts under the user's focus.
     return (
-      <CheckField
-        flag={flagged.length > 0}
-        message={flagged.flatMap(messagesFor).join(' ')}
-        hintId={`${hintBase}-${key}`}
-        correctDisabled={flagged.some(invalid)}
-        onCorrect={() => accept(...flagged)}
-      >
-        {content}
-      </CheckField>
+      <>
+        <CheckField
+          flag={flagged.length > 0}
+          message={flagged.flatMap(messagesFor).join(' ')}
+          hintId={`${hintBase}-${key}`}
+          correctDisabled={flagged.some(invalid)}
+          onCorrect={() => accept(...flagged)}
+        >
+          {content}
+        </CheckField>
+        {note}
+      </>
     )
   }
   const describedBy = (key: TransactionFormKey): string | undefined =>
     WRAPPER_FIELDS[key].some((field) => sourceOf(field) === 'check') ? `${hintBase}-${key}` : undefined
+
+  const receiptName = seed.receiptDescription
+  // The receipt's own merchant name, offered while the field holds something
+  // else: a name that came from history or one the user typed both count. The
+  // button goes through the wrapped setter, so the edit retires the field's
+  // source like any other.
+  const receiptNameRow =
+    receiptName !== null && form.description.trim() !== receiptName.trim() ? (
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-text-muted">
+        <span className="min-w-0 break-words">{t('receipts.check.receiptSays', { name: receiptName })}</span>
+        <button
+          type="button"
+          onClick={() => {
+            form.setDescription(receiptName)
+            retire('description')
+          }}
+          className="text-[11px] text-text-muted hover:text-text transition-colors touch-hit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+        >
+          {t('receipts.check.useReceiptName')}
+        </button>
+      </div>
+    ) : null
+  // A pick taken from the workspace's history says so until the user replaces it.
+  const suggestionNote = (field: 'categoryId' | 'accountId'): ReactNode =>
+    sourceOf(field) === 'suggested' ? (
+      <p className="text-[11px] text-text-muted">{t('receipts.check.suggestedFromHistory')}</p>
+    ) : null
 
   const receiptWarnings = seed.warnings.filter(
     (w) => w.field === 'receipt' || (w.field === 'items' && noItems),
@@ -217,33 +292,128 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories }:
     },
   }
 
-  return (
-    <div className="flex flex-col gap-4 pt-4 max-sm:px-4 max-sm:pb-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
-        <span>
-          {t('receipts.check.summaryRead')} <span className="font-mono text-text">{counts.read}</span>
-        </span>
-        <span>
-          {t('receipts.check.summaryToCheck')}{' '}
-          <span className={`font-mono ${counts.toCheck > 0 ? 'text-warning-text' : 'text-text'}`}>
-            {counts.toCheck}
-          </span>
-        </span>
-      </div>
-      {receiptBlock}
-      <div className="space-y-4">
-        <TransactionFormFields
-          key={form.sessionKey}
-          form={fieldsForm}
-          wrapField={wrapField}
-          fieldDescribedBy={{
-            amount: describedBy('amount'),
-            date: describedBy('date'),
-            description: describedBy('description'),
-          }}
-          hideAdjustment
-        />
-      </div>
+  // A refused or failed submit resolves ok: false and leaves the route alone;
+  // its toast is the hook's, so the handlers here add none.
+  const handleSave = async () => {
+    setSavingAction('save')
+    const { ok } = await form.submit()
+    setSavingAction(null)
+    if (ok) navigate('/receipts', { replace: true })
+  }
+
+  const handleSaveAndNext = async () => {
+    // Read before the save: this receipt must not become its own successor,
+    // and the refetch the save triggers must not decide where the user lands.
+    const target = nextReadyId
+    setSavingAction('next')
+    const { ok } = await form.submit()
+    setSavingAction(null)
+    if (ok) navigate(target === null ? '/receipts' : `/receipts/${target}`, { replace: true })
+  }
+
+  // Phone (<sm): stacked full-width buttons - two side-by-side labels overflow
+  // at 375px in the longer locales, primary last, nearest the thumb. From sm a
+  // narrow pane at 1024 and up wraps the row instead of clipping it.
+  const footer = (
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+      {anotherIsReady && (
+        <button
+          type="button"
+          onClick={handleSaveAndNext}
+          disabled={savingAction !== null}
+          className={`${secondaryButtonClass} max-sm:w-full inline-flex items-center justify-center gap-1.5`}
+        >
+          {savingAction === 'next' ? (
+            <>
+              <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+              {t('form.saving')}
+            </>
+          ) : (
+            t('receipts.check.saveAndCheckNext')
+          )}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={handleSave}
+        disabled={savingAction !== null}
+        className={`${primaryButtonClass} max-sm:w-full inline-flex items-center justify-center gap-1.5`}
+      >
+        {savingAction === 'save' ? (
+          <>
+            <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+            {t('form.saving')}
+          </>
+        ) : (
+          t('receipts.check.save')
+        )}
+      </button>
     </div>
+  )
+
+  return (
+    <ReceiptCheckShell footer={footer}>
+      <ReceiptImage receiptId={receipt.id} mode="strip" />
+      <div className="flex flex-col gap-4 pt-4 max-sm:px-4 max-sm:pb-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
+          <span>
+            {t('receipts.check.summaryRead')} <span className="font-mono text-text">{counts.read}</span>
+          </span>
+          <span>
+            {t('receipts.check.summaryToCheck')}{' '}
+            <span className={`font-mono ${counts.toCheck > 0 ? 'text-warning-text' : 'text-text'}`}>
+              {counts.toCheck}
+            </span>
+          </span>
+        </div>
+        {!duplicatesDismissed && receipt.duplicates.length > 0 && (
+          <div className="bg-warning-bg border border-warning/40 rounded-sm p-3 text-xs text-warning-text">
+            <p className="font-medium inline-flex items-center gap-1">
+              <AlertTriangle size={14} strokeWidth={1.5} aria-hidden="true" />
+              {t('receipts.check.duplicateTitle', { count: receipt.duplicates.length })}
+            </p>
+            <ul className="mt-1 space-y-1">
+              {receipt.duplicates.map((duplicate) => (
+                <li key={duplicate.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-mono whitespace-nowrap">{formatFullDate(duplicate.date)}</span>
+                  <span className="min-w-0 flex-1 break-words">{duplicate.description}</span>
+                  <span className="font-mono whitespace-nowrap">
+                    {formatAmount(duplicate.amount, receipt.result?.currency ?? undefined)}
+                  </span>
+                  <Link
+                    to={`/transactions/${duplicate.id}`}
+                    className="inline-flex items-center gap-1 font-medium text-warning-text hover:text-text transition-colors touch-hit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  >
+                    {t('receipts.check.openDuplicate')}
+                    <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => setDuplicatesDismissed(true)}
+              className="mt-2 text-xs text-warning-text hover:text-text transition-colors touch-hit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+            >
+              {t('receipts.check.notDuplicate')}
+            </button>
+          </div>
+        )}
+        {receiptBlock}
+        <div className="space-y-4">
+          <TransactionFormFields
+            key={form.sessionKey}
+            form={fieldsForm}
+            wrapField={wrapField}
+            fieldDescribedBy={{
+              amount: describedBy('amount'),
+              date: describedBy('date'),
+              description: describedBy('description'),
+            }}
+            hideAdjustment
+          />
+        </div>
+      </div>
+    </ReceiptCheckShell>
   )
 }

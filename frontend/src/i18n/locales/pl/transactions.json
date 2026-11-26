@@ -318,7 +318,18 @@
       "lowConfidence": "Tę wartość trudno było odczytać.",
       "wholeReceipt": "Cały paragon",
       "summaryRead": "Przeczytane",
-      "summaryToCheck": "Do sprawdzenia"
+      "summaryToCheck": "Do sprawdzenia",
+      "duplicateTitle_one": "Możliwy duplikat",
+      "duplicateTitle_few": "Możliwe duplikaty",
+      "duplicateTitle_many": "Możliwych duplikatów",
+      "duplicateTitle_other": "Możliwego duplikatu",
+      "openDuplicate": "Otwórz",
+      "notDuplicate": "To nie duplikat",
+      "receiptSays": "Na paragonie: {{name}}",
+      "useReceiptName": "Użyj nazwy z paragonu",
+      "suggestedFromHistory": "Podpowiedź z Twojej historii",
+      "save": "Zapisz",
+      "saveAndCheckNext": "Zapisz i sprawdź następny"
     }
   }
 }

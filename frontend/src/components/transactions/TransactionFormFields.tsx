@@ -42,7 +42,14 @@ const FIELD_IDS: Record<FieldKey, string> = {
 /** The review seam's field keys, hoisted: the i18n lint flags literal
  *  arguments of calls inside JSX expression containers (the same reason
  *  the error rows resolve in the body), so the wrap sites pass members. */
-const FORM_KEYS = { amount: 'amount', date: 'date', description: 'description', items: 'items' } as const
+const FORM_KEYS = {
+  amount: 'amount',
+  date: 'date',
+  description: 'description',
+  items: 'items',
+  account: 'account',
+  category: 'category',
+} as const
 
 /** Focus order for the shared-fields variant: the host owns the amount
  *  row above this component, so the chain starts at the currency
@@ -51,8 +58,9 @@ const SHARED_FIELD_ORDER = ['currencyCode', 'description', 'accountId', 'origina
 
 /** The fields a host can wrap for review: one key per field this component
  *  renders as a unit. The amount key is the whole amount row, currency
- *  button included. */
-export type TransactionFormKey = 'amount' | 'date' | 'description' | 'items'
+ *  button included; `account` and `category` are the two side-by-side pick
+ *  cells, for a host that adds a note under a pick. */
+export type TransactionFormKey = 'amount' | 'date' | 'description' | 'items' | 'account' | 'category'
 
 interface Props {
   /** The transaction form hook's full return value. Host-agnostic: the
@@ -392,41 +400,46 @@ export default function TransactionFormFields({
              (the option list drops the No-account sentinel and submit
              validates; the * marks it). */}
       <div className="grid grid-cols-2 gap-3">
-        <div className={adjustmentOn ? 'col-span-2' : ''}>
-          <label htmlFor="tx-account" className={labelClass}>
-            {t('form.accountLabel')} {adjustmentOn && <span className="text-negative">*</span>}
-          </label>
-          <Select
-            id="tx-account"
-            value={form.accountId ?? NO_ACCOUNT}
-            onChange={(v) => {
-              form.markPrefillTouched('account')
-              form.handleAccountChange(v)
-            }}
-            options={form.accountSelectOptions}
-            placeholder={t('form.selectAccount')}
-            aria-label={t('form.accountAria')}
-            error={showError('accountId')}
-            className="w-full"
-          />
-        </div>
-        {!adjustmentOn && (
-          <div>
-            <label className={labelClass}>{t('form.categoryLabel')}</label>
+        {wrap(
+          FORM_KEYS.account,
+          <div className={adjustmentOn ? 'col-span-2' : ''}>
+            <label htmlFor="tx-account" className={labelClass}>
+              {t('form.accountLabel')} {adjustmentOn && <span className="text-negative">*</span>}
+            </label>
             <Select
-              value={form.categoryId}
+              id="tx-account"
+              value={form.accountId ?? NO_ACCOUNT}
               onChange={(v) => {
-                form.markPrefillTouched('category')
-                form.setCategoryId(v)
+                form.markPrefillTouched('account')
+                form.handleAccountChange(v)
               }}
-              options={form.categoryOptions}
-              placeholder={t('form.uncategorized')}
-              aria-label={t('form.categoryAria')}
-              disabled={!form.budgetId}
+              options={form.accountSelectOptions}
+              placeholder={t('form.selectAccount')}
+              aria-label={t('form.accountAria')}
+              error={showError('accountId')}
               className="w-full"
             />
-          </div>
+          </div>,
         )}
+        {!adjustmentOn &&
+          wrap(
+            FORM_KEYS.category,
+            <div>
+              <label className={labelClass}>{t('form.categoryLabel')}</label>
+              <Select
+                value={form.categoryId}
+                onChange={(v) => {
+                  form.markPrefillTouched('category')
+                  form.setCategoryId(v)
+                }}
+                options={form.categoryOptions}
+                placeholder={t('form.uncategorized')}
+                aria-label={t('form.categoryAria')}
+                disabled={!form.budgetId}
+                className="w-full"
+              />
+            </div>,
+          )}
       </div>
       {/* Budget stays as an EXTRA row this phase (the new-transaction layout
              has no Budget field; the grouped picker is future work) -

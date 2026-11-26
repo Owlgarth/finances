@@ -312,7 +312,16 @@
       "lowConfidence": "This value was hard to read.",
       "wholeReceipt": "The whole receipt",
       "summaryRead": "Read",
-      "summaryToCheck": "To check"
+      "summaryToCheck": "To check",
+      "duplicateTitle_one": "Possible duplicate",
+      "duplicateTitle_other": "Possible duplicates",
+      "openDuplicate": "Open it",
+      "notDuplicate": "Not a duplicate",
+      "receiptSays": "On the receipt: {{name}}",
+      "useReceiptName": "Use receipt name",
+      "suggestedFromHistory": "Suggested from your history",
+      "save": "Save",
+      "saveAndCheckNext": "Save and check next"
     }
   }
 }
