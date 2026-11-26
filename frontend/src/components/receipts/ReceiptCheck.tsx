@@ -26,6 +26,9 @@ import type { ParsedReceipt, ReceiptDetail } from '../../types'
 
 interface Props {
   receipt: ReceiptDetail
+  /** Called once a save went through, before the footer navigates away. The
+   *  host owns the landing; the body only reports. */
+  onSaved?: () => void
 }
 
 interface BodyProps {
@@ -33,6 +36,7 @@ interface BodyProps {
   result: ParsedReceipt
   enabledCurrencyCodes: string[]
   categories: readonly SeedCategory[]
+  onSaved?: () => void
 }
 
 /** Which seed fields one wrapper of the fields component carries. The amount
@@ -57,7 +61,7 @@ function ReceiptCheckShell({ footer, children }: { footer?: ReactNode; children:
   )
 }
 
-export default function ReceiptCheck({ receipt }: Props) {
+export default function ReceiptCheck({ receipt, onSaved }: Props) {
   const currencies = useEnabledCurrencies()
   const categories = useWorkspaceCategories()
   const currencyList = currencies.data
@@ -83,11 +87,12 @@ export default function ReceiptCheck({ receipt }: Props) {
       result={result}
       enabledCurrencyCodes={enabledCurrencyCodes}
       categories={categoryList}
+      onSaved={onSaved}
     />
   )
 }
 
-function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories }: BodyProps) {
+function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, onSaved }: BodyProps) {
   const { t } = useTranslation('transactions')
   const seed = useMemo(
     () => mapReceiptToSeed(result, receipt.suggestions, enabledCurrencyCodes, categories),
@@ -293,12 +298,17 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories }:
   }
 
   // A refused or failed submit resolves ok: false and leaves the route alone;
-  // its toast is the hook's, so the handlers here add none.
+  // its toast is the hook's, so the handlers here add none. A save that went
+  // through is reported first: the refetch it triggers turns this receipt
+  // saved while the page is still mounted, and the host must know before the
+  // navigation starts.
   const handleSave = async () => {
     setSavingAction('save')
     const { ok } = await form.submit()
     setSavingAction(null)
-    if (ok) navigate('/receipts', { replace: true })
+    if (!ok) return
+    onSaved?.()
+    navigate('/receipts', { replace: true })
   }
 
   const handleSaveAndNext = async () => {
@@ -308,7 +318,9 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories }:
     setSavingAction('next')
     const { ok } = await form.submit()
     setSavingAction(null)
-    if (ok) navigate(target === null ? '/receipts' : `/receipts/${target}`, { replace: true })
+    if (!ok) return
+    onSaved?.()
+    navigate(target === null ? '/receipts' : `/receipts/${target}`, { replace: true })
   }
 
   // Phone (<sm): stacked full-width buttons - two side-by-side labels overflow

@@ -65,6 +65,10 @@ export default function ReceiptPage() {
   const view = stateView === null ? null : handEntry ? 'manual' : stateView
   const title = view === null ? t('receipts.title') : t(VIEW_TITLE[view])
 
+  // The receipt this visit saved. Keyed like the hand-entry pick, so it never
+  // covers another receipt visited through the same route.
+  const [savedHereFor, setSavedHereFor] = useState<number | null>(null)
+
   const rootRef = useRef<HTMLDivElement>(null)
   // The view shown by the previous effect run. Written in the effect only.
   const shownViewRef = useRef<ReceiptView | null>(null)
@@ -89,8 +93,14 @@ export default function ReceiptPage() {
     return <Navigate to="/" replace />
   }
 
-  // A saved receipt is its transaction's attachment now.
+  // A saved receipt is its transaction's attachment now. The exception is one
+  // this visit saved: the footer has already committed the navigation to the
+  // list or to the next receipt, and this page lives on until that commit
+  // lands (the router swaps the route in a transition, after the URL). A
+  // redirect from here would race that landing, and either can win. Nothing
+  // renders meanwhile, so no control can take a second click.
   if (receipt?.state === 'saved') {
+    if (savedHereFor === receipt.id) return null
     return (
       <Navigate to={receipt.transaction_id !== null ? `/transactions/${receipt.transaction_id}` : '/'} replace />
     )
@@ -121,7 +131,7 @@ export default function ReceiptPage() {
         view === 'reading' ? (
           <ReceiptReading receipt={receipt} onFillByHand={() => setHandEntryFor(receipt.id)} />
         ) : view === 'check' ? (
-          <ReceiptCheck key={receipt.id} receipt={receipt} />
+          <ReceiptCheck key={receipt.id} receipt={receipt} onSaved={() => setSavedHereFor(receipt.id)} />
         ) : (
           <BareView title={title} receiptId={receipt.id} />
         )
