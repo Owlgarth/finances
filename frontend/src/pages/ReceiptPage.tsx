@@ -9,6 +9,7 @@ import { useReceipt } from '../hooks/useReceipts'
 import PageHeader from '../components/layout/PageHeader'
 import ReceiptImage from '../components/receipts/ReceiptImage'
 import ReceiptReading from '../components/receipts/ReceiptReading'
+import ReceiptCheck from '../components/receipts/ReceiptCheck'
 import { secondaryButtonClass } from '../components/common/formStyles'
 
 /** What the page can show, and the heading each view carries. */
@@ -119,6 +120,8 @@ export default function ReceiptPage() {
       {receipt !== undefined && view !== null ? (
         view === 'reading' ? (
           <ReceiptReading receipt={receipt} onFillByHand={() => setHandEntryFor(receipt.id)} />
+        ) : view === 'check' ? (
+          <ReceiptCheck key={receipt.id} receipt={receipt} />
         ) : (
           <BareView title={title} receiptId={receipt.id} />
         )
