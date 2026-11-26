@@ -11,7 +11,7 @@ import type {
   Cadence, Period, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
   RecurringTransaction,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
-  TransactionAttachment, ExtractionConfig, ExtractionResult, ParsedReceipt,
+  TransactionAttachment, ExtractionConfig, ExtractionResult,
   Receipt, ReceiptDetail, ReceiptListResponse,
 } from '../types';
 
@@ -408,13 +408,6 @@ export const transactionsApi = {
 
   extractionConfig: (): Promise<ExtractionConfig> =>
     api.get<ExtractionConfig>('/transactions/extraction/config').then(res => res.data),
-  parseReceipt: (file: File): Promise<ParsedReceipt> => {
-    const form = new FormData();
-    form.append('file', file);
-    return api.post<ParsedReceipt>('/transactions/extraction/parse', form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }).then(res => res.data);
-  },
   extractAttachment: (transactionId: number, attachmentId: number): Promise<ExtractionResult> =>
     api.post<ExtractionResult>(`/transactions/${transactionId}/attachments/${attachmentId}/extract`).then(res => res.data),
   getExtraction: (transactionId: number, attachmentId: number): Promise<ExtractionResult> =>

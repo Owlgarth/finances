@@ -14,10 +14,10 @@
 // - RESTORE happens once per storage key (the /new page reads the draft in
 //   a useMemo before the form hooks seed) and only when the draft is
 //   younger than 24 hours (writtenAt; expired drafts are pruned on read).
-// - The receipt File, parse state, and line-item rows are NEVER drafted -
-//   receipt-derived data is not scalar user input and does not survive a
-//   reload anyway. Values not drafted stay absent from the sparse values
-//   object so restores fall back to the plain-create derivation.
+// - Line-item rows are NEVER drafted - row data is not scalar user input
+//   and does not survive a reload anyway. Values not drafted stay absent
+//   from the sparse values object so restores fall back to the plain-create
+//   derivation.
 // - removeFormDraft / removeDraftsForUser bump a generation counter: a
 //   controller flushed after a logout or workspace-switch clear (the page's
 //   unmount cleanup) aborts its write instead of resurrecting the draft.

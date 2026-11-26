@@ -16,15 +16,13 @@ import { useExtractionConfig } from '../../hooks/useDomain'
 import { useExtractionPolling } from '../../hooks/useExtractionPolling'
 import { useOverlay } from '../../hooks/useOverlay'
 import { secondaryButtonClass } from '../common/formStyles'
-import { isImage, triggerBrowserDownload } from '../../utils/attachments'
+import { isImage, RECEIPT_FILE_ACCEPT, triggerBrowserDownload } from '../../utils/attachments'
 import { getApiErrorMessage } from '../../utils/errors'
 import ExtractionReviewModal from './ExtractionReviewModal'
 
 interface Props {
   transaction: Transaction
 }
-
-const ACCEPT = 'image/jpeg,image/png,image/heic,image/webp,application/pdf'
 
 // Media area of one tile. Owns the per-attachment blob query so hooks live in
 // a component, not in the parent's map callback. Fills the parent's
@@ -228,7 +226,7 @@ export default function TransactionAttachments({ transaction }: Props) {
       <input
         ref={fileRef}
         type="file"
-        accept={ACCEPT}
+        accept={RECEIPT_FILE_ACCEPT}
         multiple
         onChange={(e) => handleFiles(e.target.files)}
         className="hidden"

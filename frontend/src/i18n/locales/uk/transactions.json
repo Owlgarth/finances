@@ -134,12 +134,6 @@
     "saving": "Збереження…",
     "save": "Зберегти",
     "add": "Додати",
-    "reading": "Читаємо…",
-    "uploadReceipt": "Завантажити рахунок/квитанцію",
-    "removeFileAria": "Видалити вибраний файл",
-    "scanningOffline": "Сканування недоступне",
-    "scannerOfflineTitle": "Сканер квитанцій зараз недоступний",
-    "parseFailedFallback": "Не вдалося прочитати квитанцію",
     "descriptionRequired": "Вкажіть опис",
     "amountRequired": "Вкажіть суму",
     "adjustmentNeedsAccount": "Для коригування потрібен рахунок",
@@ -149,9 +143,7 @@
     "saveFailed": "Не вдалося зберегти транзакцію",
     "saveAndAddAnother": "Зберегти та додати ще одну",
     "saveTransaction": "Зберегти транзакцію",
-    "saveTransfer": "Зберегти переказ",
-    "scanReceipt": "Сканувати квитанцію",
-    "uploadFailedPartial": "Транзакцію збережено, але не вдалося завантажити квитанцію - додайте її на екрані редагування."
+    "saveTransfer": "Зберегти переказ"
   },
   "unsavedChanges": {
     "title": "Вийти без збереження?",

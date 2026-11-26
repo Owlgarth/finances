@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertCircle, CloudOff, Loader2, Upload, X } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import SegmentedControl from '../common/SegmentedControl'
 import Switch from '../common/Switch'
@@ -9,17 +9,11 @@ import DateQuickPick from '../common/DateQuickPick'
 import AmountField from './AmountField'
 import TransactionItemsList from './TransactionItemsList'
 import { listboxPanelClass } from '../common/listboxParts'
-import { controlHeightClass, inputClass, labelClass, secondaryButtonClass } from '../common/formStyles'
+import { controlHeightClass, inputClass, labelClass } from '../common/formStyles'
 import { useIsTouch } from '../../hooks/useBreakpoint'
-import { useExtractionConfig } from '../../hooks/useDomain'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
 import { NO_ADJUSTMENT, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import { formatAmount } from '../../utils/format'
-
-// File types the receipt parser accepts - keep in sync with the
-// byte-identical copy in pages/NewTransactionPage.tsx (two consumers;
-// extract a shared constant at the third).
-const ACCEPT = 'image/jpeg,image/png,image/heic,image/webp,application/pdf'
 
 /** Sign prefix shown inside the amount input, keyed by type. A record
  *  lookup, not a JSX literal, keeps i18next/no-literal-string quiet.
@@ -81,10 +75,7 @@ export default function TransactionFormFields({
 }: Props) {
   const { t } = useTranslation('transactions')
   const isTouch = useIsTouch()
-  const { enabled: extractionEnabled, reachable: extractionReachable } = useExtractionConfig()
   const descListId = useId()
-  const fileRef = useRef<HTMLInputElement>(null)
-  const isEdit = form.mode === 'edit'
   const adjustmentOn = form.type === 'adjustment'
 
   // More-details open state, derived-until-touched: closed by default; open
@@ -98,7 +89,6 @@ export default function TransactionFormFields({
   const hasInsideValues =
     form.note !== '' ||
     form.pendingRows.length > 0 ||
-    form.pendingFile !== null ||
     form.otherCurrency ||
     adjustmentOn
   const moreOpen = (userOpened || hasInsideValues) && !userClosed
@@ -226,14 +216,6 @@ export default function TransactionFormFields({
     } else {
       form.setType(previousType)
     }
-  }
-
-  const handleFile = (f: File | null) => {
-    if (!f) return
-    form.parse.mutate(f)
-    // Same-file reselect must re-fire onChange; the File object is already
-    // captured by the parse mutation, so clearing the input value is safe.
-    if (fileRef.current) fileRef.current.value = ''
   }
 
   const signPrefix = SIGN_PREFIX[form.type as 'expense' | 'income']
@@ -467,60 +449,6 @@ export default function TransactionFormFields({
               transactionCategoryId={form.categoryId}
               remainderReadOnly
             />
-          )}
-
-          {/* Receipt: scan button + the pending-file row with its remove
-              action. An offline scanner is shown-disabled (CloudOff). */}
-          {!isEdit && extractionEnabled && (
-            <div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept={ACCEPT}
-                onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
-                className="hidden"
-              />
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={form.parse.isPending || !extractionReachable}
-                  title={extractionReachable ? undefined : t('form.scannerOfflineTitle')}
-                  className={`${secondaryButtonClass} disabled:hover:bg-surface inline-flex items-center gap-1`}
-                >
-                  {form.parse.isPending ? (
-                    <>
-                      <Loader2 size={13} className="animate-spin" /> {t('form.reading')}
-                    </>
-                  ) : extractionReachable ? (
-                    <>
-                      <Upload size={13} /> {t('form.uploadReceipt')}
-                    </>
-                  ) : (
-                    <>
-                      <CloudOff size={13} /> {t('form.scanningOffline')}
-                    </>
-                  )}
-                </button>
-                {form.pendingFile && (
-                  <span className="inline-flex min-w-0 items-center gap-1 text-xs text-text-muted">
-                    <span className="truncate">{form.pendingFile.name}</span>
-                    <button
-                      type="button"
-                      aria-label={t('form.removeFileAria')}
-                      onClick={() => form.setPendingFile(null)}
-                      className={
-                        'inline-flex items-center justify-center p-1.5 text-text-muted hover:text-text ' +
-                        'transition-colors max-sm:min-h-[44px] max-sm:min-w-[44px] ' +
-                        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
-                      }
-                    >
-                      <X size={13} strokeWidth={1.5} aria-hidden="true" />
-                    </button>
-                  </span>
-                )}
-              </div>
-            </div>
           )}
 
           {/* Other-currency facet: fields verbatim from the modal, same gates

@@ -134,12 +134,6 @@
     "saving": "Zapisywanie…",
     "save": "Zapisz",
     "add": "Dodaj",
-    "reading": "Czytanie…",
-    "uploadReceipt": "Prześlij fakturę/paragon",
-    "removeFileAria": "Usuń wybrany plik",
-    "scanningOffline": "Skanowanie offline",
-    "scannerOfflineTitle": "Skaner paragonów jest obecnie offline",
-    "parseFailedFallback": "Nie udało się odczytać paragonu",
     "descriptionRequired": "Opis jest wymagany",
     "amountRequired": "Kwota jest wymagana",
     "adjustmentNeedsAccount": "Korekta wymaga konta",
@@ -149,9 +143,7 @@
     "saveFailed": "Nie udało się zapisać transakcji",
     "saveAndAddAnother": "Zapisz i dodaj kolejną",
     "saveTransaction": "Zapisz transakcję",
-    "saveTransfer": "Zapisz przelew",
-    "scanReceipt": "Skanuj paragon",
-    "uploadFailedPartial": "Transakcja zapisana, ale przesłanie paragonu nie powiodło się - możesz dodać go na ekranie edycji."
+    "saveTransfer": "Zapisz przelew"
   },
   "unsavedChanges": {
     "title": "Wyjść bez zapisywania?",

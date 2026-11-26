@@ -130,12 +130,6 @@
     "saving": "Saving…",
     "save": "Save",
     "add": "Add",
-    "reading": "Reading…",
-    "uploadReceipt": "Upload invoice/receipt",
-    "removeFileAria": "Remove selected file",
-    "scanningOffline": "Scanning offline",
-    "scannerOfflineTitle": "The receipt scanner is offline right now",
-    "parseFailedFallback": "Could not read the receipt",
     "descriptionRequired": "Description is required",
     "amountRequired": "Amount is required",
     "adjustmentNeedsAccount": "Adjustments require an account",
@@ -145,9 +139,7 @@
     "saveFailed": "Failed to save transaction",
     "saveAndAddAnother": "Save and add another",
     "saveTransaction": "Save transaction",
-    "saveTransfer": "Save transfer",
-    "scanReceipt": "Scan receipt",
-    "uploadFailedPartial": "Transaction saved, but the receipt upload failed \u2014 you can add it from the edit screen."
+    "saveTransfer": "Save transfer"
   },
   "unsavedChanges": {
     "title": "Leave without saving?",

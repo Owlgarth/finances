@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
-import { budgetsApi, transactionsApi } from '../api/client'
+import { budgetsApi, receiptsApi, transactionsApi } from '../api/client'
 import type {
   Account,
   FrequentDescriptionItem,
-  ParsedReceipt,
   Transaction,
-  TransactionItemInput,
   TransactionType,
 } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies } from './useDomain'
+import { invalidateReceipts } from './useReceipts'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
@@ -24,26 +23,49 @@ import type { Row } from '../components/transactions/TransactionItemsList'
  * Form state machine for creating or copying a transaction, shared by
  * every form host (the /new page, the transactions list's create panel,
  * the list's add row). Owns the field state and its session seeding
- * (render-adjust), the
- * inline receipt parse mutation, the derived option lists, validation, and
- * the save mutation. The HOST owns all DOM: the file input and its refs,
- * focus effects, and the submit-button markup - the hook takes mode
- * discriminators in and returns values, setters, derivations, and a
- * submit() the host awaits and closes on.
+ * (render-adjust), the derived option lists, validation, and the save
+ * mutation. The HOST owns all DOM: focus effects and the submit-button
+ * markup - the hook takes mode discriminators in and returns values,
+ * setters, derivations, and a submit() the host awaits and closes on.
  */
+/** Create-mode seed for the form hook: one optional entry per field, typed
+ *  like the hook's own state. `undefined` leaves the plain-create default in
+ *  place; a defined value, null included, replaces it. */
+export interface TransactionFormInitialValues {
+  date?: string
+  description?: string
+  type?: TransactionType
+  amount?: string
+  accountId?: number | null
+  currencyCode?: string | null
+  budgetId?: number | null
+  categoryId?: number | null
+  note?: string
+  rows?: Row[]
+  otherCurrency?: boolean
+  originalAmount?: string
+  originalCurrencyCode?: string | null
+  originalAccountId?: number | null
+}
+
 export interface UseTransactionFormOptions {
   open: boolean
   transaction?: Transaction | null
   /** Copy mode: prefill every field from this transaction except the date
       (today instead) and save as a NEW transaction. Ignored while editing. */
   copyFrom?: Transaction | null
-  /** Receipt-first create entry (BottomNav "From receipt"): seeds amount/date/
-      description + the editable items list + the pending attachment from an
-      *already-parsed* receipt. Applied at most once per receipt object: the
-      parent sets it before flipping open and clears it on close, and a
-      receipt arriving while the modal is already open is ignored - it never
-      re-seeds mid-edit. Ignored unless create mode (no transaction/copyFrom). */
-  prefillReceipt?: { file: File; parsed: ParsedReceipt } | null
+  /** Create-mode seed: values that replace the plain-create defaults when the
+   *  form seeds. Read only on a seeding pass (the open flip, a mode swap, or a
+   *  reseedNonce bump) - a changed object alone never re-seeds, so typed edits
+   *  survive. An undefined field keeps its default. Ignored unless create mode
+   *  (no transaction/copyFrom). */
+  initialValues?: TransactionFormInitialValues | null
+  /** Create-mode save target: submit() saves through the receipt confirm
+   *  endpoint instead of the plain create. The server attaches the stored
+   *  photo itself, so the form uploads nothing. Ignored unless create mode.
+   *  remainderCategoryId recategorizes the server's remainder row; null or
+   *  omitted leaves it on the transaction's category. */
+  saveAsReceipt?: { receiptId: number; remainderCategoryId?: number | null } | null
   /** Create-mode starting account (the page's account filter): seeds the
    *  account and its currency. Null (the default, the modal's behavior)
    *  starts from the default account of the form's currency instead, else
@@ -116,7 +138,6 @@ interface SeedSnapshot {
   originalAmount: string
   originalCurrencyCode: string | null
   originalAccountId: number | null
-  pendingFile: File | null
   /** Row value tuples, id excluded (seeded rows mint fresh uuids; identity
    *  is not an edit). */
   rows: Array<[string, string, string, string, number | null]>
@@ -126,19 +147,6 @@ interface SeedSnapshot {
  *  informational-only. Same trick as NO_ACCOUNT: the shared Select cannot
  *  hold a null-valued option, and 0 can never collide with a real id. */
 export const NO_ADJUSTMENT = 0
-
-/** TransactionItemInput[] (API payload shape) → Row[] (table editing shape).
- *  Parsed and prefilled sources carry no category, so every seeded row
- *  inherits the transaction's (categoryId null = inherit). */
-const itemsToRows = (items: TransactionItemInput[]): Row[] =>
-  items.map((i) => ({
-    id: crypto.randomUUID(),
-    name: i.name,
-    quantity: i.quantity ?? '1',
-    unit_price: i.unit_price ?? '',
-    line_total: i.line_total ?? '',
-    categoryId: null,
-  }))
 
 /** Pick the account id whose currency matches `currencyCode`, preferring the
  * per-currency default-flagged account and falling back to the first account
@@ -161,7 +169,8 @@ export function useTransactionForm({
   open,
   transaction = null,
   copyFrom = null,
-  prefillReceipt = null,
+  initialValues = null,
+  saveAsReceipt = null,
   initialAccountId = null,
   initialType,
   validationToasts = true,
@@ -196,28 +205,21 @@ export function useTransactionForm({
   // (informational-only facet, no auto-adjustment booked).
   const [originalAccountId, setOriginalAccountId] = useState<number | null>(null)
   const [detailTab, setDetailTab] = useState<'items' | 'receipts' | null>(null)
-  const [pendingFile, setPendingFile] = useState<File | null>(null)
   // Rows are the editing source of truth in create mode (nameless rows, '' qty
   // mid-edit, etc. survive). Normalization to the API payload shape happens
   // once, at submit (rowsToItems, utils/transactionItems). Mirrors TransactionItemsEditor.
   const [pendingRows, setPendingRows] = useState<Row[]>([])
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
-  // Once-per-receipt latch (seenPrefill) for the prefill block in the
-  // session render-adjust: a fresh parse mints a fresh object (BottomNav
-  // builds a new literal per onSuccess), so a second From-receipt flow
-  // still applies; the same reference re-observed never re-seeds. State,
-  // not a ref: the seed runs during render and react-hooks/refs
-  // (error-level) forbids ref writes there.
-  const [seenPrefill, setSeenPrefill] = useState<{ file: File; parsed: ParsedReceipt } | null>(null)
   // Session tracker for the render-adjust below: the open flip or a
   // mid-open mode swap (footer Copy: transaction -> null, copyFrom -> t;
   // same object, so the mode discriminator is load-bearing) starts a new
   // seeding session. The sentinel initializer (closed, no mode, no source)
   // can never match a real session, so the first open always seeds. List
-  // lengths and prefillReceipt are deliberately not session inputs: a
+  // lengths and initialValues are deliberately not session inputs: a
   // refetch that changes a length must never re-seed (it would clear typed
-  // edits and remint the idempotency key mid-session), and a receipt
-  // landing while open must stay ignored.
+  // edits and remint the idempotency key mid-session), and a changed
+  // initialValues object alone stays ignored until the host bumps
+  // reseedNonce.
   const [session, setSession] = useState<{
     open: boolean
     mode: 'edit' | 'copy' | 'create' | 'none'
@@ -250,7 +252,7 @@ export function useTransactionForm({
   const [lastAmountHint, setLastAmountHint] = useState<string | null>(null)
   // Optional note. The "More details" disclosure hosting it is presentation
   // (the fields component derives its open state from the values: open while
-  // a note, item rows, a receipt, the other-currency facet or an adjustment
+  // a note, item rows, the other-currency facet or an adjustment
   // is set, unless the user closed it), so the hook carries only the value.
   const [note, setNote] = useState('')
 
@@ -283,7 +285,7 @@ export function useTransactionForm({
   }
   // Any description write retires the current suggestion's amount hint:
   // the hint describes suggestion text the field no longer holds (user
-  // typing, session seeding, save-and-add-another reset, receipt fills).
+  // typing, session seeding, save-and-add-another reset).
   // applySuggestion writes past this seam via setDescriptionState and
   // then arms the new suggestion's hint - the later write wins the queue.
   const setDescription = (value: string) => {
@@ -297,76 +299,6 @@ export function useTransactionForm({
   if (shared !== undefined && shared.amount !== amount) setAmount(shared.amount)
   if (shared !== undefined && shared.date !== date) setDate(shared.date)
 
-  const parse = useMutation({
-    mutationFn: (f: File) => transactionsApi.parseReceipt(f),
-    onSuccess: (result: ParsedReceipt, file: File) => {
-      setPendingFile(file)
-      // One-time conversion: parsed items carry extra fields (confidence, etc.)
-      // that must not leak into rows — itemsToRows picks exactly the four row
-      // fields, and ParsedReceiptItem is structurally assignable to
-      // TransactionItemInput, so no strip-map is needed. After this, rows live
-      // as Row[] until submit.
-      setPendingRows(itemsToRows(result.items))
-      setAmount(result.total ?? '')
-      if (result.date) setDate(result.date)
-      // Currency FIRST: when the parsed code is an enabled currency it becomes
-      // the transaction's own currency even if no account matches it (the
-      // traveling-cash case - the receipt alone tells us the money's currency).
-      // The account pick below then locks the same code when a matching account
-      // exists; no match leaves this code selected and the currency editable.
-      // Canonical casing comes from the enabled list, not the raw parse.
-      const parsedEnabled = currencies.find(
-        (c) => c.code.toUpperCase() === result.currency?.toUpperCase(),
-      )
-      if (parsedEnabled) setCurrencyCode(parsedEnabled.code)
-      // Merchant fills description only when the user hasn't typed one — matches
-      // ExtractionReviewModal's rule, simplified because this form's create-mode
-      // default is '' (not 'Receipt').
-      if (description === '' && result.merchant) setDescription(result.merchant)
-      // Auto-select the account whose currency matches the parsed receipt —
-      // prefer the per-currency default-flagged account, else the first by
-      // ordering. `useMutation` recreates this callback each render, so
-      // `accounts` and `accountId` are this render's current values. Do NOT
-      // override an account whose currency already matches (a deliberate user
-      // pick is respected). Read the current account's currency via
-      // `accounts.find(...)` rather than the L210 `account` const (declared
-      // after this mutation — referencing it here is a temporal-dead-zone
-      // ReferenceError; the explicit find is mandatory, not stylistic).
-      const pick = pickAccountForCurrency(accounts, result.currency)
-      if (
-        pick !== null &&
-        accounts.find((a) => a.id === accountId)?.currency_code?.toUpperCase() !== result.currency?.toUpperCase()
-      ) {
-        setAccountId(pick)
-      }
-    },
-    // A 503 here means the self-hosted scanner is off — the backend's detail
-    // already says so, so surface it rather than a generic error.
-    onError: (error) => toast.error(getApiErrorMessage(error, t('form.parseFailedFallback'))),
-  })
-
-  /** File-input onChange seam for the inline receipt parse. The HOST owns the
-   *  hidden input element and the same-file-reselect clear (the input's DOM
-   *  value reset), which is why this takes the File, not the change event. */
-  const parseFile = (f: File | null) => {
-    if (!f) return
-    parse.mutate(f)
-  }
-
-  // Session-boundary external sync only - the render-adjust below owns all
-  // STATE seeding, so this effect sets no state. Reset the inline parse
-  // mutation (a closed mid-parse session must not leak isPending/error into
-  // the next open). Deliberately not run on mere list-length changes:
-  // killing an in-flight parse because accounts refetched was a latent bug,
-  // not a feature. The host clears its file input's DOM value at the same
-  // boundary, keyed on the same discriminators (the input element is
-  // host-side).
-  useEffect(() => {
-    if (!open) return
-    parse.reset()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, transaction, copyFrom])
-
   // Session render-adjust: a session boundary (the open flip, or a mid-open
   // mode swap) seeds every field; React discards this render pass and
   // re-runs the component with the seeded state before anything commits.
@@ -374,6 +306,9 @@ export function useTransactionForm({
   // values it just queued.
   const mode = transaction ? 'edit' : copyFrom ? 'copy' : 'create'
   const source = transaction ?? copyFrom ?? null
+  // Receipt save target, honored in create mode only: edit and copy always
+  // save through their own endpoints.
+  const receiptSave = mode === 'create' ? saveAsReceipt : null
   const seeding =
     open !== session.open ||
     session.mode !== mode ||
@@ -381,8 +316,7 @@ export function useTransactionForm({
     reseedNonce !== session.reseedNonce
   if (seeding) setSession({ open, mode, source, reseedNonce })
   if (seeding && open) {
-    // Clear any receipt-upload state from a previous session.
-    setPendingFile(null)
+    // Clear leftover item rows from a previous session.
     setPendingRows([])
     setDetailTab(null)
     // Suggestion panel starts closed for every fresh open, and the
@@ -466,53 +400,25 @@ export function useTransactionForm({
       // network-blip replay return the original 201 instead of a duplicate.
       setIdempotencyKey(crypto.randomUUID())
 
-      // Receipt-first entry (BottomNav "From receipt"): seed from an
-      // already-parsed receipt. Mirrors parse.onSuccess's seeding (above) but
-      // runs at open time. Once-per-receipt: the parent sets prefillReceipt
-      // BEFORE flipping open (BottomNav's parse.onSuccess does both in one
-      // handler), so the open-flip seeding pass always sees the receipt, and
-      // the seen-prefill state latch applies it at most once per receipt OBJECT.
-      // prefillReceipt is deliberately not a session input: a receipt
-      // landing while the modal is already open (a slow parse racing a manual
-      // New-transaction open) is ignored, not applied - applying it would
-      // re-seed over in-progress edits and regenerate the idempotency key
-      // minted above. The dropped receipt stays recoverable via the inline
-      // "Upload invoice/receipt" button below; do NOT remove that button.
-      // Merchant fills description unconditionally here because the line
-      // above just set it to '' (create-mode default is '').
-      if (prefillReceipt && prefillReceipt !== seenPrefill) {
-        setSeenPrefill(prefillReceipt)
-        const { file, parsed } = prefillReceipt
-        setPendingFile(file)
-        setPendingRows(itemsToRows(parsed.items))
-        setAmount(parsed.total ?? '')
-        if (parsed.date) setDate(parsed.date)
-        setDescription(parsed.merchant ?? '')
-        const parsedEnabled = currencies.find(
-          (c) => c.code.toUpperCase() === parsed.currency?.toUpperCase(),
-        )
-        if (parsedEnabled) setCurrencyCode(parsedEnabled.code)
-        // Auto-select the account whose currency matches the parsed receipt —
-        // mirrors parse.onSuccess. STALE-STATE NOTE: the `setAccountId(...)`
-        // at L170 above has NOT flushed yet within this same effect run (state
-        // reads inside an effect reflect the render that created the effect, not
-        // mid-effect setStates). So reading `accountId` here would be stale.
-        // Instead, recompute the L170 "intended current account id" locally and
-        // compare against that — this is the value accountId will hold once the
-        // effect's setStates flush. If a matching account exists and that
-        // intended account's currency doesn't already match the receipt's
-        // currency, override to the pick.
-        // Currency seeding above has the same stale-state shape: it derives
-        // from `parsed` and `currencies` directly instead of reading any
-        // just-set state, for the same reason as the account pick below.
-        const currentAccountId = initialAccountId ?? pickAccountForCurrency(accounts, parsedEnabled?.code ?? currencies[0]?.code ?? null)
-        const pick = pickAccountForCurrency(accounts, parsed.currency)
-        if (
-          pick !== null &&
-          accounts.find((a) => a.id === currentAccountId)?.currency_code?.toUpperCase() !== parsed.currency?.toUpperCase()
-        ) {
-          setAccountId(pick)
-        }
+      // Receipt seed: applied after the plain-create defaults, on the seeding
+      // pass only. Raw state setters, like the defaults above: seeded values
+      // never draft and land as the isDirty baseline.
+      if (initialValues) {
+        const iv = initialValues
+        if (iv.date !== undefined) setDate(iv.date)
+        if (iv.description !== undefined) setDescription(iv.description)
+        if (iv.type !== undefined) setType(iv.type)
+        if (iv.amount !== undefined) setAmount(iv.amount)
+        if (iv.accountId !== undefined) setAccountId(iv.accountId)
+        if (iv.currencyCode !== undefined) setCurrencyCode(iv.currencyCode)
+        if (iv.budgetId !== undefined) setBudgetId(iv.budgetId)
+        if (iv.categoryId !== undefined) setCategoryId(iv.categoryId)
+        if (iv.note !== undefined) setNote(iv.note)
+        if (iv.rows !== undefined) setPendingRows(iv.rows)
+        if (iv.otherCurrency !== undefined) setOtherCurrency(iv.otherCurrency)
+        if (iv.originalAmount !== undefined) setOriginalAmount(iv.originalAmount)
+        if (iv.originalCurrencyCode !== undefined) setOriginalCurrencyCode(iv.originalCurrencyCode)
+        if (iv.originalAccountId !== undefined) setOriginalAccountId(iv.originalAccountId)
       }
     }
   }
@@ -584,7 +490,6 @@ export function useTransactionForm({
     originalAmount,
     originalCurrencyCode,
     originalAccountId,
-    pendingFile,
     rows: pendingRows.map((r) => [r.name, r.quantity, r.unit_price, r.line_total, r.categoryId ?? null]),
   })
 
@@ -602,7 +507,6 @@ export function useTransactionForm({
     a.originalAmount === b.originalAmount &&
     a.originalCurrencyCode === b.originalCurrencyCode &&
     a.originalAccountId === b.originalAccountId &&
-    a.pendingFile === b.pendingFile &&
     a.rows.length === b.rows.length &&
     a.rows.every((row, i) => row.every((v, j) => v === b.rows[i][j]))
 
@@ -626,7 +530,7 @@ export function useTransactionForm({
   }
 
   // True when any user-editable value differs from the session-boundary
-  // snapshot, receipt file and item rows included. Known conservative edge:
+  // snapshot, item rows included. Known conservative edge:
   // a mid-session arrival adjust that fills a still-null field counts as
   // dirty; hosts that need to exempt it can compare against validate() or
   // their own touched latches instead.
@@ -695,48 +599,36 @@ export function useTransactionForm({
       }
       if (isEdit) {
         const trans = await transactionsApi.update(transaction.id, payload)
-        // Edit mode never uploads an attachment here — uniform return shape so
-        // onSuccess can destructure { uploadFailed } for both branches.
-        return { trans, uploadFailed: false }
+        return { trans, viaReceipt: false }
       }
       // Inline the items on the create call and send the idempotency key as
-      // a header. This is the atomic
-      // tx + items commit — once it returns, the data is durable.
-      // Adjustments carry no items: the list is hidden for them, so rows parked
-      // in state (a receipt parse before a type switch) must not ride along
-      // invisibly on the payload. An empty list matches the schema's omitted
-      // default exactly.
-      const trans = await transactionsApi.create(
-        { ...payload, items: type === 'adjustment' ? [] : rowsToItems(pendingRows) },
-        { idempotencyKey: idempotencyKey ?? undefined },
-      )
-      // Attachment upload is best-effort: the tx and its items are already
-      // committed. A failure here (e.g. S3 blip) is no longer fatal — report
-      // it via the return value so onSuccess surfaces ONE message, not a
-      // mid-flight error toast followed by a success toast. The user can
-      // re-add the receipt in edit mode.
-      let uploadFailed = false
-      try {
-        if (pendingFile) await transactionsApi.uploadAttachment(trans.id, pendingFile)
-      } catch {
-        uploadFailed = true
-      }
-      return { trans, uploadFailed }
+      // a header: one atomic tx + items commit. Adjustments carry no items:
+      // the list is hidden for them, so rows parked in state (items added
+      // before a switch to adjustment) must not ride along invisibly on the
+      // payload. An empty list matches the schema's omitted default exactly.
+      const items = type === 'adjustment' ? [] : rowsToItems(pendingRows)
+      const opts = { idempotencyKey: idempotencyKey ?? undefined }
+      // A receipt save confirms the stored receipt instead: the server
+      // attaches its photo to the new transaction, so nothing is uploaded.
+      const trans = receiptSave
+        ? await receiptsApi.confirm(
+            receiptSave.receiptId,
+            { ...payload, items, remainder_category_id: receiptSave.remainderCategoryId ?? null },
+            opts,
+          )
+        : await transactionsApi.create({ ...payload, items }, opts)
+      return { trans, viaReceipt: receiptSave !== null }
     },
-    onSuccess: ({ uploadFailed }) => {
+    onSuccess: ({ viaReceipt }) => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ['current-balances'] })
       queryClient.invalidateQueries({ queryKey: ['account-balance'] })
-      // The transaction IS durable either way - invalidations run in both
-      // cases. Only the message differs: a single error vs a single success.
-      // Closing the host is the caller's job: submit() resolves once this
-      // callback has run, and the host closes on ok (both upload branches
-      // close, exactly like the inline close did).
-      if (uploadFailed) {
-        toast.error(t('form.uploadFailedPartial'))
-      } else {
-        toast.success(isEdit ? t('form.updated') : t('form.added'))
-      }
+      // A confirmed receipt leaves the queue: its list and detail entries sit
+      // under the receipts family (queryKey: ['receipts']). invalidateReceipts
+      // leaves the photo bytes alone (a family-wide refetch would download
+      // every mounted photo).
+      if (viaReceipt) invalidateReceipts(queryClient)
+      toast.success(isEdit ? t('form.updated') : t('form.added'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('form.saveFailed'))),
   })
@@ -773,48 +665,50 @@ export function useTransactionForm({
    *  modal's old handleSubmit checks, same order and same messages, and they
    *  remain the SUBMIT GATE - the field errors from validate() are
    *  display-only and never gate. Resolves after the mutation's
-   *  invalidations and toasts have run; hosts await this and close on ok. */
-  const submit = async (): Promise<{ ok: boolean; uploadFailed: boolean }> => {
+   *  invalidations and toasts have run; hosts await this and close on ok.
+   *  transactionId is set when the save went through the receipt confirm
+   *  endpoint. */
+  const submit = async (): Promise<{ ok: boolean; transactionId?: number }> => {
     setSubmitCount((n) => n + 1)
     if (!description.trim()) {
       if (validationToasts) toast.error(t('form.descriptionRequired'))
-      return { ok: false, uploadFailed: false }
+      return { ok: false }
     }
     if (!amount) {
       if (validationToasts) toast.error(t('form.amountRequired'))
-      return { ok: false, uploadFailed: false }
+      return { ok: false }
     }
     const normAmount = normalizeAmountInput(amount)
     if (normAmount === null) {
       if (validationToasts) toast.error(tCommon('validation.amountInvalid'))
-      return { ok: false, uploadFailed: false }
+      return { ok: false }
     }
     // The other-currency amount is optional: an empty field keeps today's
     // empty payload, a typed one must parse.
     const normOriginalAmount = originalAmount === '' ? '' : normalizeAmountInput(originalAmount)
     if (normOriginalAmount === null) {
       if (validationToasts) toast.error(tCommon('validation.amountInvalid'))
-      return { ok: false, uploadFailed: false }
+      return { ok: false }
     }
     if (type === 'adjustment' && !accountId) {
       if (validationToasts) toast.error(t('form.adjustmentNeedsAccount'))
-      return { ok: false, uploadFailed: false }
+      return { ok: false }
     }
     if (!currencyCode) {
       if (validationToasts) toast.error(t('form.chooseCurrency'))
-      return { ok: false, uploadFailed: false }
+      return { ok: false }
     }
     try {
-      const { uploadFailed } = await mutation.mutateAsync({ amount: normAmount, originalAmount: normOriginalAmount })
-      return { ok: true, uploadFailed }
+      const { trans, viaReceipt } = await mutation.mutateAsync({ amount: normAmount, originalAmount: normOriginalAmount })
+      return { ok: true, transactionId: viaReceipt ? trans.id : undefined }
     } catch {
       // The API error toast already fired in onError above.
-      return { ok: false, uploadFailed: false }
+      return { ok: false }
     }
   }
 
   /** Save-and-add-another: clear the per-transaction fields (description,
-   *  amount, category, note, item rows, pending receipt), keep type,
+   *  amount, category, note, item rows), keep type,
    *  account, date, and the budget/currency picks, and remint the
    *  idempotency key so the next save cannot replay the previous one. The
    *  resetCount bump hands the snapshot adjust above a new baseline: the
@@ -826,7 +720,6 @@ export function useTransactionForm({
     setCategoryId(null)
     setNote('')
     setPendingRows([])
-    setPendingFile(null)
     setIdempotencyKey(crypto.randomUUID())
     setResetCount((n) => n + 1)
   }
@@ -862,11 +755,9 @@ export function useTransactionForm({
   // The returned setters below are the USER-action seams (the fields
   // components and the /new page call them from change handlers); each
   // merges its field into the /new draft through the debounced controller.
-  // Internal machinery (seeding, the receipt parse's fills, and
-  // resetForAnother) keeps the raw state setters: a restore must not
-  // re-write itself, parse-derived values are excluded from drafts, and
-  // the reset after save-and-add-another must not resurrect the
-  // just-cleared draft.
+  // Internal machinery (seeding and resetForAnother) keeps the raw state
+  // setters: a restore must not re-write itself, and the reset after
+  // save-and-add-another must not resurrect the just-cleared draft.
   const draftUpdate = (patch: Partial<NewFormDraftValues>) => {
     draft?.controller.update(patch)
   }
@@ -1040,7 +931,7 @@ export function useTransactionForm({
     mode,
     date, description, type, amount, accountId, currencyCode, budgetId, categoryId,
     otherCurrency, originalAmount, originalCurrencyCode, originalAccountId,
-    note, pendingFile, pendingRows, budgets,
+    note, pendingRows, budgets,
     // Combobox + detail-tab state (detailTab is modal-only UI state that the
     // session seeding resets; /new-style hosts ignore it)
     highlighted, suggestionsOpen, detailTab,
@@ -1051,7 +942,7 @@ export function useTransactionForm({
     setAmount, setCurrencyCode: changeCurrencyCode, setBudgetId: changeBudgetId,
     setCategoryId: changeCategoryId, setOtherCurrency: changeOtherCurrency,
     setOriginalAmount: changeOriginalAmount, setNote: changeNote,
-    setPendingRows, setPendingFile, setHighlighted, setSuggestionsOpen, setDetailTab,
+    setPendingRows, setHighlighted, setSuggestionsOpen, setDetailTab,
     // Suggestion prefill (choosing a suggestion fills untouched fields;
     // the Last-amount hint value and its never-automatic fill contract)
     lastAmountHint, applySuggestion, markPrefillTouched,
@@ -1063,8 +954,6 @@ export function useTransactionForm({
     currencyOptions, otherCurrencyOptions, adjustmentAccountOptions,
     // Autocomplete derivations
     suggestions, showSuggestions,
-    // Receipt parse (the raw mutation object, for isPending/error state)
-    parse, parseFile,
     // Submit path
     submit, isSaving: mutation.isPending,
     errors, validate,
