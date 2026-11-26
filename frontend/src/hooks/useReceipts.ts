@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { receiptsApi } from '../api/client'
 import type { Receipt, ReceiptDetail, ReceiptListResponse, ReceiptState } from '../types'
 import { usePermissions } from './usePermissions'
+import { useExtractionConfig } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { reduceReceiptPhoto } from '../utils/imageResize'
 
@@ -77,13 +78,6 @@ export function useReceipt(id: number | null): UseQueryResult<ReceiptDetail> {
     refetchInterval: (query) =>
       pollMs(query.state.error, isReading(query.state.data?.state) || listBusy),
   })
-}
-
-/** How many receipts wait to be checked. Shares the list cache with useReceiptsList. */
-export function useReadyReceiptCount(): number {
-  const { canWrite } = usePermissions()
-  const { data } = useReceiptsList(canWrite)
-  return data?.counts.ready ?? 0
 }
 
 /**
@@ -198,4 +192,18 @@ export function useDeleteReceipt() {
       return invalidateReceipts(queryClient)
     },
   })
+}
+
+/** Whether the receipts entry points (the Activity button, the add button's dot, the
+ *  Home row) show, and how many receipts wait to be checked. They hide for viewers and
+ *  while no parser is configured, unless receipts are already stored: those stay until
+ *  someone saves or deletes them. Every caller reads the same two cache entries, so a
+ *  caller that mounts with the others adds no request: a fetch already in flight is
+ *  shared, and the window-focus refetch runs once per entry. */
+export function useReceiptEntryPoints(): { visible: boolean; readyCount: number } {
+  const { canWrite } = usePermissions()
+  const { enabled: extractionEnabled } = useExtractionConfig()
+  const { data } = useReceiptsList(canWrite)
+  const hasReceipts = (data?.items.length ?? 0) > 0
+  return { visible: canWrite && (extractionEnabled || hasReceipts), readyCount: data?.counts.ready ?? 0 }
 }

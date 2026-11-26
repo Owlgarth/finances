@@ -30,5 +30,7 @@
   "bookmarks": "Zakładki",
   "bookmarksManage": "Zarządzaj zakładkami",
   "viewAllAccounts": "Zobacz wszystkie konta",
-  "viewAllBudgets": "Zobacz wszystkie budżety"
+  "viewAllBudgets": "Zobacz wszystkie budżety",
+  "receipts": "Paragony",
+  "receiptsWithCount": "Paragony (gotowe do sprawdzenia: {{count}})"
 }

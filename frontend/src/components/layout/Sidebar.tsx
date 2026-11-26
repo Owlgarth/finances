@@ -31,7 +31,7 @@ import WorkspaceSettingsPanel from './WorkspaceSettingsPanel'
 // itself from the live location instead (the bookmark-row idiom); NavLink
 // still sets aria-current from its own match - the class carries the
 // visual state on the other two routes.
-const ACTIVITY_ROUTES = ['/transactions', '/planned', '/transfers'] as const
+const ACTIVITY_ROUTES = ['/transactions', '/planned', '/transfers', '/receipts'] as const
 
 // Sub-lists cap at six rows; a View-all link covers the rest.
 const SUB_ROW_CAP = 6

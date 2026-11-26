@@ -296,6 +296,10 @@
     "scanner": {
       "online": "Skaner działa",
       "notConfigured": "Skaner nie jest skonfigurowany"
+    },
+    "notice": {
+      "ready": "Paragon został odczytany. Jest gotowy do sprawdzenia.",
+      "check": "Sprawdź"
     }
   }
 }

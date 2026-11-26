@@ -54,5 +54,11 @@
     "privacyFailure": "Nie udało się załadować polityki prywatności. Spróbuj ponownie później.",
     "termsTitle": "Regulamin usług",
     "termsFailure": "Nie udało się załadować regulaminu usług. Spróbuj ponownie później."
+  },
+  "receipts": {
+    "toCheck_one": "{{count}} paragon do sprawdzenia",
+    "toCheck_few": "{{count}} paragony do sprawdzenia",
+    "toCheck_many": "{{count}} paragonów do sprawdzenia",
+    "toCheck_other": "{{count}} paragonu do sprawdzenia"
   }
 }

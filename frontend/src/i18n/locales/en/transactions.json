@@ -290,6 +290,10 @@
     "scanner": {
       "online": "Scanner online",
       "notConfigured": "Scanner not configured"
+    },
+    "notice": {
+      "ready": "A receipt is ready to check.",
+      "check": "Check"
     }
   }
 }

@@ -30,5 +30,7 @@
   "bookmarks": "Bookmarks",
   "bookmarksManage": "Manage bookmarks",
   "viewAllAccounts": "View all accounts",
-  "viewAllBudgets": "View all budgets"
+  "viewAllBudgets": "View all budgets",
+  "receipts": "Receipts",
+  "receiptsWithCount": "Receipts ({{count}} ready to check)"
 }

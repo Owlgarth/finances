@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { usePermissions } from '../../hooks/usePermissions'
+import { useReceiptEntryPoints } from '../../hooks/useReceipts'
 import { intListParam } from '../../utils/params'
 
 interface TabProps {
@@ -49,6 +50,7 @@ export default function BottomNav() {
   const { t } = useTranslation('nav')
   const { workspace } = useWorkspace()
   const { canWrite } = usePermissions()
+  const { readyCount } = useReceiptEntryPoints()
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -76,7 +78,7 @@ export default function BottomNav() {
         to="/transactions"
         label={t('activity')}
         icon={FileText}
-        activeFor={['/transactions', '/planned', '/transfers']}
+        activeFor={['/transactions', '/planned', '/transfers', '/receipts']}
       />
 
       {/* Center FAB slot - kept even when hidden (viewer role, no workspace,
@@ -88,9 +90,15 @@ export default function BottomNav() {
             type="button"
             onClick={handleQuickAdd}
             aria-label={t('addRecord')}
-            className="-mt-5 w-12 h-12 bg-primary border border-border rounded-sm flex items-center justify-center text-background hover:bg-primary-hover active:scale-95 transition-all"
+            className="-mt-5 relative w-12 h-12 bg-primary border border-border rounded-sm flex items-center justify-center text-background hover:bg-primary-hover active:scale-95 transition-all"
           >
             <Plus size={20} strokeWidth={1.5} />
+            {readyCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-negative ring-2 ring-surface"
+              />
+            )}
           </button>
         )}
       </div>

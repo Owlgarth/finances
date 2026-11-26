@@ -54,5 +54,9 @@
     "privacyFailure": "Failed to load privacy policy. Please try again later.",
     "termsTitle": "Terms of Service",
     "termsFailure": "Failed to load terms of service. Please try again later."
+  },
+  "receipts": {
+    "toCheck_one": "{{count}} receipt to check",
+    "toCheck_other": "{{count}} receipts to check"
   }
 }
