@@ -1,9 +1,10 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
-import { getApiBaseUrl, getAuthToken, transactionsApi, transfersApi } from '../api/client'
+import { getApiBaseUrl, getAuthToken, receiptsApi, transactionsApi, transfersApi } from '../api/client'
 import { queryClient } from '../api/queryClient'
-import type { Transaction, Transfer } from '../types'
+import type { Receipt, Transaction, Transfer } from '../types'
+import { invalidateReceipts, receiptDetailKey, receiptFileKey } from './useReceipts'
 import { getApiErrorMessage } from '../utils/errors'
 
 /** How long the Undo window holds the delete request back. The delete is
@@ -150,6 +151,7 @@ function createDeferredDeleteStore<T extends { id: number }>(): DeferredDeleteSt
 
 const transactionStore = createDeferredDeleteStore<Transaction>()
 const transferStore = createDeferredDeleteStore<Transfer>()
+const receiptStore = createDeferredDeleteStore<Receipt>()
 
 /** Deferred delete for one entity family. `pendingId` is reactive: hosts
  *  filter it out of the rendered list and thread it into totals strips;
@@ -187,5 +189,29 @@ export function useTransferDeferredDelete() {
     invalidationKeys: [['transfers'], ['current-balances'], ['account-balance']],
     messages: { deleted: t('toast.deleted'), undo: t('toast.undo'), rejected: t('toast.deleteRejected') },
     keepalivePath: (tr) => `/transfers/${tr.id}`,
+  })
+}
+
+/** Receipts. Deleting one is the only way its photo is removed before it is
+ *  saved, so it takes the same Undo window as a transaction. The cache work
+ *  runs in commit and invalidationKeys stays empty: a key list here would
+ *  invalidate a second time and restart the refetch the first call began. */
+export function useReceiptDeferredDelete() {
+  const { t } = useTranslation('transactions')
+  return useDeferredDelete(receiptStore, {
+    commit: async (receipt) => {
+      await receiptsApi.remove(receipt.id)
+      // Dropped only after the DELETE succeeded, so a revisit of the
+      // receipt's URL never renders a deleted receipt from cache.
+      queryClient.removeQueries({ queryKey: receiptDetailKey(receipt.id) })
+      queryClient.removeQueries({ queryKey: receiptFileKey(receipt.id) })
+      // Every receipts family except the photo bytes, which never change
+      // under one id. Not awaited: a slow refetch must never turn a done
+      // DELETE into the "could not delete" toast.
+      void invalidateReceipts(queryClient)
+    },
+    invalidationKeys: [],
+    messages: { deleted: t('receipts.check.deleted'), undo: t('undo'), rejected: t('receipts.check.deleteRejected') },
+    keepalivePath: (receipt) => `/receipts/${receipt.id}`,
   })
 }

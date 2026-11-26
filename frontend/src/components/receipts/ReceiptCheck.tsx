@@ -2,14 +2,15 @@ import { useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronRight, Loader2 } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Loader2, Trash2 } from 'lucide-react'
+import { useReceiptDeferredDelete } from '../../hooks/useDeferredDelete'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useReceiptsList } from '../../hooks/useReceipts'
 import { useEnabledCurrencies, useWorkspaceCategories } from '../../hooks/useDomain'
 import { useTransactionForm, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import FormPage from '../layout/FormPage'
 import TransactionFormFields, { type TransactionFormKey } from '../transactions/TransactionFormFields'
-import { primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import { destructiveButtonClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 import { formatAmount, formatFullDate } from '../../utils/format'
 import CheckField from './CheckField'
 import ReceiptImage from './ReceiptImage'
@@ -113,6 +114,9 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   // Shares the list cache with the receipts page, so it adds no request; a
   // viewer gets none either (the query is gated on the write right).
   const list = useReceiptsList(canWrite)
+  // Delete arms the module-scope Undo window and leaves for the list at once;
+  // the window and its toast outlive this page.
+  const { request: requestDelete } = useReceiptDeferredDelete()
   // "Save and check next" targets the first ready receipt after this one in
   // the list's newest-first order; it never wraps to an older position.
   const items = list.data?.items ?? []
@@ -323,6 +327,13 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
     navigate(target === null ? '/receipts' : `/receipts/${target}`, { replace: true })
   }
 
+  // Arm the window and leave at once. Delete is the decision: no confirm
+  // dialog and no unsaved-changes guard.
+  const handleDelete = () => {
+    requestDelete(receipt)
+    navigate('/receipts', { replace: true })
+  }
+
   // Phone (<sm): stacked full-width buttons - two side-by-side labels overflow
   // at 375px in the longer locales, primary last, nearest the thumb. From sm a
   // narrow pane at 1024 and up wraps the row instead of clipping it.
@@ -424,6 +435,11 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
             }}
             hideAdjustment
           />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button type="button" onClick={handleDelete} disabled={form.isSaving} className={destructiveButtonClass}>
+            <Trash2 size={13} className="mr-1 inline" aria-hidden="true" /> {t('receipts.check.delete')}
+          </button>
         </div>
       </div>
     </ReceiptCheckShell>

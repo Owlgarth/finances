@@ -181,19 +181,6 @@ export function useRetryReceipt() {
   })
 }
 
-/** Deletes a receipt and drops its detail and photo cache entries. */
-export function useDeleteReceipt() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (receiptId: number) => receiptsApi.remove(receiptId),
-    onSuccess: (_result, receiptId) => {
-      queryClient.removeQueries({ queryKey: receiptDetailKey(receiptId) })
-      queryClient.removeQueries({ queryKey: receiptFileKey(receiptId) })
-      return invalidateReceipts(queryClient)
-    },
-  })
-}
-
 /** Whether the receipts entry points (the Activity button, the add button's dot, the
  *  Home row) show, and how many receipts wait to be checked. They hide for viewers and
  *  while no parser is configured, unless receipts are already stored: those stay until

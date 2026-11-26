@@ -4,6 +4,7 @@ import { CloudOff, Receipt as ReceiptIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ReceiptState } from '../types'
 import { useWorkspace } from '../contexts/WorkspaceContext'
+import { useReceiptDeferredDelete } from '../hooks/useDeferredDelete'
 import { useExtractionConfig } from '../hooks/useDomain'
 import { usePermissions } from '../hooks/usePermissions'
 import { useReceiptsList } from '../hooks/useReceipts'
@@ -69,6 +70,10 @@ export default function ReceiptsPage() {
   const { workspace, isLoading: workspaceLoading } = useWorkspace()
   const { canWrite } = usePermissions()
   const list = useReceiptsList(canWrite)
+  // A receipt inside its delete's Undo window leaves the groups at once. The empty
+  // state keeps reading `items`: deleting the only receipt must not show it for the
+  // window, and Undo brings the row back from cache with no request.
+  const { pendingId } = useReceiptDeferredDelete()
   const { enabled: extractionEnabled, reachable: extractionReachable, loaded: extractionLoaded } = useExtractionConfig()
   const isPending = list.isPending
 
@@ -91,6 +96,7 @@ export default function ReceiptsPage() {
   }
 
   const items = list.data?.items ?? []
+  const visibleItems = pendingId === null ? items : items.filter((receipt) => receipt.id !== pendingId)
 
   return (
     <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
@@ -104,7 +110,7 @@ export default function ReceiptsPage() {
           <EmptyState icon={EMPTY_ICON} message={t('receipts.list.empty')} />
         ) : (
           GROUP_LABEL_KEYS.map((labelKey) => {
-            const groupItems = items.filter((receipt) => GROUP_OF_STATE[receipt.state] === labelKey)
+            const groupItems = visibleItems.filter((receipt) => GROUP_OF_STATE[receipt.state] === labelKey)
             if (groupItems.length === 0) return null
             return (
               <section key={labelKey} className="mb-4">

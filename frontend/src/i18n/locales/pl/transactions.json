@@ -329,7 +329,10 @@
       "useReceiptName": "Użyj nazwy z paragonu",
       "suggestedFromHistory": "Podpowiedź z Twojej historii",
       "save": "Zapisz",
-      "saveAndCheckNext": "Zapisz i sprawdź następny"
+      "saveAndCheckNext": "Zapisz i sprawdź następny",
+      "delete": "Usuń paragon",
+      "deleted": "Paragon usunięty",
+      "deleteRejected": "Nie udało się usunąć - paragon wrócił na listę"
     }
   }
 }

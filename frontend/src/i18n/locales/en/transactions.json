@@ -321,7 +321,10 @@
       "useReceiptName": "Use receipt name",
       "suggestedFromHistory": "Suggested from your history",
       "save": "Save",
-      "saveAndCheckNext": "Save and check next"
+      "saveAndCheckNext": "Save and check next",
+      "delete": "Delete receipt",
+      "deleted": "Receipt deleted",
+      "deleteRejected": "Could not delete - the receipt is back in the list"
     }
   }
 }
