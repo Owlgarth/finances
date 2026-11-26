@@ -266,6 +266,30 @@
     "rotate": "Rotate",
     "fit": "Fit to screen",
     "closeViewer": "Close photo",
-    "readValuesIntro": "The scanner read these values from the photo."
+    "readValuesIntro": "The scanner read these values from the photo.",
+    "list": {
+      "title": "Receipts",
+      "retention": "Receipts stay here until someone saves or deletes them.",
+      "empty": "No receipts yet.",
+      "loadFailed": "Could not load receipts.",
+      "retry": "Try again",
+      "groupReady": "Ready to check ({{count}})",
+      "groupProgress": "In progress ({{count}})",
+      "groupHelp": "Needs your help ({{count}})"
+    },
+    "row": {
+      "reading": "Reading",
+      "ready": "Ready to check",
+      "toCheck_one": "{{count}} value to check",
+      "toCheck_other": "{{count}} values to check",
+      "waiting": "Waiting for the scanner",
+      "failed": "Could not read",
+      "duplicate": "Possible duplicate",
+      "unread": "Merchant not read"
+    },
+    "scanner": {
+      "online": "Scanner online",
+      "notConfigured": "Scanner not configured"
+    }
   }
 }

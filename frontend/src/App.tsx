@@ -24,6 +24,7 @@ import NewTransactionPage from './pages/NewTransactionPage'
 import NewPlannedPage from './pages/NewPlannedPage'
 import PayPlannedPage from './pages/PayPlannedPage'
 import ReceiptPage from './pages/ReceiptPage'
+import ReceiptsPage from './pages/ReceiptsPage'
 import ProfilePage from './pages/ProfilePage'
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -106,6 +107,7 @@ function AppContent() {
         <Route path="/transfers" element={<TransfersPage />} />
         <Route path="/transfers/:id" element={<TransferRecordRoute />} />
         <Route path="/new" element={<NewTransactionPage />} />
+        <Route path="/receipts" element={<ReceiptsPage />} />
         <Route path="/receipts/:id" element={<ReceiptPage />} />
         <Route path="/members" element={<WorkspaceMembersPage />} />
         <Route path="/bookmarks" element={<BookmarksPage />} />

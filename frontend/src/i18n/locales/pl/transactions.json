@@ -270,6 +270,32 @@
     "rotate": "Obróć",
     "fit": "Dopasuj do ekranu",
     "closeViewer": "Zamknij zdjęcie",
-    "readValuesIntro": "Skaner odczytał te wartości ze zdjęcia."
+    "readValuesIntro": "Skaner odczytał te wartości ze zdjęcia.",
+    "list": {
+      "title": "Paragony",
+      "retention": "Paragony pozostają tutaj, dopóki ktoś nie zapisze ich jako transakcji lub nie usunie.",
+      "empty": "Nie ma jeszcze paragonów.",
+      "loadFailed": "Nie udało się załadować paragonów.",
+      "retry": "Spróbuj ponownie",
+      "groupReady": "Do sprawdzenia ({{count}})",
+      "groupProgress": "W trakcie ({{count}})",
+      "groupHelp": "Potrzebują twojej pomocy ({{count}})"
+    },
+    "row": {
+      "reading": "Czytanie",
+      "ready": "Do sprawdzenia",
+      "toCheck_one": "{{count}} wartość do sprawdzenia",
+      "toCheck_few": "{{count}} wartości do sprawdzenia",
+      "toCheck_many": "{{count}} wartości do sprawdzenia",
+      "toCheck_other": "{{count}} wartości do sprawdzenia",
+      "waiting": "Czeka na skaner",
+      "failed": "Nie udało się odczytać",
+      "duplicate": "Możliwy duplikat",
+      "unread": "Nie rozpoznano sprzedawcy"
+    },
+    "scanner": {
+      "online": "Skaner działa",
+      "notConfigured": "Skaner nie jest skonfigurowany"
+    }
   }
 }

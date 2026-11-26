@@ -108,8 +108,14 @@ export function useMultiCurrency(): boolean {
  *
  * Refetched on an interval so the UI recovers on its own when the host returns;
  * the backend caches the underlying probe, so polling is cheap.
+ *
+ * `loaded` is false until the query has its first response. It is a different
+ * fact from `enabled` being false: before the first answer nothing is known
+ * about the scanner, while a false `enabled` is a definite "no parser is
+ * configured". Surfaces that must not say "scanner off" on a guess read
+ * `loaded` first.
  */
-export function useExtractionConfig(): { enabled: boolean; reachable: boolean } {
+export function useExtractionConfig(): { enabled: boolean; reachable: boolean; loaded: boolean } {
   const { data } = useQuery({
     queryKey: ['extraction-config'],
     queryFn: () => transactionsApi.extractionConfig(),
@@ -117,5 +123,9 @@ export function useExtractionConfig(): { enabled: boolean; reachable: boolean } 
     refetchInterval: 60 * 1000,
     refetchOnWindowFocus: true,
   })
-  return { enabled: data?.enabled ?? false, reachable: data?.reachable ?? false }
+  return {
+    enabled: data?.enabled ?? false,
+    reachable: data?.reachable ?? false,
+    loaded: data !== undefined,
+  }
 }
