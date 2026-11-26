@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CloudOff, Info, Loader2, ScanLine } from 'lucide-react'
+import { Info, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { transactionsApi, transfersApi } from '../api/client'
@@ -23,6 +23,7 @@ import AmountField from '../components/transactions/AmountField'
 import SegmentedControl from '../components/common/SegmentedControl'
 import DateQuickPick from '../components/common/DateQuickPick'
 import ConfirmDialog from '../components/common/ConfirmDialog'
+import ScanReceiptButton from '../components/receipts/ScanReceiptButton'
 import { labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 // File types the receipt parser accepts - keep in sync with the
@@ -53,7 +54,7 @@ export default function NewTransactionPage() {
   const { workspace, isLoading: workspaceLoading } = useWorkspace()
   const { user } = useAuth()
   const { canWrite } = usePermissions()
-  const { enabled: extractionEnabled, reachable: extractionReachable } = useExtractionConfig()
+  const { enabled: extractionEnabled } = useExtractionConfig()
   const isTouch = useIsTouch()
 
   // URL-state contract: the seeds are read ONCE at mount (lazy
@@ -218,15 +219,15 @@ export default function NewTransactionPage() {
   const scanStealRef = useRef(false)
 
   // The scan action is usable once the copy gates have resolved, extraction
-  // is enabled and reachable, a receipt target exists (not transfer mode),
-  // and no parse is in flight - the render + disabled conditions of the
-  // header button.
+  // is enabled, a receipt target exists (not transfer mode), and no parse is
+  // in flight - the focus and highlight conditions of the header button.
+  // The scanner being offline does not disable it: the photo is stored first.
   const scanEnabled =
-    copyKnown && copyTransferKnown && extractionEnabled && !isTransfer && extractionReachable && !txForm.parse.isPending
+    copyKnown && copyTransferKnown && extractionEnabled && !isTransfer && !txForm.parse.isPending
   const scanHighlighted = scanSeed && !scanInteracted && scanEnabled
 
   // One-shot focus. If the button never becomes usable (transfer seeded,
-  // extraction off, scanner unreachable), the amount input's autoFocus
+  // extraction off), the amount input's autoFocus
   // stands - silent degrade, no error path. The file chooser itself always
   // waits for the user's tap (browser policy).
   useEffect(() => {
@@ -344,33 +345,12 @@ export default function NewTransactionPage() {
   // A receipt produces a transaction, not a transfer: no scan action in
   // transfer mode.
   const scanButton = extractionEnabled && !isTransfer && (
-    <button
-      type="button"
-      ref={scanButtonRef}
-      onClick={() => {
-        clearScanHint()
-        fileInputRef.current?.click()
-      }}
-      onBlur={clearScanHint}
-      onKeyDown={clearScanHint}
-      disabled={txForm.parse.isPending || !extractionReachable}
-      title={extractionReachable ? undefined : t('form.scannerOfflineTitle')}
-      className={`${secondaryButtonClass} disabled:hover:bg-surface inline-flex items-center gap-1${scanHighlighted ? ' outline-2 outline-offset-2 outline-border-focus' : ''}`}
-    >
-      {txForm.parse.isPending ? (
-        <>
-          <Loader2 size={13} className="animate-spin" aria-hidden="true" /> {t('form.reading')}
-        </>
-      ) : extractionReachable ? (
-        <>
-          <ScanLine size={13} aria-hidden="true" /> {t('form.scanReceipt')}
-        </>
-      ) : (
-        <>
-          <CloudOff size={13} aria-hidden="true" /> {t('form.scanningOffline')}
-        </>
-      )}
-    </button>
+    <ScanReceiptButton
+      buttonRef={scanButtonRef}
+      highlighted={scanHighlighted}
+      disabled={txForm.parse.isPending}
+      onInteract={clearScanHint}
+    />
   )
 
   const savePending = savingAction !== null || activeForm.isSaving

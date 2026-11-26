@@ -248,6 +248,21 @@
   },
   "receipts": {
     "uploadFailed": "Could not upload {{name}}",
-    "uploadFailedReason": "Could not upload {{name}}: {{reason}}"
+    "uploadFailedReason": "Could not upload {{name}}: {{reason}}",
+    "scan": "Scan receipt",
+    "scanAnother": "Scan another",
+    "scanScannerOff": "Scanner offline",
+    "uploading": "Uploading…",
+    "photoSaved": "Photo saved",
+    "photoAlt": "Photo of the receipt",
+    "stepSaved": "Saved",
+    "stepReading": "Reading the receipt…",
+    "stepReady": "Ready to check",
+    "noNeedToWait": "You can leave. Your photo is saved and will appear in Receipts once it has been read.",
+    "done": "Done",
+    "fillByHandNow": "Fill it in by hand now",
+    "title": "Receipt",
+    "notFound": "Not found in this workspace",
+    "backToReceipts": "Back to receipts"
   }
 }

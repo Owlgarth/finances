@@ -252,6 +252,21 @@
   },
   "receipts": {
     "uploadFailed": "Nie udało się przesłać {{name}}",
-    "uploadFailedReason": "Nie udało się przesłać {{name}}: {{reason}}"
+    "uploadFailedReason": "Nie udało się przesłać {{name}}: {{reason}}",
+    "scan": "Skanuj paragon",
+    "scanAnother": "Skanuj kolejny",
+    "scanScannerOff": "Skaner offline",
+    "uploading": "Przesyłanie…",
+    "photoSaved": "Zdjęcie zapisane",
+    "photoAlt": "Zdjęcie paragonu",
+    "stepSaved": "Zapisano",
+    "stepReading": "Czytanie paragonu…",
+    "stepReady": "Gotowe do sprawdzenia",
+    "noNeedToWait": "Możesz przejść dalej. Zdjęcie jest zapisane i pojawi się wśród paragonów, gdy zostanie odczytane.",
+    "done": "Gotowe",
+    "fillByHandNow": "Uzupełnij ręcznie",
+    "title": "Paragon",
+    "notFound": "Nie znaleziono w tej przestrzeni roboczej",
+    "backToReceipts": "Wróć do paragonów"
   }
 }
