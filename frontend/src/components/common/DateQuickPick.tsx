@@ -17,6 +17,8 @@ interface Props {
   onChange: (value: string) => void
   /** Disable the whole control, segments and calendar alike. */
   disabled?: boolean
+  /** Ids of elements that describe the control, read after its label. */
+  'aria-describedby'?: string
   /** Layout pass-through onto the control row. */
   className?: string
 }
@@ -34,7 +36,7 @@ interface Props {
  * calendar - accepted, not worked around. While the calendar is open the
  * popup's day buttons are the next tab stops after the segments.
  */
-export default function DateQuickPick({ value, onChange, disabled = false, className }: Props) {
+export default function DateQuickPick({ value, onChange, disabled = false, 'aria-describedby': ariaDescribedBy, className }: Props) {
   const { t } = useTranslation('common')
   const [pickerOpen, setPickerOpen] = useState(false)
 
@@ -83,6 +85,7 @@ export default function DateQuickPick({ value, onChange, disabled = false, class
         onChange={handleChange}
         disabled={disabled}
         aria-label={t('dateQuickPick.ariaLabel')}
+        aria-describedby={ariaDescribedBy}
         options={[
           { value: todayIso, label: t('dateQuickPick.today') },
           { value: yesterdayIso, label: t('dateQuickPick.yesterday') },

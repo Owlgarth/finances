@@ -29,6 +29,8 @@ export interface SelectProps<T extends string | number> {
   placeholder?: string
   /** Accessible label; required when no visible `<label htmlFor>` is associated. */
   'aria-label'?: string
+  /** Ids of elements that describe the trigger, read after its label. */
+  'aria-describedby'?: string
   /** Associates a visible `<label htmlFor={id}>` with the trigger button. */
   id?: string
   /** Disable the trigger (e.g. category select before a period is chosen). */
@@ -51,6 +53,7 @@ export default function Select<T extends string | number>({
   options,
   placeholder,
   'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedBy,
   id,
   disabled = false,
   mono = false,
@@ -120,6 +123,7 @@ export default function Select<T extends string | number>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
         aria-disabled={disabled || undefined}
         aria-activedescendant={open && !isMobile && highlightedIndex >= 0 ? optionId(highlightedIndex) : undefined}
         disabled={disabled}

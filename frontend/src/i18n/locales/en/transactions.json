@@ -294,6 +294,25 @@
     "notice": {
       "ready": "A receipt is ready to check.",
       "check": "Check"
+    },
+    "warnings": {
+      "currencyInferred": "The currency was not printed on the receipt. It was guessed from a symbol or the locale.",
+      "totalMissing": "No total was found on the receipt. Enter the amount.",
+      "totalMismatch": "The line items add up to a different amount than the receipt total.",
+      "itemMathMismatch": "On some line, quantity times unit price does not match the line total.",
+      "partiallyReadable": "Part of the receipt was unreadable. Some items may be missing.",
+      "multiPageMerged": "This was a multi-page document. Its pages were read as one receipt.",
+      "discountLinesFolded": "Discount and deposit lines were folded into the items next to them.",
+      "totalNotInSource": "The total was not found in the receipt text. Check it against the photo.",
+      "ocrUnavailable": "The text of this receipt could not be recognized. The values come from the photo alone."
+    },
+    "check": {
+      "checkThis": "Check this",
+      "correct": "It is correct",
+      "lowConfidence": "This value was hard to read.",
+      "wholeReceipt": "The whole receipt",
+      "summaryRead": "Read",
+      "summaryToCheck": "To check"
     }
   }
 }

@@ -300,6 +300,25 @@
     "notice": {
       "ready": "Paragon został odczytany. Jest gotowy do sprawdzenia.",
       "check": "Sprawdź"
+    },
+    "warnings": {
+      "currencyInferred": "Waluta nie była wydrukowana na paragonie. Rozpoznano ją po symbolu lub regionie.",
+      "totalMissing": "Na paragonie nie znaleziono sumy. Podaj kwotę.",
+      "totalMismatch": "Suma pozycji różni się od sumy na paragonie.",
+      "itemMathMismatch": "W którejś pozycji ilość razy cena jednostkowa nie zgadza się z sumą pozycji.",
+      "partiallyReadable": "Część paragonu była nieczytelna. Niektóre pozycje mogą brakować.",
+      "multiPageMerged": "To dokument wielostronicowy. Strony odczytano jako jeden paragon.",
+      "discountLinesFolded": "Wiersze rabatów i depozytów połączono z sąsiednimi pozycjami.",
+      "totalNotInSource": "Sumy nie znaleziono w tekście paragonu. Sprawdź ją na zdjęciu.",
+      "ocrUnavailable": "Nie udało się rozpoznać tekstu tego paragonu. Wartości pochodzą tylko ze zdjęcia."
+    },
+    "check": {
+      "checkThis": "Sprawdź to",
+      "correct": "Jest poprawnie",
+      "lowConfidence": "Tę wartość trudno było odczytać.",
+      "wholeReceipt": "Cały paragon",
+      "summaryRead": "Przeczytane",
+      "summaryToCheck": "Do sprawdzenia"
     }
   }
 }
