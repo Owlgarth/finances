@@ -325,6 +325,19 @@
       "delete": "Delete receipt",
       "deleted": "Receipt deleted",
       "deleteRejected": "Could not delete - the receipt is back in the list"
+    },
+    "items": {
+      "listAria": "Items on this receipt",
+      "subtotalsAria": "Subtotal per category",
+      "addedUp": "Items add up to the total",
+      "short": "Items are {{amount}} short of the total",
+      "over": "Items are {{amount}} over the total",
+      "remainderOffer": "Put the difference on an Other line",
+      "saveTotalOnly": "Save the total only, without items",
+      "withoutItemsNote": "The items are left out of this transaction.",
+      "includeItems": "Include the items",
+      "fromItems_one": "{{count}} category, from the items",
+      "fromItems_other": "{{count}} categories, from the items"
     }
   }
 }

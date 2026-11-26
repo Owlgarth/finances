@@ -1,6 +1,7 @@
 import type { Category, ParsedReceipt, ReceiptSuggestions, TransactionItemInput } from '../types'
 import type { Row } from '../components/transactions/TransactionItemsList'
 import type { TransactionFormInitialValues } from '../hooks/useTransactionForm'
+import { sumAmounts, subtractAmounts } from './format'
 
 // Below this confidence a read value needs a person to check it (parser contract v1).
 export const RECEIPT_LOW_CONFIDENCE = 0.7
@@ -227,4 +228,118 @@ export function mapReceiptToSeed(
       toCheck: countValuesToCheck(result),
     },
   }
+}
+
+// ---- The check screen's items card ----
+
+/** A typed money string in the wire's plain decimal shape, or null for
+ *  anything else (empty, mid-edit, grouped, e-notation). The exact helpers in
+ *  format.ts hand their input to BigInt, which throws on such strings. */
+const plainAmount = (value: string): string | null => (/^-?(\d+(\.\d*)?|\.\d+)$/.test(value) ? value : null)
+
+const isNamed = (row: Row): boolean => row.name.trim() !== ''
+
+/** One category's share of the saved items. A null categoryId is the share of
+ *  the rows that inherit the transaction's category. */
+export interface CategorySubtotal {
+  categoryId: number | null
+  amount: string
+}
+
+export interface ItemsReconciliation {
+  /** Null when the sums cannot be exact, so that a footer shows no money
+   *  rather than an approximation: a named row has no line total in the plain
+   *  decimal shape (the server then prices it as quantity x unit price, for
+   *  which there is no exact helper), the total is not an amount, or no row
+   *  is named. */
+  totals: {
+    /** One per effective category (the row's own, else the transaction's),
+     *  in first-appearance order. */
+    subtotals: CategorySubtotal[]
+    itemsTotal: string
+    /** The total minus the items. Positive: they are short of it and the
+     *  server adds a remainder row. '0.00': they add up. A leading minus:
+     *  they exceed it and the server refuses the save. */
+    difference: string
+  } | null
+  /** Distinct effective categories among the named rows. Above one, the items
+   *  carry the categorization. */
+  categoryCount: number
+}
+
+/**
+ * Exact money summary of the rows that will be saved (the named ones, the
+ * ones rowsToItems keeps), in 2-decimal strings from sumAmounts and
+ * subtractAmounts. The total compares by magnitude, as the items list does.
+ *
+ * Worked examples (docblock examples are the contract - the frontend has no
+ * test runner, so they are the review reference; keep them in sync if the
+ * behavior ever changes). Each `row(x)` is a named row whose line total is x
+ * and whose category is null:
+ *   the fixture rows ['4.97', '15.98', '7.81', '14.69'] against
+ *     '48.60' give totals { subtotals: [{ categoryId: null, amount: '43.45' }],
+ *     itemsTotal: '43.45', difference: '5.15' } and categoryCount 1
+ *   reconcileItems([row('10.00'), row('15.98'), row('7.81'), row('14.69')], '48.60').totals.difference === '0.12'
+ *   reconcileItems([row('6.00'), row('5.00')], '10.00').totals.difference === '-1.00'
+ *   reconcileItems([row('0.10'), row('0.20')], '0.30').totals.difference === '0.00'
+ *   reconcileItems([row('123456789012345.67'), row('0.33')], '1.00').totals.itemsTotal === '123456789012346.00'
+ *   reconcileItems([row(''), row('5.00')], '10.00').totals === null
+ *   reconcileItems([row('5.00')], 'abc').totals === null
+ *   reconcileItems([row('5.00')], '-10.00').totals.difference === '5.00'
+ *   rows [row('10.00') with categoryId 3, row('5.00'), row('2.00')] against
+ *     '17.00' with inheritCategoryId 7 give subtotals
+ *     [{ categoryId: 3, amount: '10.00' }, { categoryId: 7, amount: '7.00' }]
+ *   a nameless row is not saved: rows [{ ...row('99.00'), name: ' ' }, row('5.00')]
+ *     against '5.00' give difference '0.00' and categoryCount 1
+ */
+export function reconcileItems(rows: Row[], total: string, inheritCategoryId: number | null = null): ItemsReconciliation {
+  const saved = rows.filter(isNamed)
+  const categoryCount = new Set(saved.map((row) => row.categoryId ?? inheritCategoryId)).size
+  const priced: Array<{ categoryId: number | null; amount: string }> = []
+  for (const row of saved) {
+    const amount = plainAmount(row.line_total)
+    if (amount === null) return { totals: null, categoryCount }
+    priced.push({ categoryId: row.categoryId ?? inheritCategoryId, amount })
+  }
+  const plainTotal = plainAmount(total.startsWith('-') ? total.slice(1) : total)
+  if (priced.length === 0 || plainTotal === null) return { totals: null, categoryCount }
+  const amountsByCategory = new Map<number | null, string[]>()
+  for (const entry of priced) {
+    amountsByCategory.set(entry.categoryId, [...(amountsByCategory.get(entry.categoryId) ?? []), entry.amount])
+  }
+  const itemsTotal = sumAmounts(priced.map((entry) => entry.amount))
+  return {
+    totals: {
+      subtotals: [...amountsByCategory].map(([categoryId, amounts]) => ({ categoryId, amount: sumAmounts(amounts) })),
+      itemsTotal,
+      difference: subtractAmounts(plainTotal, itemsTotal),
+    },
+    categoryCount,
+  }
+}
+
+/**
+ * The rows with every explicit category the transaction cannot carry dropped to
+ * inherit, so that a save is never refused for one. While the transaction has
+ * a category and its budget's categories have not arrived (the list is empty)
+ * nothing is judged: a seeded suggestion is not dropped before it can be
+ * checked. The same array comes back when nothing changes, so a caller can
+ * compare identity.
+ *
+ * Worked examples (a row is its categoryId):
+ *   rows [3], transaction 5, options [5, 3]  -> the same array
+ *   rows [3], transaction 5, options [5]     -> a new array of [null]
+ *   rows [3], transaction 5, options []      -> the same array
+ *   rows [3], transaction null, options [3]  -> a new array of [null]
+ */
+export function dropInvalidRowCategories(
+  rows: Row[],
+  transactionCategoryId: number | null,
+  categoryOptions: ReadonlyArray<{ value: number }>,
+): Row[] {
+  if (transactionCategoryId !== null && categoryOptions.length === 0) return rows
+  const invalid = (row: Row): boolean =>
+    row.categoryId != null &&
+    (transactionCategoryId === null || !categoryOptions.some((option) => option.value === row.categoryId))
+  return rows.some(invalid) ? rows.map((row) => (invalid(row) ? { ...row, categoryId: null } : row)) : rows
 }

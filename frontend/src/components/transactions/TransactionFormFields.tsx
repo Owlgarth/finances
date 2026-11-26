@@ -94,6 +94,14 @@ interface Props {
   /** Hides the balance-adjustment switch, for a host whose record can only
    *  be an expense or an income. */
   hideAdjustment?: boolean
+  /** Leaves out the line-items editor in More details: a host that renders
+   *  its own editor from the same rows passes it, so one rows state never
+   *  drives two editors and More details does not open for the rows. */
+  hideItems?: boolean
+  /** Renders in the Category grid cell in place of the Select, label and
+   *  cell untouched: a host whose items carry the categorization passes a
+   *  button that leads to them. Absent, the Select stays. */
+  categoryControl?: ReactNode
 }
 
 export default function TransactionFormFields({
@@ -104,6 +112,8 @@ export default function TransactionFormFields({
   wrapField,
   fieldDescribedBy,
   hideAdjustment = false,
+  hideItems = false,
+  categoryControl,
 }: Props) {
   const { t } = useTranslation('transactions')
   const isTouch = useIsTouch()
@@ -128,7 +138,7 @@ export default function TransactionFormFields({
   const [userClosed, setUserClosed] = useState(false)
   const hasInsideValues =
     form.note !== '' ||
-    form.pendingRows.length > 0 ||
+    (!hideItems && form.pendingRows.length > 0) ||
     form.otherCurrency ||
     adjustmentOn
   const moreOpen = (userOpened || hasInsideValues) && !userClosed
@@ -426,18 +436,20 @@ export default function TransactionFormFields({
             FORM_KEYS.category,
             <div>
               <label className={labelClass}>{t('form.categoryLabel')}</label>
-              <Select
-                value={form.categoryId}
-                onChange={(v) => {
-                  form.markPrefillTouched('category')
-                  form.setCategoryId(v)
-                }}
-                options={form.categoryOptions}
-                placeholder={t('form.uncategorized')}
-                aria-label={t('form.categoryAria')}
-                disabled={!form.budgetId}
-                className="w-full"
-              />
+              {categoryControl ?? (
+                <Select
+                  value={form.categoryId}
+                  onChange={(v) => {
+                    form.markPrefillTouched('category')
+                    form.setCategoryId(v)
+                  }}
+                  options={form.categoryOptions}
+                  placeholder={t('form.uncategorized')}
+                  aria-label={t('form.categoryAria')}
+                  disabled={!form.budgetId}
+                  className="w-full"
+                />
+              )}
             </div>,
           )}
       </div>
@@ -495,8 +507,9 @@ export default function TransactionFormFields({
 
           {/* Line items - create/copy mode only (edit has its own tab).
               Hidden for adjustments; rows stay in state, the payload gate is
-              hook-side. */}
-          {form.mode !== 'edit' && !adjustmentOn && (
+              hook-side. A hideItems host renders its own editor from the
+              same rows. */}
+          {!hideItems && form.mode !== 'edit' && !adjustmentOn && (
             wrap(
               FORM_KEYS.items,
               <TransactionItemsList

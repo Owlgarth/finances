@@ -333,6 +333,21 @@
       "delete": "Usuń paragon",
       "deleted": "Paragon usunięty",
       "deleteRejected": "Nie udało się usunąć - paragon wrócił na listę"
+    },
+    "items": {
+      "listAria": "Pozycje z tego paragonu",
+      "subtotalsAria": "Suma częściowa według kategorii",
+      "addedUp": "Pozycje sumują się do kwoty",
+      "short": "Pozycjom brakuje {{amount}} do kwoty",
+      "over": "Pozycje przewyższają kwotę o {{amount}}",
+      "remainderOffer": "Przypisz różnicę do pozycji Inne",
+      "saveTotalOnly": "Zapisz tylko kwotę, bez pozycji",
+      "withoutItemsNote": "Pozycje nie trafią do tej transakcji.",
+      "includeItems": "Uwzględnij pozycje",
+      "fromItems_one": "{{count}} kategoria, z pozycji",
+      "fromItems_few": "{{count}} kategorie, z pozycji",
+      "fromItems_many": "{{count}} kategorii, z pozycji",
+      "fromItems_other": "{{count}} kategorii, z pozycji"
     }
   }
 }

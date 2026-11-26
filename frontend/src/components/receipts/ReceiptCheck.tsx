@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -14,16 +14,24 @@ import { destructiveButtonClass, primaryButtonClass, secondaryButtonClass } from
 import { formatAmount, formatFullDate } from '../../utils/format'
 import CheckField from './CheckField'
 import ReceiptImage from './ReceiptImage'
+import ReceiptItems, { ItemsCategoryButton } from './ReceiptItems'
 import {
+  RECEIPT_LOW_CONFIDENCE,
+  dropInvalidRowCategories,
   isLowRead,
   liveSummary,
   mapReceiptToSeed,
+  reconcileItems,
   type FieldSource,
   type ReadField,
   type SeedCategory,
   type SeedField,
 } from '../../utils/receiptMapping'
-import type { ParsedReceipt, ReceiptDetail } from '../../types'
+import type { Row } from '../transactions/TransactionItemsList'
+import type { ParsedReceipt, ParsedReceiptItem, ReceiptDetail } from '../../types'
+
+const EMPTY_ITEMS: ParsedReceiptItem[] = []
+const NO_ROW_FLAGS: ReadonlySet<string> = new Set()
 
 interface Props {
   receipt: ReceiptDetail
@@ -103,10 +111,25 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   // values and knows nothing about where they came from.
   const [sources, setSources] = useState(seed.sources)
   const [receiptChecked, setReceiptChecked] = useState(false)
+  // Row ids that still carry the low-confidence flag. The ids belong to the
+  // rows the form holds, and those arrive on the hook's seeding pass, so the
+  // set is taken once, from the form's rows, on the first pass where they are
+  // this receipt's own items. (The body is keyed by receipt id, so the latch
+  // never outlives one receipt; the id travels along anyway, so a stale set
+  // can never name another receipt's rows.)
+  const [rowFlags, setRowFlags] = useState<{ receiptId: number; ids: ReadonlySet<string> } | null>(null)
+  // The category for the server's remainder row, and the rows put aside by
+  // "Save the total only": the form's rows are emptied so the confirm sends
+  // none, and these come back on "Include the items".
+  const [remainderCategoryId, setRemainderCategoryId] = useState<number | null>(null)
+  const [asideRows, setAsideRows] = useState<Row[] | null>(null)
+  const itemsRef = useRef<HTMLDivElement | null>(null)
   const form = useTransactionForm({
     open: true,
     initialValues: seed.values,
-    saveAsReceipt: { receiptId: receipt.id },
+    // Read again when submit() runs, so the confirm carries the remainder
+    // category as of that moment.
+    saveAsReceipt: { receiptId: receipt.id, remainderCategoryId },
   })
   const hintBase = useId()
   const navigate = useNavigate()
@@ -128,6 +151,41 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   // gives every receipt its own visit.
   const [duplicatesDismissed, setDuplicatesDismissed] = useState(false)
   const [savingAction, setSavingAction] = useState<'save' | 'next' | null>(null)
+
+  const readItems = receipt.result?.items ?? EMPTY_ITEMS
+
+  const formHoldsReadItems =
+    form.pendingRows.length === readItems.length &&
+    form.pendingRows.every((row, index) => row.name === readItems[index].name)
+  if ((rowFlags === null || rowFlags.receiptId !== receipt.id) && formHoldsReadItems) {
+    setRowFlags({
+      receiptId: receipt.id,
+      ids: new Set(
+        form.pendingRows
+          .filter((_, index) => readItems[index].confidence < RECEIPT_LOW_CONFIDENCE)
+          .map((row) => row.id),
+      ),
+    })
+  }
+  const flaggedRowIds = rowFlags !== null && rowFlags.receiptId === receipt.id ? rowFlags.ids : NO_ROW_FLAGS
+
+  // A row may carry only a category of the transaction category's budget, and
+  // only while the transaction has one; the remainder's category likewise. A
+  // seeded suggestion or a changed transaction category can break that and the
+  // server would refuse the whole save, so whatever cannot be carried is
+  // dropped as soon as it can be judged. Value-compare adjusts, like the
+  // hook's own category guard: each write lands on values that pass.
+  const carriableRows = dropInvalidRowCategories(form.pendingRows, form.categoryId, form.categoryOptions)
+  if (carriableRows !== form.pendingRows) form.setPendingRows(carriableRows)
+  const remainderCategoryIds = new Set(form.categoryOptions.map((option) => option.value))
+  if (
+    remainderCategoryId !== null &&
+    (form.categoryId === null || (form.categoryOptions.length > 0 && !remainderCategoryIds.has(remainderCategoryId)))
+  ) {
+    setRemainderCategoryId(null)
+  }
+  const reconciliation = reconcileItems(form.pendingRows, form.amount, form.categoryId)
+  const showItems = readItems.length > 0 || form.pendingRows.length > 0 || asideRows !== null
 
   const current: Record<Exclude<SeedField, 'items'>, string | number | null> = {
     description: form.description,
@@ -334,6 +392,34 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
     navigate('/receipts', { replace: true })
   }
 
+  // The rows leave the form in the same event as the choice, so the hook's
+  // own submit() sends no items; "Include the items" puts them back. A flag
+  // the hook never sees would change nothing on the wire.
+  const handleSaveWithoutItems = (withoutItems: boolean) => {
+    if (withoutItems) {
+      setAsideRows(form.pendingRows)
+      form.setPendingRows([])
+    } else {
+      form.setPendingRows(asideRows ?? [])
+      setAsideRows(null)
+    }
+  }
+
+  const scrollToItems = () => {
+    const card = itemsRef.current
+    if (card === null) return
+    card.scrollIntoView({ block: 'start' })
+    card.focus({ preventScroll: true })
+  }
+
+  // One row's flag goes when it was edited or the user said it is correct.
+  const checkRow = (rowId: string) =>
+    setRowFlags((current) =>
+      current === null || !current.ids.has(rowId)
+        ? current
+        : { ...current, ids: new Set([...current.ids].filter((id) => id !== rowId)) },
+    )
+
   // Phone (<sm): stacked full-width buttons - two side-by-side labels overflow
   // at 375px in the longer locales, primary last, nearest the thumb. From sm a
   // narrow pane at 1024 and up wraps the row instead of clipping it.
@@ -434,8 +520,44 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
               description: describedBy('description'),
             }}
             hideAdjustment
+            hideItems
+            categoryControl={
+              reconciliation.categoryCount > 1 ? (
+                <ItemsCategoryButton count={reconciliation.categoryCount} onClick={scrollToItems} />
+              ) : undefined
+            }
           />
         </div>
+        {/* The items card is this screen's only items editor: the fields
+            component's own editor stays hidden (hideItems), so one rows state
+            never drives two editors. Its check box carries the items-field
+            warnings; the per-row chips inside are the low-confidence reads,
+            and clearing one never clears the other. */}
+        {showItems && (
+          <CheckField
+            flag={sourceOf('items') === 'check'}
+            message={messagesFor('items').join(' ')}
+            onCorrect={() => retire('items')}
+          >
+            <ReceiptItems
+              rows={form.pendingRows}
+              onChange={form.setPendingRows}
+              flaggedRowIds={flaggedRowIds}
+              onRowChecked={checkRow}
+              total={form.amount}
+              currencyCode={form.currencyCode}
+              categoryOptions={form.categoryOptions}
+              transactionCategoryId={form.categoryId}
+              cardRef={itemsRef}
+              saveControls={{
+                remainderCategoryId,
+                onRemainderCategoryIdChange: setRemainderCategoryId,
+                saveWithoutItems: asideRows !== null,
+                onSaveWithoutItemsChange: handleSaveWithoutItems,
+              }}
+            />
+          </CheckField>
+        )}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button type="button" onClick={handleDelete} disabled={form.isSaving} className={destructiveButtonClass}>
             <Trash2 size={13} className="mr-1 inline" aria-hidden="true" /> {t('receipts.check.delete')}
