@@ -259,6 +259,17 @@
     "fillByHandNow": "Uzupełnij ręcznie",
     "title": "Paragon",
     "notFound": "Nie znaleziono w tej przestrzeni roboczej",
-    "backToReceipts": "Wróć do paragonów"
+    "backToReceipts": "Wróć do paragonów",
+    "enlarge": "Powiększ zdjęcie",
+    "openFile": "Otwórz",
+    "openFileAria": "Otwórz plik {{type}}",
+    "retryLoading": "Ponów wczytywanie zdjęcia",
+    "viewerLabel": "Widok zdjęcia. Strzałki przesuwają zdjęcie, plus i minus zmieniają skalę, R je obraca.",
+    "zoomIn": "Powiększ",
+    "zoomOut": "Pomniejsz",
+    "rotate": "Obróć",
+    "fit": "Dopasuj do ekranu",
+    "closeViewer": "Zamknij zdjęcie",
+    "readValuesIntro": "Skaner odczytał te wartości ze zdjęcia."
   }
 }

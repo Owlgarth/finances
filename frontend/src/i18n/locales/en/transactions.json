@@ -255,6 +255,17 @@
     "fillByHandNow": "Fill it in by hand now",
     "title": "Receipt",
     "notFound": "Not found in this workspace",
-    "backToReceipts": "Back to receipts"
+    "backToReceipts": "Back to receipts",
+    "enlarge": "Enlarge photo",
+    "openFile": "Open",
+    "openFileAria": "Open {{type}} file",
+    "retryLoading": "Retry loading the photo",
+    "viewerLabel": "Photo view. Arrow keys move the photo, plus and minus zoom it, R turns it.",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "rotate": "Rotate",
+    "fit": "Fit to screen",
+    "closeViewer": "Close photo",
+    "readValuesIntro": "The scanner read these values from the photo."
   }
 }
