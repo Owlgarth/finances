@@ -249,5 +249,9 @@
     "notFound": "Nie znaleziono w tej przestrzeni roboczej",
     "backToList": "Wróć do transakcji",
     "spentOf": "Wydano {{spent}} z {{planned}}"
+  },
+  "receipts": {
+    "uploadFailed": "Nie udało się przesłać {{name}}",
+    "uploadFailedReason": "Nie udało się przesłać {{name}}: {{reason}}"
   }
 }

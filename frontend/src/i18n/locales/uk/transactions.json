@@ -249,5 +249,9 @@
     "notFound": "Не знайдено в цьому робочому просторі",
     "backToList": "Назад до транзакцій",
     "spentOf": "Витрачено {{spent}} із {{planned}}"
+  },
+  "receipts": {
+    "uploadFailed": "Не вдалося завантажити {{name}}",
+    "uploadFailedReason": "Не вдалося завантажити {{name}}: {{reason}}"
   }
 }

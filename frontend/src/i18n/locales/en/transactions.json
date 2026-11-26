@@ -245,5 +245,9 @@
     "notFound": "Not found in this workspace",
     "backToList": "Back to transactions",
     "spentOf": "{{spent}} of {{planned}} spent"
+  },
+  "receipts": {
+    "uploadFailed": "Could not upload {{name}}",
+    "uploadFailedReason": "Could not upload {{name}}: {{reason}}"
   }
 }

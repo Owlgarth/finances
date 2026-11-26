@@ -194,6 +194,72 @@ export interface ExtractionConfig {
   reachable: boolean;
 }
 
+// ============= Receipts Types =============
+
+/** Synced with backend transactions/models.py ReceiptCapture.STATE_CHOICES. */
+export type ReceiptState = 'queued' | 'reading' | 'ready' | 'waiting' | 'failed' | 'saved';
+
+/** One stored receipt, open or saved. Mirrors backend transactions/schemas.py ReceiptOut. */
+export interface Receipt {
+  id: number;
+  state: ReceiptState;
+  /** Empty when none; for a failed receipt, the parser's raw message. */
+  error: string;
+  filename: string;
+  content_type: string;
+  size: number;
+  /** Full name or email of the uploader; null when that user is gone. */
+  uploader_name: string | null;
+  /** Set once the receipt became a transaction. */
+  transaction_id: number | null;
+  /** True when a transaction matching this receipt may already exist. */
+  possible_duplicate: boolean;
+  created_at: string;
+  updated_at: string | null;
+  /** The parser contract document; only a ready receipt carries it. */
+  result: ParsedReceipt | null;
+}
+
+/** Counts of the open receipts per state; saved ones are not counted. Mirrors ReceiptCountsOut. */
+export interface ReceiptCounts {
+  queued: number;
+  reading: number;
+  ready: number;
+  waiting: number;
+  failed: number;
+}
+
+/** Mirrors ReceiptListOut. */
+export interface ReceiptListResponse {
+  items: Receipt[];
+  counts: ReceiptCounts;
+}
+
+/** What the workspace's history suggests for a read receipt. Mirrors ReceiptSuggestionsOut. */
+export interface ReceiptSuggestions {
+  description: string | null;
+  category_id: number | null;
+  account_id: number | null;
+  /** Lines up with result.items by position; an entry is null when nothing is suggested. */
+  item_category_ids: Array<number | null>;
+}
+
+/** An existing transaction that may already be this purchase. Mirrors ReceiptDuplicateOut. */
+export interface ReceiptDuplicate {
+  id: number;
+  date: string;
+  description: string;
+  /** Backend Decimals cross the wire as strings. */
+  amount: string;
+}
+
+/** GET /receipts/{id}: the receipt plus what its result suggests and may duplicate. */
+export interface ReceiptDetail extends Receipt {
+  /** Null unless the receipt is ready and holds a result. */
+  suggestions: ReceiptSuggestions | null;
+  duplicates: ReceiptDuplicate[];
+}
+
 export interface Transfer {
   id: number;
   workspace_id: number;
