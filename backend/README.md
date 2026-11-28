@@ -313,7 +313,6 @@ Budget + period CRUD is admin+; categories and category-budget amounts are write
 | GET/POST/DELETE | `/api/transactions/{id}/attachments[/{aid}]` | - | List (metadata only) / upload / delete receipt attachments |
 | GET | `/api/transactions/{id}/attachments/{aid}/download` | - | Download an attachment's stored file (any member role - bytes streamed via the API; 404 `file_missing` if the stored object is gone, 503 if storage is off) |
 | GET | `/api/transactions/extraction/config` | - | Whether receipt extraction is configured |
-| POST | `/api/transactions/extraction/parse` | - | Parse a receipt without persisting (receipt-first create) |
 | POST | `/api/transactions/{id}/attachments/{aid}/extract` | - | Queue extraction for an attachment |
 | GET | `/api/transactions/{id}/attachments/{aid}/extraction` | - | Poll extraction state / result |
 

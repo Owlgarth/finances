@@ -87,13 +87,12 @@ Two role groups drive enforcement:
 |--------|:-----:|:-----:|:------:|:------:|
 | View / download attachments | ✓ | ✓ | ✓ | ✓ |
 | Upload / delete attachment | ✓ | ✓ | ✓ | ✗ |
-| Trigger extraction / parse receipt | ✓ | ✓ | ✓ | ✗ |
+| Trigger extraction | ✓ | ✓ | ✓ | ✗ |
 
-> The attachment extraction endpoints (`POST /api/transactions/extraction/parse`
-> and `POST .../attachments/{aid}/extract`) additionally require the parser to
-> be configured (`PARSER_URL`); otherwise they return `503` and the UI hides
-> them. This applies to those two endpoints only, not to the receipts queue
-> below.
+> The attachment extraction endpoint (`POST .../attachments/{aid}/extract`)
+> additionally requires the parser to be configured (`PARSER_URL`); otherwise it
+> returns `503` and the UI hides it. This applies to that endpoint only, not to
+> the receipts queue below.
 
 ### Receipts (`WRITE_ROLES`)
 

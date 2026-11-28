@@ -141,8 +141,8 @@ transfer. Transfers replace the old currency-exchange records.
 - **/new drafts**: unsaved scalar values on the create page persist per user and
   workspace (localStorage, 24-hour expiry) and restore on the next visit with a
   notice and a Discard action; a save, a discard, a logout or a workspace switch
-  clears them. Copy/repeat links bypass drafts entirely, and the receipt file, parse
-  state and line items are never drafted.
+  clears them. Copy/repeat links bypass drafts entirely, and line items are
+  never drafted.
 - The list supports account/type filters and pagination (plus a currency filter
   matching each transaction's stored own currency, hidden in single-currency
   workspaces); bulk account reassignment is available. The remembered search is
@@ -182,16 +182,21 @@ When a parser is configured (`PARSER_URL`):
   transaction's current one with **Use**, and the line items with **Replace items** or
   **Append to items**. Low-confidence values and parser warnings read as sentences under
   **Check this**, and a typed description is never overwritten by the merchant.
-- **New from receipt** parses an upload *without persisting anything*, pre-fills a new
-  transaction (total, date, merchant, items), and only creates the transaction +
-  attachment + items on confirm. Cancel leaves no residue.
-- **Account auto-select**: whenever a receipt is parsed (inline upload or receipt-first
-  create), the account is auto-selected to match the parsed `currency` - preferring the
-  per-currency **default account**, else the first account in that currency by ordering.
-  An account whose currency already matches is left untouched (a deliberate pick is
-  respected). If no account matches the currency, the selection is unchanged.
+- **Scan a receipt**: the photo is stored first (`POST /api/receipts`) and read by
+  a background job. A `ready` receipt is checked on the **check screen**, which
+  pre-fills a new transaction (merchant, date, total, items) from what was read,
+  flags low-confidence values with **Check this**; **Save** creates the transaction,
+  attachment + items (`POST /api/receipts/{id}/confirm`) and moves the photo to
+  the transaction's attachments. An unsaved receipt stays in Receipts.
+- **Suggestions**: the detail of a `ready` receipt carries `suggestions` - a
+  description and category from the latest save with the same merchant, the
+  account for the parsed `currency` (the flagged active **default account**, else
+  the workspace's only active one; with several accounts and no flag, none) and a
+  category per line item. The check screen marks a suggested category or account
+  as a suggestion.
 
-With no parser configured, every extraction affordance is hidden.
+With no parser configured, attachment extraction is hidden and a scanned receipt
+is stored as `waiting`; it can be filled in and saved by hand.
 
 ## Planned Transactions
 

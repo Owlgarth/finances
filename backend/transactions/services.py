@@ -1087,13 +1087,10 @@ class TransactionService:
         here can never lose the parsed data.
 
         This is the server-side twin of the "if blank or 'Receipt', fill from
-        parsed merchant" rule that already lives in two client-side spots:
-        `ExtractionReviewModal.merchantFillsDescription`
-        (frontend/src/components/transactions/ExtractionReviewModal.tsx, L53-56)
-        and `TransactionFormModal`'s receipt prefill, where the inline parse
-        (`parse.onSuccess`) fills only an empty description and the
-        receipt-first entry (`prefillReceipt`) seeds it at open time. All
-        three agree an intentional description is never overwritten.
+        parsed merchant" rule that the client applies when a read result is
+        used in the record's Receipt section: there too, only a blank
+        description or the old 'Receipt' placeholder is filled from the
+        parsed merchant, and an intentional description is never overwritten.
 
         Rules (idempotent — a second call is a no-op):
         - Items are created only when the transaction currently has zero USER
