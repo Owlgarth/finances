@@ -338,6 +338,17 @@
       "includeItems": "Include the items",
       "fromItems_one": "{{count}} category, from the items",
       "fromItems_other": "{{count}} categories, from the items"
+    },
+    "manual": {
+      "photoSavedNote": "Your photo is saved",
+      "couldNotRead": "The scanner could not read this receipt.",
+      "retakePhoto": "Retake photo",
+      "tryAgain": "Try again",
+      "leaveForScanner": "Leave for the scanner",
+      "scannerRead": "The scanner has read this receipt",
+      "useWhatItRead": "Use what it read",
+      "keepMine": "Keep mine",
+      "retryFailed": "Could not send the receipt to the scanner again"
     }
   }
 }

@@ -348,6 +348,17 @@
       "fromItems_few": "{{count}} категорії, із позицій",
       "fromItems_many": "{{count}} категорій, із позицій",
       "fromItems_other": "{{count}} категорії, із позицій"
+    },
+    "manual": {
+      "photoSavedNote": "Ваше фото збережено",
+      "couldNotRead": "Сканер не зміг прочитати цю квитанцію.",
+      "retakePhoto": "Зняти фото заново",
+      "tryAgain": "Спробувати ще раз",
+      "leaveForScanner": "Залишити сканеру",
+      "scannerRead": "Сканер прочитав цю квитанцію",
+      "useWhatItRead": "Використати прочитане",
+      "keepMine": "Залишити мої",
+      "retryFailed": "Не вдалося надіслати квитанцію сканеру ще раз"
     }
   }
 }

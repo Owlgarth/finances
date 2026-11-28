@@ -7,9 +7,9 @@ import { useWorkspace } from '../contexts/WorkspaceContext'
 import { usePermissions } from '../hooks/usePermissions'
 import { useReceipt } from '../hooks/useReceipts'
 import PageHeader from '../components/layout/PageHeader'
-import ReceiptImage from '../components/receipts/ReceiptImage'
 import ReceiptReading from '../components/receipts/ReceiptReading'
 import ReceiptCheck from '../components/receipts/ReceiptCheck'
+import ReceiptManual from '../components/receipts/ReceiptManual'
 import { secondaryButtonClass } from '../components/common/formStyles'
 
 /** What the page can show, and the heading each view carries. */
@@ -37,16 +37,6 @@ function viewForState(state: ReceiptState | undefined): ReceiptView | null {
   }
 }
 
-/** The heading of a receipt state over its photo. */
-function BareView({ title, receiptId }: { title: string; receiptId: number }) {
-  return (
-    <>
-      <PageHeader title={title} backTo="/receipts" />
-      <ReceiptImage receiptId={receiptId} mode="strip" />
-    </>
-  )
-}
-
 export default function ReceiptPage() {
   const { t } = useTranslation('transactions')
   const { id: idParam } = useParams<{ id: string }>()
@@ -61,7 +51,10 @@ export default function ReceiptPage() {
   // Which receipt the user asked to fill in by hand. Derived, not latched, so
   // it can never leak onto another receipt visited through the same route.
   const [handEntryFor, setHandEntryFor] = useState<number | null>(null)
-  const handEntry = receipt !== undefined && handEntryFor === receipt.id
+  // The receipt whose hand entry gave way to its check screen: nothing typed
+  // was left to hold when the read arrived, or the user chose the read values.
+  const [releasedFor, setReleasedFor] = useState<number | null>(null)
+  const handEntry = receipt !== undefined && handEntryFor === receipt.id && releasedFor !== receipt.id
   const view = stateView === null ? null : handEntry ? 'manual' : stateView
   const title = view === null ? t('receipts.title') : t(VIEW_TITLE[view])
 
@@ -119,6 +112,12 @@ export default function ReceiptPage() {
     )
   }
 
+  // Hand entry is kept for the receipt it opened on, whether the state called
+  // for it or the user asked: a read that ends while the user is typing must
+  // not swap the form for another view. The write lands on a value that
+  // disproves its own guard, so it cannot loop.
+  if (view === 'manual' && receipt !== undefined && handEntryFor !== receipt.id) setHandEntryFor(receipt.id)
+
   return (
     <div ref={rootRef} className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       {/* Announces a change of view once: its text changes with the view. */}
@@ -133,7 +132,7 @@ export default function ReceiptPage() {
         ) : view === 'check' ? (
           <ReceiptCheck key={receipt.id} receipt={receipt} onSaved={() => setSavedHereFor(receipt.id)} />
         ) : (
-          <BareView title={title} receiptId={receipt.id} />
+          <ReceiptManual key={receipt.id} receipt={receipt} onShowCheck={() => setReleasedFor(receipt.id)} />
         )
       ) : (
         <>
