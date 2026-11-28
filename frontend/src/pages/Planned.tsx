@@ -1313,6 +1313,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
         <ListTotalsStrip
           caption={t('totals.caption', { count: data?.total ?? 0 })}
           items={totalsData?.totals ?? []}
+          groupLabel={(group) => group}
           tone={() => 'neutral'}
           isLoading={totalsIsLoading}
         />

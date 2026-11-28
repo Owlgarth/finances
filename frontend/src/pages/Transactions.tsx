@@ -988,6 +988,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         <ListTotalsStrip
           caption={t('totals.caption', { count: data?.total ?? 0 })}
           items={totalsData?.totals ?? []}
+          groupLabel={(group) => typeOptions.find((o) => o.value === group)?.label ?? group}
           tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           help={t('totals.help')}
           isLoading={totalsIsLoading || pendingId != null}
