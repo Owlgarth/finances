@@ -1,10 +1,12 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ChevronRight, Loader2, Trash2 } from 'lucide-react'
+import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useReceiptDeferredDelete } from '../../hooks/useDeferredDelete'
+import { hasActiveOverlay } from '../../hooks/useOverlay'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useReceiptsList } from '../../hooks/useReceipts'
 import { useEnabledCurrencies, useWorkspaceCategories } from '../../hooks/useDomain'
@@ -16,6 +18,7 @@ import { formatAmount, formatFullDate } from '../../utils/format'
 import CheckField from './CheckField'
 import ReceiptImage from './ReceiptImage'
 import ReceiptItems, { ItemsCategoryButton } from './ReceiptItems'
+import { useReceiptPaneGuard } from './ReceiptPaneGuardContext'
 import {
   RECEIPT_LOW_CONFIDENCE,
   dropInvalidRowCategories,
@@ -33,6 +36,9 @@ import type { ParsedReceipt, ParsedReceiptItem, ReceiptDetail } from '../../type
 
 const EMPTY_ITEMS: ParsedReceiptItem[] = []
 const NO_ROW_FLAGS: ReadonlySet<string> = new Set()
+// Input types whose Enter means "commit the form". A textarea makes a new line,
+// and a non-input target (a button, the document) keeps its own behaviour.
+const ENTER_SAVES = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number'])
 
 interface Props {
   receipt: ReceiptDetail
@@ -64,12 +70,37 @@ const WRAPPER_FIELDS = {
   category: [],
 } satisfies Record<TransactionFormKey, readonly ReadField[]>
 
-/** The check screen's shell: the title row, the back action and the footer slot. */
-function ReceiptCheckShell({ footer, children }: { footer?: ReactNode; children: ReactNode }) {
-  const { t } = useTranslation('transactions')
+/** Leaving a receipt goes to the list. Beside the queue, where a receipt is always open,
+ *  the entry is replaced, so Back returns to the list and never walks the receipts. */
+function useLeaveReceipt() {
   const navigate = useNavigate()
+  const { isDesktop } = useBreakpoint()
+  return () => navigate('/receipts', { replace: isDesktop })
+}
+
+/** The check screen's close action. In the three-pane host the form's unsaved edits are
+ *  known to the host's guard, so the leave asks first; on the full page there is no guard
+ *  and it goes straight to the list. One definition serves the shell's back action and
+ *  the form's Escape. */
+function useGuardedClose() {
+  const leave = useLeaveReceipt()
+  const paneGuard = useReceiptPaneGuard()
+  return () => (paneGuard ? paneGuard.requestLeave(leave) : leave())
+}
+
+/** The check screen's shell: the title row, the back action and the footer slot. */
+function ReceiptCheckShell({
+  onClose,
+  footer,
+  children,
+}: {
+  onClose: () => void
+  footer?: ReactNode
+  children: ReactNode
+}) {
+  const { t } = useTranslation('transactions')
   return (
-    <FormPage title={t('receipts.stepReady')} onClose={() => navigate('/receipts')} footer={footer}>
+    <FormPage title={t('receipts.stepReady')} onClose={onClose} footer={footer}>
       {children}
     </FormPage>
   )
@@ -82,6 +113,8 @@ export default function ReceiptCheck({ receipt, onSaved }: Props) {
   const categoryList = categories.data
   const result = receipt.result
   const enabledCurrencyCodes = useMemo(() => currencyList?.map((c) => c.code) ?? [], [currencyList])
+  const { isDesktop } = useBreakpoint()
+  const handleClose = useGuardedClose()
   // The enabled currencies decide which read currency the form can book, and the
   // categories where a suggested category lands. The form hook reads its seed on
   // the seeding pass only, so the form mounts once, with the final seed in hand.
@@ -97,8 +130,9 @@ export default function ReceiptCheck({ receipt, onSaved }: Props) {
   // creates it.
   const [footerHost, setFooterHost] = useState<HTMLDivElement | null>(null)
   return (
-    <ReceiptCheckShell footer={formReady ? <div ref={setFooterHost} /> : undefined}>
-      <ReceiptImage receiptId={receipt.id} mode="strip" />
+    <ReceiptCheckShell onClose={handleClose} footer={formReady ? <div ref={setFooterHost} /> : undefined}>
+      {/* The photo is the photo pane's at 1024 and up: a strip below it, its own pane there. */}
+      {!isDesktop && <ReceiptImage receiptId={receipt.id} mode="strip" />}
       {formReady && (
         <ReceiptCheckBody
           key={receipt.id}
@@ -433,6 +467,65 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
         : { ...current, ids: new Set([...current.ids].filter((id) => id !== rowId)) },
     )
 
+  const { isDesktop } = useBreakpoint()
+  const paneGuard = useReceiptPaneGuard()
+  const rootRef = useRef<HTMLDivElement>(null)
+  const handleClose = useGuardedClose()
+
+  // In the three-pane host the form reports its unsaved edits, so that every way out of the
+  // pane can ask first. The report clears with the form. On the full page there is no guard.
+  useEffect(() => {
+    paneGuard?.setDirty(form.isDirty)
+    return () => paneGuard?.setDirty(false)
+  }, [paneGuard, form.isDirty])
+
+  // Latest-value ref (DetailPanel's pattern): the listener registers once and always
+  // calls the current handlers and reads the current pending state. No deps array on
+  // purpose: the mirror is refreshed after every render.
+  const paneKeysRef = useRef({
+    saveAndNext: handleSaveAndNext,
+    leave: handleClose,
+    pending: savingAction !== null || form.isSaving,
+  })
+  useEffect(() => {
+    paneKeysRef.current = {
+      saveAndNext: handleSaveAndNext,
+      leave: handleClose,
+      pending: savingAction !== null || form.isSaving,
+    }
+  })
+
+  useEffect(() => {
+    if (!isDesktop) return
+    const handleKeydown = (e: KeyboardEvent) => {
+      // An open overlay owns the key, and a control that consumed it keeps it: the date
+      // picker, an open item row, a menu.
+      if (e.defaultPrevented || hasActiveOverlay()) return
+      if (e.key === 'Escape') {
+        paneKeysRef.current.leave()
+        return
+      }
+      if (e.key !== 'Enter' || e.isComposing || e.repeat) return
+      const target = e.target
+      if (!(target instanceof HTMLInputElement) || !rootRef.current?.contains(target)) return
+      // A textarea makes a new line, the description picks a suggestion, a button is
+      // pressed, and an input inside an open sub-form (an item row, More details) keeps
+      // its Enter: none of them saves.
+      if (
+        !ENTER_SAVES.has(target.type) ||
+        target.readOnly ||
+        target.getAttribute('role') === 'combobox' ||
+        target.closest('[role="region"]') !== null
+      ) {
+        return
+      }
+      e.preventDefault()
+      if (!paneKeysRef.current.pending) void paneKeysRef.current.saveAndNext()
+    }
+    document.addEventListener('keydown', handleKeydown)
+    return () => document.removeEventListener('keydown', handleKeydown)
+  }, [isDesktop])
+
   // Phone (<sm): stacked full-width buttons - two side-by-side labels overflow
   // at 375px in the longer locales, primary last, nearest the thumb. From sm a
   // narrow pane at 1024 and up wraps the row instead of clipping it.
@@ -474,7 +567,7 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   )
 
   return (
-    <>
+    <div ref={rootRef}>
       {footerHost !== null && createPortal(footer, footerHost)}
       <div className="flex flex-col gap-4 pt-4 max-sm:px-4 max-sm:pb-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
@@ -534,6 +627,7 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
             }}
             hideAdjustment
             hideItems
+            focusAmountOnMount={!isDesktop}
             categoryControl={
               reconciliation.categoryCount > 1 ? (
                 <ItemsCategoryButton count={reconciliation.categoryCount} onClick={scrollToItems} />
@@ -577,6 +671,6 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
           </button>
         </div>
       </div>
-    </>
+    </div>
   )
 }

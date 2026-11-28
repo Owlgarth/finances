@@ -10,6 +10,7 @@ import { useAccounts, useBudgets, useEnabledCurrencies } from '../../hooks/useDo
 import { useReceiptDeferredDelete } from '../../hooks/useDeferredDelete'
 import { useRetryReceipt, useUploadReceipts } from '../../hooks/useReceipts'
 import { useTransactionForm } from '../../hooks/useTransactionForm'
+import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { RECEIPT_FILE_ACCEPT } from '../../utils/attachments'
 import { getApiErrorMessage } from '../../utils/errors'
 import FormPage from '../layout/FormPage'
@@ -82,6 +83,7 @@ export default function ReceiptManual({ receipt, onShowCheck }: Props) {
 function ManualForm({ receipt, onShowCheck, footerHost }: FormProps) {
   const { t } = useTranslation('transactions')
   const navigate = useNavigate()
+  const { isDesktop } = useBreakpoint()
   const txForm = useTransactionForm({
     open: true,
     // The server takes a hand-entered transaction from every open state.
@@ -254,7 +256,7 @@ function ManualForm({ receipt, onShowCheck, footerHost }: FormProps) {
         </div>
       )}
       <div className="space-y-4">
-        <TransactionFormFields key={txForm.sessionKey} form={txForm} hideAdjustment />
+        <TransactionFormFields key={txForm.sessionKey} form={txForm} hideAdjustment focusAmountOnMount={!isDesktop} />
       </div>
       {/* In the tree from the start, so the sentence arriving is what gets
           announced, once. Nothing here ever moves focus. */}

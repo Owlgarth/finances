@@ -349,6 +349,10 @@
       "useWhatItRead": "Use what it read",
       "keepMine": "Keep mine",
       "retryFailed": "Could not send the receipt to the scanner again"
+    },
+    "queue": {
+      "label": "Queue",
+      "nextReceipt": "Checking the next receipt."
     }
   }
 }

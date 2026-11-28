@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import type { MouseEvent as ReactMouseEvent } from 'react'
 import { format, parseISO } from 'date-fns'
 import type { Locale } from 'date-fns/locale'
 import { User } from 'lucide-react'
@@ -26,6 +27,10 @@ interface ReceiptRowProps {
   receipt: Receipt
   /** True for the receipt the route shows: a left rule and a tinted background. */
   selected?: boolean
+  /** Opens the receipt through the host instead of the link's own navigation: the queue at
+   *  1024 and up, where every selection replaces the entry and passes the host's leave
+   *  guard. A click with a modifier key keeps the browser's own behaviour. */
+  onOpen?: (receipt: Receipt) => void
 }
 
 // The date part follows formatFullDate's two styles; the time is added because a queue
@@ -38,11 +43,19 @@ function formatCapturedAt(iso: string, locale: Locale): string {
 /** One row of the receipts list: a link to the receipt's page. Two lines: what to do
  *  with the receipt and its total, then what is known about it - the merchant, the
  *  capture time and who uploaded it. */
-export default function ReceiptRow({ receipt, selected = false }: ReceiptRowProps) {
+export default function ReceiptRow({ receipt, selected = false, onOpen }: ReceiptRowProps) {
   const { t } = useTranslation('transactions')
   const { language } = useLanguage()
   const locale = getDateLocale(language)
   const { result } = receipt
+
+  // A plain click on a queue row goes through the host. A click with a modifier key is the
+  // browser's own (a new tab, a new window) and is left alone.
+  const openThroughHost = (e: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    onOpen?.(receipt)
+  }
 
   let headline: string
   if (receipt.state === 'ready' || receipt.state === 'saved') {
@@ -63,6 +76,7 @@ export default function ReceiptRow({ receipt, selected = false }: ReceiptRowProp
       <Link
         to={`/receipts/${receipt.id}`}
         aria-current={selected ? 'true' : undefined}
+        onClick={onOpen ? openThroughHost : undefined}
         className={selected ? ROW_SELECTED : ROW_UNSELECTED}
       >
         <span className="flex items-center justify-between gap-3 min-w-0">

@@ -102,6 +102,11 @@ interface Props {
    *  cell untouched: a host whose items carry the categorization passes a
    *  button that leads to them. Absent, the Select stays. */
   categoryControl?: ReactNode
+  /** False leaves the amount input without its per-open autoFocus: a host
+   *  that keeps the focus somewhere else while the form arrives late (the
+   *  receipt queue's selected row at 1024+) passes it. True, the amount
+   *  input takes the focus on mount at non-touch widths, as before. */
+  focusAmountOnMount?: boolean
 }
 
 export default function TransactionFormFields({
@@ -114,6 +119,7 @@ export default function TransactionFormFields({
   hideAdjustment = false,
   hideItems = false,
   categoryControl,
+  focusAmountOnMount = true,
 }: Props) {
   const { t } = useTranslation('transactions')
   const isTouch = useIsTouch()
@@ -326,7 +332,7 @@ export default function TransactionFormFields({
               }}
               error={amountError}
               hint={lastAmountHint}
-              autoFocus={!isTouch}
+              autoFocus={!isTouch && focusAmountOnMount}
               onBlur={() => markTouched('amount')}
               aria-describedby={describedBy.amount}
             />,

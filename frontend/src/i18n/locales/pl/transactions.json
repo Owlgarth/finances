@@ -359,6 +359,10 @@
       "useWhatItRead": "Użyj tego, co odczytał",
       "keepMine": "Zostaw moje",
       "retryFailed": "Nie udało się wysłać paragonu ponownie do skanera"
+    },
+    "queue": {
+      "label": "Kolejka",
+      "nextReceipt": "Sprawdzanie następnego paragonu."
     }
   }
 }

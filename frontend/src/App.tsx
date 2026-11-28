@@ -86,6 +86,14 @@ function RecurringRuleRoute() {
   return isDesktop ? <Planned /> : <RecurringRulePage />
 }
 
+/** The receipt's host follows the tier: at 1024+ the receipts page shows the
+ *  receipt in three panes (it reads :id itself, so both receipt routes
+ *  render <ReceiptsPage />), below 1024 the receipt is a full page. */
+function ReceiptRecordRoute() {
+  const { isDesktop } = useBreakpoint()
+  return isDesktop ? <ReceiptsPage /> : <ReceiptPage />
+}
+
 function AppContent() {
   return (
     <MainLayout>
@@ -108,7 +116,7 @@ function AppContent() {
         <Route path="/transfers/:id" element={<TransferRecordRoute />} />
         <Route path="/new" element={<NewTransactionPage />} />
         <Route path="/receipts" element={<ReceiptsPage />} />
-        <Route path="/receipts/:id" element={<ReceiptPage />} />
+        <Route path="/receipts/:id" element={<ReceiptRecordRoute />} />
         <Route path="/members" element={<WorkspaceMembersPage />} />
         <Route path="/bookmarks" element={<BookmarksPage />} />
         <Route path="/settings" element={<ProfilePage />} />
