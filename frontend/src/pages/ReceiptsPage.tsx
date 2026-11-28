@@ -11,6 +11,7 @@ import { useReceipt, useReceiptsList } from '../hooks/useReceipts'
 import { useBreakpoint } from '../hooks/useBreakpoint'
 import PageHeader from '../components/layout/PageHeader'
 import ScanReceiptButton from '../components/receipts/ScanReceiptButton'
+import DropUploadZone from '../components/receipts/DropUploadZone'
 import ReceiptRow from '../components/receipts/ReceiptRow'
 import ReceiptImage from '../components/receipts/ReceiptImage'
 import ReceiptFormHost from '../components/receipts/ReceiptFormHost'
@@ -159,51 +160,59 @@ export default function ReceiptsPage() {
     paneGuard.requestLeave(target)
   }
 
+  // A dropped batch opens its first stored receipt through the same guarded
+  // selection a queue row uses; when every file failed there is nothing to open.
+  const handleDropped = (receipts: Receipt[]) => {
+    if (receipts[0]) selectReceipt(receipts[0])
+  }
+
   return (
-    <div className={threePane ? 'p-6 max-sm:p-0' : 'p-6 max-sm:p-0 max-w-5xl mx-auto'}>
-      <PageHeader title={t('receipts.list.title')} actions={<ScanReceiptButton />} showAccountActions />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4">
-        <ScannerChip loaded={extractionLoaded} enabled={extractionEnabled} reachable={extractionReachable} />
-        <p className="text-xs text-text-muted">{t('receipts.list.retention')}</p>
+    <DropUploadZone onUploaded={handleDropped}>
+      <div className={threePane ? 'p-6 max-sm:p-0' : 'p-6 max-sm:p-0 max-w-5xl mx-auto'}>
+        <PageHeader title={t('receipts.list.title')} actions={<ScanReceiptButton />} showAccountActions />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4">
+          <ScannerChip loaded={extractionLoaded} enabled={extractionEnabled} reachable={extractionReachable} />
+          <p className="text-xs text-text-muted">{t('receipts.list.retention')}</p>
+        </div>
+        {threePane && routeId !== null ? (
+          <ReceiptPaneGuardContext.Provider value={paneGuard}>
+            <ReceiptQueueMenu groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
+            <div className="flex gap-6">
+              <ReceiptQueueColumn groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
+              <ReceiptPanes receiptId={routeId} />
+            </div>
+            <ConfirmDialog
+              isOpen={pendingLeave !== null}
+              title={t('unsavedChanges.title')}
+              message={t('unsavedChanges.message')}
+              confirmLabel={t('unsavedChanges.discard')}
+              destructive
+              onConfirm={() => {
+                const target = pendingLeave?.target ?? null
+                setPendingLeave(null)
+                target?.()
+              }}
+              onCancel={() => setPendingLeave(null)}
+            />
+          </ReceiptPaneGuardContext.Provider>
+        ) : list.data && items.length > 0 ? (
+          groups.map((group) => (
+            <section key={group.labelKey} className="mb-4">
+              <h2 className="font-mono text-[10px] font-medium uppercase tracking-wider text-text-muted mb-1">
+                {t(group.labelKey, { count: group.items.length })}
+              </h2>
+              <ul className="border border-border rounded-sm overflow-hidden divide-y divide-border">
+                {group.items.map((receipt) => (
+                  <ReceiptRow key={receipt.id} receipt={receipt} />
+                ))}
+              </ul>
+            </section>
+          ))
+        ) : (
+          placeholder
+        )}
       </div>
-      {threePane && routeId !== null ? (
-        <ReceiptPaneGuardContext.Provider value={paneGuard}>
-          <ReceiptQueueMenu groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
-          <div className="flex gap-6">
-            <ReceiptQueueColumn groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
-            <ReceiptPanes receiptId={routeId} />
-          </div>
-          <ConfirmDialog
-            isOpen={pendingLeave !== null}
-            title={t('unsavedChanges.title')}
-            message={t('unsavedChanges.message')}
-            confirmLabel={t('unsavedChanges.discard')}
-            destructive
-            onConfirm={() => {
-              const target = pendingLeave?.target ?? null
-              setPendingLeave(null)
-              target?.()
-            }}
-            onCancel={() => setPendingLeave(null)}
-          />
-        </ReceiptPaneGuardContext.Provider>
-      ) : list.data && items.length > 0 ? (
-        groups.map((group) => (
-          <section key={group.labelKey} className="mb-4">
-            <h2 className="font-mono text-[10px] font-medium uppercase tracking-wider text-text-muted mb-1">
-              {t(group.labelKey, { count: group.items.length })}
-            </h2>
-            <ul className="border border-border rounded-sm overflow-hidden divide-y divide-border">
-              {group.items.map((receipt) => (
-                <ReceiptRow key={receipt.id} receipt={receipt} />
-              ))}
-            </ul>
-          </section>
-        ))
-      ) : (
-        placeholder
-      )}
-    </div>
+    </DropUploadZone>
   )
 }
 
