@@ -12,7 +12,7 @@ This file is the stack discipline every probe needs. Read the reference files (`
 | When | Read |
 |---|---|
 | choosing how to reproduce or verify a specific bug class (failure injection, CORS stubs, stale dev-container modules, migration drift, router races, layout and cascade measurement, gestures, console-error gating) | `references/bug-classes.md` |
-| checking versions, beat schedules or runtime state inside backend containers | `references/backend-container-probes.md` |
+| checking versions, beat schedules or runtime state inside backend containers, or refreshing a stale stack after a rebase | `references/backend-container-probes.md` |
 | a probe result looks wrong or contradicts the code | `references/driver-pitfalls.md` |
 
 **Expected dev noise:** on the Vite dev server `/config.js` answers 404 on every full page load (the file only exists in the deployed ui container). Exclude it by an exact pattern and still count every excluded error; never gate on a blanket console-error pass (details in `references/bug-classes.md`).

@@ -67,6 +67,11 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   on a focused element. This supersedes the `el.click()` preference above for anything
   React-handled; the dispatch remains usable only where the target's behavior is verified
   to fire under it.
+- Where the dispatch IS verified to fire, it fires with `event.detail === 0`: a handler
+  branching on `event.detail` (pointer vs keyboard) silently takes its KEYBOARD branch
+  under a probe click, and a document-wide finder for a confirm control hits a
+  same-labeled sibling while focus moves - reading as "the chip did not clear". Scope
+  such clicks to the open region's subtree.
 - Real coordinate clicks need the layout SETTLED first: a click issued while the page is
   still moving (right after `scrollIntoView`, mid-commit on a busy tree) dies between
   pointerdown and mouseup and reads exactly like a product bug. Below-fold targets (a
@@ -147,6 +152,13 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   a whole probe matrix fails uniformly with skeleton screenshots that look like a product
   regression. Pass real function objects (arguments through the call's args tail), and
   rule this fault out first when every cell fails pre-render.
+- puppeteer-core's `HTTPRequest.headers()` takes NO argument and returns the full
+  lowercase-keyed object: a per-name call like `req.headers('origin')` silently returns
+  that object, and stringifying it into a response header (`Access-Control-Allow-Origin:
+  [object Object]`) fails the request's preflight while the real held-back request
+  succeeds - the failure surfaces only as the browser's CORS console error and sends the
+  prober chasing the product's query wiring instead of the one-line header fix. Read the
+  headers as an object and echo the request's own `access-control-request-headers`.
 - The browse tool's viewport change can report `applied` while the width never changed:
   cells then silently capture the wrong breakpoint and wrong-width evidence reads as
   approvals. Assert the width landed - read `window.innerWidth` in the page after every
@@ -164,3 +176,21 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   while a painted capture at the same moment shows the settled state - budget a settle
   beat (or a forced frame) before layout reads in a background tab, and blame a
   mid-transition mismatch on the page's own width transition, not the product.
+- Bring the page to the front (`page.bringToFront()`) before any assertion that depends
+  on interval-driven refetches: in headless Chrome only the most recently created target
+  reports `visibilityState: 'visible'`, and react-query pauses `refetchInterval` in
+  hidden documents (unless `refetchIntervalInBackground` is set) - a working polling
+  feature fails its flip-arrival assertions because the poll never fired, sending the
+  prober into correct product code.
+- CDP network event delivery can stop entirely in long probe sessions (observed after
+  ~7 navigations against a Vite dev server): page-level `page.on('request'/'response')`
+  and freshly opened CDP sessions all go silent while the server provably answers.
+  Count requests from the PAGE side - an `XMLHttpRequest.prototype.open/send` wrapper
+  installed with `evaluateOnNewDocument`, sliced by a stage-start mark - and correlate
+  with the api container's access log before concluding a product request never fired.
+- Backend Decimals serialize back at their STORED scale: a quantity saved as `'1'` reads
+  `'1.000'`, and any code path that re-sends stored rows verbatim preserves that scale.
+  A payload-assertion gate pinned to the seed literal fails against correct product
+  behavior and burns a probe cycle on a phantom save defect - derive the untouched-row
+  part of the expected payload from a fresh API read, and assert only the appended/new
+  rows as literals.

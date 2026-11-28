@@ -354,10 +354,6 @@ msgstr "Успішно імпортовано нові транзакції (%(c
 msgid "Receipt extraction is not configured."
 msgstr "Розпізнавання позицій чека не налаштовано."
 
-#: transactions/api.py:356
-msgid "Receipt scanning is temporarily offline. Please try again later."
-msgstr "Сканування чеків тимчасово недоступне. Будь ласка, спробуйте пізніше."
-
 #: transactions/exceptions.py:9
 msgid "Transaction not found"
 msgstr "Транзакцію не знайдено"

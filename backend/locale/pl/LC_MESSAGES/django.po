@@ -354,10 +354,6 @@ msgstr "Pomyślnie zaimportowano nowe transakcje (%(count)s)."
 msgid "Receipt extraction is not configured."
 msgstr "Wyodrębnianie pozycji z paragonu nie jest skonfigurowane."
 
-#: transactions/api.py:356
-msgid "Receipt scanning is temporarily offline. Please try again later."
-msgstr "Skanowanie paragonów jest tymczasowo niedostępne. Spróbuj ponownie później."
-
 #: transactions/exceptions.py:9
 msgid "Transaction not found"
 msgstr "Nie znaleziono transakcji"
