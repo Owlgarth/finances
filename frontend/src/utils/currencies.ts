@@ -1,4 +1,5 @@
 import type { CatalogCurrency } from '../types'
+import { getLanguage } from './format'
 
 /** Active currency codes for a budget view: the configured set in stored
  *  order (first = default view), then data-only codes (present in summary
@@ -45,3 +46,65 @@ export const PRE_AUTH_CURRENCIES: CatalogCurrency[] = [
   { id: 11, code: 'AUD', name: 'Australian Dollar', symbol: 'A$', decimals: 2, is_custom: false },
   { id: 12, code: 'JPY', name: 'Japanese Yen', symbol: '¥', decimals: 0, is_custom: false },
 ]
+
+/** One Intl.DisplayNames per language, created on first use. The
+ *  constructor is the expensive half of naming a currency, and option
+ *  lists name every workspace currency on each render. Instances are
+ *  immutable, so sharing one per language is safe. */
+const currencyDisplayNames = new Map<string, Intl.DisplayNames>()
+
+/** The cached currency namer for a language, or undefined when the
+ *  browser cannot build one (no Intl.DisplayNames, or a tag it rejects).
+ *  Nothing is cached in that case, so a later working call is not
+ *  poisoned by an early failure. */
+function displayNamesFor(language: string): Intl.DisplayNames | undefined {
+  const cached = currencyDisplayNames.get(language)
+  if (cached) return cached
+  try {
+    const created = new Intl.DisplayNames([language], { type: 'currency' })
+    currencyDisplayNames.set(language, created)
+    return created
+  } catch {
+    return undefined
+  }
+}
+
+/** A currency's name in the UI language, for option labels and rows.
+ *  `fallbackName` is the English catalog name the caller already holds.
+ *  It is returned whenever the API cannot name the code: the API is
+ *  missing or rejects the language, the code is not three letters (a
+ *  custom currency may be three to eight letters: RangeError), or the
+ *  code is well-formed but unknown to the locale data - Intl.DisplayNames
+ *  then answers the code itself, which is the three-letter custom
+ *  currency case.
+ *
+ *  Worked examples (docblock examples are the contract - the frontend
+ *  has no test runner, so they are the review reference; keep them in
+ *  sync if the behavior ever changes):
+ *    en (default): currencyDisplayName('PLN', 'Polish Zloty') === 'Polish Zloty'
+ *    pl:           currencyDisplayName('PLN', 'Polish Zloty') === 'złoty polski'
+ *    uk:           currencyDisplayName('PLN', 'Polish Zloty') === 'польський злотий'
+ *    any language, an unknown three-letter code (a custom currency):
+ *                  currencyDisplayName('PTS', 'Points') === 'Points'
+ *    any language, a code longer than three letters (a custom currency):
+ *                  currencyDisplayName('POINTS', 'Points') === 'Points'
+ */
+export function currencyDisplayName(code: string, fallbackName: string): string {
+  const displayNames = displayNamesFor(getLanguage())
+  if (!displayNames) return fallbackName
+  try {
+    const name = displayNames.of(code)
+    return name !== undefined && name !== code ? name : fallbackName
+  } catch {
+    return fallbackName
+  }
+}
+
+/** A currency's option or row label: the code, a regular hyphen, then
+ *  the name in the UI language - "PLN - Polish Zloty" (en), "PLN - złoty
+ *  polski" (pl). The separator keeps the shape the option lists already
+ *  had, so English labels do not change. Callers pass the catalog name
+ *  as the fallback. */
+export function currencyLabel(code: string, fallbackName: string): string {
+  return `${code} - ${currencyDisplayName(code, fallbackName)}`
+}

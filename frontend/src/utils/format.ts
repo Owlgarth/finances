@@ -12,13 +12,20 @@ import { enUS, type Locale } from 'date-fns/locale'
  *   'eu' -> grouping NBSP decimal ','   (NBSP written as the escaped literal
  *          '\u00A0' per the invisible-character rule; never a raw 0xC2 0xA0 byte)
  * dateLocale supplies month names for formatPeriodRange's display patterns.
+ * language is the UI language's registry code ('en', 'uk', 'pl') - the same
+ * code getDateLocale maps to dateLocale. No date formatter reads it: it
+ * exists for APIs that take a language tag directly (Intl.DisplayNames
+ * currency names in currencies.ts, through getLanguage). The initializer's
+ * defaults only stand until LanguageProvider's first render applies the
+ * real ones.
  */
 export interface FormattingConfig {
   numberStyle: 'en' | 'eu'
   dateLocale: Locale
+  language: string
 }
 
-let formattingConfig: FormattingConfig = { numberStyle: 'en', dateLocale: enUS }
+let formattingConfig: FormattingConfig = { numberStyle: 'en', dateLocale: enUS, language: 'en' }
 
 export function configureFormatting(cfg: FormattingConfig): void {
   formattingConfig = cfg
@@ -29,6 +36,13 @@ export function configureFormatting(cfg: FormattingConfig): void {
  *  singleton. */
 export function getNumberStyle(): FormattingConfig['numberStyle'] {
   return formattingConfig.numberStyle
+}
+
+/** Read-only UI-language lookup for rendering that takes a language tag
+ *  rather than a date-fns locale (currencies.ts names currencies through
+ *  Intl.DisplayNames) - does not weaken the singleton. */
+export function getLanguage(): string {
+  return formattingConfig.language
 }
 
 /**
@@ -236,10 +250,20 @@ export function formatPeriodRange(
 }
 
 /**
- * Full month name + year for a date inside the month being labeled
+ * Stand-alone month and year for a date inside the month being labeled
  * ("October 2026" / "październik 2026" / "жовтень 2026"): the Planned
- * month stepper display, and any other month-scoped caption. Any day of
- * the month yields the same label - pass whichever bound is in hand.
+ * month stepper display, period names (displayPeriodName below), and any
+ * other month-scoped caption. Any day of the month yields the same label
+ * - pass whichever bound is in hand.
+ *
+ * The month is the STAND-ALONE form (the LLLL token), not the date-phrase
+ * form (MMMM). Polish and Ukrainian spell a month two ways: the genitive
+ * a date phrase takes ("października 2026", as after a day number) and
+ * the nominative used when the month is named on its own ("październik
+ * 2026"). A stepper label and a period name are stand-alone captions, so
+ * they take the nominative; the date-phrase token there reads as a date
+ * with its day missing. English has one spelling, so its label is the
+ * same under either token.
  *
  * Month names come from the configured date-fns locale (the same
  * unconditional `{ locale }` wiring formatPeriodRange uses, so the label
@@ -255,12 +279,87 @@ export function formatPeriodRange(
  *   pl locale:             formatMonthYear('2026-10-17') === 'październik 2026'
  *   uk locale:             formatMonthYear('2026-10-31') === 'жовтень 2026'
  *   year boundary:         formatMonthYear('2027-01-01') === 'January 2027'
+ *   the genitive, for contrast (pl, the date-phrase token): 'października 2026'
  *
  * parseISO reads date-only strings as local time - no UTC-midnight day
  * shift in negative-offset zones (see formatPeriodName's note).
  */
 export function formatMonthYear(isoDate: string): string {
-  return format(parseISO(isoDate), 'MMMM y', { locale: formattingConfig.dateLocale })
+  return format(parseISO(isoDate), 'LLLL y', { locale: formattingConfig.dateLocale })
+}
+
+/**
+ * The name a period shows in the UI: a monthly period the app named is
+ * shown in the UI language; any other period keeps the name it was
+ * stored with.
+ *
+ * Stored names are never rewritten (they stay what the backend wrote, in
+ * English, for every other reader of the data), so the display name is
+ * derived at render time. The test for "the app named this one" is byte
+ * equality with the English monthly name the backend writes for the
+ * period's start date: strftime('%B %Y') in the backend's C locale, the
+ * same text date-fns gives for enUS with formatMonthYear's pattern. The
+ * comparison locale is ALWAYS enUS: compared against the configured date
+ * locale it would never match outside English, and the stored English
+ * name would leak through. A monthly period keeps its month even when
+ * its range is clamped against a neighbouring period (the clamp moves
+ * the start day, never the month), so the test holds for clamped periods
+ * too. Weeks-cadence names (a day-and-abbreviated-month range) and typed
+ * custom names never equal a "Month YYYY" string and pass through
+ * unchanged. A custom period deliberately typed as "November 2026" with
+ * a November 2026 start is indistinguishable from an app-named one and
+ * is localized with it.
+ *
+ * Worked examples (docblock examples are the contract - the frontend
+ * has no test runner, so they are the review reference; keep them in
+ * sync if the behavior ever changes):
+ *   enUS locale (default):
+ *     displayPeriodName({ name: 'November 2026', start_date: '2026-11-01' }) === 'November 2026'
+ *   pl locale:
+ *     displayPeriodName({ name: 'November 2026', start_date: '2026-11-01' }) === 'listopad 2026'
+ *     displayPeriodName({ name: 'November 2026', start_date: '2026-11-14' }) === 'listopad 2026'
+ *       (a start clamped to mid-month: any day of the month reads the same)
+ *   uk locale:
+ *     displayPeriodName({ name: 'November 2026', start_date: '2026-11-01' }) === 'листопад 2026'
+ *   pl locale, names that are not the English monthly name of their own start date:
+ *     displayPeriodName({ name: 'November 2026', start_date: '2026-10-01' }) === 'November 2026'
+ *     displayPeriodName({ name: 'Wakacje', start_date: '2026-07-01' }) === 'Wakacje'
+ *
+ * parseISO reads date-only strings as local time - no UTC-midnight day
+ * shift in negative-offset zones (see formatPeriodName's note).
+ */
+export function displayPeriodName(period: { name: string; start_date: string }): string {
+  const autoName = format(parseISO(period.start_date), 'LLLL y', { locale: enUS })
+  return period.name === autoName ? formatMonthYear(period.start_date) : period.name
+}
+
+/**
+ * Short month label for a chart axis: the abbreviated month alone
+ * ("Nov") or with a two-digit year ("Nov 26"), in the configured
+ * date-fns locale ("lis" / "листоп." in Polish and Ukrainian). The
+ * caller decides which labels carry the year, so one axis can mix both
+ * shapes. Abbreviated months have a single spelling in every shipped
+ * language, so no stand-alone token is needed here (contrast
+ * formatMonthYear).
+ *
+ * Same unconditional `{ locale }` wiring as formatMonthYear. numberStyle
+ * deliberately has no effect: an axis label has no separators to restyle.
+ *
+ * Worked examples (docblock examples are the contract - the frontend
+ * has no test runner, so they are the review reference; keep them in
+ * sync if the formats ever change):
+ *   enUS locale (default): formatMonthShort('2026-11-01', false) === 'Nov'
+ *                         formatMonthShort('2026-11-01', true) === 'Nov 26'
+ *   pl locale:             formatMonthShort('2026-11-01', false) === 'lis'
+ *                         formatMonthShort('2026-11-01', true) === 'lis 26'
+ *   uk locale:             formatMonthShort('2026-11-01', false) === 'листоп.'
+ *                         formatMonthShort('2026-11-01', true) === 'листоп. 26'
+ *
+ * parseISO reads date-only strings as local time - no UTC-midnight day
+ * shift in negative-offset zones (see formatPeriodName's note).
+ */
+export function formatMonthShort(isoDate: string, withYear: boolean): string {
+  return format(parseISO(isoDate), withYear ? 'MMM yy' : 'MMM', { locale: formattingConfig.dateLocale })
 }
 
 /**
