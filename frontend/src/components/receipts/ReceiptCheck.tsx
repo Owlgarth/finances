@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ChevronRight, Loader2, Trash2 } from 'lucide-react'
@@ -46,6 +47,10 @@ interface BodyProps {
   enabledCurrencyCodes: string[]
   categories: readonly SeedCategory[]
   onSaved?: () => void
+  /** The node the shell's footer slot holds for this form. The footer is
+   *  rendered into it; it is null on the first pass, before the slot is in
+   *  the document. */
+  footerHost: HTMLElement | null
 }
 
 /** Which seed fields one wrapper of the fields component carries. The amount
@@ -80,28 +85,36 @@ export default function ReceiptCheck({ receipt, onSaved }: Props) {
   // The enabled currencies decide which read currency the form can book, and the
   // categories where a suggested category lands. The form hook reads its seed on
   // the seeding pass only, so the form mounts once, with the final seed in hand.
-  if (currencyList === undefined || categoryList === undefined || result === null) {
-    // Only the shell and the photo can show before that. The body brings the
-    // shell too: its footer needs the form, which exists only there.
-    return (
-      <ReceiptCheckShell>
-        <ReceiptImage receiptId={receipt.id} mode="strip" />
-      </ReceiptCheckShell>
-    )
-  }
+  // Until then only the photo shows. The frame around both phases is one
+  // mounted component on purpose: a change of view moves focus to this heading,
+  // and the heading the page focused must still be the document's heading once
+  // the form arrives. A second frame mounted in its place would take the focus
+  // with it.
+  const formReady = currencyList !== undefined && categoryList !== undefined && result !== null
+  // The footer's buttons save through the form, so the footer is the form's own
+  // and is rendered by it, into the node below. The node is read once it is in
+  // the document (the callback ref hands it to state), never in the render that
+  // creates it.
+  const [footerHost, setFooterHost] = useState<HTMLDivElement | null>(null)
   return (
-    <ReceiptCheckBody
-      key={receipt.id}
-      receipt={receipt}
-      result={result}
-      enabledCurrencyCodes={enabledCurrencyCodes}
-      categories={categoryList}
-      onSaved={onSaved}
-    />
+    <ReceiptCheckShell footer={formReady ? <div ref={setFooterHost} /> : undefined}>
+      <ReceiptImage receiptId={receipt.id} mode="strip" />
+      {formReady && (
+        <ReceiptCheckBody
+          key={receipt.id}
+          receipt={receipt}
+          result={result}
+          enabledCurrencyCodes={enabledCurrencyCodes}
+          categories={categoryList}
+          onSaved={onSaved}
+          footerHost={footerHost}
+        />
+      )}
+    </ReceiptCheckShell>
   )
 }
 
-function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, onSaved }: BodyProps) {
+function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, onSaved, footerHost }: BodyProps) {
   const { t } = useTranslation('transactions')
   const seed = useMemo(
     () => mapReceiptToSeed(result, receipt.suggestions, enabledCurrencyCodes, categories),
@@ -461,8 +474,8 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   )
 
   return (
-    <ReceiptCheckShell footer={footer}>
-      <ReceiptImage receiptId={receipt.id} mode="strip" />
+    <>
+      {footerHost !== null && createPortal(footer, footerHost)}
       <div className="flex flex-col gap-4 pt-4 max-sm:px-4 max-sm:pb-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
           <span>
@@ -564,6 +577,6 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
           </button>
         </div>
       </div>
-    </ReceiptCheckShell>
+    </>
   )
 }
