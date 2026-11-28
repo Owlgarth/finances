@@ -8,6 +8,7 @@ import { useAccounts, useBudgets, useEnabledCurrencies, useWorkspaceCategories }
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
+import { currencyLabel } from '../utils/currencies'
 
 /** Field-keyed validation errors. Display-only: they never gate submit -
  *  submit() runs the same checks and sends nothing while one stands. Key
@@ -105,7 +106,7 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues): PlannedFie
       ...(storedAccount ? [storedAccount] : []),
       ...accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` })),
     ],
-    currencyOptions: currencies.map((c) => ({ value: c.code, label: `${c.code} - ${c.name}` })),
+    currencyOptions: currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) })),
     categoryOptions: [
       ...(storedCategoryOption ? [storedCategoryOption] : []),
       ...categories.map((c) => ({ value: c.id, label: categoryLabel(c.name, c.budget_id) })),

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import MultiSelect from '../common/MultiSelect'
 import type { CatalogCurrency } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
+import { currencyDisplayName, currencyLabel } from '../../utils/currencies'
 import { labelClass } from '../common/formStyles'
 
 interface CurrencySetFieldProps {
@@ -80,7 +81,13 @@ export default function CurrencySetField({
   // so the ambient request would only be a wasted, rejected call.
   const { data: ambientCurrencies = [] } = useEnabledCurrencies(currenciesProp === undefined)
   const currencies = currenciesProp ?? ambientCurrencies
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: `${c.code} - ${c.name}` }))
+  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
+  // The ordered list under the picker names each selected code like the
+  // options above it: in the UI language, the catalog name as the fallback.
+  const displayName = (code: string) => {
+    const c = currencies.find((entry) => entry.code === code)
+    return c ? currencyDisplayName(c.code, c.name) : ''
+  }
 
   return (
     <div>
@@ -117,7 +124,7 @@ export default function CurrencySetField({
               <span className="text-sm text-text">
                 <span className="font-mono">{code}</span>
                 <span className="ml-2 text-xs text-text-muted">
-                  {currencies.find((c) => c.code === code)?.name ?? ''}
+                  {displayName(code)}
                 </span>
                 {idx === 0 && (
                   <span className="ml-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">{resolvedPrimaryLabel}</span>

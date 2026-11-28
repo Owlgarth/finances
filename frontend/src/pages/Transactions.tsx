@@ -14,6 +14,7 @@ import { useActivityScope } from '../hooks/useActivityScope'
 import { formatAmount } from '../utils/format'
 import { isCalendarMonth, shiftMonth } from '../utils/dates'
 import { runBlobExport } from '../utils/blobExport'
+import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
 import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
 import { amountParam, createUpdateParams, intListParam, intParam, useStalePageReset } from '../utils/params'
@@ -790,7 +791,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }))
   const typeOptions = TYPE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   const sortOptions = SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: `${c.code} - ${c.name}` }))
+  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   // Editor option lists for the filter editors (sheet level and toolbar
   // popovers): the budget filter narrows the category options and prunes
   // selections that no longer belong (the registry's budget change rule).

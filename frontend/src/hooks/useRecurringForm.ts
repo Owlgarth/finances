@@ -9,6 +9,7 @@ import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
 import { recurrenceSummary, type RecurrenceSummary } from '../utils/recurrenceSummary'
+import { currencyLabel } from '../utils/currencies'
 
 // Wire enums never translate; labels resolve through t() in the hook
 // (the STATUS_OPTIONS pattern in Planned.tsx). Static labelKeys so key:find
@@ -298,7 +299,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     ...(storedAccount ? [storedAccount] : []),
     ...accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` })),
   ]
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: `${c.code} - ${c.name}` }))
+  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   const categoryOptions = [
     ...(storedCategoryOption ? [storedCategoryOption] : []),
     ...categories.map((c) => ({ value: c.id, label: categoryLabel(c.name, c.budget_id) })),

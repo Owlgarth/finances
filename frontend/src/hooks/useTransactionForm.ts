@@ -17,6 +17,7 @@ import { normalizeAmountInput } from '../utils/amountInput'
 import { NO_ACCOUNT } from '../utils/accountSelect'
 import { rowsToItems } from '../utils/transactionItems'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
+import { currencyLabel } from '../utils/currencies'
 import type { Row } from '../components/transactions/TransactionItemsList'
 
 /**
@@ -734,7 +735,7 @@ export function useTransactionForm({
     type === 'adjustment'
       ? accountOptions
       : [{ value: NO_ACCOUNT, label: t('noAccount') }, ...accountOptions]
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: `${c.code} - ${c.name}` }))
+  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   const otherCurrencyOptions = useMemo(
     () => currencies.filter((c) => c.code !== currencyCode).map((c) => ({ value: c.code, label: c.code })),
     [currencies, currencyCode],

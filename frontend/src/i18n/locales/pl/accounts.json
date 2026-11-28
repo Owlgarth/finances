@@ -38,7 +38,6 @@
     "cash": "Gotówkowe",
     "other": "Inne"
   },
-  "currencyOption": "{{code}} - {{name}}",
   "fields": {
     "name": "Nazwa",
     "type": "Typ",

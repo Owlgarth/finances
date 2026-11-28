@@ -7,6 +7,7 @@ import Select from '../common/Select'
 import { currenciesApi } from '../../api/client'
 import type { CatalogCurrency } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
+import { currencyDisplayName, currencyLabel } from '../../utils/currencies'
 import { getApiErrorMessage } from '../../utils/errors'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
@@ -138,10 +139,10 @@ export default function CurrenciesSettingsSection() {
   }
 
   const enabledCodes = new Set(enabled.map((c) => c.code))
-  // Plain hyphen in the label, per the design pin (never an em dash).
+  // Labels name the currency in the UI language, like every other currency option list.
   const enableOptions = catalog
     .filter((c) => !enabledCodes.has(c.code))
-    .map((c) => ({ value: c.code, label: `${c.code} - ${c.name}` }))
+    .map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
 
   return (
     <div className="border-t border-border pt-6">
@@ -152,7 +153,7 @@ export default function CurrenciesSettingsSection() {
             <li key={c.code} className="flex items-center justify-between px-3 py-2">
               <span className="flex items-center gap-2 min-w-0">
                 <span className="font-mono text-sm text-text">{c.code}</span>
-                <span className="text-xs text-text-muted truncate">{c.name}</span>
+                <span className="text-xs text-text-muted truncate">{currencyDisplayName(c.code, c.name)}</span>
                 {idx === 0 && (
                   <span className="ml-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">{t('currencies.primary')}</span>
                 )}
