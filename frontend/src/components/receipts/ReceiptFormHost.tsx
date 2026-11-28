@@ -107,7 +107,7 @@ export default function ReceiptFormHost({ receipt }: ReceiptFormHostProps) {
       ) : view === 'check' ? (
         <ReceiptCheck receipt={receipt} onSaved={() => setSavedHereFor(receipt.id)} />
       ) : view === 'manual' ? (
-        <ReceiptManual receipt={receipt} onShowCheck={() => setReleasedFor(receipt.id)} />
+        <ReceiptManual receipt={receipt} onShowCheck={() => setReleasedFor(receipt.id)} onSaved={() => setSavedHereFor(receipt.id)} />
       ) : null}
     </div>
   )

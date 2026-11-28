@@ -22,11 +22,17 @@ interface Props {
   receipt: ReceiptDetail
   /** The check screen replaces this view: nothing typed is left to hold, or the user chose the read values. */
   onShowCheck: () => void
+  /** Called once a save went through, before the footer navigates away. The
+   *  host owns the landing; the form only reports. */
+  onSaved?: () => void
 }
 
 interface FormProps {
   receipt: ReceiptDetail
   onShowCheck: () => void
+  /** Called once a save went through, before the footer navigates away. The
+   *  host owns the landing; the form only reports. */
+  onSaved?: () => void
   /** The node the shell's footer slot holds for this form. The footer is
    *  rendered into it; it is null on the first pass, before the slot is in
    *  the document. */
@@ -45,7 +51,7 @@ const textActionClass =
  *  and saves through the receipt, so the stored photo goes onto the new
  *  transaction. It is kept only while it holds typed values: once a read has
  *  arrived, a pristine form gives way and a form with values offers the read. */
-export default function ReceiptManual({ receipt, onShowCheck }: Props) {
+export default function ReceiptManual({ receipt, onShowCheck, onSaved }: Props) {
   const { t } = useTranslation('transactions')
   const navigate = useNavigate()
   const accounts = useAccounts()
@@ -74,13 +80,15 @@ export default function ReceiptManual({ receipt, onShowCheck }: Props) {
     >
       <div className="flex flex-col gap-4">
         <ReceiptImage receiptId={receipt.id} mode="strip" />
-        {listsReady && <ManualForm key={receipt.id} receipt={receipt} onShowCheck={onShowCheck} footerHost={footerHost} />}
+        {listsReady && (
+        <ManualForm key={receipt.id} receipt={receipt} onShowCheck={onShowCheck} onSaved={onSaved} footerHost={footerHost} />
+      )}
       </div>
     </FormPage>
   )
 }
 
-function ManualForm({ receipt, onShowCheck, footerHost }: FormProps) {
+function ManualForm({ receipt, onShowCheck, onSaved, footerHost }: FormProps) {
   const { t } = useTranslation('transactions')
   const navigate = useNavigate()
   const { isDesktop } = useBreakpoint()
@@ -132,8 +140,10 @@ function ManualForm({ receipt, onShowCheck, footerHost }: FormProps) {
     setSaving(true)
     const { ok } = await txForm.submit()
     setSaving(false)
+    if (!ok) return
+    onSaved?.()
     // replace keeps the saved receipt's URL out of Back's path.
-    if (ok) navigate('/receipts', { replace: true })
+    navigate('/receipts', { replace: true })
   }
 
   // The receipt stays open for the scanner: nothing is saved and nothing is removed.
