@@ -950,3 +950,194 @@ recurring-rule creation is not part of `/new`: the Planned page's own create
 buttons are visible on phones. Page-header creation buttons that duplicate the
 FAB's action are hidden on phones (`max-sm:hidden`); actions the FAB does *not*
 cover (e.g. "New account") stay visible.
+
+---
+
+## 14. Receipt to transaction
+
+A receipt photo becomes a stored receipt first, and a transaction only when the user presses
+Save. The flow never holds the user while something slow runs: what the user handed over is
+stored at once, the slow read happens in the background, the screens say where the result will
+appear, and a way to finish by hand stays open, so nothing is lost when the read fails. Two
+routes carry the flow: the list at `/receipts`, and one receipt at `/receipts/:id`, whose view
+follows the receipt's state. Every receipts surface is for writers: a viewer is sent to `/` and
+no receipts request fires.
+
+| Surface | File |
+|---|---|
+| One receipt, by state | `pages/ReceiptPage.tsx`, `components/receipts/ReceiptFormHost.tsx` |
+| The list, and the three-pane host at 1024 and up | `pages/ReceiptsPage.tsx` |
+| Scan button and drop zone | `components/receipts/ScanReceiptButton.tsx`, `components/receipts/DropUploadZone.tsx` |
+| Reading view | `components/receipts/ReceiptReading.tsx` |
+| List rows, queue column, ready notice | `components/receipts/ReceiptRow.tsx`, `components/receipts/ReceiptQueueColumn.tsx`, `components/receipts/ReceiptReadyNotice.tsx` |
+| Activity header button, Home row | `components/layout/ActivityReceiptsButton.tsx`, `components/dashboard/ReceiptsToCheckRow.tsx` |
+| Check screen | `components/receipts/ReceiptCheck.tsx`, `components/receipts/CheckField.tsx`, `components/receipts/ReceiptItems.tsx` |
+| Hand entry | `components/receipts/ReceiptManual.tsx` |
+| Photo | `components/receipts/ReceiptImage.tsx`, `components/receipts/ReceiptImageViewer.tsx` |
+| Mapping, money, photo reduction | `utils/receiptMapping.ts`, `utils/format.ts`, `utils/imageResize.ts` |
+| Data | `hooks/useReceipts.ts`, `hooks/useDeferredDelete.tsx`, `api/client.ts` |
+
+### States of a receipt
+
+One file is one receipt. The stored receipts are one queue per workspace, visible to every
+member who can write, with the uploader's name on each row (a deleted account leaves it empty).
+A receipt never leaves the queue by itself: it stays until someone saves or deletes it, and
+deleting it is the only way its photo is removed before it is saved.
+
+| Receipt | API states | What the user sees |
+|---|---|---|
+| Saved, reading | `queued`, `reading` | The reading view: "Photo saved", the steps below, and the note that the user does not have to wait |
+| Ready to check | `ready` | The check screen |
+| Waiting for the scanner | `waiting` | "Your photo is saved" and the hand-entry form, with the photo in view |
+| Could not read | `failed` | The reason in plain words, with "Retake photo", "Try again" and "Fill it in by hand now" |
+| Saved | `saved` | Gone from Receipts: the page replaces to the saved transaction, whose receipt is the photo |
+
+- The view switches when the state changes under the user: the receipt's detail query polls
+  while the shared list reports a read in progress, so a page left open moves itself to the
+  check screen when the read lands.
+- Polling runs every 5 s while any receipt is `queued` or `reading`, then stops; the list also
+  refetches when the window regains focus.
+- An unknown or foreign id shows a not-found state with a link back to the list.
+- A `waiting` receipt is read by itself once the scanner answers again.
+
+### Capture
+
+| Rule | Detail |
+|---|---|
+| One tap, many receipts | The scan button owns a hidden multiple file input with the server's attachment allowlist (`RECEIPT_FILE_ACCEPT` in `utils/attachments.ts`): images and PDFs. No `capture` attribute, so a phone offers the library beside the camera, and the chooser opens synchronously inside the tap |
+| Scanner off | The button stays enabled whenever a parser is configured, whether or not the scanner is answering; when it is off the label says "Scanner offline" (with `CloudOff`) in visible text, never a hover-only title and never a disabled state. The photo is stored first and read when the scanner is back |
+| Upload | Real per-file progress; the user may leave while it runs. `useUploadReceipts` sends the files one after another, each reduced first; a failed file is named in one toast and the others continue |
+| Landing | After the batch, one stored receipt opens its own page and several open the list |
+| Icons | 14 px; while uploading the label is a `Loader2` spinner plus "Uploading…" |
+| Photo reduction | Photos are reduced in the browser: a JPEG, PNG or WebP above 2400 px on the long edge is redrawn at 2400 px, its EXIF orientation honored, and sent as JPEG at quality 0.85 on a white background. PDFs and HEIC, images already at or below 2400 px, and any failure send the original file |
+| Size cap | None client-side: the server's 15 MB cap and its translated error stand (`MAX_ATTACHMENT_SIZE_MB` in `backend/transactions/attachments.py`) |
+| Everywhere | The same button is the New transaction page's header action, and the installed app's shortcut lands on `/new?scan=1`, which points at it until it is used |
+| Drop to upload | The whole receipts page accepts images and PDFs through the same uploads, with the same per-file progress. At idle the zone draws nothing: `border-2 border-dashed border-transparent` swaps only its color to `border-primary`, with `bg-surface-hover`, while a drag hovers, so the 2 px never shifts layout. The "Scan receipt" button is the visible equivalent of the gesture |
+| Progress rows | The row §10 defines: name in `text-[13px] truncate`, track `h-1 bg-surface-muted`, fill `bg-primary rounded-none` (a failed file's fill turns `bg-negative`). The bar is determinate; many rows are bounded by `max-h-[280px] overflow-y-auto` |
+| After a drop | The first stored receipt is selected, through the same guarded selection a queue row uses |
+
+### Reading view
+
+Shown for `queued` and `reading`.
+
+| Rule | Detail |
+|---|---|
+| Content | "Photo saved", the photo strip, a three-step list ("Saved", "Reading the receipt…", "Ready to check") with an indeterminate bar on the active step, and the note "You can leave. Your photo is saved and will appear in Receipts once it has been read." |
+| Bar | `h-1 bg-primary animate-pulse rounded-none` (`components.md` §15), never a spinner |
+| Header | `PageHeader` with `backTo` to `/receipts` (`components.md` §2). Its actions slot does not wrap, so the three actions sit in `flex flex-wrap gap-2` |
+| The three actions | "Done" to the list, "Scan another" back into capture, "Fill it in by hand now" into hand entry for this receipt |
+| Strip | `h-40` tall |
+| State flip | Focus moves to the page heading and the change is announced once with `sr-only` `role="status"`; the step list carries no live region of its own |
+| Copy | It never promises a notification: the count and the ready notice are how a user is told |
+
+### Receipts list
+
+| Rule | Detail |
+|---|---|
+| Groups | Three, in this order: "Ready to check ({{count}})", "In progress ({{count}})", "Needs your help ({{count}})". Empty groups are not shown. Group headers are `font-mono text-[10px] font-medium uppercase tracking-wider text-text-muted` with the count in mono |
+| Scanner chip | Four states: nothing until the config query has answered; "Scanner not configured" when no parser is set up; "Scanner online"; and "Scanner offline" in the Overdue chip register `bg-warning-bg border-warning/20 text-text` (`components.md` §10) with `CloudOff` at 14 px |
+| Retention | A line under the header says "Receipts stay here until someone saves or deletes them.", and the header offers "Scan receipt" |
+| Rows | `ReceiptRow`, a link to the receipt's page. Two lines at `min-h-8 pointer-coarse:min-h-[52px]` show what is known so far: the headline (the values-to-check count, "{{count}} values to check", or the state's word), merchant and total once read, the capture time, the "Possible duplicate" chip, and the uploader's name |
+| Numbers and text | Total and capture time are `font-mono`, the total right-aligned; dates follow the date-fns locale; the second line wraps (`flex flex-wrap`) with `min-w-0 truncate` on the merchant; a merchant not read is the muted word "Merchant not read", never a dash |
+| Selection | The selected row keeps a reserved `border-l-2`, transparent (`border-l-transparent`) until then, and swaps to `border-l-primary bg-surface-hover` with `aria-current` |
+| Empty and loading | `EmptyState` with `Receipt` at 48 px; `SkeletonRows` after the 300 ms delay (§3) |
+| Activity header | `ActivityTabs` renders `ActivityReceiptsButton` at the row's end, after its tab segments. It is `iconButtonClass` (which carries `shrink-0`) with `ml-auto gap-1.5 px-2` and a 14 px `Receipt` icon; its label `hidden sm:inline text-xs font-medium` shows from 640 px and is `aria-hidden` at every width, the count living in `aria-label` |
+| Ready count | It is the Filters trigger's badge: `min-w-[16px] h-4 px-1 rounded-sm bg-primary text-white text-[10px] font-mono inline-flex items-center justify-center`, in flow, and only when the count is above zero |
+| Activity routes | `/receipts` is in the Sidebar's `ACTIVITY_ROUTES`, and the Activity tab of the bottom nav lights on it |
+| Add button | It carries a dot when receipts are ready: `h-2 w-2 rounded-full bg-negative` at `-top-0.5 -right-0.5` on a `relative` button, plus `ring-2 ring-surface` and `aria-hidden` (`components.md` §18) |
+| Home | One row, `ReceiptsToCheckRow`, with the `ChecklistRow` anatomy in a `bg-surface border border-border rounded-sm p-4 mb-4` card above the widget grid ("{{count}} receipts to check") |
+| Entry points | The Activity button, the dot and the Home row hide when extraction is not configured, unless receipts already exist; they share `useReceiptEntryPoints` |
+| One number | The counts on Home, in the Activity header and on the add button come from one number: `useReceiptEntryPoints().readyCount` is the ready count's single source |
+| Ready notice | `ReceiptReadyNotice`, mounted once in `MainLayout`, toasts - "A receipt is ready to check." with a "Check" action - the first time a receipt becomes ready while the app is open, and never for receipts already ready at load. The action rides in the message, the Undo toast's register, on §4's toast spec. There are no push notifications: the count and this notice are how a user is told |
+| Below 1024 | A header, the groups and the scan button |
+
+### Three sources, three treatments
+
+Every value shows where it came from. The seed (`mapReceiptToSeed`) reads the parser result
+and the workspace's history:
+
+| Source | Treatment |
+|---|---|
+| Read with confidence | A plain field; a quiet note may name the printed label |
+| Read unsurely (below 0.7) or covered by a parser warning | The "Check this" treatment (next section) |
+| Suggested from the user's history (a description for a merchant, a category for an item, an account for a currency) | A plain field with the "Suggested from your history" note; the receipt's own merchant name sits beside the description with a one-tap "Use receipt name" whenever the field holds something else |
+
+- The types behind it: a source (`FieldSource`) is `read`, `check` or `suggested`;
+  `RECEIPT_LOW_CONFIDENCE` is 0.7; a suggestion applied over a read value still marks the field
+  `suggested`, and a suggestion never lifts a check; the type is always expense.
+- Each of the nine warning codes of parser contract v1 (`docs/parser-contract.md`) maps through
+  `warningsFor` to a translated sentence and the field it belongs to. Unknown codes are dropped;
+  raw codes are never shown.
+- No per-field source lives in the form hook: the sources are a separate map beside it, and the
+  setters the check screen passes to the fields retire the source, so editing a flagged value
+  clears it.
+- Quiet and suggestion notes are `text-[11px] text-text-muted` (`components.md` §12); no flag
+  lives only in a hover title.
+- The parser returns no positions, so the photo cannot highlight where a value was read.
+
+### The "Check this" treatment
+
+| Rule | Detail |
+|---|---|
+| Wrapper | `CheckField` wraps a flagged field (props `flag`, `message`, `onCorrect`, `children`). The element tree is the same flagged or not, so clearing the flag never remounts the field under the user's focus |
+| Tint | On the wrapper, never the input: `rounded-sm border border-warning/40 bg-warning-bg p-3`. The input keeps `inputClass`, so the error skin still reads |
+| Errors | An error wins over the check: the field's own error row stands between the input and the check sentence |
+| Sentence | `text-xs text-warning-text inline-flex items-center gap-1` with `AlertTriangle` at 14 px, linked to the field with `aria-describedby`, never `role="alert"` |
+| The action | "It is correct" is a text action with `touch-hit` and the Undo action's focus classes; it stays disabled while the field is empty or invalid, and a keyboard press returns focus to the field it described |
+| Chip | The "Check this" chip keeps the Planned status chip's base (`inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none`) on `bg-surface border-border text-warning-text` |
+| Token | Warning text is `text-warning-text` only, at every size; the `warning` token itself is for icons, borders and fills (`design/tokens.md`) |
+| On a saved transaction | The same wrapper and the items list serve a receipt read on a saved transaction: `AttachmentReadResult` inside the record's Receipt `Section`. Label and "Use" on one line, the read value and the stored one on the next with `min-w-0 truncate`; "Use" is a text action with `touch-hit`; the footer is Cancel and "Append to items" (`secondaryButtonClass`) then "Replace items" (`primaryButtonClass`) in `flex flex-wrap justify-end gap-2`; no hover-only confidence flag and no raw codes |
+
+### Summary, duplicates, items and actions
+
+| Rule | Detail |
+|---|---|
+| Summary | A line at the top counts values read and values to check ("Read", "To check"); both numerals are `font-mono` and the to-check one is `text-warning-text` while it is above zero. Saving is allowed with unchecked values; nothing blocks on them |
+| Description | The description row shows what the receipt says ("On the receipt: {{name}}") and offers "Use receipt name" whenever the field holds something else |
+| Duplicates | A possible duplicate is a warning banner. `duplicates` is a list: one row per duplicate with its date, description and amount, an "Open it" link to the transaction ending in `ChevronRight` at 14 px, and "Not a duplicate", which dismisses the banner for this page visit |
+| Items | One row per read item, the suggested category per item; a low row confidence flags the row. A collapsed row shows the name in `text-sm`, quantity, price and category in `text-[10px] font-mono text-text-muted`, the line total in `font-mono whitespace-nowrap` at the right, and `ChevronDown` at 14 px; a flagged row carries the chip in its header |
+| Row editor | A row opens the shipped five-input editor inline at every tier, the one `components/transactions/TransactionItemsList.tsx` ships: a header `button` with `aria-expanded` and `aria-controls`, a sibling `role="region"`, name, category `Select`, Quantity and Price in `grid grid-cols-2 gap-2`, Line total, and 14 px actions on the 44 px coarse floor. "It is correct" and remove sit in the region's action row, never inside the header `button`. Rows can be added and removed; Escape collapses an open row back to its header |
+| Footer | A subtotal per category, right-aligned in 32 px rows, amounts shaped 1,234.56 PLN; then a reconciliation line in exact decimal strings (`reconcileItems`, on `sumAmounts` and `subtractAmounts`): "Items add up to the total" in `text-text-muted`, or "Items are {{amount}} short of the total" / "Items are {{amount}} over the total" in `text-xs text-warning-text` with `AlertTriangle` at 12 px. While they are short, "Put the difference on an Other line" offers the remainder card (`bg-background border border-border rounded-sm p-3`) with a category Select, and the save sends `remainder_category_id`. A named row without an exact line total shows no money rather than an approximation |
+| Category | When the items carry more than one category, the whole-transaction Category field becomes a real button - "{{count}} categories, from the items" - that scrolls to the items card; never a disabled Select |
+| Total only | "Save the total only, without items" is a text action with a 44 px coarse target; it sends no items, and "Include the items" brings them back |
+| No items | A receipt with no items shows the plain Category field and no items card |
+| Save | "Save" confirms the receipt and returns to the list. "Save and check next" shows while another receipt is ready and opens the next ready receipt in list order, or the list when none is left. On a phone the sticky footer holds those two, stacked `max-sm:w-full` with the primary last; from 640 px the row wraps |
+| Delete | One action at the end of the body - a non-sticky `flex flex-wrap items-center gap-2 pt-1` row with `destructiveButtonClass` - and none in the rows. It takes effect at once with an Undo toast, never a confirmation (`useReceiptDeferredDelete`, beside the transaction and transfer hooks in `hooks/useDeferredDelete.tsx`): the page navigates to the list at once, the list hides the pending row, the empty state counts the unfiltered list, and Undo brings the row back. Deleting the receipt is the only way its photo is removed before it is saved |
+| Consent | Nothing read from a receipt is saved as a transaction without the user pressing Save: both forms save through the receipt (`saveAsReceipt` in `hooks/useTransactionForm.ts`, `receiptsApi.confirm` in `api/client.ts`) |
+
+### Hand entry
+
+| Rule | Detail |
+|---|---|
+| Waiting | "Your photo is saved" as a quiet note, the photo, and the empty form with the normal defaults; the footer offers "Leave for the scanner" and "Save transaction" |
+| Failed | The reason in plain words, one translated sentence ("The scanner could not read this receipt."); the parser's raw error text is never rendered. The notice uses the warning box register, then "Retake photo", "Try again" (which queues another read) and the same form |
+| Retake | "Retake photo" uploads a replacement, with the same reduction and progress, and discards the old receipt only after the new one is stored - through the Undo window, so a slip can still be reversed |
+| A late read | If the receipt becomes ready while the user is typing, the typed values stay. "The scanner has read this receipt" is announced once with `sr-only` `role="status"` and never takes focus; its two text actions, "Use what it read" and "Keep mine", sit in a wrapping row in the body, not in the sticky footer |
+| Shell | The same shell as the check screen (`FormPage`, the strip on top), so nothing jumps when the state flips and typed values and focus survive |
+
+### Three-pane layout at 1024 and up
+
+| Rule | Detail |
+|---|---|
+| Route | `/receipts/:id` renders `ReceiptsPage` at 1024 and up and `ReceiptPage` below, through one route wrapper, `ReceiptRecordRoute` in `App.tsx`, the way the transaction record route does. `ReceiptsPage` reads `:id` itself; selecting a row changes the route, replaces the entry so Back returns to the list, and asks first while the form holds unsaved edits |
+| Panes | Three: the queue column `ReceiptQueueColumn` at a fixed `w-56`, the photo pane `flex-1 min-w-0`, and the form pane at `w-[360px]`. This host has no `max-w-5xl` cap |
+| Sticky | The photo pane and the queue are `sticky top-6 self-start`, their height bounded by the viewport and an opaque `bg-surface`, with no z-index utility: `main` is the scrollport |
+| Form pane | The page's own column, not a shared panel: the form reports its unsaved edits to the host's guard (`ReceiptPaneGuardContext`), and every way out - a queue row, the form's back action, Escape - goes through one `ConfirmDialog`. It hosts the check screen or hand entry through `ReceiptFormHost` |
+| The 1280 crossing | From 1024 to 1279 the queue collapses to a count on a trigger with its rows in a menu; at 1280 and up it is the column. The collapse rides the existing 1280 tier in CSS only: `hidden xl:block` on the column and `xl:hidden` on the trigger, both always mounted, so the form and photo never remount at the crossing |
+| Menu | The collapsed queue's menu follows the dropdown specs of §5: `role="menu"`, the trigger's arrow keys, wrapping arrows, Home and End, Escape back to the trigger |
+| Keys | Enter in the form saves and opens the next receipt. It is taken on single-line text inputs only: never on a wrapper, the note textarea, the description combobox or a button, and never while an overlay or an open item row holds the key. Up and Down in the queue move focus and selection together, with the mount-time refocus the transactions table has. After save-and-next, focus moves to the form pane heading and the change is announced once (§9) |
+| Below 1024 | Nothing changes: the phone flow is the one the earlier sub-sections describe |
+
+### Photo strip, full view and pane
+
+| Rule | Detail |
+|---|---|
+| Component | `ReceiptImage` takes `receiptId`, a `mode` of `strip` or `pane`, and optional `className` and `readValues` |
+| Strip | A fixed height `h-40` showing the top of the photo, with "Enlarge photo". The whole strip is the button and carries `focus-visible:-outline-offset-2`, because its `overflow-hidden` would clip a positive offset |
+| Gestures | Pinch and wheel zoom, drag to pan, rotate in quarter turns, double tap toggles fit and full size, all written with pointer events. `touch-none` sits on the gesture surface only |
+| Buttons | Every gesture has a visible button: zoom out, zoom in, rotate and fit (Close in the overlay) are real buttons with `iconButtonClass` in an opaque `border-b border-border bg-surface` bar |
+| Overlay | Below 1024 the full view is a full-screen overlay through `useOverlay`: the panel is `role="dialog"` with `aria-modal` and `tabIndex={-1}`, layered `z-modal-backdrop` then `z-modal` over `bg-scrim backdrop-blur-sm`, its key handlers on the panel |
+| Pane | Pane mode (`mode="pane"`, 1024 and up) is in flow: no scrim, no focus trap, no scroll lock, no overlay and no z tier; its shell is `flex h-full flex-col border border-border bg-surface rounded-sm` |
+| Files | A PDF or a type the browser cannot draw (HEIC) shows a file tile with "Open" and the format's name, not an image |
+| Naming | The image has an accessible name ("Photo of the receipt"); when read values exist, the text alternative lists them after "The scanner read these values from the photo." |
+| Bytes | They come from `useReceiptFile` as a Blob. `ReceiptImage` mints one object URL per blob and revokes it, including when a fetch settles after unmount: a deliberate exception to pinning display URLs in the query cache |
