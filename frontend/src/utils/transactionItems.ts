@@ -2,9 +2,9 @@ import type { TransactionItemInput } from '../types'
 
 /**
  * Editing-row shape this module normalizes - structural on purpose:
- * TransactionItemsList's `Row` also carries a stable `id` and
- * ExtractionReviewModal's row also carries `confidence`; both satisfy this
- * without importing each other. `categoryId` is optional so rows built by
+ * TransactionItemsList's `Row` also carries a stable `id` and a parsed
+ * receipt's items also carry `confidence`; both satisfy this without
+ * importing each other. `categoryId` is optional so rows built by
  * surfaces without per-item categories yet still pass through unchanged.
  */
 interface RowLike {
