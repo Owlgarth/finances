@@ -4,6 +4,7 @@ Part of the `frontend-live-stack-probing` skill. Read before checking dependency
 
 ## Backend container probes
 
+- A long-lived dev stack goes STALE after a rebase onto new backend code, and the staleness has a signature: the api container self-reloads Python but never re-runs migrations (migrate lives in the image entrypoint, boot only), and the worker reloads nothing at all - new Celery tasks dead-letter with `KeyError` in the worker logs and their rows hang in their pre-read state. Recreate `api` and `worker` and run `manage.py migrate` BEFORE any live-stack probe that depends on new backend code, or a probe misreads stack staleness as a product bug (an "upload never leaves queued" that cost two diagnostic cycles was the stack, not the product).
 - Dependency version probes inside the api container must select the project venv explicitly:
   `docker compose exec api uv pip list --python /venv`. `uv run` honors `UV_PROJECT_ENVIRONMENT`
   but `uv pip` does NOT - bare `uv pip list` silently reports the container's /usr/local system

@@ -262,14 +262,24 @@ frontend/src/
 │   │                       #   BudgetSummaryCard + BudgetCategoryList (phone budget detail)
 │   ├── dashboard/          # Home widgets (Accounts, Budget, Upcoming, RecentActivity),
 │   │                       #   SetupChecklist (first-run checklist card),
-│   │                       #   BudgetInsights (planned-vs-spent charts on the periods page)
+│   │                       #   BudgetInsights (planned-vs-spent charts on the periods page),
+│   │                       #   ReceiptsToCheckRow (ready receipts on Home)
 │   ├── transactions/       # Form fields (TransactionFormFields, TransferFormFields,
 │   │                       #   PlannedFormFields, RecurringFormFields, PayPlannedForm,
 │   │                       #   AmountField), record content (TransactionRecord,
 │   │                       #   TransferRecord, PlannedRecord, PlannedStatusChip,
 │   │                       #   recordParts: FieldEditorShell + Section), items editor,
-│   │                       #   attachments, extraction review, the 1024px+ panels
-│   │                       #   (PlannedCreatePanel, RecurringFormPanel)
+│   │                       #   attachments + the inline receipt read result,
+│   │                       #   the 1024px+ panels (PlannedCreatePanel, RecurringFormPanel)
+│   ├── receipts/           # The receipt-to-transaction flow: ReceiptRow +
+│   │                       #   ReceiptQueueColumn (the queue list and its
+│   │                       #   1024-1279 menu), ReceiptReading (queued/reading
+│   │                       #   view), the check screen (ReceiptCheck,
+│   │                       #   CheckField, ReceiptItems), ReceiptManual (hand
+│   │                       #   entry), ReceiptFormHost, ReceiptImage +
+│   │                       #   ReceiptImageViewer, AttachmentReadResult,
+│   │                       #   DropUploadZone, ScanReceiptButton,
+│   │                       #   ReceiptReadyNotice, ReceiptPaneGuardContext
 │   ├── modals/budgets/     # PeriodFormModal (custom-period add/edit), ManageCategoriesModal
 │   └── modals/bookmarks/   # BookmarkFormModal (create/edit bookmarks)
 ├── contexts/
@@ -296,7 +306,10 @@ frontend/src/
 │                              #   useRecurringRuleDelete, useButtonBlurGuard,
 │                              #   useListboxPanel, useWorkspaceSwitch,
 │                              #   useMediaQuery, useBreakpoint, useDebouncedField,
-│                              #   useOverlay, useKeyboardInset, useExtractionPolling
+│                              #   useOverlay, useKeyboardInset, useExtractionPolling,
+│                              #   useReceipts (the receipts data layer:
+│                              #   list/detail/file queries, upload, retry,
+│                              #   entry-point counts)
 ├── i18n/                   # i18next bootstrap (synchronous, before first render),
 │                           #   LanguageContext + useLanguage, date-fns locales,
 │                           #   and the per-language catalogs in locales/<lang>/
@@ -305,7 +318,10 @@ frontend/src/
 │                           #   BudgetPeriods, Transactions, Planned,
 │                           #   Transfers (part of the Activity scope - reached
 │                           #   from the Activity tab, Accounts, and the
-│                           #   command palette), the Transaction/Transfer
+│                           #   command palette), Receipts (/receipts list and
+│                           #   /receipts/:id - a full page below 1024px,
+│                           #   the three-pane check host at 1024px+), the
+│                           #   Transaction/Transfer
 │                           #   record pages and the Planned record, pay,
 │                           #   create and recurring-rule pages (each a full
 │                           #   page below 1024px, a side panel beside the
@@ -319,7 +335,10 @@ frontend/src/
 │                           #   VerifyEmail, ConfirmEmailChange, ReConsent,
 │                           #   PrivacyPolicy, Terms, NotFound)
 ├── utils/                  # format, errors, pageSize, params, transactionItems,
-│                           #   attachments, currencies, recurrenceSummary (the
+│                           #   attachments, imageResize (photo downscale before
+│                           #   upload), receiptMapping (a read result mapped to
+│                           #   check-screen seeds and warning sentences),
+│                           #   currencies, recurrenceSummary (the
 │                           #   rule schedule sentence), tappable, zoomLock,
 │                           #   amountInput (both decimal separators, normalized
 │                           #   per the active number style at submit), dates
