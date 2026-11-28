@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertCircle, CloudOff, Loader2, Upload, X } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { AlertCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import SegmentedControl from '../common/SegmentedControl'
 import Switch from '../common/Switch'
@@ -9,17 +10,11 @@ import DateQuickPick from '../common/DateQuickPick'
 import AmountField from './AmountField'
 import TransactionItemsList from './TransactionItemsList'
 import { listboxPanelClass } from '../common/listboxParts'
-import { controlHeightClass, inputClass, labelClass, secondaryButtonClass } from '../common/formStyles'
+import { controlHeightClass, inputClass, labelClass } from '../common/formStyles'
 import { useIsTouch } from '../../hooks/useBreakpoint'
-import { useExtractionConfig } from '../../hooks/useDomain'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
 import { NO_ADJUSTMENT, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import { formatAmount } from '../../utils/format'
-
-// File types the receipt parser accepts - keep in sync with the
-// byte-identical copy in pages/NewTransactionPage.tsx (two consumers;
-// extract a shared constant at the third).
-const ACCEPT = 'image/jpeg,image/png,image/heic,image/webp,application/pdf'
 
 /** Sign prefix shown inside the amount input, keyed by type. A record
  *  lookup, not a JSX literal, keeps i18next/no-literal-string quiet.
@@ -44,10 +39,28 @@ const FIELD_IDS: Record<FieldKey, string> = {
   originalAmount: 'tx-original-amount',
 }
 
+/** The review seam's field keys, hoisted: the i18n lint flags literal
+ *  arguments of calls inside JSX expression containers (the same reason
+ *  the error rows resolve in the body), so the wrap sites pass members. */
+const FORM_KEYS = {
+  amount: 'amount',
+  date: 'date',
+  description: 'description',
+  items: 'items',
+  account: 'account',
+  category: 'category',
+} as const
+
 /** Focus order for the shared-fields variant: the host owns the amount
  *  row above this component, so the chain starts at the currency
  *  button. */
 const SHARED_FIELD_ORDER = ['currencyCode', 'description', 'accountId', 'originalAmount'] as const
+
+/** The fields a host can wrap for review: one key per field this component
+ *  renders as a unit. The amount key is the whole amount row, currency
+ *  button included; `account` and `category` are the two side-by-side pick
+ *  cells, for a host that adds a note under a pick. */
+export type TransactionFormKey = 'amount' | 'date' | 'description' | 'items' | 'account' | 'category'
 
 interface Props {
   /** The transaction form hook's full return value. Host-agnostic: the
@@ -71,6 +84,29 @@ interface Props {
   /** Bumped by the host after a failed submit whose first invalid field
    *  lives inside this component - focuses it. 0 = no request. */
   focusInvalidTick?: number
+  /** Review seam for a host that flags fields: called once per wrappable
+   *  field with its key and the field's rendered subtree, returning what
+   *  renders in its place. Absent, every field renders as before. */
+  wrapField?: (field: TransactionFormKey, content: ReactNode) => ReactNode
+  /** `aria-describedby` id per wrappable field, set on the field's control
+   *  so a wrapper's note can describe it. An absent key adds nothing. */
+  fieldDescribedBy?: Partial<Record<TransactionFormKey, string>>
+  /** Hides the balance-adjustment switch, for a host whose record can only
+   *  be an expense or an income. */
+  hideAdjustment?: boolean
+  /** Leaves out the line-items editor in More details: a host that renders
+   *  its own editor from the same rows passes it, so one rows state never
+   *  drives two editors and More details does not open for the rows. */
+  hideItems?: boolean
+  /** Renders in the Category grid cell in place of the Select, label and
+   *  cell untouched: a host whose items carry the categorization passes a
+   *  button that leads to them. Absent, the Select stays. */
+  categoryControl?: ReactNode
+  /** False leaves the amount input without its per-open autoFocus: a host
+   *  that keeps the focus somewhere else while the form arrives late (the
+   *  receipt queue's selected row at 1024+) passes it. True, the amount
+   *  input takes the focus on mount at non-touch widths, as before. */
+  focusAmountOnMount?: boolean
 }
 
 export default function TransactionFormFields({
@@ -78,14 +114,25 @@ export default function TransactionFormFields({
   sharedFields = false,
   showAllErrors = false,
   focusInvalidTick = 0,
+  wrapField,
+  fieldDescribedBy,
+  hideAdjustment = false,
+  hideItems = false,
+  categoryControl,
+  focusAmountOnMount = true,
 }: Props) {
   const { t } = useTranslation('transactions')
   const isTouch = useIsTouch()
-  const { enabled: extractionEnabled, reachable: extractionReachable } = useExtractionConfig()
   const descListId = useId()
-  const fileRef = useRef<HTMLInputElement>(null)
-  const isEdit = form.mode === 'edit'
   const adjustmentOn = form.type === 'adjustment'
+
+  // Review seam: with no wrapper a field renders exactly as before.
+  const wrap = (field: TransactionFormKey, content: ReactNode): ReactNode =>
+    wrapField ? wrapField(field, content) : content
+  // Described-by ids resolved once, like the error rows: the JSX reads
+  // members off one body-level object instead of chaining off the
+  // optional prop at every field.
+  const describedBy: Partial<Record<TransactionFormKey, string>> = fieldDescribedBy ?? {}
 
   // More-details open state, derived-until-touched: closed by default; open
   // while any inside value is set OR the user opened it, unless the user
@@ -97,8 +144,7 @@ export default function TransactionFormFields({
   const [userClosed, setUserClosed] = useState(false)
   const hasInsideValues =
     form.note !== '' ||
-    form.pendingRows.length > 0 ||
-    form.pendingFile !== null ||
+    (!hideItems && form.pendingRows.length > 0) ||
     form.otherCurrency ||
     adjustmentOn
   const moreOpen = (userOpened || hasInsideValues) && !userClosed
@@ -228,14 +274,6 @@ export default function TransactionFormFields({
     }
   }
 
-  const handleFile = (f: File | null) => {
-    if (!f) return
-    form.parse.mutate(f)
-    // Same-file reselect must re-fire onChange; the File object is already
-    // captured by the parse mutation, so clearing the input value is safe.
-    if (fileRef.current) fileRef.current.value = ''
-  }
-
   const signPrefix = SIGN_PREFIX[form.type as 'expense' | 'income']
   // While adjustment is on, no segment may read selected: '' matches no
   // option, so every segment renders aria-checked={false} with tabIndex -1
@@ -273,134 +311,153 @@ export default function TransactionFormFields({
 
           {/* 2. Amount with sign prefix + currency code button (the shared
               AmountField row; its docblock carries the width-class rule). */}
-          <AmountField
-            id="tx-amount"
-            label={adjustmentOn ? t('form.deltaAmountLabel') : t('form.amountLabel')}
-            value={form.amount}
-            onChange={form.setAmount}
-            signPrefix={signPrefix}
-            currency={{
-              label: t('form.currencyLabel'),
-              code: form.currencyCode,
-              options: form.currencyOptions,
-              onChange: form.setCurrencyCode,
-              placeholder: t('form.currencyPlaceholder'),
-              locked: form.accountId !== null,
-              ariaLabel: t('form.currencyAria'),
-              error: currencyError,
-            }}
-            error={amountError}
-            hint={lastAmountHint}
-            autoFocus={!isTouch}
-            onBlur={() => markTouched('amount')}
-          />
+          {wrap(
+            FORM_KEYS.amount,
+            <AmountField
+              id="tx-amount"
+              label={adjustmentOn ? t('form.deltaAmountLabel') : t('form.amountLabel')}
+              value={form.amount}
+              onChange={form.setAmount}
+              signPrefix={signPrefix}
+              currency={{
+                label: t('form.currencyLabel'),
+                code: form.currencyCode,
+                options: form.currencyOptions,
+                onChange: form.setCurrencyCode,
+                placeholder: t('form.currencyPlaceholder'),
+                locked: form.accountId !== null,
+                ariaLabel: t('form.currencyAria'),
+                error: currencyError,
+                'aria-describedby': describedBy.amount,
+              }}
+              error={amountError}
+              hint={lastAmountHint}
+              autoFocus={!isTouch && focusAmountOnMount}
+              onBlur={() => markTouched('amount')}
+              aria-describedby={describedBy.amount}
+            />,
+          )}
 
           {/* 3. Date: quick picks replace the DatePicker field. */}
-          <div>
-            <label className={labelClass}>{t('form.dateLabel')}</label>
-            <DateQuickPick value={form.date} onChange={form.setDate} />
-          </div>
+          {wrap(
+            FORM_KEYS.date,
+            <div>
+              <label className={labelClass}>{t('form.dateLabel')}</label>
+              <DateQuickPick value={form.date} onChange={form.setDate} aria-describedby={describedBy.date} />
+            </div>,
+          )}
         </>
       )}
 
       {/* 4. Description combobox (moved verbatim from the modal; state and
              keyboard handler are hook-side). */}
-      <div>
-        <label htmlFor="tx-desc" className={labelClass}>{t('form.descriptionLabel')}</label>
-        <div className="relative">
-          <input
-            id="tx-desc"
-            value={form.description}
-            onChange={(e) => {
-              form.setDescription(e.target.value)
-              // Re-filtering moves the rows; a stale highlight could point
-              // past the end of the shrunken list.
-              form.setHighlighted(-1)
-            }}
-            onFocus={() => form.setSuggestionsOpen(true)}
-            // Delayed close: clicking a suggestion row blurs the input first -
-            // closing synchronously would unmount the row before the click lands.
-            onBlur={() => {
-              markTouched('description')
-              setTimeout(() => form.setSuggestionsOpen(false), 150)
-            }}
-            onKeyDown={form.handleDescriptionKeyDown}
-            className={`${inputClass} ${errorInput('description')}`}
-            role="combobox"
-            aria-autocomplete="list"
-            aria-expanded={form.showSuggestions}
-            aria-controls={form.showSuggestions ? descListId : undefined}
-            aria-activedescendant={form.highlighted >= 0 ? `${descListId}-opt-${form.highlighted}` : undefined}
-          />
-          {form.showSuggestions && (
-            // max-w-full caps the fit-widest panel at the field's width.
-            <div id={descListId} role="listbox" aria-label={t('form.frequentAria')} className={listboxPanelClass + ' max-w-full'}>
-              {form.suggestions.map((s, i) => (
-                <button
-                  key={s.description}
-                  id={`${descListId}-opt-${i}`}
-                  type="button"
-                  role="option"
-                  aria-selected={i === form.highlighted}
-                  tabIndex={-1}
-                  onClick={() => {
-                    form.applySuggestion(s)
-                  }}
-                  className={
-                    'w-full flex items-center px-2 text-left text-xs text-text transition-colors ' +
-                    `${controlHeightClass} ` +
-                    (i === form.highlighted ? 'bg-surface-hover ' : 'hover:bg-surface-hover ')
-                  }
-                >
-                  <span className="truncate">{s.description}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        {descriptionError}
-      </div>
+      {wrap(
+        FORM_KEYS.description,
+        <div>
+          <label htmlFor="tx-desc" className={labelClass}>{t('form.descriptionLabel')}</label>
+          <div className="relative">
+            <input
+              id="tx-desc"
+              value={form.description}
+              onChange={(e) => {
+                form.setDescription(e.target.value)
+                // Re-filtering moves the rows; a stale highlight could point
+                // past the end of the shrunken list.
+                form.setHighlighted(-1)
+              }}
+              onFocus={() => form.setSuggestionsOpen(true)}
+              // Delayed close: clicking a suggestion row blurs the input first -
+              // closing synchronously would unmount the row before the click lands.
+              onBlur={() => {
+                markTouched('description')
+                setTimeout(() => form.setSuggestionsOpen(false), 150)
+              }}
+              onKeyDown={form.handleDescriptionKeyDown}
+              className={`${inputClass} ${errorInput('description')}`}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={form.showSuggestions}
+              aria-controls={form.showSuggestions ? descListId : undefined}
+              aria-activedescendant={form.highlighted >= 0 ? `${descListId}-opt-${form.highlighted}` : undefined}
+              aria-describedby={describedBy.description}
+            />
+            {form.showSuggestions && (
+              // max-w-full caps the fit-widest panel at the field's width.
+              <div id={descListId} role="listbox" aria-label={t('form.frequentAria')} className={listboxPanelClass + ' max-w-full'}>
+                {form.suggestions.map((s, i) => (
+                  <button
+                    key={s.description}
+                    id={`${descListId}-opt-${i}`}
+                    type="button"
+                    role="option"
+                    aria-selected={i === form.highlighted}
+                    tabIndex={-1}
+                    onClick={() => {
+                      form.applySuggestion(s)
+                    }}
+                    className={
+                      'w-full flex items-center px-2 text-left text-xs text-text transition-colors ' +
+                      `${controlHeightClass} ` +
+                      (i === form.highlighted ? 'bg-surface-hover ' : 'hover:bg-surface-hover ')
+                    }
+                  >
+                    <span className="truncate">{s.description}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {descriptionError}
+        </div>,
+      )}
 
       {/* 5. Account + Category side by side. While adjustment is on: the
              Category half hides, Account spans the row and becomes required
              (the option list drops the No-account sentinel and submit
              validates; the * marks it). */}
       <div className="grid grid-cols-2 gap-3">
-        <div className={adjustmentOn ? 'col-span-2' : ''}>
-          <label htmlFor="tx-account" className={labelClass}>
-            {t('form.accountLabel')} {adjustmentOn && <span className="text-negative">*</span>}
-          </label>
-          <Select
-            id="tx-account"
-            value={form.accountId ?? NO_ACCOUNT}
-            onChange={(v) => {
-              form.markPrefillTouched('account')
-              form.handleAccountChange(v)
-            }}
-            options={form.accountSelectOptions}
-            placeholder={t('form.selectAccount')}
-            aria-label={t('form.accountAria')}
-            error={showError('accountId')}
-            className="w-full"
-          />
-        </div>
-        {!adjustmentOn && (
-          <div>
-            <label className={labelClass}>{t('form.categoryLabel')}</label>
+        {wrap(
+          FORM_KEYS.account,
+          <div className={adjustmentOn ? 'col-span-2' : ''}>
+            <label htmlFor="tx-account" className={labelClass}>
+              {t('form.accountLabel')} {adjustmentOn && <span className="text-negative">*</span>}
+            </label>
             <Select
-              value={form.categoryId}
+              id="tx-account"
+              value={form.accountId ?? NO_ACCOUNT}
               onChange={(v) => {
-                form.markPrefillTouched('category')
-                form.setCategoryId(v)
+                form.markPrefillTouched('account')
+                form.handleAccountChange(v)
               }}
-              options={form.categoryOptions}
-              placeholder={t('form.uncategorized')}
-              aria-label={t('form.categoryAria')}
-              disabled={!form.budgetId}
+              options={form.accountSelectOptions}
+              placeholder={t('form.selectAccount')}
+              aria-label={t('form.accountAria')}
+              error={showError('accountId')}
               className="w-full"
             />
-          </div>
+          </div>,
         )}
+        {!adjustmentOn &&
+          wrap(
+            FORM_KEYS.category,
+            <div>
+              <label className={labelClass}>{t('form.categoryLabel')}</label>
+              {categoryControl ?? (
+                <Select
+                  value={form.categoryId}
+                  onChange={(v) => {
+                    form.markPrefillTouched('category')
+                    form.setCategoryId(v)
+                  }}
+                  options={form.categoryOptions}
+                  placeholder={t('form.uncategorized')}
+                  aria-label={t('form.categoryAria')}
+                  disabled={!form.budgetId}
+                  className="w-full"
+                />
+              )}
+            </div>,
+          )}
       </div>
       {/* Budget stays as an EXTRA row this phase (the new-transaction layout
              has no Budget field; the grouped picker is future work) -
@@ -456,71 +513,21 @@ export default function TransactionFormFields({
 
           {/* Line items - create/copy mode only (edit has its own tab).
               Hidden for adjustments; rows stay in state, the payload gate is
-              hook-side. */}
-          {form.mode !== 'edit' && !adjustmentOn && (
-            <TransactionItemsList
-              rows={form.pendingRows}
-              onChange={form.setPendingRows}
-              amount={form.amount}
-              currencyCode={form.currencyCode}
-              categoryOptions={form.categoryOptions}
-              transactionCategoryId={form.categoryId}
-              remainderReadOnly
-            />
-          )}
-
-          {/* Receipt: scan button + the pending-file row with its remove
-              action. An offline scanner is shown-disabled (CloudOff). */}
-          {!isEdit && extractionEnabled && (
-            <div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept={ACCEPT}
-                onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
-                className="hidden"
-              />
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={form.parse.isPending || !extractionReachable}
-                  title={extractionReachable ? undefined : t('form.scannerOfflineTitle')}
-                  className={`${secondaryButtonClass} disabled:hover:bg-surface inline-flex items-center gap-1`}
-                >
-                  {form.parse.isPending ? (
-                    <>
-                      <Loader2 size={13} className="animate-spin" /> {t('form.reading')}
-                    </>
-                  ) : extractionReachable ? (
-                    <>
-                      <Upload size={13} /> {t('form.uploadReceipt')}
-                    </>
-                  ) : (
-                    <>
-                      <CloudOff size={13} /> {t('form.scanningOffline')}
-                    </>
-                  )}
-                </button>
-                {form.pendingFile && (
-                  <span className="inline-flex min-w-0 items-center gap-1 text-xs text-text-muted">
-                    <span className="truncate">{form.pendingFile.name}</span>
-                    <button
-                      type="button"
-                      aria-label={t('form.removeFileAria')}
-                      onClick={() => form.setPendingFile(null)}
-                      className={
-                        'inline-flex items-center justify-center p-1.5 text-text-muted hover:text-text ' +
-                        'transition-colors max-sm:min-h-[44px] max-sm:min-w-[44px] ' +
-                        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
-                      }
-                    >
-                      <X size={13} strokeWidth={1.5} aria-hidden="true" />
-                    </button>
-                  </span>
-                )}
-              </div>
-            </div>
+              hook-side. A hideItems host renders its own editor from the
+              same rows. */}
+          {!hideItems && form.mode !== 'edit' && !adjustmentOn && (
+            wrap(
+              FORM_KEYS.items,
+              <TransactionItemsList
+                rows={form.pendingRows}
+                onChange={form.setPendingRows}
+                amount={form.amount}
+                currencyCode={form.currencyCode}
+                categoryOptions={form.categoryOptions}
+                transactionCategoryId={form.categoryId}
+                remainderReadOnly
+              />,
+            )
           )}
 
           {/* Other-currency facet: fields verbatim from the modal, same gates
@@ -572,14 +579,16 @@ export default function TransactionFormFields({
           {/* Balance adjustment switch row (label-wrapped switch, text-xs
               label). While ON, the segmented control above is disabled -
               this row carries the state. */}
-          <label className={`inline-flex items-center gap-3 cursor-pointer ${controlHeightClass}`}>
-            <Switch
-              checked={adjustmentOn}
-              onChange={handleAdjustmentToggle}
-              aria-label={t('form.balanceAdjustment')}
-            />
-            <span className="text-xs text-text">{t('form.balanceAdjustment')}</span>
-          </label>
+          {!hideAdjustment && (
+            <label className={`inline-flex items-center gap-3 cursor-pointer ${controlHeightClass}`}>
+              <Switch
+                checked={adjustmentOn}
+                onChange={handleAdjustmentToggle}
+                aria-label={t('form.balanceAdjustment')}
+              />
+              <span className="text-xs text-text">{t('form.balanceAdjustment')}</span>
+            </label>
+          )}
         </div>
       </Disclosure>
     </>

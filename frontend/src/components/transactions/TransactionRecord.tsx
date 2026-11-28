@@ -458,7 +458,8 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
       )}
       {showReceipts && (
         <Section title={t('record.receiptTitle')}>
-          <TransactionAttachments transaction={transaction} />
+          {/* The attachment read result saves through the record's one-field save, under the same pending gate as the rows. */}
+          <TransactionAttachments transaction={transaction} save={save} isSaving={isSaving} />
         </Section>
       )}
 

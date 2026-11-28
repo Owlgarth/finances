@@ -6,7 +6,8 @@ The detailed, authoritative frontend documentation lives next to the code:
 
 - **[frontend/README.md](../frontend/README.md)** - project structure, pages &
   routes (Dashboard · Accounts · Budgets · Transactions · Planned · Transfers ·
-  the `/new` create flow · Bookmarks · Members · Settings), components, contexts, hooks
+  the `/new` create flow · Receipts (`/receipts`, and `/receipts/:id` through
+  `ReceiptRecordRoute`) · Bookmarks · Members · Settings), components, contexts, hooks
   (`useDomain`, `usePermissions`), the typed `api/client.ts` modules, core
   TypeScript types, query-key and mutation conventions, translation tooling,
   and styling.
@@ -21,8 +22,9 @@ There is no global account or period context - data is read through
 (periods are per-budget; the selection is deep-linkable via the `?period=` URL
 param on `/budgets/:id`, the viewed currency likewise via `?currency=`, and a
 per-budget periods overview lives at `/budgets/:id/periods`). Receipt extraction
-UI is gated on `useExtractionConfig().enabled`
-and hidden entirely when no parser is configured.
+UI is gated on `useExtractionConfig().enabled`: hidden when no parser is
+configured, except the entry points to receipts already stored, which stay so
+those receipts can be checked or filled in by hand.
 
 ## Internationalization (i18n)
 

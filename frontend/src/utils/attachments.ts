@@ -1,6 +1,9 @@
 import axios from 'axios'
 import { getApiErrorMessage } from './errors'
 
+/** Synced with backend transactions/attachments.py ALLOWED_CONTENT_TYPES. */
+export const RECEIPT_FILE_ACCEPT = 'image/jpeg,image/png,image/heic,image/webp,application/pdf'
+
 /**
  * Whether the browser can render this content type inline as an image.
  * HEIC is excluded: browsers cannot render it inline, so HEIC tiles take

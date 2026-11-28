@@ -15,16 +15,20 @@ import {
 import { useExtractionConfig } from '../../hooks/useDomain'
 import { useExtractionPolling } from '../../hooks/useExtractionPolling'
 import { useOverlay } from '../../hooks/useOverlay'
+import type { TransactionFieldPatch } from '../../hooks/useTransactionFieldSave'
 import { secondaryButtonClass } from '../common/formStyles'
-import { isImage, triggerBrowserDownload } from '../../utils/attachments'
+import { isImage, RECEIPT_FILE_ACCEPT, triggerBrowserDownload } from '../../utils/attachments'
 import { getApiErrorMessage } from '../../utils/errors'
-import ExtractionReviewModal from './ExtractionReviewModal'
+import AttachmentReadResult from '../receipts/AttachmentReadResult'
 
 interface Props {
   transaction: Transaction
+  /** The record's one-field save and its pending gate. The read result's
+   *  "Use" is another full-replace PUT built from the same loaded row, so it
+   *  must share the record's save state, like the facet modal does. */
+  save: (patch: TransactionFieldPatch) => Promise<Transaction>
+  isSaving: boolean
 }
-
-const ACCEPT = 'image/jpeg,image/png,image/heic,image/webp,application/pdf'
 
 // Media area of one tile. Owns the per-attachment blob query so hooks live in
 // a component, not in the parent's map callback. Fills the parent's
@@ -110,13 +114,16 @@ function AttachmentMedia({
   )
 }
 
-export default function TransactionAttachments({ transaction }: Props) {
+export default function TransactionAttachments({ transaction, save, isSaving }: Props) {
   const { t } = useTranslation('transactions')
   const { enabled: extractionEnabled, reachable: extractionReachable } = useExtractionConfig()
   const fileRef = useRef<HTMLInputElement>(null)
   // The lightbox reuses the thumbnail's cached object URL (passed from the
   // tile click) instead of refetching - the blob query cache owns that URL.
   const [preview, setPreview] = useState<{ attachment: TransactionAttachment; url: string } | null>(null)
+  // The block's buttons unmount with it, so focus would drop to the body; the
+  // next control after the block in tab order takes it instead.
+  const closeButtonTargetRef = useRef<HTMLButtonElement>(null)
   // Stack-aware Escape, scroll lock, focus capture/restore for the lightbox.
   // Without this, Escape inside the lightbox would close an enclosing
   // BottomSheet or modal underneath, because the lightbox never joined
@@ -136,9 +143,21 @@ export default function TransactionAttachments({ transaction }: Props) {
     extractionFailedMessage: t('attachments.extractionFailed'),
   })
 
+  const closeReview = () => {
+    setReview(null)
+    closeButtonTargetRef.current?.focus()
+  }
+
   const startExtraction = useMutation({
     mutationFn: (attachmentId: number) => transactionsApi.extractAttachment(transaction.id, attachmentId),
-    onSuccess: (_res, attachmentId) => { setPendingId(attachmentId); invalidate() },
+    onSuccess: (_res, attachmentId) => {
+      setPendingId(attachmentId)
+      invalidate()
+      // A fresh read of the attachment whose result is open retires that result:
+      // its rows were seeded from the old parse and the block's key (the
+      // attachment id) cannot change to re-seed them.
+      if (review?.attachmentId === attachmentId) setReview(null)
+    },
     onError: (error) => toast.error(getApiErrorMessage(error, t('attachments.startExtractionFailed'))),
   })
 
@@ -228,19 +247,31 @@ export default function TransactionAttachments({ transaction }: Props) {
       <input
         ref={fileRef}
         type="file"
-        accept={ACCEPT}
+        accept={RECEIPT_FILE_ACCEPT}
         multiple
         onChange={(e) => handleFiles(e.target.files)}
         className="hidden"
       />
       <button
         type="button"
+        ref={closeButtonTargetRef}
         onClick={() => fileRef.current?.click()}
         disabled={upload.isPending}
         className="bg-surface border border-border text-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-surface-hover transition-colors disabled:opacity-50 inline-flex items-center gap-1"
       >
         <Upload size={13} /> {upload.isPending ? t('attachments.uploading') : t('attachments.addReceipt')}
       </button>
+
+      {reviewAttachment && review && (
+        <AttachmentReadResult
+          key={review.attachmentId}
+          transaction={transaction}
+          parsed={review.parsed}
+          save={save}
+          isSaving={isSaving}
+          onClose={closeReview}
+        />
+      )}
 
       {preview && (
         <div
@@ -289,14 +320,6 @@ export default function TransactionAttachments({ transaction }: Props) {
             />
           </div>
         </div>
-      )}
-
-      {reviewAttachment && review && (
-        <ExtractionReviewModal
-          onClose={() => setReview(null)}
-          transaction={transaction}
-          parsed={review.parsed}
-        />
       )}
     </div>
   )

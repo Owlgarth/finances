@@ -152,7 +152,9 @@ unsaved receipts, which are kept until someone saves or deletes them (see
 Extraction is pluggable: any service implementing the
 [Parser Contract](parser-contract.md) works. Point the backend at yours with
 `PARSER_URL` in `prod/.env`; leave it empty and the backend reports extraction
-as disabled and the UI hides every extraction affordance.
+as disabled: the create page's scan action and attachment extraction are hidden,
+while receipts already stored stay reachable through the Receipts entry points,
+to be checked, filled in by hand and saved, or deleted.
 
 Receipt photos are stored before they are read, so uploading one and saving
 it as a transaction by hand work whether or not a parser is configured: with

@@ -30,5 +30,7 @@
   "bookmarks": "Закладки",
   "bookmarksManage": "Керувати закладками",
   "viewAllAccounts": "Переглянути всі рахунки",
-  "viewAllBudgets": "Переглянути всі бюджети"
+  "viewAllBudgets": "Переглянути всі бюджети",
+  "receipts": "Квитанції",
+  "receiptsWithCount": "Квитанції (готово до перевірки: {{count}})"
 }

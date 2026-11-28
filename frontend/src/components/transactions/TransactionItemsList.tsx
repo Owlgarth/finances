@@ -17,10 +17,10 @@ export interface Row {
   unit_price: string
   line_total: string
   /** Explicit per-item category override; null or absent = inherit the
-   *  transaction's category (the backend COALESCEs on read). Optional so
-   *  row factories that do not model categories yet (parsed-receipt fill,
-   *  the editor's toRow) still compile while those surfaces land category
-   *  seeding. */
+   *  transaction's category (the backend COALESCEs on read). Optional so a
+   *  row factory can leave it out when it has nothing to say: the
+   *  parsed-receipt fill (itemsToRows) and the editor's toRow carry what
+   *  their source holds, and a fresh row passes null. */
   categoryId?: number | null
 }
 

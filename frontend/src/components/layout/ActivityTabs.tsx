@@ -2,6 +2,7 @@ import { NavLink, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import { intListParam } from '../../utils/params'
+import ActivityReceiptsButton from './ActivityReceiptsButton'
 
 const SEGMENT_CLASS =
   'flex flex-1 items-center justify-center py-1.5 max-sm:min-h-[44px] text-xs font-medium transition-colors ' +
@@ -41,32 +42,35 @@ function carrySearch(tab: ActivityTab, params: URLSearchParams): string {
   return search ? `?${search}` : ''
 }
 
-/** The Activity tab row's three-segment control. The surrounding row
- *  (margin, trailing space for future header actions) belongs to the
- *  page - pages append their own members beside this control. The
- *  control itself carries no width class: it sizes to its segments and
- *  leaves measurable space at the row's end. */
+/** The Activity tab row: the three-segment control, and the row's trailing
+ *  Receipts button, which this component renders itself
+ *  (`ActivityReceiptsButton`, carrying the ready count). The control
+ *  carries no width class: it sizes to its segments and the Receipts
+ *  button takes the row's end. */
 export default function ActivityTabs() {
   const { t } = useTranslation('nav')
   const [searchParams] = useSearchParams()
 
   return (
-    <div className="flex border border-border rounded-none overflow-hidden">
-      {ACTIVITY_TABS.map((tab, i) => (
-        <NavLink
-          key={tab.to}
-          to={tab.to + carrySearch(tab, searchParams)}
-          className={({ isActive }) =>
-            SEGMENT_CLASS +
-            (isActive
-              ? 'bg-primary text-white '
-              : 'bg-surface text-text-muted hover:text-text hover:bg-surface-hover ') +
-            (i > 0 ? 'border-l border-border ' : '')
-          }
-        >
-          {t(tab.labelKey)}
-        </NavLink>
-      ))}
-    </div>
+    <>
+      <div className="flex border border-border rounded-none overflow-hidden">
+        {ACTIVITY_TABS.map((tab, i) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to + carrySearch(tab, searchParams)}
+            className={({ isActive }) =>
+              SEGMENT_CLASS +
+              (isActive
+                ? 'bg-primary text-white '
+                : 'bg-surface text-text-muted hover:text-text hover:bg-surface-hover ') +
+              (i > 0 ? 'border-l border-border ' : '')
+            }
+          >
+            {t(tab.labelKey)}
+          </NavLink>
+        ))}
+      </div>
+      <ActivityReceiptsButton />
+    </>
   )
 }

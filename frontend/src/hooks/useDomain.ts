@@ -97,15 +97,25 @@ export function useMultiCurrency(): boolean {
 }
 
 /**
- * Receipt-extraction availability. `enabled` means a parser is configured (when
- * false, every extraction affordance hides); `reachable` means it is answering
- * right now — the parser is self-hosted on a machine that is not always on, so
- * affordances stay visible but disabled while it is offline.
+ * Receipt-extraction availability. `enabled` means a parser is configured;
+ * `reachable` means it is answering right now. `enabled` gates the
+ * extraction-only affordances (the /new scan action, the attachment
+ * extract buttons); the receipts surfaces stay reachable without it, so
+ * stored receipts remain viewable while the scanner is off. `reachable`
+ * never disables a control: capture stores the photo first and reads it
+ * later, and attachment extraction queues work that the worker retries,
+ * so it only tunes labels and status text.
  *
  * Refetched on an interval so the UI recovers on its own when the host returns;
  * the backend caches the underlying probe, so polling is cheap.
+ *
+ * `loaded` is false until the query has its first response. It is a different
+ * fact from `enabled` being false: before the first answer nothing is known
+ * about the scanner, while a false `enabled` is a definite "no parser is
+ * configured". Surfaces that must not say "scanner off" on a guess read
+ * `loaded` first.
  */
-export function useExtractionConfig(): { enabled: boolean; reachable: boolean } {
+export function useExtractionConfig(): { enabled: boolean; reachable: boolean; loaded: boolean } {
   const { data } = useQuery({
     queryKey: ['extraction-config'],
     queryFn: () => transactionsApi.extractionConfig(),
@@ -113,5 +123,9 @@ export function useExtractionConfig(): { enabled: boolean; reachable: boolean } 
     refetchInterval: 60 * 1000,
     refetchOnWindowFocus: true,
   })
-  return { enabled: data?.enabled ?? false, reachable: data?.reachable ?? false }
+  return {
+    enabled: data?.enabled ?? false,
+    reachable: data?.reachable ?? false,
+    loaded: data !== undefined,
+  }
 }

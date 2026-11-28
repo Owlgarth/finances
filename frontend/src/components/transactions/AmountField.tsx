@@ -13,6 +13,8 @@ export interface AmountFieldCurrency {
   onChange: (code: string) => void
   /** Muted placeholder while no code is selected (already translated). */
   placeholder: string
+  /** Ids of elements that describe the code button's trigger. */
+  'aria-describedby'?: string
   /** Locked to the account's currency: the button renders disabled but
    *  still shows the code. */
   locked: boolean
@@ -47,6 +49,8 @@ interface Props {
    *  after the field's first invalid blur, then tracks keystrokes). The
    *  event is forwarded so the caller can consult the button-blur guard. */
   onBlur?: (e: FocusEvent<HTMLInputElement>) => void
+  /** Ids of elements that describe the input, read after its label. */
+  'aria-describedby'?: string
   /** Optional hint row under the error line, inside the amount column
    *  (e.g. the suggestion Last-amount button). Rendered as-is - the
    *  caller owns content, translation, and any styling. */
@@ -72,6 +76,7 @@ export default function AmountField({
   inputRef,
   autoFocus,
   onBlur,
+  'aria-describedby': ariaDescribedBy,
   hint,
 }: Props) {
   return (
@@ -100,6 +105,7 @@ export default function AmountField({
             onChange={(e) => onChange(e.target.value)}
             onBlur={onBlur}
             autoFocus={autoFocus}
+            aria-describedby={ariaDescribedBy}
             className={`${inputClass} ${signPrefix ? 'pl-6 ' : ''}${error ? 'bg-negative-bg border-negative ring-1 ring-negative ' : ''}`}
           />
         </div>
@@ -125,6 +131,7 @@ export default function AmountField({
             options={currency.options}
             placeholder={currency.placeholder}
             aria-label={currency.ariaLabel}
+            aria-describedby={currency['aria-describedby']}
             disabled={currency.locked}
             mono
             error={currency.error}

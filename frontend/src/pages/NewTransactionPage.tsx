@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CloudOff, Info, Loader2, ScanLine } from 'lucide-react'
+import { Info, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { transactionsApi, transfersApi } from '../api/client'
@@ -23,12 +23,8 @@ import AmountField from '../components/transactions/AmountField'
 import SegmentedControl from '../components/common/SegmentedControl'
 import DateQuickPick from '../components/common/DateQuickPick'
 import ConfirmDialog from '../components/common/ConfirmDialog'
+import ScanReceiptButton from '../components/receipts/ScanReceiptButton'
 import { labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
-
-// File types the receipt parser accepts - keep in sync with the
-// byte-identical copy in components/transactions/TransactionFormFields.tsx
-// (two consumers; extract a shared constant at the third).
-const ACCEPT = 'image/jpeg,image/png,image/heic,image/webp,application/pdf'
 
 // Which footer action is in flight (drives the clicked button's spinner;
 // both buttons disable on it, closing the click-to-mutation-start gap).
@@ -53,7 +49,7 @@ export default function NewTransactionPage() {
   const { workspace, isLoading: workspaceLoading } = useWorkspace()
   const { user } = useAuth()
   const { canWrite } = usePermissions()
-  const { enabled: extractionEnabled, reachable: extractionReachable } = useExtractionConfig()
+  const { enabled: extractionEnabled } = useExtractionConfig()
   const isTouch = useIsTouch()
 
   // URL-state contract: the seeds are read ONCE at mount (lazy
@@ -202,7 +198,6 @@ export default function NewTransactionPage() {
 
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [savingAction, setSavingAction] = useState<SaveAction>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // ?scan=1 (an app-shortcut deep link) seeds the header scan action: focus
   // plus a static highlight ring once the button is actually usable. Read
@@ -218,15 +213,14 @@ export default function NewTransactionPage() {
   const scanStealRef = useRef(false)
 
   // The scan action is usable once the copy gates have resolved, extraction
-  // is enabled and reachable, a receipt target exists (not transfer mode),
-  // and no parse is in flight - the render + disabled conditions of the
-  // header button.
-  const scanEnabled =
-    copyKnown && copyTransferKnown && extractionEnabled && !isTransfer && extractionReachable && !txForm.parse.isPending
+  // is enabled, and a receipt target exists (not transfer mode) - the focus
+  // and highlight conditions of the header button.
+  // The scanner being offline does not disable it: the photo is stored first.
+  const scanEnabled = copyKnown && copyTransferKnown && extractionEnabled && !isTransfer
   const scanHighlighted = scanSeed && !scanInteracted && scanEnabled
 
   // One-shot focus. If the button never becomes usable (transfer seeded,
-  // extraction off, scanner unreachable), the amount input's autoFocus
+  // extraction off), the amount input's autoFocus
   // stands - silent degrade, no error path. The file chooser itself always
   // waits for the user's tap (browser policy).
   useEffect(() => {
@@ -333,44 +327,14 @@ export default function NewTransactionPage() {
     } else reportFailedSubmit()
   }
 
-  const handleReceiptFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]
-    if (f) txForm.parseFile(f)
-    // Same-file reselect must re-fire onChange; the File is already captured
-    // by parseFile, so clearing the input value is safe.
-    if (fileInputRef.current) fileInputRef.current.value = ''
-  }
-
   // A receipt produces a transaction, not a transfer: no scan action in
   // transfer mode.
   const scanButton = extractionEnabled && !isTransfer && (
-    <button
-      type="button"
-      ref={scanButtonRef}
-      onClick={() => {
-        clearScanHint()
-        fileInputRef.current?.click()
-      }}
-      onBlur={clearScanHint}
-      onKeyDown={clearScanHint}
-      disabled={txForm.parse.isPending || !extractionReachable}
-      title={extractionReachable ? undefined : t('form.scannerOfflineTitle')}
-      className={`${secondaryButtonClass} disabled:hover:bg-surface inline-flex items-center gap-1${scanHighlighted ? ' outline-2 outline-offset-2 outline-border-focus' : ''}`}
-    >
-      {txForm.parse.isPending ? (
-        <>
-          <Loader2 size={13} className="animate-spin" aria-hidden="true" /> {t('form.reading')}
-        </>
-      ) : extractionReachable ? (
-        <>
-          <ScanLine size={13} aria-hidden="true" /> {t('form.scanReceipt')}
-        </>
-      ) : (
-        <>
-          <CloudOff size={13} aria-hidden="true" /> {t('form.scanningOffline')}
-        </>
-      )}
-    </button>
+    <ScanReceiptButton
+      buttonRef={scanButtonRef}
+      highlighted={scanHighlighted}
+      onInteract={clearScanHint}
+    />
   )
 
   const savePending = savingAction !== null || activeForm.isSaving
@@ -628,20 +592,6 @@ export default function NewTransactionPage() {
           </div>
         </div>
       </FormPage>
-
-      {/* Receipt picker for the header action - always mounted so .click()
-          works inside the click gesture. The pending file itself is visible
-          in the fields component's More-details receipt row. */}
-      {/* No `capture` attribute: it makes mobile browsers open the camera
-          directly instead of the source chooser - existing photos/files must
-          stay pickable. */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept={ACCEPT}
-        onChange={handleReceiptFile}
-        className="hidden"
-      />
 
       <ConfirmDialog
         isOpen={confirmOpen}

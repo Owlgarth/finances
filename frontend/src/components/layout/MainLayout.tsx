@@ -8,6 +8,7 @@ import BottomNav from './BottomNav'
 import AccountMenuSheet from './AccountMenuSheet'
 import { AccountMenuProvider } from './AccountMenuContext'
 import CommandPalette from '../common/CommandPalette'
+import ReceiptReadyNotice from '../receipts/ReceiptReadyNotice'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import CreateWorkspaceForm, { CreateWorkspaceButton } from './CreateWorkspaceForm'
 
@@ -256,6 +257,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
         <BottomNav />
         <AccountMenuSheet />
         <CommandPalette />
+        <ReceiptReadyNotice />
       </div>
     </AccountMenuProvider>
   )

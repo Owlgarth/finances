@@ -11,7 +11,8 @@ import type {
   Cadence, Period, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
   RecurringTransaction,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
-  TransactionAttachment, ExtractionConfig, ExtractionResult, ParsedReceipt,
+  TransactionAttachment, ExtractionConfig, ExtractionResult,
+  Receipt, ReceiptDetail, ReceiptListResponse,
 } from '../types';
 
 // Allows internal per-request flags to be set on the axios config object
@@ -407,17 +408,53 @@ export const transactionsApi = {
 
   extractionConfig: (): Promise<ExtractionConfig> =>
     api.get<ExtractionConfig>('/transactions/extraction/config').then(res => res.data),
-  parseReceipt: (file: File): Promise<ParsedReceipt> => {
-    const form = new FormData();
-    form.append('file', file);
-    return api.post<ParsedReceipt>('/transactions/extraction/parse', form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }).then(res => res.data);
-  },
   extractAttachment: (transactionId: number, attachmentId: number): Promise<ExtractionResult> =>
     api.post<ExtractionResult>(`/transactions/${transactionId}/attachments/${attachmentId}/extract`).then(res => res.data),
   getExtraction: (transactionId: number, attachmentId: number): Promise<ExtractionResult> =>
     api.get<ExtractionResult>(`/transactions/${transactionId}/attachments/${attachmentId}/extraction`).then(res => res.data),
+};
+
+/** Body of POST /receipts/{id}/confirm: the transaction the receipt becomes. */
+export interface ReceiptConfirmInput extends TransactionInput {
+  /** Category of the server-owned remainder row. Null or omitted leaves it inheriting the transaction category. */
+  remainder_category_id?: number | null;
+}
+
+// ============= Receipts API =============
+/** Every receipts endpoint answers a viewer with 403: only writers call these. */
+export const receiptsApi = {
+  /** Stores one photo or PDF and returns the receipt as queued or waiting. */
+  upload: (file: File, onProgress?: (percent: number) => void): Promise<Receipt> => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post<Receipt>('/receipts', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: onProgress
+        ? (event) => {
+            if (event.total) onProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        : undefined,
+    }).then(res => res.data);
+  },
+  /** Open receipts, newest first, with per-state counts. */
+  list: (): Promise<ReceiptListResponse> =>
+    api.get<ReceiptListResponse>('/receipts').then(res => res.data),
+  /** One receipt, saved ones included, with its suggestions and possible duplicates. */
+  get: (id: number): Promise<ReceiptDetail> =>
+    api.get<ReceiptDetail>(`/receipts/${id}`).then(res => res.data),
+  /** The stored bytes. 404 (code file_missing) once the receipt became a transaction. */
+  file: (id: number): Promise<Blob> =>
+    api.get<Blob>(`/receipts/${id}/file`, { responseType: 'blob' }).then(res => res.data),
+  /** Queues another read and returns the receipt as it stands. */
+  retry: (id: number): Promise<Receipt> =>
+    api.post<Receipt>(`/receipts/${id}/retry`).then(res => res.data),
+  remove: (id: number): Promise<void> =>
+    api.delete(`/receipts/${id}`).then(() => undefined),
+  /** Saves the receipt as a transaction; works from every open state. */
+  confirm: (id: number, data: ReceiptConfirmInput, opts?: { idempotencyKey?: string }): Promise<Transaction> =>
+    api.post<Transaction>(`/receipts/${id}/confirm`, data, {
+      ...(opts?.idempotencyKey ? { headers: { 'Idempotency-Key': opts.idempotencyKey } } : {}),
+    }).then(res => res.data),
 };
 
 // ============= Transfers API =============

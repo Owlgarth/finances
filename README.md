@@ -154,7 +154,9 @@ separately from this repository).
   `.env`; the client's timeout, health-check and retry knobs are documented
   in `example.env`.
 - **It is entirely optional.** With `PARSER_URL` unset, the backend reports
-  extraction as disabled and the UI hides every extraction affordance - no
+  extraction as disabled: the create page's scan action and attachment extraction
+  are hidden, while receipts already stored stay reachable through the Receipts
+  entry points, to be checked, filled in by hand and saved, or deleted - no
   dead buttons.
 
 See [docs/parser-contract.md](docs/parser-contract.md) for endpoints, auth, the

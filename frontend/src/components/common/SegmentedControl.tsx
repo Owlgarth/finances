@@ -21,6 +21,8 @@ export interface SegmentedControlProps<T extends string | number> {
   options: SegmentOption<T>[] | readonly SegmentOption<T>[]
   /** Accessible group label, e.g. "Transaction type". Required. */
   'aria-label': string
+  /** Ids of elements that describe the group, read after its label. */
+  'aria-describedby'?: string
   /** Disable the whole control. */
   disabled?: boolean
   /** Layout pass-through (do not use to override tokens). */
@@ -32,6 +34,7 @@ export default function SegmentedControl<T extends string | number>({
   onChange,
   options,
   'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedBy,
   disabled = false,
   className,
 }: SegmentedControlProps<T>) {
@@ -77,6 +80,7 @@ export default function SegmentedControl<T extends string | number>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
       aria-disabled={disabled || undefined}
       className={
         'flex border border-border rounded-none overflow-hidden ' +
