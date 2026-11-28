@@ -362,7 +362,8 @@
     },
     "queue": {
       "label": "Kolejka",
-      "nextReceipt": "Sprawdzanie następnego paragonu."
+      "nextReceipt": "Sprawdzanie następnego paragonu.",
+      "trigger": "Kolejka ({{count}})"
     }
   }
 }

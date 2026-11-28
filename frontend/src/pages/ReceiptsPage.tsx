@@ -15,7 +15,7 @@ import ReceiptRow from '../components/receipts/ReceiptRow'
 import ReceiptImage from '../components/receipts/ReceiptImage'
 import ReceiptFormHost from '../components/receipts/ReceiptFormHost'
 import { ReceiptPaneGuardContext, type ReceiptPaneGuard } from '../components/receipts/ReceiptPaneGuardContext'
-import ReceiptQueueColumn, { type ReceiptGroup } from '../components/receipts/ReceiptQueueColumn'
+import ReceiptQueueColumn, { ReceiptQueueMenu, type ReceiptGroup } from '../components/receipts/ReceiptQueueColumn'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
 import { SkeletonRows } from '../components/common/Skeleton'
@@ -168,6 +168,7 @@ export default function ReceiptsPage() {
       </div>
       {threePane && routeId !== null ? (
         <ReceiptPaneGuardContext.Provider value={paneGuard}>
+          <ReceiptQueueMenu groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
           <div className="flex gap-6">
             <ReceiptQueueColumn groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
             <ReceiptPanes receiptId={routeId} />

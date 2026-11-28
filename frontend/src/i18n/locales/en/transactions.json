@@ -352,7 +352,8 @@
     },
     "queue": {
       "label": "Queue",
-      "nextReceipt": "Checking the next receipt."
+      "nextReceipt": "Checking the next receipt.",
+      "trigger": "Queue ({{count}})"
     }
   }
 }

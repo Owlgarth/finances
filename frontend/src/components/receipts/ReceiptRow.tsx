@@ -31,6 +31,9 @@ interface ReceiptRowProps {
    *  1024 and up, where every selection replaces the entry and passes the host's leave
    *  guard. A click with a modifier key keeps the browser's own behaviour. */
   onOpen?: (receipt: Receipt) => void
+  /** The row is an item of a menu (the collapsed queue): the link is the menu item and
+   *  needs no list item around it. */
+  menuitem?: boolean
 }
 
 // The date part follows formatFullDate's two styles; the time is added because a queue
@@ -43,7 +46,7 @@ function formatCapturedAt(iso: string, locale: Locale): string {
 /** One row of the receipts list: a link to the receipt's page. Two lines: what to do
  *  with the receipt and its total, then what is known about it - the merchant, the
  *  capture time and who uploaded it. */
-export default function ReceiptRow({ receipt, selected = false, onOpen }: ReceiptRowProps) {
+export default function ReceiptRow({ receipt, selected = false, onOpen, menuitem = false }: ReceiptRowProps) {
   const { t } = useTranslation('transactions')
   const { language } = useLanguage()
   const locale = getDateLocale(language)
@@ -71,10 +74,12 @@ export default function ReceiptRow({ receipt, selected = false, onOpen }: Receip
   const merchant = result?.merchant ?? null
   const total = result && result.total !== null ? formatAmount(result.total, result.currency ?? undefined) : null
 
+  const Item = menuitem ? 'div' : 'li'
   return (
-    <li>
+    <Item>
       <Link
         to={`/receipts/${receipt.id}`}
+        role={menuitem ? 'menuitem' : undefined}
         aria-current={selected ? 'true' : undefined}
         onClick={onOpen ? openThroughHost : undefined}
         className={selected ? ROW_SELECTED : ROW_UNSELECTED}
@@ -101,6 +106,6 @@ export default function ReceiptRow({ receipt, selected = false, onOpen }: Receip
           )}
         </span>
       </Link>
-    </li>
+    </Item>
   )
 }

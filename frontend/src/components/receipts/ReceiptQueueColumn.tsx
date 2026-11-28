@@ -1,7 +1,17 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChevronDown } from 'lucide-react'
 import type { Receipt } from '../../types'
 import ReceiptRow from './ReceiptRow'
+import { secondaryButtonClass } from '../common/formStyles'
 
 /** One group of open receipts, in the order the API returns them. */
 export interface ReceiptGroup {
@@ -31,6 +41,17 @@ interface RowsProps {
 }
 
 const GROUP_LABEL_CLASS = 'font-mono text-[10px] font-medium uppercase tracking-wider text-text-muted'
+
+const MENU_PANEL_CLASS =
+  'absolute left-0 top-full mt-1 w-72 max-w-[calc(100vw-3rem)] py-1 bg-surface border border-border rounded-sm max-h-[280px] overflow-y-auto z-popover'
+
+// Focuses the first or the last item of a menu panel that is already on screen.
+function focusMenuEnd(panel: HTMLDivElement | null, end: 'first' | 'last') {
+  const items = panel?.querySelectorAll<HTMLElement>('a[role="menuitem"]')
+  if (items === undefined || items.length === 0) return
+  const target = end === 'first' ? items[0] : items[items.length - 1]
+  target.focus()
+}
 
 export default function ReceiptQueueColumn({ groups, placeholder, selectedId, onOpen }: ColumnProps) {
   const { t } = useTranslation('transactions')
@@ -66,7 +87,7 @@ function QueueRows({ groups, selectedId, onOpen }: RowsProps) {
   // keys pressed in the form or the photo never reach it. The selection goes through the
   // host, like a tap, so it asks before it leaves a form with unsaved edits. Focus moves
   // first: a leave the confirm allows then lands with focus on the row it selected.
-  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+  function handleKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     const link = e.target instanceof HTMLElement ? e.target.closest<HTMLAnchorElement>('li > a') : null
     const links = Array.from(listRef.current?.querySelectorAll<HTMLAnchorElement>('li > a') ?? [])
@@ -93,6 +114,141 @@ function QueueRows({ groups, selectedId, onOpen }: RowsProps) {
           </ul>
         </section>
       ))}
+    </div>
+  )
+}
+
+/** The queue between 1024 and 1279: its count on a trigger, its rows in a menu. Hidden
+ *  at 1280 and up by CSS, never unmounted. */
+export function ReceiptQueueMenu({ groups, placeholder, selectedId, onOpen }: ColumnProps) {
+  const { t } = useTranslation('transactions')
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  // Set by the trigger's own arrow keys: that end of the list takes focus once the panel
+  // is up. Written in the trigger's handler and in the effect below only.
+  const pendingFocusRef = useRef<'first' | 'last' | null>(null)
+  const count = groups.reduce((total, group) => total + group.items.length, 0)
+
+  // A row tap on the bare list swaps the route element and drops focus to <body>. At this
+  // tier the column that would take it back is display:none, so the trigger takes it once
+  // per mount. At 1280 and up the trigger is the hidden one and the call does nothing.
+  useEffect(() => {
+    triggerRef.current?.focus()
+  }, [])
+
+  useLayoutEffect(() => {
+    const wanted = pendingFocusRef.current
+    if (!open || wanted === null) return
+    pendingFocusRef.current = null
+    focusMenuEnd(panelRef.current, wanted)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const handleMouseDown = (e: MouseEvent) => {
+      if (wrapRef.current?.contains(e.target as Node)) return
+      // A click landing on a focusable element moves focus there through the browser's
+      // own default action - never steal it. Anything else hands focus back to the
+      // trigger one task later: the browser's focus move would override a focus call
+      // made inside this listener.
+      const target = e.target as HTMLElement | null
+      const focusable = target?.closest('button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])')
+      setOpen(false)
+      if (!focusable) setTimeout(() => triggerRef.current?.focus(), 0)
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    return () => document.removeEventListener('mousedown', handleMouseDown)
+  }, [open])
+
+  function handleMenuKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return
+    const items = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('a[role="menuitem"]') ?? [])
+    if (items.length === 0) return
+    const index = items.indexOf(document.activeElement as HTMLElement)
+    // The arrows wrap; Home and End jump to the ends.
+    const next =
+      e.key === 'Home'
+        ? items[0]
+        : e.key === 'End'
+          ? items[items.length - 1]
+          : items[(index + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]
+    e.preventDefault()
+    next.focus()
+  }
+
+  return (
+    <div
+      ref={wrapRef}
+      className="relative mb-4 xl:hidden"
+      onBlur={(e) => {
+        // Focus leaving the trigger and the panel together closes the menu.
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return
+        // Consumed while the menu is open, before the event reaches the document: the
+        // check form's own Escape (its leave for the list) listens on the document and
+        // yields only to prevented keys and open modals, so an open menu must take the
+        // key here. Focus returns at once - a key press has no browser default to race.
+        e.preventDefault()
+        e.stopPropagation()
+        setOpen(false)
+        triggerRef.current?.focus()
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+          e.preventDefault()
+          const end = e.key === 'ArrowDown' ? 'first' : 'last'
+          // A menu that is already open (focus came back to its trigger) has its items on
+          // screen: focus moves now. A closed one gets them in the effect after the render.
+          if (open) {
+            focusMenuEnd(panelRef.current, end)
+            return
+          }
+          pendingFocusRef.current = end
+          setOpen(true)
+        }}
+        className={`${secondaryButtonClass} shrink-0`}
+      >
+        {count > 0 ? t('receipts.queue.trigger', { count }) : t('receipts.queue.label')}{' '}
+        <ChevronDown
+          size={12}
+          className={`inline ml-1 transition-transform ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
+      {open && (
+        <div
+          ref={panelRef}
+          role="menu"
+          aria-label={t('receipts.queue.label')}
+          onKeyDown={handleMenuKeyDown}
+          onClick={() => setOpen(false)}
+          className={MENU_PANEL_CLASS}
+        >
+          {groups.length === 0
+            ? placeholder
+            : groups.map((group) => (
+                <Fragment key={group.labelKey}>
+                  <div role="presentation" className={`${GROUP_LABEL_CLASS} px-3 pt-2 pb-1`}>
+                    {t(group.labelKey, { count: group.items.length })}
+                  </div>
+                  {group.items.map((receipt) => (
+                    <ReceiptRow key={receipt.id} receipt={receipt} selected={receipt.id === selectedId} onOpen={onOpen} menuitem />
+                  ))}
+                </Fragment>
+              ))}
+        </div>
+      )}
     </div>
   )
 }
