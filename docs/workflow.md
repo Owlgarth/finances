@@ -177,9 +177,11 @@ transfer. Transfers replace the old currency-exchange records.
 ## Receipts & Extraction (optional)
 
 When a parser is configured (`PARSER_URL`):
-- **Extract items** on an attachment queues a background job; the UI polls, then opens
-  a **review screen** with parsed fields, low-confidence flags, and warnings. The user
-  edits and confirms **replace** or **append** into line items.
+- **Extract items** on an attachment queues a background job; the UI polls, then shows
+  the result inside the record's Receipt section: each read value beside the
+  transaction's current one with **Use**, and the line items with **Replace items** or
+  **Append to items**. Low-confidence values and parser warnings read as sentences under
+  **Check this**, and a typed description is never overwritten by the merchant.
 - **New from receipt** parses an upload *without persisting anything*, pre-fills a new
   transaction (total, date, merchant, items), and only creates the transaction +
   attachment + items on confirm. Cancel leaves no residue.

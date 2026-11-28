@@ -26,15 +26,16 @@ frontend/
 │   │   ├── client.ts         # Axios instance + typed API modules
 │   │   └── queryClient.ts    # App-wide QueryClient (own module - no import cycles)
 │   ├── components/
-│   │   ├── layout/           # MainLayout, Sidebar, BottomNav (mobile), AccountMenuSheet (mobile account menu) + AccountMenuContext (its open-request channel), ActivityTabs (the Activity tab row), UserMenu, LanguageModal (language picker), WorkspaceSelector, ThemeToggleRow, WorkspaceSettingsPanel, CreateWorkspaceForm, PageHeader, FormPage, SplitView, DetailPanel
+│   │   ├── layout/           # MainLayout, Sidebar, BottomNav (mobile), AccountMenuSheet (mobile account menu) + AccountMenuContext (its open-request channel), ActivityTabs (the Activity tab row), ActivityReceiptsButton (the Receipts button at that row's end, with the ready count), UserMenu, LanguageModal (language picker), WorkspaceSelector, ThemeToggleRow, WorkspaceSettingsPanel, CreateWorkspaceForm, PageHeader, FormPage, SplitView, DetailPanel
 │   │   ├── common/           # Modal, Select, ConfirmDialog, Pagination, SwipeRow (left-swipe action reveal for touch rows), formStyles, DateQuickPick, Disclosure, EditableField, LinkedRow…
 │   │   ├── accounts/         # AccountFormModal, SetBalanceModal
 │   │   ├── bookmarks/        # bookmarkMeta (bookmark icon + swatch-key registry, BookmarkGlyph)
 │   │   ├── currencies/       # CurrencySetField (ordered set picker), CurrenciesSettingsSection
 │   │   ├── budgets/          # PeriodPicker (budget period listbox), PeriodCard (periods-page card), BudgetSummaryCard (phone ledger summary with swatches), BudgetCategoryList (phone grouped category cards), BudgetBar (the shared budget bar: caller's severity fill, elapsed-period tick, joined status/pace row)
-│   │   ├── dashboard/        # Home widgets (AccountsWidget, BudgetWidget, UpcomingWidget, RecentActivityWidget), SetupChecklist (first-run checklist card, writers, dismissible per workspace), BudgetInsights (planned-vs-spent charts, mounted on the periods page)
+│   │   ├── dashboard/        # Home widgets (AccountsWidget, BudgetWidget, UpcomingWidget, RecentActivityWidget), SetupChecklist (first-run checklist card, writers, dismissible per workspace), ReceiptsToCheckRow (Home's receipts-to-check count row), BudgetInsights (planned-vs-spent charts, mounted on the periods page)
 │   │   ├── filters/          # FiltersTrigger (phone Filters entry), FilterSheet (two-level phone bottom sheet), FilterChipsBar (640+ toolbar), DateRangeEditor, MultiChoiceEditor, AmountRangeEditor, SingleChoiceEditor (container-agnostic editor bodies)
-│   │   ├── transactions/     # TransactionsTable, TransactionAddRow, TransactionRecord, TransferRecord, TransactionFormFields, TransferFormFields, PlannedFormFields, RecurringFormFields, PayPlannedForm, PlannedRecord, PlannedStatusChip, PlannedCreatePanel, RecurringFormPanel, recordParts (FieldEditorShell + Section shared by the three records), AmountField, TransactionItemsEditor, TransactionItemsList, TransactionAttachments, ExtractionReviewModal
+│   │   ├── transactions/     # TransactionsTable, TransactionAddRow, TransactionRecord, TransferRecord, TransactionFormFields, TransferFormFields, PlannedFormFields, RecurringFormFields, PayPlannedForm, PlannedRecord, PlannedStatusChip, PlannedCreatePanel, RecurringFormPanel, recordParts (FieldEditorShell + Section shared by the three records), AmountField, TransactionItemsEditor, TransactionItemsList, TransactionAttachments
+│   │   ├── receipts/         # ScanReceiptButton (the capture button: a hidden multiple file input behind a real button, no `capture` attribute, per-file progress while uploading), ReceiptReading (the queued/reading view: the photo strip, the three-step list, Done, Scan another, Fill it in by hand now), ReceiptImage (the photo: strip, full view, file tile; one object URL per blob, minted and revoked) + ReceiptImageViewer (the zoom/pan/rotate viewer), ReceiptRow (one list row, a link to the receipt), ReceiptQueueColumn (the three-pane queue column, a count with a menu from 1024 to 1279), DropUploadZone (the page as a drop target for images and PDFs), ReceiptReadyNotice (the first-ready toast, mounted in MainLayout), ReceiptCheck (the check screen), CheckField (the "Check this" wrapper), ReceiptItems (read line items, inline row editor, subtotals and reconciliation), ReceiptManual (hand entry for waiting and failed), AttachmentReadResult (the inline Extract items result on a saved transaction), ReceiptFormHost (the state-to-view switch, shared by the full page and the three-pane form), ReceiptPaneGuardContext (the three-pane leave guard)
 │   │   ├── modals/budgets/   # PeriodFormModal (custom-period add/edit), ManageCategoriesModal
 │   │   ├── modals/bookmarks/ # BookmarkFormModal (create/edit bookmarks)
 │   │   ├── profile/          # Settings/profile sections
@@ -48,10 +49,11 @@ frontend/
 │   │   ├── useDomain.ts             # useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, useExtractionConfig, useTransaction (single-transaction detail query on the shared `['transactions','detail',id]` entry), useRecurringTransaction / usePlannedTransaction (the rule and planned-item detail queries on `['recurring','detail',id]` / `['planned','detail',id]`; the planned one polls while a paid item still waits for its transaction link)
 │   │   ├── useAttachments.ts        # Attachment list/upload/delete + cached-blob view/download (per transaction)
 │   │   ├── useExtractionPolling.ts  # Receipt-extraction polling for one transaction's attachments: pending id, poll query, done/failed side effects, review payload
+│   │   ├── useReceipts.ts           # Receipt queries over `receiptsApi` - `useReceiptsList` (polls every 5 s while any receipt is `queued` or `reading`, and refetches when the window regains focus), `useReceipt(id | null)`, `useReceiptFile` (the photo's bytes as a Blob; the object URL belongs to `ReceiptImage`), `useUploadReceipts` (one upload after another, per-file progress), `useRetryReceipt`, `useReceiptEntryPoints` (when the Receipts entry points show) - and the exported keys `receiptsListKey`, `receiptDetailKey`, `receiptFileKey`, plus `invalidateReceipts`
 │   │   ├── useBookmarks.ts          # Bookmark list + mutations + useVisibleBookmarks (shared sidebar/account-menu-sheet rows)
 │   │   ├── useWorkspaceSettings.ts  # Per-workspace page defaults - useWorkspaceSettings + useUpdateWorkspaceSettings (the member-settings blob query + delta PATCH)
 │   │   ├── usePermissions.ts        # Role-based permission checks
-│   │   ├── useTransactionForm.ts    # Transaction form state machine (create/copy/receipt prefill): field state, session seeding, derived options, validation, save mutation - host-agnostic (the /new page and the transactions create panel both drive it); a suggestion pick prefills the untouched category/budget/account fields from the suggestion's last-used values and arms a tap-to-fill "Last: X" amount hint; an optional draft controller + restored values thread /new draft persistence through the same seams as the initial seeds (reseedNonce forces a fresh create-mode seed for the draft notice's Discard)
+│   │   ├── useTransactionForm.ts    # Transaction form state machine (create/copy/edit): field state, session seeding, derived options, validation, save mutation - host-agnostic (the /new page and the transactions create panel both drive it); a suggestion pick prefills the untouched category/budget/account fields from the suggestion's last-used values and arms a tap-to-fill "Last: X" amount hint; an optional draft controller + restored values thread /new draft persistence through the same seams as the initial seeds (reseedNonce forces a fresh create-mode seed for the draft notice's Discard); two options serve the receipts views - `initialValues` (a create-mode seed applied on a seeding pass: a changed object alone never re-seeds, a `reseedNonce` bump does) and `saveAsReceipt` (a create-mode save through the receipt confirm endpoint: the server attaches the stored photo itself, so the form uploads nothing)
 │   │   ├── useTransactionFieldSave.ts # One-field saves on a loaded transaction row: full-replace PUT assembled from the row (`Omit<Partial<TransactionInput>, 'items'>` patch), rejects without toasting (the editor owns error display), invalidates the form's three keys
 │   │   ├── useTransferFieldSave.ts  # One-field saves on a loaded transfer row: full-replace PUT assembled from the row (`Partial<TransferInput>` patch), rejects without toasting (the editor owns error display), invalidates the form's three keys
 │   │   ├── useTransferForm.ts       # Transfer form state machine (create/repeat): last-used pair, cross-currency implied rate, validation, save - driven by the /new page and the transfers list's create panel; /new draft persistence via the same optional draft controller + reseedNonce seams
@@ -70,7 +72,7 @@ frontend/
 │   │   ├── useMainScrollRestoration.ts # `<main>` scrollTop save/restore keyed by pathname for the 640-1023 band (a route swap clamps that scroll container); module-level Map survives page remounts
 │   │   ├── useDragToDismiss.ts      # Vertical drag-to-dismiss gesture for BottomSheet: pointer events with axis lock, arms only at panel scroll top, releases past 25% of panel height or on a downward flick (80ms dismiss / 120ms settle); reduced motion swaps the handle band for a close button
 │   │   ├── useHorizontalStepDrag.ts # Horizontal step-drag: exactly one `onStep(dir)` per gesture past a 48px threshold, axis-locked (vertical scroll always wins), trailing click suppressed; MonthStepper's month label and the budget page's phone content block attach it (Phase 30's calendar adopts it next)
-│   │   ├── useDeferredDelete.tsx    # 5-second client-side Undo window for transaction/transfer deletes: a module-level pending store per entity family (survives the record page's navigate-back and the panel's route swap), pagehide/visibilitychange keepalive flush, reactive `pendingId` the lists filter rows by; `useTransactionDeferredDelete` / `useTransferDeferredDelete` are the host-facing wrappers
+│   │   ├── useDeferredDelete.tsx    # 5-second client-side Undo window for transaction/transfer/receipt deletes: a module-level pending store per entity family (survives the record page's navigate-back and the panel's route swap), pagehide/visibilitychange keepalive flush, reactive `pendingId` the lists filter rows by; `useTransactionDeferredDelete` / `useTransferDeferredDelete` / `useReceiptDeferredDelete` are the host-facing wrappers
 │   │   ├── useButtonBlurGuard.ts    # True when a blur was caused by a button: a press started on one (a document-capture pointerdown flag) or focus moved onto one (the blur's relatedTarget). Blur-validating forms consult it before latching an error - an error row that shifts layout between a press and its release eats the click (the first Add showed one of two errors and moved no focus; Cancel left a pristine form with an error row)
 │   │   └── useOverlay.ts            # Blocking-overlay behavior for Modal/BottomSheet: stack-aware Escape, refcounted scroll lock, focus restore
 │   ├── i18n/
@@ -81,7 +83,7 @@ frontend/
 │   │   └── locales/<lang>/      # One JSON file per domain namespace (13), per language
 │   ├── pages/                # Route page components
 │   ├── types/index.ts        # TypeScript interfaces
-│   └── utils/                # format, errors (string + 422 detail-array extraction), pageSize, params (list filters), dates (local-date period math for the from/to list-filter params: whole-month, whole-week, and whole-year ranges, calendar-month detection, adjacent-month shift), budgetPace (budget-period pace math: `elapsedShare` - the period's elapsed share 0-1, null when the period does not contain today - and `isAheadOfPace`, spent more than five percentage points past that share, compared in exact BigInt cents via `exceedsShare` in format), recurrenceSummary (the plain-language sentence restating a rule's schedule - six catalog keys over interval kind/count, start/end dates and plan-ahead; feeds the rule form's live summary), listFilters (the Activity lists' filter registry - one ordered def list per page over the unchanged URL param names; drives badge counts, Clear, chips, the sheet hub and the Add-filter menu; Transactions and Planned carry a `search` def so the remembered term shows as a removable chip and counts toward the badge - its editor is the page's always-visible search input, so the sheet hub and the Add-filter menu skip it), pageDefaults (resolve the member-settings blob into fresh-visit URL params and capture the current URL back into the blob), transactionItems, attachments (view/download helpers), bookmarks (bookmark target path, active-state matching, filter-params capture), currencies (budget-view active-code derivation + `PRE_AUTH_CURRENCIES`, the curated pre-auth list behind the register/reset pickers), amountInput (normalizeAmountInput/parseAmountNumber - accepts both decimal separators, disambiguated by the active number style, normalized at submit), tappable (button semantics for plain-div rows that open an ActionSheet on touch), zoomLock (the account menu sheet's device-local "disable zoom" preference), formDraft (/new draft persistence: `owlgarth_formdraft_<user>_<workspace>` localStorage keys, 24h expiry, debounced writes flushed on unmount, a generation counter that aborts writes racing a logout/workspace-switch clear)
+│   └── utils/                # format, errors (string + 422 detail-array extraction), pageSize, params (list filters), dates (local-date period math for the from/to list-filter params: whole-month, whole-week, and whole-year ranges, calendar-month detection, adjacent-month shift), budgetPace (budget-period pace math: `elapsedShare` - the period's elapsed share 0-1, null when the period does not contain today - and `isAheadOfPace`, spent more than five percentage points past that share, compared in exact BigInt cents via `exceedsShare` in format), recurrenceSummary (the plain-language sentence restating a rule's schedule - six catalog keys over interval kind/count, start/end dates and plan-ahead; feeds the rule form's live summary), listFilters (the Activity lists' filter registry - one ordered def list per page over the unchanged URL param names; drives badge counts, Clear, chips, the sheet hub and the Add-filter menu; Transactions and Planned carry a `search` def so the remembered term shows as a removable chip and counts toward the badge - its editor is the page's always-visible search input, so the sheet hub and the Add-filter menu skip it), pageDefaults (resolve the member-settings blob into fresh-visit URL params and capture the current URL back into the blob), transactionItems, attachments (view/download helpers + `RECEIPT_FILE_ACCEPT`, the server's attachment allowlist), receiptMapping (a parser result plus the workspace's suggestions turned into seeded form values with a source per field, warning codes into sentences, items into form rows, and the items reconciliation in exact decimals), imageResize (JPEG, PNG and WebP above 2400 px on the long edge are redrawn at 2400 px with EXIF orientation honored and sent as JPEG; every other file, a smaller image and any failure go as they are), bookmarks (bookmark target path, active-state matching, filter-params capture), currencies (budget-view active-code derivation + `PRE_AUTH_CURRENCIES`, the curated pre-auth list behind the register/reset pickers), amountInput (normalizeAmountInput/parseAmountNumber - accepts both decimal separators, disambiguated by the active number style, normalized at submit), tappable (button semantics for plain-div rows that open an ActionSheet on touch), zoomLock (the account menu sheet's device-local "disable zoom" preference), formDraft (/new draft persistence: `owlgarth_formdraft_<user>_<workspace>` localStorage keys, 24h expiry, debounced writes flushed on unmount, a generation counter that aborts writes racing a logout/workspace-switch clear)
 ├── scripts/                 # i18n tooling: i18n-check (parity gate), lang-add/list/rm, key-find/rm, i18n-lib
 ├── i18next.config.ts        # i18next-cli config (i18n:extract; locales list)
 ├── package.json
@@ -93,7 +95,8 @@ frontend/
 
 Four primary destinations in the sidebar and the bottom bar (Home, Activity, Accounts,
 Budgets - Activity covers `/transactions`, `/planned` and `/transfers` through one tab and
-one tab row; the sidebar adds Members and Settings footer rows), a Transfers page reached
+one tab row and lights on `/receipts` as well; the sidebar adds Members and Settings
+footer rows), a Transfers page reached
 through the Activity tab (and the Accounts "View all transfers" link and the command
 palette), a full-page create flow at `/new` (transaction and transfer creation in one
 form - the FAB and the transactions and transfers lists' below-1024px create buttons land
@@ -114,7 +117,7 @@ routes, auth/legal routes and a 404 catch-all. Every page opens with the shared
 | `/reconsent` | ReConsentPage | Requires auth; consent gate shown when terms/privacy were updated - states which document is outdated and requires accepting both before proceeding |
 | `/privacy` | PrivacyPolicyPage | Public; Privacy Policy rendered through the shared `LegalDocPage` shell (`legalApi.getPrivacy`) |
 | `/terms` | TermsPage | Public; Terms of Service through the same `LegalDocPage` shell (`legalApi.getTerms`) |
-| `/` | Dashboard | A dismissible first-run **Setup checklist** card for writers (three lines - an account, a budget, a transaction - judged from the same cache entries the widgets read, so it adds no requests; hidden while any query is unsettled, once all three tick, or when dismissed, per workspace) sits above four widgets in a 2-column grid (single column on phones): Accounts (balance rows link to the account page, per-currency exact totals below - one line per currency present, codes as row labels), Budget (default budget's current period, spent-of-planned per currency, up to three attention rows - over or >=75% of planned, each linking to Activity filtered to that category and the period - plus a "Budget history" link to the periods page), Upcoming (pending planned items due within 14 days, overdue included; each row links to `/planned` with a window that always contains its own date), and Recent activity (last three transactions, rows linking to the record page) |
+| `/` | Dashboard | A dismissible first-run **Setup checklist** card for writers (three lines - an account, a budget, a transaction - judged from the same cache entries the widgets read, so it adds no requests; hidden while any query is unsettled, once all three tick, or when dismissed, per workspace) and a receipts-to-check row (writers: the count of receipts ready to check, a link to `/receipts`, only while the count is above zero) sit above four widgets in a 2-column grid (single column on phones): Accounts (balance rows link to the account page, per-currency exact totals below - one line per currency present, codes as row labels), Budget (default budget's current period, spent-of-planned per currency, up to three attention rows - over or >=75% of planned, each linking to Activity filtered to that category and the period - plus a "Budget history" link to the periods page), Upcoming (pending planned items due within 14 days, overdue included; each row links to `/planned` with a window that always contains its own date), and Recent activity (last three transactions, rows linking to the record page) |
 | `/accounts` | AccountsPage | Account cards (name, computed balance with the currency code as the suffix in multi-currency workspaces, Archived badge) that link to the account page; per-currency totals above the grid (one line per enabled currency in creation order); create account (admin+), header Transfer button to `/new?type=transfer` (hidden on phones, where the FAB owns creation), Show-archived toggle, and - when transfers exist - one chevron "View all transfers" link row to `/transfers` |
 | `/accounts/:id` | AccountPage | One account's page, a full page at every width: summary card (name, balance from the shared `['current-balances']` entry, In/Out this month), Add (`/new?account=`) and Transfer (`/new?type=transfer&account=`) actions for writers, Set balance (admin+), and an overflow menu with Edit, Archive/Unarchive and Delete (archived accounts only) - ActionSheet on touch, anchored popover on fine pointers; Upcoming planned, Recent transactions (rows link to `/transactions/:id`) and Recent transfers sections whose header chevrons link to the filtered Activity tab (empty sections hide; transactions keeps an empty state); archived accounts render read-only with the badge (balance and sections still show); foreign/deleted/garbage ids render a not-found state |
 | `/budgets` | BudgetsPage | Budget list with create/edit modals (name + ordered currency set); cards list their currency codes; card icons open a budget's periods / add a custom period; "Show archived budgets" toggle with per-card unarchive (archived cards stay navigable, presentation muted) |
@@ -129,7 +132,9 @@ routes, auth/legal routes and a 404 catch-all. Every page opens with the shared
 | `/planned/rules/new`, `/planned/rules/:id` | RecurringRulePage / Planned | The recurring-rule form (FormPage shell; a full page below 1024px, and at 1024px+ the Planned list's rule panel in SplitView's panel slot - `new` is create, `:id` is edit, and `new?adopt=<plannedItemId>` is make-recurring: the adopted pending row becomes the rule's first occurrence instead of a duplicate row, with a switch to leave adoption off). Fields: name, amount with trailing currency picker, interval (daily / weekly / monthly) + every-N count, start date, plan-ahead count, optional end date with a create-all-until-end-date switch (the switch row renders only while an end date is set and both of the end date's clear paths reset it), active toggle, `InfoHint` hints, and a live plain-language summary sentence of the schedule (`utils/recurrenceSummary`); sticky footer with Cancel + Add (Save in edit mode), closing with unsaved changes asks to confirm; edit mode adds Delete with the "Also delete its N pending planned transactions" confirm |
 | `/transfers` | TransfersPage | Transfer history with account (either side, single-select) + date filters in the URL (opens on the saved date-range default, personal per workspace; the "Save as default" action lives in the 640+ "Save view" menu - the page header keeps only New - and in the phone filter sheet's save row, whose hub offers date + account rows only); rows open the transfer record (full page below 1024px, the list's side panel at 1024px+ - the selected row carries the reserved-border highlight and `aria-current`; touch rows reveal a left-swipe tray with Repeat + Delete for writers via the 5-second undo flow, and fine-pointer hover rows keep the same Repeat/Delete shortcuts); creation below 1024px navigates to `/new?type=transfer` (carrying a single account filter), 1024px+ sets `?new=transfer`, opening the in-flow create panel in SplitView's panel slot (create wins the panel slot over a selected record); part of the Activity scope - the Activity tab and tab row light on it, and it is also reached via the Accounts "View all transfers" link or the command palette |
 | `/transfers/:id` | TransferRecordPage / TransfersPage | A single transfer's record: a full page below 1024px, the side panel beside the list at 1024px+ (one route; the element branches on tier). Summary (description, From → To, amounts - a second line when cross-currency) + one-field edit-in-place rows (date, description, sent amount, received amount when cross-currency, From/To accounts - the account rows are also LinkedRows to the account pages), footer Repeat (to `/new?type=transfer&copy_transfer=<id>`) and Delete - the delete arms the 5-second Undo window (no confirm) and the full-page host returns to the list with replace, the row hidden there until Undo or expiry decides; foreign/deleted/garbage ids render a not-found state, and rows stay disabled for viewers and while a save is in flight |
-| `/new` | NewTransactionPage | Full-page create flow for transactions and transfers (FormPage shell; the URL seeds `?type=`, `?account=`, `?copy=` (transaction copy) and `?copy_transfer=` (transfer repeat - pair + description prefilled, amounts and date cleared), read once at mount): a three-segment type control (Expense / Income / Transfer) with the amount and date rows shared across types - switching type keeps both - then description combobox (a suggestion pick prefills the untouched category/budget/account fields from its last-used values and offers the last amount as a tap-to-fill "Last: X" hint), account + category, Budget row (multi-budget workspaces) and one "More details" disclosure (note, items, receipt scan, other-currency, balance-adjustment switch) in the G5.1 field order; scan-receipt header action (`?scan=1` app-shortcut deep link focuses it once usable, silently degrading when it never becomes usable); unsaved scalar values draft to localStorage per user + workspace (24-hour expiry; the key waits for the workspace so the first seeding pass consumes the restore) and reappear with a notice + Discard - dormant under `?copy=`/`?copy_transfer=`, the receipt file/parse state/line items never drafted, and logout or a workspace switch clears them; sticky footer with "Save and add another" + "Save transaction" ("Save transfer" in transfer mode); closing with unsaved changes asks to confirm; viewers are redirected to `/` |
+| `/receipts` | ReceiptsPage | Writers only; a viewer is redirected to `/`. The workspace's stored receipts in three groups, Ready to check, In progress and Needs your help, with empty groups left out; a scanner-state chip; the line that receipts stay until they are saved or deleted; "Scan receipt" in the header. Rows open a receipt at `/receipts/:id`. Below 1024px a single list; at 1024px and up, the three-pane host of `/receipts/:id`. The whole page accepts images and PDFs dropped onto it, with per-file progress. Reached from the Receipts button at the end of the Activity tab row, the dot on the add button and the row on Home, which hide when extraction is not configured unless receipts are already stored |
+| `/receipts/:id` | ReceiptPage / ReceiptsPage | One receipt by its state: a full page below 1024px and three panes at 1024px and up (queue, photo, form; one route, the element branches on tier, as the transaction record does). `queued` and `reading` show the reading view, `ready` the check screen, `waiting` and `failed` hand entry. An unknown id shows a not-found state; a `saved` receipt redirects to its transaction; a viewer is redirected to `/` |
+| `/new` | NewTransactionPage | Full-page create flow for transactions and transfers (FormPage shell; the URL seeds `?type=`, `?account=`, `?copy=` (transaction copy) and `?copy_transfer=` (transfer repeat - pair + description prefilled, amounts and date cleared), read once at mount): a three-segment type control (Expense / Income / Transfer) with the amount and date rows shared across types - switching type keeps both - then description combobox (a suggestion pick prefills the untouched category/budget/account fields from its last-used values and offers the last amount as a tap-to-fill "Last: X" hint), account + category, Budget row (multi-budget workspaces) and one "More details" disclosure (note, items, other-currency, balance-adjustment switch) in the G5.1 field order; scan-receipt header action (the shared `ScanReceiptButton`, shown while extraction is configured and never in transfer mode: the photo is stored first and read in the background, and the page moves to the receipt at `/receipts/:id`, or to `/receipts` when several files were picked; the `?scan=1` app-shortcut deep link focuses it once usable, silently degrading when it never becomes usable); unsaved scalar values draft to localStorage per user + workspace (24-hour expiry; the key waits for the workspace so the first seeding pass consumes the restore) and reappear with a notice + Discard - dormant under `?copy=`/`?copy_transfer=`, line items never drafted, and logout or a workspace switch clears them; sticky footer with "Save and add another" + "Save transaction" ("Save transfer" in transfer mode); closing with unsaved changes asks to confirm; viewers are redirected to `/` |
 | `/members` | WorkspaceMembersPage | Member management |
 | `/bookmarks` | BookmarksPage | Manage personal bookmarks: chevron reorder, sidebar-visibility switch, archive (with restore), edit, delete; the header's cap select sets how many entries render in the sidebar/account menu sheet (3/5/8/All); no sidebar slot - entry via the Manage row of the sidebar bookmarks section or the account menu sheet's; creation happens on the source pages (budget detail header, Transactions/Planned filter surfaces - the phone sheet or the 640+ toolbar); the budget detail header's button edits the matching non-archived bookmark (viewed budget+currency) when one exists, offering create otherwise |
 | `/settings` | ProfilePage | Profile, preferences, data export/import; muted app-version line below the card (shown on every tab, from `VITE_APP_VERSION`) |
@@ -149,7 +154,7 @@ collapsed icon rail - 1280px+ keeps the expanded default - and while no
 preference is stored, crossing that boundary re-applies the tier default; the
 first manual toggle writes the preference and permanently disarms the
 adjust), `Sidebar` (a Ctrl K / ⌘K search row, then four nav destinations - Home,
-Activity (lit on `/transactions`, `/planned` and `/transfers` by pathname
+Activity (lit on `/transactions`, `/planned`, `/transfers` and `/receipts` by pathname
 prefix), Accounts and Budgets, each followed by up to six sub-rows plus a
 View-all link (account rows are per-account NavLinks to `/accounts/:id`
 showing name + balance, the currency code only in multi-currency workspaces;
@@ -165,7 +170,9 @@ center create FAB - the FAB navigates to `/new` as a plain push (Back returns
 to the list); from `/transfers` it carries `type=transfer`, and the account
 filter travels as `account` when it holds exactly one id. The FAB hides for
 viewers/workspace-less users and on `/new` itself, but the slot stays so tabs
-don't shift),
+don't shift; the Activity tab lights on `/receipts` too, and while receipts are
+ready to check the FAB carries a decorative dot with the same count as the
+Receipts button),
 `AccountMenuSheet` (the mobile account menu, opened from the page-header
 profile button through `AccountMenuContext`'s monotonic open-tick: the
 overflow destinations (Accounts, Planned, Members,
@@ -188,7 +195,7 @@ modal - name + ordered currency multi-select via `CurrencySetField` in compact
 mode - opened as a modal from all three call sites: the no-workspace message,
 the workspace selector dropdown, and the mobile account menu sheet; also exports
 `CreateWorkspaceButton`).
-`PageHeader` (standard page-top row, used by all eleven pages: an optional back
+`PageHeader` (standard page-top row, used by eighteen pages and the receipts reading view: an optional back
 affordance (`backTo`
 route, overridable with `onBack` - the record pages pass a `navigate(-1)` POP
 when the row tap that opened them can be unwound, deep links keep the PUSH), a
@@ -210,11 +217,15 @@ trap or scroll lock - whose Escape closes it only while no blocking overlay
 is open). `ActivityTabs` (the Activity tab row on the three list routes -
 NavLink segments in the SegmentedControl register carrying `from`/`to` always
 and the `account` filter as a comma list between the list pages or a single
-id to Transfers when exactly one account is selected). FormPage's first
-consumer was the `/new` create page (redesign phase 3); SplitView and
-DetailPanel host the record panels beside the Transactions and Transfers
-lists at 1024px+ (phases 4 and 6), where the same slot also holds each
-list's in-flow create panel (`?new=transaction` / `?new=transfer`).
+id to Transfers when exactly one account is selected, and renders
+`ActivityReceiptsButton` - the Receipts entry with its ready count - at the
+row's end). FormPage's first
+consumer was the `/new` create page (redesign phase 3); `ReceiptCheck` and
+`ReceiptManual` each render one (the receipts form views, one shared shell
+per receipt), and SplitView and DetailPanel host the record panels beside
+the Transactions and Transfers lists at 1024px+ (phases 4 and 6), where the
+same slot also holds each list's in-flow create panel (`?new=transaction` /
+`?new=transfer`); the receipts three-pane form pane lives on `ReceiptsPage`.
 
 **Common** (`components/common/`): `Modal`, `Select`/`MultiSelect` (custom dropdowns
 sharing the `useListboxPanel` hook + `listboxParts.tsx` primitives), `ConfirmDialog`,
@@ -344,7 +355,9 @@ surface's status word where the surface has one, muted alone where it does not).
 workspace lacks an account, a budget or a transaction; the three lines are judged from the
 same cache entries the widgets read - no extra requests - and the card stays out of the tree
 while any of them is unsettled; dismissal is a per-workspace localStorage preference, and a
-workspace switch remounts it for the next workspace's flag), the four Home widgets -
+workspace switch remounts it for the next workspace's flag), `ReceiptsToCheckRow`
+(writers: the count of receipts ready to check as one row linking to `/receipts`,
+rendered only while the count is above zero), the four Home widgets -
 `AccountsWidget`
 (balance rows linking to the account page with per-currency exact totals beneath),
 `BudgetWidget` (default budget's current-period spent-of-planned plus up to three
@@ -382,9 +395,9 @@ the panel).
 order - type segmented control, amount with sign prefix and a trailing
 currency-code button, date quick picks, description combobox, account +
 category side by side, a Budget row in multi-budget workspaces, and one "More
-details" disclosure holding the note, items, the receipt file, the
-other-currency facet and the balance-adjustment switch, derived-open while it
-holds values; host-agnostic, renders against the `useTransactionForm` return
+details" disclosure holding the note, items, the other-currency facet and
+the balance-adjustment switch, derived-open while it holds values;
+host-agnostic, renders against the `useTransactionForm` return
 value - the `/new` page and the transactions create panel both host it; optional
 account - "No account" is first-class, adjustments excepted - plus an
 own-currency select that locks to the account's when one is set; description
@@ -396,10 +409,7 @@ from the loaded options - archived, other-budget - are skipped) and shows the
 group's last amount as a "Last: X" hint under the amount field, filled only on
 tap; the disclosure
 opens pre-expanded when the seeded
-transaction carries values; a receipt scan (the `/new` header action) seeds
-the form through the hook: own currency from the parsed code when it is
-enabled, the matching account auto-selected - preferring the per-currency
-default), `AmountField` (amount input with a decorative
+transaction carries values), `AmountField` (amount input with a decorative
 type-sign prefix and a trailing currency-code button/picker that locks to the
 account's currency when one is set; the transfer flavor omits the whole
 currency group - the currency comes from the From account; an optional `required`
@@ -436,8 +446,9 @@ transaction's category; the select is disabled until the transaction has one),
 and the remainder card for the uncovered amount (editable name/category in the
 edit tab, a display-only preview in create mode), stable per-row identity,
 touch-aware),
-`TransactionAttachments` (upload + view/download, extraction),
-`ExtractionReviewModal`, `PlannedFormFields` (the presentational planned form
+`TransactionAttachments` (upload + view/download, extraction - its "Extract
+items" result renders inline as `AttachmentReadResult`, under
+`components/receipts/`), `PlannedFormFields` (the presentational planned form
 body over the `usePlannedForm` return value - name, amount with trailing
 currency picker, date, optional account ("No account" sentinel first;
 account-less plans default to the workspace primary) and an optional
@@ -466,6 +477,41 @@ the record so the two can never disagree), the 1024px+ panel bodies over
 confirm) - and `recordParts.tsx` (`FieldEditorShell`, the blur/keyboard shell
 every record editor wraps its controls in, and `Section`, the titled row
 group the three records share).
+
+**Receipts** (`components/receipts/`): `ScanReceiptButton` (the capture button: a hidden
+multiple file input behind a real button, no `capture` attribute; enabled whenever
+extraction is configured, saying "Scanner offline" in visible text when the scanner is
+off; per-file progress while uploading, and the user may leave; one stored receipt
+opens its own page, several the list), `ReceiptReading` (the reading view for `queued`
+and `reading`: the photo strip, the three-step list, the note that waiting is not
+needed, and Done, Scan another, Fill it in by hand now), `ReceiptImage` and
+`ReceiptImageViewer` (the photo: a strip with "Enlarge photo"; the full view below
+1024px is a full-screen overlay, at 1024px and up an inline pane; zoom, pan, rotation
+and double tap, each with a visible button; a file tile with "Open" for PDFs and types
+the browser cannot draw; one object URL per blob, minted and revoked), `ReceiptRow`
+(one list row, a link to the receipt's page: merchant and total once read, capture
+time, how many values need checking, a possible-duplicate chip, the uploader's name),
+`ReceiptQueueColumn` (the queue pane of the three-pane layout, collapsing to a count
+with a menu from 1024 to 1279), `DropUploadZone` (the receipts page as a drop target
+for images and PDFs, with per-file progress and no outline at idle),
+`ReceiptReadyNotice` (mounted in `MainLayout`: a toast with a "Check" action the first
+time a receipt becomes ready while the app is open, never for receipts already ready
+at load), `ReceiptCheck` (the check screen for a `ready` receipt: hosts
+`useTransactionForm` with `initialValues` and `saveAsReceipt` and renders
+`TransactionFormFields`; the summary counts, the description row, the duplicate
+banner, `ReceiptItems`, Save, "Save and check next", and Delete with the Undo
+window), `CheckField` (the "Check this" wrapper of a flagged field: the tint, the
+chip, the sentence and "It is correct"), `ReceiptItems` (the read line items with the
+inline row editor, subtotals per category and the reconciliation line in exact
+decimals), `ReceiptManual` (hand entry for `waiting` and `failed` receipts),
+`AttachmentReadResult` (the inline result of "Extract items" on a saved transaction's
+receipt: each read value beside the current one with "Use", the items with
+"Replace items" or "Append to items"), `ReceiptFormHost` (the state-to-view switch a
+receipt passes through - reading view, check screen or hand entry - shared by the
+full page and the three-pane form pane, carrying the saved latch and its guarded
+redirect), `ReceiptPaneGuardContext` (the three-pane host's leave guard: the form
+reports unsaved edits, every way out asks first). The interaction rules of the flow
+are in `design/patterns.md` section 14 and the mobile behavior in `docs/mobile-ux.md`.
 
 ## Contexts
 
@@ -600,7 +646,8 @@ const api = axios.create({
 | `currenciesApi` | Catalog + enabled currencies (enable/disable/custom/reorder) |
 | `accountsApi` | Accounts, archive, computed balance |
 | `budgetsApi` | Budgets + nested periods, categories, category-budgets |
-| `transactionsApi` | Transactions (single fetch, filters, totals, bulk-account, filtered JSON export, frequent descriptions), line items, attachments, extraction, receipt parse |
+| `transactionsApi` | Transactions (single fetch, filters, totals, bulk-account, filtered JSON export, frequent descriptions), line items, attachments, extraction |
+| `receiptsApi` | Stored receipts - upload (multipart, with upload progress), list with counts, detail (suggestions, duplicates), file bytes, retry, delete, confirm as a transaction |
 | `transfersApi` | Transfers between accounts |
 | `plannedTransactionsApi` | Planned with execute, totals by `currency`/`category`, filtered JSON export |
 | `recurringTransactionsApi` | Recurring rules - list (incl. paused), create (optionally adopting a pending planned row), update, delete (optionally its pending planned rows) |
@@ -655,7 +702,7 @@ interface Account {
   currency_code: string;
   opening_balance: string;   // balance is computed, not stored
   is_archived: boolean;
-  is_default_for_currency: boolean;  // one default per currency; drives receipt-currency auto-select
+  is_default_for_currency: boolean;  // one default per currency; the form's account auto-pick and a receipt's server-suggested account prefer it
   display_order: number;
   created_at: string;
 }
@@ -803,6 +850,7 @@ user looks at the tab again.
 ['transactions', page, filters]
 ['transaction-attachments', transactionId]
 ['attachment-blob', transactionId, attachmentId]  // immutable files: staleTime/gcTime Infinity; the cache owns the object URL
+['receipts', 'list' | 'detail' | 'file', ...]  // built by the key builders in hooks/useReceipts.ts; marked stale only through invalidateReceipts (the photo bytes never go stale)
 ['current-balances', includeArchived]
 ['workspace-members', workspaceId]
 ['workspace-settings']  // personal page-defaults blob - workspace-scoped (purged on switch), never in the user keep-set
