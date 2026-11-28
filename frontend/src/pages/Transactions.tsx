@@ -417,8 +417,8 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // A facet is null in the latch when its params are present, when the
   // stored value equals the page built-in, or when the range resolves to
   // 'all' - null means "write nothing", so a fresh all-null blob latches
-  // nothing and this page behaves exactly as before the feature (unlike
-  // Planned, whose all-null blob latches the current month).
+  // only the built-in current month, the same default as Planned and
+  // Transfers.
   // Consumed - never re-applies - once a facet's param has been present
   // (see the adjusts below); a fresh mount re-initializes (accepted).
   const [defaultsLatch, setDefaultsLatch] = useState(() =>
@@ -959,7 +959,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
             onChange={handleSearchChange}
             placeholder={t('searchPlaceholder')}
             aria-label={t('searchAria')}
-            className="flex-1 min-w-40 max-w-sm"
+            className="flex-1 min-w-48 max-w-sm"
             inputRef={searchInputRef}
           />
         }

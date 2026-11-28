@@ -1264,7 +1264,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
               onChange={handleSearchChange}
               placeholder={t('searchPlaceholder')}
               aria-label={t('searchAria')}
-              className="flex-1 min-w-40 max-w-sm"
+              className="flex-1 min-w-48 max-w-sm"
               inputRef={searchInputRef}
             />
           }
