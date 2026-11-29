@@ -2,6 +2,26 @@
 
 All notable changes to Owlgarth Finances will be documented in this file.
 
+## [0.6.1] - 2026-11-29
+
+### Features
+
+- Redesign phase 13A - receipt to transaction, backend (#37)
+- Redesign phase 13B - receipt to transaction, frontend (#39)
+
+
+### Bug Fixes
+
+- Redesign phase 14 - fixes from the live review (#41)
+
+
+### Documentation
+
+- Post-merge follow-up for receipt-inbox-backend (#38)
+- Post-merge follow-up for receipt-inbox-frontend (#40)
+- Post-merge follow-up for live-review-findings (#42)
+
+
 ## [0.6.0] - 2026-11-26
 
 ### Features
