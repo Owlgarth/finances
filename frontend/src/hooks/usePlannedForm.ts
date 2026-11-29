@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../api/client'
 import type { PlannedTransaction } from '../types'
-import { useAccounts, useBudgets, useEnabledCurrencies, useWorkspaceCategories } from './useDomain'
+import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency, useWorkspaceCategories } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
+import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
 import { currencyLabel } from '../utils/currencies'
 
@@ -26,6 +27,9 @@ export interface PlannedFormErrors {
 export interface PlannedFieldOption<T extends string | number> {
   value: T
   label: string
+  /** A second value on the right of the label (an account's balance);
+   *  absent on rows that have none. */
+  secondary?: ReactNode
 }
 
 /** The stored values of a planned row that may be missing from the active lists
@@ -63,6 +67,8 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues): PlannedFie
   const { data: budgets = [] } = useBudgets(false)
   const { data: categories = [] } = useWorkspaceCategories(false)
   const { data: currencies = [] } = useEnabledCurrencies()
+  const balances = useCurrentBalances()
+  const multiCurrency = useMultiCurrency()
 
   // The budget suffix only earns its width when there is more than one
   // budget to tell the categories apart by. One label expression serves the
@@ -104,7 +110,11 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues): PlannedFie
     accountOptions: [
       { value: NO_ACCOUNT, label: t('noAccount') },
       ...(storedAccount ? [storedAccount] : []),
-      ...accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` })),
+      ...accounts.map((a) => ({
+        value: a.id,
+        label: `${a.name} (${a.currency_code})`,
+        secondary: balanceSecondary(balances.get(a.id), multiCurrency),
+      })),
     ],
     currencyOptions: currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) })),
     categoryOptions: [

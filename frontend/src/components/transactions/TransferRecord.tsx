@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { Repeat, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import AmountField from './AmountField'
@@ -7,10 +6,10 @@ import EditableField from '../common/EditableField'
 import LinkedRow from '../common/LinkedRow'
 import Select from '../common/Select'
 import { FieldEditorShell, Section } from './recordParts'
-import { reportsApi } from '../../api/client'
-import { useAccounts } from '../../hooks/useDomain'
+import { useAccounts, useCurrentBalances, useMultiCurrency } from '../../hooks/useDomain'
 import { useTransferFieldSave } from '../../hooks/useTransferFieldSave'
 import type { Transfer } from '../../types'
+import { balanceSecondary } from '../../utils/accountBalance'
 import { normalizeAmountInput } from '../../utils/amountInput'
 import { formatAmount } from '../../utils/format'
 import { destructiveButtonClass, inputClass, secondaryButtonClass } from '../common/formStyles'
@@ -57,20 +56,21 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
   // disabled reaches only the idle display button).
   const rowsDisabled = !canWrite || isSaving
 
-  // Balances for the two account rows - the shared current-balances cache
-  // family (the Sidebar/Dashboard key), found by account id.
-  const { data: balances } = useQuery({
-    queryKey: ['current-balances', false],
-    queryFn: () => reportsApi.currentBalances(false),
-  })
-  const balanceOf = (accountId: number) =>
-    balances?.accounts.find((row) => row.account_id === accountId) ?? null
+  // Balances for the two account rows and for the editors' option lists - the
+  // shared current-balances entry, found by account id.
+  const balances = useCurrentBalances()
+  const multiCurrency = useMultiCurrency()
+  const balanceOf = (accountId: number) => balances.get(accountId) ?? null
 
   // Option lists mirror the transfer form's derivations. The stored side
   // is appended when missing from the ACTIVE list (archived since): the
   // backend sanctions editing such rows, and a picker that silently drops
   // the current value reads as a retarget.
-  const activeAccountOptions = accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` }))
+  const activeAccountOptions = accounts.map((a) => ({
+    value: a.id,
+    label: `${a.name} (${a.currency_code})`,
+    secondary: balanceSecondary(balances.get(a.id), multiCurrency),
+  }))
   const optionsWithStored = (id: number, name: string, code: string) =>
     accounts.some((a) => a.id === id)
       ? activeAccountOptions

@@ -4,9 +4,10 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { recurringTransactionsApi, type RecurringInput } from '../api/client'
 import type { PlannedTransaction, RecurringTransaction } from '../types'
-import { useAccounts, useBudgets, useEnabledCurrencies, useWorkspaceCategories } from './useDomain'
+import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency, useWorkspaceCategories } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
+import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
 import { recurrenceSummary, type RecurrenceSummary } from '../utils/recurrenceSummary'
 import { currencyLabel } from '../utils/currencies'
@@ -76,6 +77,8 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const { data: accounts = [] } = useAccounts(false)
   const { data: budgets = [] } = useBudgets(false)
   const { data: currencies = [] } = useEnabledCurrencies()
+  const balances = useCurrentBalances()
+  const multiCurrency = useMultiCurrency()
   // Every category of the workspace: the form has no Budget row, so the
   // list is not narrowed to one budget. A category is labelled with its
   // budget's name only while the workspace has more than one budget.
@@ -297,7 +300,11 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const accountOptions = [
     { value: NO_ACCOUNT, label: t('noAccount') },
     ...(storedAccount ? [storedAccount] : []),
-    ...accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` })),
+    ...accounts.map((a) => ({
+      value: a.id,
+      label: `${a.name} (${a.currency_code})`,
+      secondary: balanceSecondary(balances.get(a.id), multiCurrency),
+    })),
   ]
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   const categoryOptions = [
