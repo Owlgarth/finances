@@ -92,9 +92,10 @@ msgstr "end_date nie może być wcześniejsza niż start_date"
 msgid "Category not found"
 msgstr "Nie znaleziono kategorii"
 
-#: categories/exceptions.py:14
-msgid "A category with this name already exists in this budget period."
-msgstr "Kategoria o tej nazwie już istnieje w tym okresie budżetu."
+#: categories/services.py:27
+#, python-format
+msgid "A category named “%(name)s” already exists in %(budget)s."
+msgstr "Kategoria o nazwie „%(name)s” już istnieje w budżecie %(budget)s."
 
 #: categories/exceptions.py:19
 msgid "A category cannot be merged into itself."

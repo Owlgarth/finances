@@ -1,8 +1,11 @@
 """Tests for budget-scoped persistent categories (endpoints live under /budgets)."""
 
+import shutil
+import unittest
 from datetime import date
 from decimal import Decimal
 
+from django.core.management import call_command
 from django.test import TestCase
 
 from accounts.factories import AccountFactory
@@ -34,8 +37,10 @@ class TestCategoriesAPI(AuthMixin, APIClientMixin, TestCase):
 
     def test_create_duplicate_name_case_insensitive_returns_400(self):
         CategoryFactory(budget=self.budget, name='Food')
-        self.post(f'/api/budgets/{self.budget.id}/categories', {'name': 'food'}, **self.auth_headers())
+        data = self.post(f'/api/budgets/{self.budget.id}/categories', {'name': 'food'}, **self.auth_headers())
         self.assertStatus(400)
+        # Locale-independent: the detail is translated per request, so the code is the contract.
+        self.assertEqual(data['code'], 'duplicate_name')
 
     def test_same_name_across_budgets_ok(self):
         other_budget = BudgetFactory(workspace=self.workspace)
@@ -67,8 +72,12 @@ class TestCategoriesAPI(AuthMixin, APIClientMixin, TestCase):
     def test_rename_to_ci_duplicate_returns_400(self):
         CategoryFactory(budget=self.budget, name='Food')
         category = CategoryFactory(budget=self.budget, name='Transport')
-        self.put(f'/api/budgets/{self.budget.id}/categories/{category.id}', {'name': 'FOOD'}, **self.auth_headers())
+        data = self.put(
+            f'/api/budgets/{self.budget.id}/categories/{category.id}', {'name': 'FOOD'}, **self.auth_headers()
+        )
         self.assertStatus(400)
+        # Locale-independent: the detail is translated per request, so the code is the contract.
+        self.assertEqual(data['code'], 'duplicate_name')
 
     def test_rename_changing_only_case_ok(self):
         category = CategoryFactory(budget=self.budget, name='food')
@@ -106,6 +115,66 @@ class TestCategoriesAPI(AuthMixin, APIClientMixin, TestCase):
 
         self.assertEqual(Category.objects.filter(budget=self.budget).count(), 1)
         self.assertTrue(Category.objects.filter(id=category.id).exists())
+
+
+@unittest.skipUnless(shutil.which('msgfmt'), 'gettext not installed')
+class TestCategoryDuplicateNameMessageLocalization(AuthMixin, APIClientMixin, TestCase):
+    """Accept-Language selection for the duplicate category name message.
+
+    Requires compiled catalogs: setUpClass compiles them via
+    ``compilemessages`` (msgfmt must be on PATH - hence the class skip
+    guard). Without .mo files the translated assertions fail by design.
+    """
+
+    ENGLISH_DETAIL = 'A category named “food” already exists in General.'
+    UKRAINIAN_DETAIL = 'Категорія з назвою «food» вже існує у бюджеті General.'
+    POLISH_DETAIL = 'Kategoria o nazwie „food” już istnieje w budżecie General.'
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        call_command('compilemessages', verbosity=0)
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace, name='General')
+        CategoryFactory(budget=self.budget, name='Food')
+
+    def _create_duplicate(self, accept_language: str | None) -> str:
+        kwargs = {'HTTP_ACCEPT_LANGUAGE': accept_language} if accept_language else {}
+        data = self.post(f'/api/budgets/{self.budget.id}/categories', {'name': 'food'}, **self.auth_headers(), **kwargs)
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'duplicate_name')
+        return data['detail']
+
+    def test_message_polish(self):
+        """The detail renders in Polish under an Accept-Language: pl header."""
+        self.assertEqual(self._create_duplicate('pl'), self.POLISH_DETAIL)
+
+    def test_message_ukrainian(self):
+        """The detail renders in Ukrainian under an Accept-Language: uk header."""
+        self.assertEqual(self._create_duplicate('uk'), self.UKRAINIAN_DETAIL)
+
+    def test_message_english_without_header(self):
+        """Without an Accept-Language header the detail is the English source string."""
+        self.assertEqual(self._create_duplicate(None), self.ENGLISH_DETAIL)
+
+    def test_unknown_language_falls_back_to_english(self):
+        """An unknown language code negotiates to the English default."""
+        self.assertEqual(self._create_duplicate('xx'), self.ENGLISH_DETAIL)
+
+    def test_rename_message_names_the_attempted_name(self):
+        """The rename path reports the attempted name, here under a Polish header."""
+        category = CategoryFactory(budget=self.budget, name='Transport')
+        data = self.put(
+            f'/api/budgets/{self.budget.id}/categories/{category.id}',
+            {'name': 'FOOD'},
+            **self.auth_headers(),
+            HTTP_ACCEPT_LANGUAGE='pl',
+        )
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'duplicate_name')
+        self.assertEqual(data['detail'], 'Kategoria o nazwie „FOOD” już istnieje w budżecie General.')
 
 
 class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):

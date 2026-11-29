@@ -11,7 +11,14 @@ class CategoryNotFoundError(NotFoundError):
 
 
 class CategoryDuplicateNameError(ValidationError):
-    default_message = gettext_lazy('A category with this name already exists in this budget period.')
+    """A case-insensitive name clash inside a budget. The raise site supplies the message.
+
+    The message names the attempted category and the budget, so it is built
+    with runtime gettext where the clash is detected
+    (``CategoryService._check_ci_duplicate``). Raised bare, this falls back
+    to the generic validation message.
+    """
+
     default_code = 'duplicate_name'
 
 
