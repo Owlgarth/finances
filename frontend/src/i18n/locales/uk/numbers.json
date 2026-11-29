@@ -31,6 +31,10 @@
     "compareWholeLess": "Весь період (<period>{{period}}</period>): на <amount>{{amount}}</amount> менше",
     "compareWholeMore": "Весь період (<period>{{period}}</period>): на <amount>{{amount}}</amount> більше",
     "compareWholeSame": "Весь період (<period>{{period}}</period>): стільки само",
+    "noPeriod": "Періоду немає",
+    "noPeriodAria": "{{month}}: періоду немає",
+    "gapCaption": "Порожня комірка - місяць без періоду.",
+    "earlierHidden": "Не показано: <month>{{month}}</month> і раніше.",
     "colPeriod": "Період"
   }
 }

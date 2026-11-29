@@ -31,6 +31,10 @@
     "compareWholeLess": "Cały okres (<period>{{period}}</period>): o <amount>{{amount}}</amount> mniej",
     "compareWholeMore": "Cały okres (<period>{{period}}</period>): o <amount>{{amount}}</amount> więcej",
     "compareWholeSame": "Cały okres (<period>{{period}}</period>): tyle samo",
+    "noPeriod": "Brak okresu",
+    "noPeriodAria": "{{month}}: brak okresu",
+    "gapCaption": "Puste pole to miesiąc bez okresu.",
+    "earlierHidden": "Nie pokazano: <month>{{month}}</month> i wcześniejsze.",
     "colPeriod": "Okres"
   }
 }

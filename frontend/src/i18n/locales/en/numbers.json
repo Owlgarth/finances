@@ -31,6 +31,10 @@
     "compareWholeLess": "Whole period (<period>{{period}}</period>): <amount>{{amount}}</amount> less",
     "compareWholeMore": "Whole period (<period>{{period}}</period>): <amount>{{amount}}</amount> more",
     "compareWholeSame": "Whole period (<period>{{period}}</period>): the same",
+    "noPeriod": "No period",
+    "noPeriodAria": "{{month}}: no period",
+    "gapCaption": "An empty slot is a month without a period.",
+    "earlierHidden": "Not shown: <month>{{month}}</month> and earlier.",
     "colPeriod": "Period"
   }
 }
