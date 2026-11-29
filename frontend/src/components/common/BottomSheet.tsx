@@ -105,19 +105,22 @@ export default function BottomSheet({
 
   // Mirror the panel's left and right padding onto the band so a header
   // band's background spans the panel's inner width while its content keeps
-  // the body's text alignment. The padding is the caller's (the className)
-  // and changes with the breakpoint, so it is read from the computed style
-  // and re-read whenever the panel's box or the window changes size. DOM
-  // only, no React state. A layout effect: the write must land before the
-  // first paint, or the band is seen inset for a frame.
+  // the body's text alignment. The top padding is read too because it is the
+  // height of the strip the cap above the band covers. The padding is the
+  // caller's (the className) and changes with the breakpoint, so it is read
+  // from the computed style and re-read whenever the panel's box or the
+  // window changes size. DOM only, no React state. A layout effect: the
+  // write must land before the first paint, or the band is seen inset for a
+  // frame.
   useLayoutEffect(() => {
     const panel = panelRef.current
     const band = bandRef.current
     if (!hasHeader || !mounted || !panel || !band) return
     const sync = () => {
-      const { paddingLeft, paddingRight } = getComputedStyle(panel)
+      const { paddingLeft, paddingRight, paddingTop } = getComputedStyle(panel)
       band.style.setProperty('--sheet-bleed-left', paddingLeft)
       band.style.setProperty('--sheet-bleed-right', paddingRight)
+      band.style.setProperty('--sheet-bleed-top', paddingTop)
     }
     sync()
     const observer = new ResizeObserver(sync)
@@ -147,14 +150,18 @@ export default function BottomSheet({
   // The band's classes. Headerless: the plain drag-handle band, byte-identical
   // to the band every picker sheet has today. With a header the band bleeds
   // into the caller's left and right padding (the layout effect writes the
-  // two custom properties) and its bottom border is the reserved hairline,
+  // custom properties) and its bottom border is the reserved hairline,
   // transparent until scrolled. One colour utility at a time: two colour
   // utilities on one element resolve by compiled-sheet order, not by the
-  // order in the className.
+  // order in the className. The before:* utilities paint a cap over the strip
+  // of scrolled content above the band (the caller's padding-top, mirrored by
+  // the layout effect): paint only, so the band's rest position and the
+  // handle row stay unchanged and a headerless sheet gets no cap. Tailwind's
+  // before: variant supplies the pseudo-element's content by itself.
   const bandClass = hasHeader
     ? `sticky top-0 z-10 bg-surface border-b -ml-[var(--sheet-bleed-left)] -mr-[var(--sheet-bleed-right)] ${
         scrolled ? 'border-border' : 'border-transparent'
-      }`
+      } before:absolute before:inset-x-0 before:bottom-full before:h-[var(--sheet-bleed-top)] before:bg-surface`
     : 'sticky top-0 z-10 bg-surface'
 
   return (
