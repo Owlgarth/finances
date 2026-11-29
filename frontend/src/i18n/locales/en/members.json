@@ -9,8 +9,7 @@
     "title": "Workspace Members",
     "loadError": "Failed to load workspace members",
     "empty": "No members in this workspace yet.",
-    "addMember": "Add Member",
-    "changeMyPassword": "Change My Password"
+    "addMember": "Add Member"
   },
   "table": {
     "user": "User",
@@ -45,9 +44,7 @@
     "passwordReset": "Password reset successfully for {{email}}",
     "passwordResetFailed": "Failed to reset password",
     "twoFactorReset": "Two-factor authentication disabled",
-    "twoFactorResetFailed": "Failed to disable 2FA",
-    "ownPasswordChanged": "Your password has been changed successfully",
-    "ownPasswordChangeFailed": "Failed to change password"
+    "twoFactorResetFailed": "Failed to disable 2FA"
   },
   "removeConfirm": {
     "title": "Remove Member",
@@ -98,24 +95,5 @@
     "cancel": "Cancel",
     "submitting": "Resetting...",
     "submit": "Reset Password"
-  },
-  "changeMyPasswordModal": {
-    "title": "Change My Password",
-    "intro": "Update your account password",
-    "currentLabel": "Current Password *",
-    "currentPlaceholder": "Enter current password",
-    "newLabel": "New Password *",
-    "newPlaceholder": "Enter new password",
-    "minLength": "Minimum 8 characters",
-    "confirmLabel": "Confirm New Password *",
-    "confirmPlaceholder": "Confirm new password",
-    "currentRequired": "Current password is required",
-    "tooShort": "New password must be at least 8 characters",
-    "mismatch": "New passwords do not match",
-    "sameAsCurrent": "New password must be different from current password",
-    "stayLoggedIn": "You will remain logged in after changing your password.",
-    "cancel": "Cancel",
-    "submitting": "Changing...",
-    "submit": "Change Password"
   }
 }

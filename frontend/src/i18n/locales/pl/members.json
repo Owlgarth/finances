@@ -9,8 +9,7 @@
     "title": "Użytkownicy obszaru roboczego",
     "loadError": "Nie udało się wczytać użytkowników obszaru roboczego",
     "empty": "W tym obszarze roboczym nie ma jeszcze użytkowników.",
-    "addMember": "Dodaj użytkownika",
-    "changeMyPassword": "Zmień moje hasło"
+    "addMember": "Dodaj użytkownika"
   },
   "table": {
     "user": "Użytkownik",
@@ -45,9 +44,7 @@
     "passwordReset": "Hasło zostało pomyślnie zresetowane dla {{email}}",
     "passwordResetFailed": "Nie udało się zresetować hasła",
     "twoFactorReset": "Wyłączono uwierzytelnianie dwuskładnikowe",
-    "twoFactorResetFailed": "Nie udało się wyłączyć 2FA",
-    "ownPasswordChanged": "Twoje hasło zostało pomyślnie zmienione",
-    "ownPasswordChangeFailed": "Nie udało się zmienić hasła"
+    "twoFactorResetFailed": "Nie udało się wyłączyć 2FA"
   },
   "removeConfirm": {
     "title": "Usuwanie użytkownika",
@@ -98,24 +95,5 @@
     "cancel": "Anuluj",
     "submitting": "Resetowanie...",
     "submit": "Zresetuj hasło"
-  },
-  "changeMyPasswordModal": {
-    "title": "Zmiana mojego hasła",
-    "intro": "Zaktualizuj hasło swojego konta",
-    "currentLabel": "Obecne hasło *",
-    "currentPlaceholder": "Wpisz obecne hasło",
-    "newLabel": "Nowe hasło *",
-    "newPlaceholder": "Wpisz nowe hasło",
-    "minLength": "Minimum 8 znaków",
-    "confirmLabel": "Potwierdź nowe hasło *",
-    "confirmPlaceholder": "Potwierdź nowe hasło",
-    "currentRequired": "Obecne hasło jest wymagane",
-    "tooShort": "Nowe hasło musi mieć co najmniej 8 znaków",
-    "mismatch": "Nowe hasła nie są identyczne",
-    "sameAsCurrent": "Nowe hasło musi różnić się od obecnego",
-    "stayLoggedIn": "Po zmianie hasła pozostaniesz zalogowany.",
-    "cancel": "Anuluj",
-    "submitting": "Zmiana...",
-    "submit": "Zmień hasło"
   }
 }
