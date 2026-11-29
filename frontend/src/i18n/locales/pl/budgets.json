@@ -201,6 +201,13 @@
     "cancel": "Anuluj",
     "merging": "Łączenie…",
     "merge": "Połącz",
+    "rename": "Zmień nazwę",
+    "renameAria": "Zmień nazwę {{name}}",
+    "renameTitle": "Zmień nazwę kategorii",
+    "renameLabel": "Nazwa",
+    "renameSaving": "Zapisywanie…",
+    "renamed": "Zmieniono nazwę kategorii",
+    "renameFailed": "Nie udało się zmienić nazwy kategorii",
     "deleteDialog": {
       "title": "Usuń kategorię",
       "countingMessage": "Usunąć „{{name}}”? Zliczanie transakcji... Tej operacji nie można cofnąć.",

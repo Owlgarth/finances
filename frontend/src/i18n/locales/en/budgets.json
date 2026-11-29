@@ -193,6 +193,13 @@
     "cancel": "Cancel",
     "merging": "Merging…",
     "merge": "Merge",
+    "rename": "Rename",
+    "renameAria": "Rename {{name}}",
+    "renameTitle": "Rename category",
+    "renameLabel": "Name",
+    "renameSaving": "Saving\u2026",
+    "renamed": "Category renamed",
+    "renameFailed": "Failed to rename the category",
     "deleteDialog": {
       "title": "Delete category",
       "countingMessage": "Delete \u201c{{name}}\u201d? Counting transactions... This cannot be undone.",
