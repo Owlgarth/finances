@@ -77,6 +77,16 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   pointerdown and mouseup and reads exactly like a product bug. Below-fold targets (a
   panel footer riding a tall list) get scrollIntoView + a settle beat before the
   coordinate click.
+- The FIRST click on a form page can invalidate ITSELF mid-gesture: the mousedown alone
+  can render a validation error (blur of a pristine required input shifts the layout), the
+  target moves between mousedown and mouseup, focus moves but no click event fires - and
+  the driver reports success. A click helper must verify the click's EFFECT by predicate
+  and re-click only on the settled layout; before each re-click, check that a toggle
+  target is still CLOSED (a late commit can open it after the "missed" click, and the
+  blind re-click closes it again - an oscillation that never converges); and fall back to
+  keyboard (`focus()` + Enter) after two missed coordinate clicks. Both halves matter:
+  the unverified miss burns fault cycles as a product regression (or a needless dev-server
+  restart), the blind loop oscillates a healthy picker forever.
 - Opening an IN-FLOW panel scrolls main with it: the panel and the page chrome live in
   main's scroll flow, so opening a low row's record can park the panel's own action row
   and page-level controls ABOVE the viewport, where `elementFromPoint` returns null - a
@@ -152,6 +162,22 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   a whole probe matrix fails uniformly with skeleton screenshots that look like a product
   regression. Pass real function objects (arguments through the call's args tail), and
   rule this fault out first when every cell fails pre-render.
+- Closure loss is the twin fault of the quoted string: a real function passed to
+  `page.evaluate`, `page.evaluateHandle` or `page.waitForFunction` is serialized BY SOURCE
+  and loses every Node-scope binding - a module-scope constant it references (a pinned
+  budget id, a fixture id created mid-run) is a ReferenceError inside the page, every poll
+  throws, and the wait times out at full length while the page is fine, reading as a
+  product regression or a stale transform. Pass each closed-over value through the call's
+  args tail and receive it as a parameter.
+- `waitForSelector(sel, { visible: true })` gates only the FIRST matching node in document
+  order: a page carrying twin embeds of one component (a phone variant and a 640+ toolbar
+  variant, one CSS-hidden per width) matches the hidden twin at the other width's range,
+  and the wait times out on a fully rendered page - diagnosed twice in one session as an
+  apparent product/regression fault before the twin-node measurement settled it as a
+  harness fault (this stack's MonthStepper/toolbar structure makes it recur in every
+  list-page probe). Readiness waits must scan ALL matches for a DOM predicate
+  (`getClientRects().length > 0`), the same visibility semantics the page-reading helpers
+  already use.
 - puppeteer-core's `HTTPRequest.headers()` takes NO argument and returns the full
   lowercase-keyed object: a per-name call like `req.headers('origin')` silently returns
   that object, and stringifying it into a response header (`Access-Control-Allow-Origin:
