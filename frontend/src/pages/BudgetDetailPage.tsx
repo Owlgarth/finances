@@ -12,7 +12,7 @@ import { useIsTouch } from '../hooks/useBreakpoint'
 import { useEnabledCurrencies } from '../hooks/useDomain'
 import { useHorizontalStepDrag } from '../hooks/useHorizontalStepDrag'
 import { usePermissions } from '../hooks/usePermissions'
-import { formatAmount, subtractAmounts, sumAmounts } from '../utils/format'
+import { displayPeriodName, formatAmount, subtractAmounts, sumAmounts } from '../utils/format'
 import { activeCurrencyCodes } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput, parseAmountNumber } from '../utils/amountInput'
@@ -1015,8 +1015,8 @@ export default function BudgetDetailPage() {
                       type="button"
                       onClick={() => selectedPeriod && openPeriodModal('edit', selectedPeriod)}
                       disabled={!selectedPeriod}
-                      title={selectedPeriod ? t('detail.editPeriodAria', { name: selectedPeriod.name }) : t('detail.editPeriod')}
-                      aria-label={selectedPeriod ? t('detail.editPeriodAria', { name: selectedPeriod.name }) : t('detail.editPeriod')}
+                      title={selectedPeriod ? t('detail.editPeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.editPeriod')}
+                      aria-label={selectedPeriod ? t('detail.editPeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.editPeriod')}
                       className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                     >
                       <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
@@ -1025,8 +1025,8 @@ export default function BudgetDetailPage() {
                       type="button"
                       onClick={() => selectedPeriod && setDeletingPeriod(selectedPeriod)}
                       disabled={!selectedPeriod}
-                      title={selectedPeriod ? t('detail.deletePeriodAria', { name: selectedPeriod.name }) : t('detail.deletePeriod')}
-                      aria-label={selectedPeriod ? t('detail.deletePeriodAria', { name: selectedPeriod.name }) : t('detail.deletePeriod')}
+                      title={selectedPeriod ? t('detail.deletePeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.deletePeriod')}
+                      aria-label={selectedPeriod ? t('detail.deletePeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.deletePeriod')}
                       className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-negative hover:bg-negative-bg transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                     >
                       <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
@@ -1391,7 +1391,7 @@ export default function BudgetDetailPage() {
       <ConfirmDialog
         isOpen={!!deletingPeriod}
         title={t('detail.deletePeriodDialog.title')}
-        message={t('detail.deletePeriodDialog.message', { name: deletingPeriod?.name })}
+        message={t('detail.deletePeriodDialog.message', { name: deletingPeriod ? displayPeriodName(deletingPeriod) : '' })}
         onConfirm={() => deletingPeriod && deletePeriod.mutate(deletingPeriod.id)}
         onCancel={() => setDeletingPeriod(null)}
         isPending={deletePeriod.isPending}

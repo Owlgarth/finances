@@ -25,7 +25,7 @@ import { normalizeAmountInput, parseAmountNumber } from '../../utils/amountInput
 import { elapsedShare } from '../../utils/budgetPace'
 import { currencyLabel } from '../../utils/currencies'
 import { getApiErrorMessage } from '../../utils/errors'
-import { formatAmount } from '../../utils/format'
+import { displayPeriodName, formatAmount } from '../../utils/format'
 import { controlHeightClass, destructiveButtonClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
 // Same semantic color mapping as TYPE_STYLE in pages/Transactions.tsx (second
@@ -366,7 +366,7 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
             display={
               <span className="truncate">
                 {budget.name}
-                {period && <span className="text-text-muted"> · {period.name}</span>}
+                {period && <span className="text-text-muted"> · {displayPeriodName(period)}</span>}
               </span>
             }
             disabled={rowsDisabled}

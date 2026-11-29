@@ -7,7 +7,7 @@ import BudgetBar from '../budgets/BudgetBar'
 import { budgetsApi, reportsApi } from '../../api/client'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
-import { formatAmount } from '../../utils/format'
+import { displayPeriodName, formatAmount } from '../../utils/format'
 import { parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
 
@@ -90,7 +90,7 @@ export default function BudgetWidget() {
         <p className="text-sm text-text-muted">{t('budget.customCadence')}</p>
       ) : (
         <div className="space-y-3">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{currentPeriod?.name}</p>
+          <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{currentPeriod && displayPeriodName(currentPeriod)}</p>
           {totals.map(([code, tot]) => (
             <p key={code} className="font-mono text-sm text-text">
               {t('budget.spentOf', { spent: formatAmount(tot.actual), planned: formatAmount(tot.planned) })}
