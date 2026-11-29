@@ -13,6 +13,7 @@ import Select from '../../common/Select'
 import ActionSheet from '../../common/ActionSheet'
 import ConfirmDialog from '../../common/ConfirmDialog'
 import ArchivedBadge from '../../common/ArchivedBadge'
+import UndoToast from '../../common/UndoToast'
 import { controlHeightClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../../common/formStyles'
 
 interface Props {
@@ -74,11 +75,27 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
 
   // Reversible, so no confirm - same shape as the accounts archive.
   const archiveMutation = useMutation({
-    mutationFn: ({ id, archived }: { id: number; archived: boolean }) =>
+    mutationFn: ({ id, archived }: { id: number; archived: boolean; undo?: boolean }) =>
       budgetsApi.setCategoryArchive(budgetId, id, archived),
-    onSuccess: (_category, { archived }) => {
+    onSuccess: (_category, { id, archived, undo }) => {
       invalidateCategories()
-      toast.success(archived ? t('manageCategories.categoryArchived') : t('manageCategories.categoryUnarchived'))
+      if (archived) {
+        // Same window, id derivation and dismissal as the account archive
+        // toast (pages/AccountPage.tsx).
+        const toastId = `category-archived-${id}`
+        toast.success(
+          <UndoToast
+            message={t('manageCategories.categoryArchived')}
+            onUndo={() => {
+              toast.dismiss(toastId)
+              archiveMutation.mutate({ id, archived: false, undo: true })
+            }}
+          />,
+          { duration: 5000, id: toastId },
+        )
+        return
+      }
+      if (!undo) toast.success(t('manageCategories.categoryUnarchived'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('manageCategories.updateFailed'))),
   })

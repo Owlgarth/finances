@@ -96,7 +96,6 @@
     "delete": "Usuń"
   },
   "deleted": "Transakcja usunięta",
-  "undo": "Cofnij",
   "deleteRejected": "Nie udało się usunąć - transakcja wróciła na listę",
   "form": {
     "newTitle": "Nowa transakcja",

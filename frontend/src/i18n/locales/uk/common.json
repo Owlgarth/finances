@@ -22,6 +22,7 @@
     "close": "Закрити"
   },
   "archivedBadge": "Архівовано",
+  "undo": "Відновити",
   "filters": {
     "toggle": "Фільтри",
     "regionLabel": "Фільтри"
