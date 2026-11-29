@@ -10,7 +10,6 @@
     "currentPeriodFallback": "current period",
     "spent": "Spent",
     "remaining": "Remaining",
-    "changeVsPeriod": "{{delta}} vs {{period}}",
     "seriesPlanned": "planned",
     "seriesActual": "actual",
     "seriesSpent": "spent",
@@ -29,6 +28,9 @@
     "colPlanned": "Planned",
     "colSpent": "Spent",
     "colRemaining": "Remaining",
+    "compareWholeLess": "Whole period (<period>{{period}}</period>): <amount>{{amount}}</amount> less",
+    "compareWholeMore": "Whole period (<period>{{period}}</period>): <amount>{{amount}}</amount> more",
+    "compareWholeSame": "Whole period (<period>{{period}}</period>): the same",
     "colPeriod": "Period"
   }
 }

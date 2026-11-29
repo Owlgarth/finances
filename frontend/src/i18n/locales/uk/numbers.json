@@ -10,7 +10,6 @@
     "currentPeriodFallback": "поточний період",
     "spent": "Витрачено",
     "remaining": "Залишилось",
-    "changeVsPeriod": "{{delta}} проти {{period}}",
     "seriesPlanned": "заплановано",
     "seriesActual": "фактично",
     "seriesSpent": "витрачено",
@@ -29,6 +28,9 @@
     "colPlanned": "Заплановано",
     "colSpent": "Витрачено",
     "colRemaining": "Залишилось",
+    "compareWholeLess": "Весь період (<period>{{period}}</period>): на <amount>{{amount}}</amount> менше",
+    "compareWholeMore": "Весь період (<period>{{period}}</period>): на <amount>{{amount}}</amount> більше",
+    "compareWholeSame": "Весь період (<period>{{period}}</period>): стільки само",
     "colPeriod": "Період"
   }
 }

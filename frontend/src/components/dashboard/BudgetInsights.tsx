@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { format, parseISO } from 'date-fns'
+import { addDays, format, parseISO } from 'date-fns'
 import { Table2, ChartColumn } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../../api/client'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
-import { formatAmount, getNumberStyle } from '../../utils/format'
+import { displayPeriodName, formatAmount, getNumberStyle, subtractAmounts } from '../../utils/format'
 import { activeCurrencyCodes } from '../../utils/currencies'
 import Select from '../common/Select'
 import type { BudgetHistoryPeriod, BudgetSummaryItem } from '../../types'
@@ -79,7 +79,7 @@ function Legend() {
   )
 }
 
-function StatTile({ label, value, sub, subTone }: { label: string; value: string; sub?: string; subTone?: 'good' | 'bad' | 'muted' }) {
+function StatTile({ label, value, sub, subTone }: { label: string; value: string; sub?: React.ReactNode; subTone?: 'good' | 'bad' | 'muted' }) {
   const subClass = subTone === 'good' ? 'text-positive-text' : subTone === 'bad' ? 'text-negative' : 'text-text-muted'
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
@@ -433,13 +433,44 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
   const actual = totals ? parseFloat(totals.actual) : 0
   const remaining = totals ? parseFloat(totals.remaining) : 0
 
-  const prevPeriod = periods.length >= 2 ? periods[periods.length - 2] : null
-  const prevActual = prevPeriod && currency ? parseFloat(prevPeriod.totals[currency]?.actual ?? '0') : null
-  const spentDelta = prevActual !== null ? actual - prevActual : null
+  // The comparison is with the period that ENDED the day before the current
+  // one started, whatever the cadence. That period is looked up by its date,
+  // never taken as the entry before the current one in the history list: a
+  // transaction dated ahead materializes its month, which then sits after
+  // the current period in the list, and a lookup by position would name the
+  // current period itself and hide the sentence although the adjacent period
+  // is in the list. No period ending on that day (a gap) is no comparison -
+  // the difference would be stated against a period that is not the previous
+  // one. The history carries whole-period totals and no same-day figure, so
+  // the sentence names the whole period.
+  const currentStart = summary?.period.start_date ?? currentPeriod?.start_date
+  const compareDay = currentStart ? format(addDays(parseISO(currentStart), -1), 'yyyy-MM-dd') : null
+  const comparePeriod = compareDay ? (periods.find((p) => p.end_date === compareDay) ?? null) : null
+  // No adjacent period is no comparison, and neither is one with neither a
+  // plan nor a spend in this currency (it has no entry); the current period
+  // without one has spent nothing.
+  const compareActual = comparePeriod?.totals[currency]?.actual
+  // Exact string math, never parseFloat: the sign of the result picks the
+  // sentence, its absolute value is the amount shown, and an equal total is
+  // exactly '0.00' (the helper never returns a negative zero).
+  const compareDelta = compareActual !== undefined ? subtractAmounts(totals?.actual ?? '0', compareActual) : null
+  const compareLess = compareDelta?.startsWith('-') ?? false
+  const compareKey = compareDelta === '0.00'
+    ? 'insights.compareWholeSame'
+    : compareLess
+      ? 'insights.compareWholeLess'
+      : 'insights.compareWholeMore'
+  const compareValues =
+    compareDelta !== null && comparePeriod
+      ? {
+          period: displayPeriodName(comparePeriod),
+          amount: formatAmount(compareLess ? compareDelta.slice(1) : compareDelta, currency),
+        }
+      : null
 
   const periodTableRows = currency
     ? periods.map((p) => [
-        p.name,
+        displayPeriodName(p),
         formatAmount(p.totals[currency]?.planned ?? '0'),
         formatAmount(p.totals[currency]?.actual ?? '0'),
       ])
@@ -488,19 +519,26 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
             ))
           ) : (
             <>
-              <StatTile label={t('insights.plannedPeriodLabel', { period: summary?.period.name ?? t('insights.currentPeriodFallback') })} value={totals ? formatAmount(planned) : '—'} sub={currency ?? undefined} subTone="muted" />
+              <StatTile label={t('insights.plannedPeriodLabel', { period: summary ? displayPeriodName(summary.period) : t('insights.currentPeriodFallback') })} value={totals ? formatAmount(planned) : '—'} sub={currency ?? undefined} subTone="muted" />
               <StatTile
                 label={t('insights.spent')}
                 value={totals ? formatAmount(actual) : '—'}
                 sub={
-                  spentDelta !== null && prevPeriod
-                    ? t('insights.changeVsPeriod', {
-                        delta: `${spentDelta >= 0 ? '+' : '−'}${formatAmount(Math.abs(spentDelta))}`,
-                        period: prevPeriod.name,
-                      })
-                    : (currency ?? undefined)
+                  compareValues ? (
+                    <Trans
+                      i18nKey={compareKey}
+                      t={t}
+                      values={compareValues}
+                      components={{
+                        period: <span className="font-mono tabular-nums" />,
+                        amount: <span className="font-mono tabular-nums" />,
+                      }}
+                    />
+                  ) : (
+                    currency
+                  )
                 }
-                subTone={spentDelta === null ? 'muted' : spentDelta > 0 ? 'bad' : 'good'}
+                subTone="muted"
               />
               <StatTile label={t('insights.remaining')} value={totals ? formatAmount(remaining) : '—'} sub={currency ?? undefined} subTone={remaining < 0 ? 'bad' : 'muted'} />
             </>
