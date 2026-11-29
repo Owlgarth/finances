@@ -9,6 +9,7 @@ import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
+import { NO_CATEGORY } from '../utils/categorySelect'
 import { recurrenceSummary, type RecurrenceSummary } from '../utils/recurrenceSummary'
 import { currencyLabel } from '../utils/currencies'
 
@@ -308,6 +309,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   ]
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   const categoryOptions = [
+    { value: NO_CATEGORY, label: t('form.uncategorized') },
     ...(storedCategoryOption ? [storedCategoryOption] : []),
     ...categories.map((c) => ({ value: c.id, label: categoryLabel(c.name, c.budget_id) })),
   ]

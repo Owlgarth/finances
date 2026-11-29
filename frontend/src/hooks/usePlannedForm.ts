@@ -9,6 +9,7 @@ import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
+import { NO_CATEGORY } from '../utils/categorySelect'
 import { currencyLabel } from '../utils/currencies'
 
 /** Field-keyed validation errors. Display-only: they never gate submit -
@@ -44,8 +45,9 @@ export interface PlannedFieldOptions {
   accountOptions: PlannedFieldOption<number>[]
   /** Every enabled currency. */
   currencyOptions: PlannedFieldOption<string>[]
-  /** Every active category of the workspace - preceded by the stored
-   *  category when no active category has its id. */
+  /** The no-category sentinel first, then every active category of the
+   *  workspace - preceded by the stored category when no active category
+   *  has its id. */
   categoryOptions: PlannedFieldOption<number>[]
   /** True when the workspace has more than one active budget. */
   multiBudget: boolean
@@ -83,8 +85,8 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues): PlannedFie
   // The stored side. While a reference list is still loading, its stored
   // entry is present for every row; it leaves on its own when the list lands
   // holding that id, and a list never holds two entries for one id. A
-  // stored account sits after the sentinel and ahead of the active accounts,
-  // a stored category ahead of the active categories. A stored account
+  // stored account or a stored category sits after its list's sentinel and
+  // ahead of the active entries. A stored account
   // carries the row's currency code the way an active one carries its own,
   // so the two labels read alike; with an empty code or an empty name it is
   // the bare name.
@@ -105,8 +107,9 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues): PlannedFie
       : null
 
   return {
-    // The sentinel option's label translates; the sentinel value itself is a
-    // numeric constant that must never change (see NO_ACCOUNT).
+    // The sentinel options' labels translate; the sentinel values themselves
+    // are numeric constants that must never change (see NO_ACCOUNT and
+    // NO_CATEGORY).
     accountOptions: [
       { value: NO_ACCOUNT, label: t('noAccount') },
       ...(storedAccount ? [storedAccount] : []),
@@ -118,6 +121,7 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues): PlannedFie
     ],
     currencyOptions: currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) })),
     categoryOptions: [
+      { value: NO_CATEGORY, label: t('form.uncategorized') },
       ...(storedCategoryOption ? [storedCategoryOption] : []),
       ...categories.map((c) => ({ value: c.id, label: categoryLabel(c.name, c.budget_id) })),
     ],

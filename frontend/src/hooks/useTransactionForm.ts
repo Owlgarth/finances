@@ -16,6 +16,7 @@ import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT } from '../utils/accountSelect'
+import { NO_CATEGORY } from '../utils/categorySelect'
 import { rowsToItems } from '../utils/transactionItems'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
 import { currencyLabel } from '../utils/currencies'
@@ -735,6 +736,16 @@ export function useTransactionForm({
   }))
   const budgetOptions = budgets.map((b) => ({ value: b.id, label: b.name }))
   const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name }))
+  // The transaction's own picker lists "Uncategorized" as a real first
+  // option. The plain list above stays sentinel-free: the items editor
+  // prepends its own inherit row (value 0) to it, and the receipt check
+  // reads its values as the set of categories a remainder may take - a
+  // second 0 in that list would light two rows at once and read as a
+  // category.
+  const transactionCategoryOptions = [
+    { value: NO_CATEGORY, label: t('form.uncategorized') },
+    ...categoryOptions,
+  ]
   // Adjustments must book to an account (an account-less adjustment moves no
   // balance), so the sentinel disappears from the option list for them; a
   // stale null accountId then simply shows the placeholder.
@@ -958,7 +969,7 @@ export function useTransactionForm({
     handleAccountChange, handleOriginalCurrencyChange, handleAdjustmentAccountChange,
     handleDescriptionKeyDown,
     // Derived option lists
-    accountOptions, budgetOptions, categoryOptions, accountSelectOptions,
+    accountOptions, budgetOptions, categoryOptions, transactionCategoryOptions, accountSelectOptions,
     currencyOptions, otherCurrencyOptions, adjustmentAccountOptions,
     // Autocomplete derivations
     suggestions, showSuggestions,

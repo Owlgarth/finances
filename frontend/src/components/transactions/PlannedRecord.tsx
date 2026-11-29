@@ -21,6 +21,7 @@ import { usePlannedPayment } from '../../hooks/usePlannedPayment'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import type { PlannedTransaction } from '../../types'
 import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
+import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { normalizeAmountInput } from '../../utils/amountInput'
 import { getApiErrorMessage } from '../../utils/errors'
 import { formatAmount, formatFullDate, formatQuickPickDate, subtractAmounts } from '../../utils/format'
@@ -193,8 +194,8 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   const renderCategoryEditor = (bag: EditorBag<number | null>) => (
     <FieldEditorShell bag={bag} escapeOnly>
       <Select
-        value={bag.value}
-        onChange={bag.onChange}
+        value={bag.value ?? NO_CATEGORY}
+        onChange={(v) => bag.onChange(resolveCategoryId(v))}
         options={categoryOptions}
         placeholder={t('form.uncategorized')}
         aria-label={t('form.categoryAria')}
