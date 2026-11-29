@@ -5,7 +5,7 @@ import { intListParam } from '../../utils/params'
 import ActivityReceiptsButton from './ActivityReceiptsButton'
 
 const SEGMENT_CLASS =
-  'flex flex-1 items-center justify-center py-1.5 max-sm:min-h-[44px] text-xs font-medium transition-colors ' +
+  'flex flex-1 items-center justify-center px-3 py-1.5 max-sm:min-h-[44px] text-xs font-medium transition-colors ' +
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus '
 
 const ACTIVITY_TABS = [
