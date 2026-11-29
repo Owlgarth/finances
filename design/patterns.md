@@ -95,6 +95,13 @@ Appear when a page or section has no data. Must feel intentional, not broken.
 | Description | Geist, 13px, `text-text-muted`, max-width `280px`, `leading-relaxed` |
 | CTA button | Primary button variant (flat `bg-primary`), `20px` top margin |
 
+Two inline variants carry no icon and no `EmptyState`: the Home Budget widget with
+no plan for the period shows "No budget plan yet." and a "Set up your budget" text
+link (`text-primary hover:text-primary-hover touch-hit`, the catalog's trailing
+arrow), and a chart whose every figure is zero shows a centered muted sentence
+(`text-sm text-text-muted py-6 text-center`) in place of an axis. The markup is in
+components.md §14.
+
 ### Per-Page Text
 
 | Page | Lucide Icon | Heading | Description |
@@ -285,7 +292,7 @@ Transient, non-blocking feedback for user actions.
         Transaction saved
       </div>
       <div class="text-xs text-text-muted mt-0.5">
-        150.00 PLN added to Food & Groceries
+        <span class="font-mono tabular-nums">150.00 PLN</span> added to Food & Groceries
       </div>
     </div>
     <button class="text-text-muted hover:text-text transition-colors shrink-0 mt-0.5">
@@ -332,6 +339,7 @@ All variants use `bg-surface border border-border rounded-sm`. No shadows.
 | Border | 1px, `--color-border` (`#E5E5E5`) |
 | Title font | Geist, 13px, semibold |
 | Body font | Geist, 12px, `text-text-muted` |
+| Amounts and dates in the body | JetBrains Mono, `font-mono tabular-nums`, the register every amount uses (components.md §13) |
 | Default duration | **2000ms** — configurable via `UserPreferences` (1s / 2s / 3s / 5s / persistent) |
 | Max visible | **3** — older ones fade out |
 | Gap between toasts | `8px` (`gap-2`) |
@@ -355,12 +363,12 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
             animate-[fadeIn_100ms_ease-out]
             overflow-hidden">
 
-  <!-- Search (render when list has > 5 items) -->
+  <!-- Search (render when list has > 8 items) -->
   <div class="px-2 pb-1">
     <input class="w-full bg-background border border-border rounded-none px-2 py-1.5
                   text-xs font-mono text-text
                   focus:border-border-focus focus:outline-hidden
-                  placeholder:text-text-muted"
+                  placeholder:text-text-muted/50"
            placeholder="Search…"/>
   </div>
 
@@ -372,7 +380,7 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
   <!-- Item: selected -->
   <button class="w-full flex items-center gap-2.5 px-3 h-8 text-left
                  text-[13px] text-text font-medium
-                 bg-surface-hover transition-colors">
+                 bg-surface-muted transition-colors">
     <Home size={14} strokeWidth={1.5} class="text-text-muted" />
     <span class="flex-1 truncate">Home</span>
     <Check size={14} strokeWidth={1.5} class="text-primary" />
@@ -420,11 +428,11 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
 | Item font | Geist, 13px (`text-[13px]`) |
 | Item icon | Lucide, 14px, 1.5px stroke, `text-text-muted` |
 | Item hover | `bg-surface-hover` (`#F5F5F5`) |
-| Selected item | `bg-surface-hover` bg + `Check` icon in `text-primary` |
+| Selected item | `bg-surface-muted` bg + `Check` icon in `text-primary` |
 | Group label | JetBrains Mono, 10px, UPPERCASE, `text-text-muted/60` |
 | Group divider | `bg-border`, 1px, `4px` horizontal margin (`mx-2`) |
 | Destructive items | `text-negative` text, `hover:bg-negative-bg` |
-| Search | Show when list has > 5 items |
+| Search | Shows when the list has > 8 items, or always with `searchable`; on mobile the input sits in the sheet's pinned band under the title (components.md §6, §21) |
 | Open animation | `fadeIn` 100ms ease-out |
 | Close | Instant — no animation |
 | Dismiss | Click outside, `Escape` key, or item selection |
@@ -856,6 +864,11 @@ onSuccess: () => {
   still has records returns 400 — shown, not swallowed).
 - Soft-delete (archive) is preferred where the domain protects records; hard
   delete is offered only where it is safe (e.g. archived, record-free accounts).
+- Archiving is reversible from its toast: "Account archived" and "Category archived"
+  carry an inline **Undo** button (the shared `UndoToast`,
+  `components/common/UndoToast.tsx` - the message-plus-button shape of the delete
+  Undo window). Undo dismisses the toast and reverses the archive at once; the undo
+  path raises no second toast.
 
 ### Validation & error display
 
@@ -872,6 +885,10 @@ onSuccess: () => {
   the inline errors are display-only; the modal keeps the validation toasts
   alongside them, while the `/new` page passes `validationToasts: false` to the
   form hook and shows the inline errors alone (save toasts stay).
+- One exception to the toast rules above: a one-field prompt whose only failure is
+  the server's answer (the category rename) shows that answer inline - the components.md
+  §4 error treatment on the input, the server's `detail` in a `role="alert"` row under
+  it, focus back on the input - and raises no toast, which would only repeat the field.
 
 ### Empty states
 

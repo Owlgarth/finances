@@ -17,6 +17,7 @@
 | Neutral amount | No prefix, `text` color (`--color-text`) | `1,234.56 PLN` | JetBrains Mono |
 | Currency symbol position | **After** the number, space-separated | `1,234.56 PLN` | JetBrains Mono |
 | Zero amount | Show as `0.00`, `text-muted` color (`--color-text-muted`) | `0.00 PLN` | JetBrains Mono |
+| Secondary value (an account's balance on a picker row, components.md §6) | Minus prefix on a negative balance (`formatAmount` writes it; the span recolours it `text-negative`); the currency code follows when the workspace has more than one currency; muted for zero and positive, `text-text` on a selected row | `1,234.56 PLN` | JetBrains Mono, 12px, weight 400, `tabular-nums` |
 
 ---
 
@@ -40,6 +41,7 @@
 | Month label (stepper, month empty state) | Full month + year | `October 2026` | JetBrains Mono |
 | Period name (period cards, picker, budget data view) | App-generated monthly name: full month + year, shown in the UI language at display time; a typed name as typed | `October 2026`, `październik 2026` (pl) | The host's register (interface font on a card, row or trigger; JetBrains Mono where it labels a figure) |
 | Timestamp (last calculated) | Date + time, 12h | `3/23/2026, 11:14 AM` | JetBrains Mono |
+| In a sentence (the planned item's delete confirmation) | `formatFullDate`: short month, day and year in the UI language (`Nov 17 2026`; `17.11.2026` in the eu number style) | `Nov 17 2026` | JetBrains Mono, the sentence's `font-mono tabular-nums` span |
 
 ---
 

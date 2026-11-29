@@ -526,12 +526,19 @@ tablets and landscape phones above
 Select/MultiSelect triggers, date trigger, search input, buttons, Filters
 toggle — composes it, so mixed rows (e.g. a Select next to a text input) always align.
 
+The picker panels' own search input (`PanelSearchInput` in
+`components/common/listboxParts.tsx`) composes it in the phone sheet, where it sits in
+the pinned header band under the sheet's title. Its background (`bg-background`) and
+focus treatment (`focus:border-border-focus focus:outline-hidden`, no ring) stay its
+own in both variants; the desktop dropdown's copy carries no height class.
+
 | Element | Height | Padding | Radius |
 |---|---|---|---|
 | Text input | `32px` (44px touch) | `px-2 py-1.5` | `rounded-none` |
 | Select trigger | `32px` (44px touch) | `px-2 py-1.5` | `rounded-none` |
 | Date trigger | `32px` (44px touch) | `px-2 py-1.5` | `rounded-none` |
 | Buttons (§3) | `32px` (44px touch) | `px-3 py-1.5` | `rounded-sm` |
+| Picker sheet search input (§6) | `32px` (44px touch) | `px-2 py-1.5` | `rounded-none` |
 | Color picker | `32px` | N/A | `rounded-none` |
 
 ### Validation Timing
@@ -675,6 +682,10 @@ Styled dropdown trigger that replaces native `<select>`. Opens a floating panel 
 | Error state | Same error styling as text inputs |
 | Keyboard | `Space`/`Enter` opens; `ArrowDown`/`ArrowUp` navigate; `Enter` selects; `Escape` closes |
 | On mobile | Opens as a bottom sheet instead of floating dropdown |
+| Sheet title | On mobile the sheet is named by an `h2` in its pinned band (§21): the `sheetTitle` prop, else the trigger's `aria-label`, else the text of the label associated with the trigger, else the `placeholder`, else the namespace default ("Select an option") |
+| Search | Shows by itself above 8 options; the `searchable` prop forces it on. In the sheet it sits under the title in the band; in the dropdown at the panel's top |
+| Secondary value | `secondary` on an option: a second value right of the label (an account's balance, a currency code) in `font-mono text-xs font-normal tabular-nums whitespace-nowrap`, `text-text-muted` on an unselected row and `text-text` on a selected one; a caller's colour class wins (a negative balance in `text-negative`); the label truncates first |
+| "None" row | An optional field that may stay empty lists its "none" meaning as a real first option with value `0`, never through a widened contract: `NO_ACCOUNT` ("No account", `utils/accountSelect.ts`) and `NO_CATEGORY` ("Uncategorized", `utils/categorySelect.ts`); the row is selected while the field is empty, and choosing it stores `null` (`resolveAccountId`, `resolveCategoryId`) |
 
 ---
 
@@ -1420,8 +1431,8 @@ Overlay panels for focused tasks — forms, confirmations, detail views. Zero sh
 | Max height | `85vh` |
 | Header padding | `px-4 pt-4 pb-3` |
 | Header border | `border-b border-border` |
-| Title | Geist, 14px (`text-sm`), weight 600 (`font-semibold`), `text-text` |
-| Header row | Always rendered: title left, Close button right (`flex items-start justify-between`), `mb-4` before content — the Close button has a reserved slot and can never overlap the title |
+| Title | Geist, 16px (`text-base`), weight 600 (`font-semibold`), `text-text`, at most two lines (`line-clamp-2`) |
+| Header row | Always rendered: title left, Close button right (`flex items-center justify-between`), `mb-4` before content — the Close button has a reserved slot and can never overlap the title |
 | Close button | Labeled: Lucide `X` 14px + "Close" text (`text-xs font-medium`), `text-text-muted hover:text-text hover:bg-surface-hover`, right-aligned, `min-h-[44px]` on coarse pointers |
 | Body padding | `px-4 py-3` — scrollable with `scrollbar-thin` |
 | Footer padding | `px-4 pt-3 pb-4` |
@@ -1447,8 +1458,9 @@ Modal converts to a bottom sheet:
 | Width | `100%`, no horizontal margin |
 | Radius | `rounded-t-sm` (top corners only) |
 | Max height | `92dvh` |
-| Drag handle | `32px × 4px` bar, `bg-surface-muted`, centered, `8px` top margin |
-| Swipe down | Dismiss gesture (threshold: 80px drag distance) |
+| Drag handle | `36px × 4px` bar (`w-9 h-1 rounded-sm`), `bg-surface-muted`, centered in the band's handle row (`pt-2 pb-1`, `pointer-coarse:min-h-[44px]`), so it sits 8px below the sheet's own padding-top |
+| Header | The header row (title plus the labeled Close button) renders in the sheet's pinned band under the drag handle (the `header` slot, §21), so it stays visible while the sheet scrolls; the band shows a 1px `border-border` hairline once content scrolls under it |
+| Swipe down | Dismiss gesture (`hooks/useDragToDismiss.ts`): arms only while the panel is at scroll top; a release past 25% of the panel height or a downward flick of 500px/s closes (80ms), a shorter release settles back (120ms) |
 | Footer | Sticky to bottom with `safe-area-inset-bottom` padding |
 
 ### In-Flow Panels and Inline Editors (Escape Consumption)
@@ -1574,7 +1586,8 @@ Uses the Modal at `sm` size (400px). Always requires explicit user action — ne
     <div>
       <h3 class="text-sm font-semibold text-text">Delete transaction?</h3>
       <p class="text-[13px] text-text-muted mt-1 leading-relaxed">
-        This will permanently remove "Grocery Store — 84.20 PLN". This action cannot be undone.
+        Delete “Grocery Store”? <span class="font-mono tabular-nums">84.20 PLN</span> on
+        <span class="font-mono tabular-nums">Nov 17 2026</span>.
       </p>
     </div>
   </div>
@@ -1610,11 +1623,13 @@ Uses the Modal at `sm` size (400px). Always requires explicit user action — ne
 | Panel radius | `rounded-sm` (4px) |
 | Shadow | **None** |
 | Icon container | `32px` square (`h-8 w-8`), `rounded-sm`, semantic color border + bg |
-| Title | Geist, 14px (`text-sm`), weight 600 (`font-semibold`), `text-text` |
+| Title | Geist, 16px (`text-base`), weight 600 (`font-semibold`), `text-text`, at most two lines (`line-clamp-2`) |
 | Description | Geist, 13px, `text-muted`, `leading-relaxed` |
 | Button gap | `8px` (`gap-2`) |
 | Focus on open | Auto-focus **Cancel** button (never the destructive action) |
 | Mobile | Bottom sheet, same content layout |
+| Message | `message` is a `ReactNode`: plain text at most call sites; a node where one sentence must carry monospace spans - the planned item's delete names its amount and date, each in a `font-mono tabular-nums` span (a `<Trans>` call with a `components` map) |
+| Copy | Title: the verb and its object. Message: the object in the language's quote pair, its amount where it has one, then what else changes - "This cannot be undone." for most deletes, "The transaction it created stays." for a paid planned item; one pair per language (en `“ ”`, uk `« »`, pl `„ ”`) |
 
 ---
 
@@ -1664,6 +1679,15 @@ Simplified for the high-density Architectural Ledger aesthetic. Minimal vertical
 | Categories | `Tag` |
 | Members | `Users` |
 | Search results | `SearchX` |
+
+### Widget and Chart Empty States (No Icon)
+
+Two inline states carry no icon and no `EmptyState`:
+
+| Where | Markup | Copy |
+|---|---|---|
+| Home Budget widget, when the viewed period has no plan (`components/dashboard/BudgetWidget.tsx`; the period-name line stays above) | `<div class="text-sm space-y-1">` holding the sentence and a link in `text-primary hover:text-primary-hover touch-hit` | `dashboard:budget.noPlan` ("No budget plan yet."), `dashboard:budget.noPlanAction` ("Set up your budget", with the catalog's trailing arrow) |
+| A history or category chart whose every figure is zero (`components/dashboard/BudgetInsights.tsx`: `PeriodColumns`, `CategoryBars`), in place of the axis | `<p class="text-sm text-text-muted py-6 text-center">` | `numbers:insights.noFigures` |
 
 ---
 
@@ -2211,7 +2235,9 @@ mobile — call sites never branch on device).
 |---|---|
 | Panel | full-width, pinned bottom, `bg-surface border border-border rounded-t-sm` (top corners only) |
 | Height | `max-h-[92dvh]`, internal scroll, `overscroll-contain` |
-| Drag handle | centered `h-1 w-9 bg-surface-muted` bar, sticky at top (visual affordance; drag gesture not implemented) |
+| Drag handle | centered `h-1 w-9 rounded-sm bg-surface-muted` bar in the sticky top band, which is the drag-to-dismiss surface (`hooks/useDragToDismiss.ts`: arms only while the panel is at scroll top, so content scrolling always wins; a release past 25% of the panel height or a downward flick closes, a shorter one settles back; under reduced motion the band is a labeled Close button) |
+| `header` | Optional content pinned in the band under the drag handle (a Modal's title row, an ActionSheet's overline, a picker's title and search): the band's background spans the panel's inner width whatever the caller's `className` padding, the header content is inset by that same left and right padding, and a reserved 1px bottom border is transparent at scroll top and `border-border` once the panel scrolls; the band also paints over the caller's `padding-top` above it (a surface-coloured cap, paint only - the band's rest position and the handle row are unchanged, and a headerless sheet gets no cap), so nothing scrolled shows above a pinned header on a padded sheet. Without `header` the band is 16px tall under a fine pointer and 44px under a coarse one |
+| `aria-labelledby` | Names the dialog by the `id` of a heading inside `header` (a picker's title); wins over `aria-label` |
 | Scrim | `bg-scrim backdrop-blur-sm`, tap dismisses |
 | Motion | slide-up 120ms `ease-out`, slide-down 80ms `ease-in` (patterns.md §1); reduced-motion disables |
 | Safe area | `pb-safe` on the panel |
@@ -2225,9 +2251,11 @@ sheet of actions. `{ open, onClose, title?, actions: { label, icon?, onSelect, d
 disabled? }[] }`.
 
 - Rows: full-width, `min-h-[44px] px-4 text-sm`, 16px Lucide icons, `text-negative` when
-  destructive, `active:bg-surface-hover` press feedback; trailing full-width **Cancel** row.
+  destructive, `active:bg-surface-hover` press feedback; trailing full-width **Close** row.
 - Selecting **closes the sheet first, then runs the action** — safe for chaining into a
   modal (`ConfirmDialog`, edit form).
+- The title (an overline) renders in the sheet's pinned band through the `header`
+  slot; the band holds no Close control - Close is the trailing row.
 
 ### Adaptive components
 
@@ -2301,7 +2329,7 @@ so the surfaces never diverge. Every change applies to the URL immediately.
 | Editor | Body |
 |---|---|
 | `DateRangeEditor` | Preset chips (This month / Last month / Last 30 days / This year / All time; a range preset lights only on an exact match, All time only when neither bound is set - clicking it clears both bounds), localized From/To short-date text inputs (the input mirror of the quick-pick date format; an invalid entry reverts on blur with an under-field error, never a toast), and the first range-mode calendar: `.rdp-range-editor` layered on `.rdp-inline` (range-state colors, compact geometry and coarse-pointer 44px targets, `index.css`), `resetOnSelect` so a third click restarts the range instead of extending it |
-| `MultiChoiceEditor` | Checkmark rows (`role="listbox"` `aria-multiselectable`); a search field appears above 8 options - deliberately higher than MultiSelect's >5, since the editor bodies are wider and host their own scroll; the `searchable` prop is the def-level always-on override (category). The search consumes Enter but not Escape: the host panel owns Escape |
+| `MultiChoiceEditor` | Checkmark rows (`role="listbox"` `aria-multiselectable`); a search field appears above 8 options, the same count Select and MultiSelect switch at; the `searchable` prop is the def-level always-on override (category). The search consumes Enter but not Escape: the host panel owns Escape |
 | `AmountRangeEditor` | `AmountInput` min/max pair (debounced commits); empty passes through as a param delete, unparseable text travels raw for the API validator to reject |
 | `SingleChoiceEditor` | One-active-row list (the Transfers account filter, the sort options); clicking a selected row keeps it selected - there is no "none" state unless the host offers one through its options |
 

@@ -43,6 +43,7 @@ The type scale is intentionally narrow (11–16px) to maintain a dense, ledger-l
 | Section Titles | Geist | 500 | 14px | Standard | `text-sm font-medium` |
 | Body UI | Geist | 400 | 13px | Standard | `text-[13px] font-normal` |
 | Financial Amounts | JetBrains Mono | 500 | 12px | Tabular | `font-mono text-xs font-medium tabular-nums` |
+| Secondary Amounts (a picker row's right-hand figure) | JetBrains Mono | 400 | 12px | Tabular | `font-mono text-xs font-normal tabular-nums` |
 | Labels / Headers | Geist | 500 | 11px | Uppercase, tracking-wider | `text-[11px] font-medium uppercase tracking-wider` |
 | Metadata | JetBrains Mono | 400 | 11px | Standard | `font-mono text-[11px] font-normal` |
 | Table Headers | Geist | 500 | 10px | Uppercase, tracking-wider | `text-[10px] font-medium uppercase tracking-wider` |

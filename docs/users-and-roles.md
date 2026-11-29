@@ -28,7 +28,7 @@ The highest permission level within a workspace.
 - Manage all accounts, budgets, currencies, and records
 - Add, edit, and remove any member
 - Reset password for any member
-- Reset 2FA for any member (they must set it up again at next login)
+- Disable 2FA for any member (they must set it up again at next login)
 - Cannot be removed from workspace
 - Only one owner per workspace
 
@@ -44,7 +44,7 @@ High-level access for workspace management.
 - Add new members to workspace
 - Manage members with lower roles (member, viewer)
 - Reset passwords for members and viewers
-- Reset 2FA for members and viewers
+- Disable 2FA for members and viewers
 
 **Restrictions:**
 - Cannot manage other admins
