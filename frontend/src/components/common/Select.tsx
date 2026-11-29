@@ -16,6 +16,8 @@ import {
 export interface SelectOption<T extends string | number> {
   value: T
   label: ReactNode
+  /** A second value on the right of the label (a balance, a currency code). */
+  secondary?: ReactNode
 }
 
 export interface SelectProps<T extends string | number> {
@@ -27,6 +29,8 @@ export interface SelectProps<T extends string | number> {
   options: SelectOption<T>[]
   /** Muted text shown on the trigger when `value` is `null` (e.g. "Select category"). */
   placeholder?: string
+  /** Title of the phone sheet. Defaults to `aria-label`, then the trigger's `<label htmlFor>` text, then `placeholder`, then the namespace default. */
+  sheetTitle?: string
   /** Accessible label; required when no visible `<label htmlFor>` is associated. */
   'aria-label'?: string
   /** Ids of elements that describe the trigger, read after its label. */
@@ -37,7 +41,7 @@ export interface SelectProps<T extends string | number> {
   disabled?: boolean
   /** Render the trigger value in JetBrains Mono (currency codes, IDs, page sizes). */
   mono?: boolean
-  /** Show an inline search input at the top of the panel (lists > 5 items). */
+  /** Show the inline search input in the panel. It also shows by itself above 8 options. */
   searchable?: boolean
   /** Error message. Applies the §4 error treatment to the trigger + renders the message below. */
   error?: string
@@ -52,6 +56,7 @@ export default function Select<T extends string | number>({
   onChange,
   options,
   placeholder,
+  sheetTitle,
   'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedBy,
   id,
@@ -67,6 +72,10 @@ export default function Select<T extends string | number>({
   // mid-open loses nothing.
   const { isMobile } = useBreakpoint()
   const { t } = useTranslation('common')
+
+  // The search pays for itself once a list stops scanning at a glance; the
+  // prop is the way to ask for it on a shorter one.
+  const showSearch = searchable || options.length > 8
 
   const selectedIndex = options.findIndex((opt) => opt.value === value)
   const selectedLabel =
@@ -86,6 +95,8 @@ export default function Select<T extends string | number>({
     triggerRef,
     sheetListRef,
     optionId,
+    sheetTitle: resolvedSheetTitle,
+    sheetTitleId,
     openPanel,
     closePanel,
     handleTriggerKeyDown,
@@ -93,11 +104,12 @@ export default function Select<T extends string | number>({
     handleSearchChange,
   } = useListboxPanel({
     options,
-    searchable,
+    searchable: showSearch,
     disabled,
     isMobile,
     initialHighlightIndex: selectedIndex >= 0 ? selectedIndex : 0,
     onActivate: selectIndex,
+    getSheetTitle: resolveSheetTitle,
   })
 
   // Pick the highlighted option and close.
@@ -106,6 +118,18 @@ export default function Select<T extends string | number>({
     if (!opt) return
     onChange(opt.value)
     closePanel(true)
+  }
+
+  // The sheet's title, read when the panel opens. The label lookup reads the
+  // DOM, so it runs in the handler the hook calls at the open edge, never in
+  // render. An explicit title wins, then the trigger's accessible name, then
+  // its visible label, then the placeholder; the hook stores the result.
+  function resolveSheetTitle(): string | undefined {
+    if (sheetTitle) return sheetTitle
+    if (ariaLabel) return ariaLabel
+    const labelText = triggerRef.current?.labels?.[0]?.textContent?.trim()
+    if (labelText) return labelText
+    return placeholder || undefined
   }
 
   const triggerClass =
@@ -146,16 +170,23 @@ export default function Select<T extends string | number>({
         <BottomSheet
           open={open}
           onClose={() => closePanel(true)}
-          aria-label={ariaLabel ?? placeholder ?? t('select.defaultSheetLabel')}
+          aria-labelledby={sheetTitleId}
+          header={
+            <>
+              <h2 id={sheetTitleId} className="px-4 pt-1 pb-4 text-base font-semibold text-text">
+                {resolvedSheetTitle ?? t('select.defaultSheetLabel')}
+              </h2>
+              {showSearch && (
+                <PanelSearchInput
+                  value={searchQuery}
+                  onChange={(v) => handleSearchChange(v, false)}
+                  onKeyDown={handleSearchKeyDown}
+                  variant="sheet"
+                />
+              )}
+            </>
+          }
         >
-          {searchable && (
-            <PanelSearchInput
-              value={searchQuery}
-              onChange={(v) => handleSearchChange(v, false)}
-              onKeyDown={handleSearchKeyDown}
-              variant="sheet"
-            />
-          )}
 
           <div ref={sheetListRef} role="listbox" className="pb-1">
             {filteredOptions.length === 0 ? (
@@ -165,6 +196,7 @@ export default function Select<T extends string | number>({
                 <SheetOptionRow
                   key={`${String(opt.value)}-${i}`}
                   label={opt.label}
+                  secondary={opt.secondary}
                   selected={opt.value === value}
                   mono={mono}
                   onClick={() => selectIndex(i)}
@@ -178,7 +210,7 @@ export default function Select<T extends string | number>({
       {/* Desktop panel: anchored dropdown with keyboard nav + type-ahead. */}
       {open && !isMobile && (
         <div role="listbox" className={listboxPanelClass}>
-          {searchable && (
+          {showSearch && (
             <PanelSearchInput
               value={searchQuery}
               onChange={(v) => handleSearchChange(v, true)}
@@ -195,6 +227,7 @@ export default function Select<T extends string | number>({
                 key={`${String(opt.value)}-${i}`}
                 id={optionId(i)}
                 label={opt.label}
+                secondary={opt.secondary}
                 selected={opt.value === value}
                 highlighted={i === highlightedIndex}
                 onClick={() => selectIndex(i)}

@@ -23,6 +23,8 @@ interface BottomSheetProps {
   className?: string
   /** Accessible dialog name; set it when the children don't start with a heading. */
   'aria-label'?: string
+  /** Names the dialog by a heading inside it (the `id` of a title in the header). Wins over `aria-label`. */
+  'aria-labelledby'?: string
 }
 
 /**
@@ -79,6 +81,7 @@ export default function BottomSheet({
   header,
   className = '',
   'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
 }: BottomSheetProps) {
   const mounted = useDelayedUnmount(open, 80) // matches sheet-out duration
   const panelRef = useOverlay(open, onClose)
@@ -185,6 +188,7 @@ export default function BottomSheet({
           role="dialog"
           aria-modal="true"
           aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
           tabIndex={-1}
           {...panelProps}
           onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}

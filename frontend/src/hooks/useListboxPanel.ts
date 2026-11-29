@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 export interface ListboxOption<T extends string | number> {
   value: T
   label: ReactNode
+  /** A second value on the right of the label (a balance, a currency code). */
+  secondary?: ReactNode
 }
 
 export interface UseListboxPanelOptions<T extends string | number> {
@@ -22,6 +24,13 @@ export interface UseListboxPanelOptions<T extends string | number> {
    * owns the semantics: Select picks and closes; MultiSelect toggles and stays open.
    */
   onActivate: (index: number) => void
+  /**
+   * Resolves the phone sheet's title when the panel opens. A function, not a
+   * value: the title can come from the trigger's label in the DOM, and a DOM
+   * read belongs in the handler that opens the panel, never in render. The
+   * namespace default is the caller's to apply when this returns undefined.
+   */
+  getSheetTitle?: () => string | undefined
 }
 
 /** Stringify an option for type-ahead matching (falls back to value for non-string labels). */
@@ -64,6 +73,7 @@ export function useListboxPanel<T extends string | number>({
   isMobile,
   initialHighlightIndex,
   onActivate,
+  getSheetTitle,
 }: UseListboxPanelOptions<T>) {
   const [open, setOpen] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(-1)
@@ -72,6 +82,11 @@ export function useListboxPanel<T extends string | number>({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const sheetListRef = useRef<HTMLDivElement>(null)
   const typeAheadRef = useRef<{ buffer: string; t: number }>({ buffer: '', t: 0 })
+  // The sheet's title, resolved at the open edge by `getSheetTitle`. It is
+  // deliberately not cleared on close: the sheet stays mounted for its exit
+  // animation and would lose its header mid-slide. Every open resolves it
+  // again, so a stale value never survives into a visible sheet.
+  const [sheetTitle, setSheetTitle] = useState<string | undefined>(undefined)
 
   // Latest-ref mirror of `open` for the attach callback below. Render-time
   // ref writes are illegal (react-hooks/refs), so a ref-write-only effect
@@ -101,6 +116,7 @@ export function useListboxPanel<T extends string | number>({
 
   const baseId = useId()
   const optionId = (i: number) => `${baseId}-opt-${i}`
+  const sheetTitleId = `${baseId}-title`
 
   const filteredOptions =
     searchable && searchQuery ? options.filter((opt) => matchesQuery(opt, searchQuery)) : options
@@ -164,6 +180,7 @@ export function useListboxPanel<T extends string | number>({
     setOpen(true)
     setSearchQuery('')
     setHighlightedIndex(initialHighlightIndex)
+    setSheetTitle(getSheetTitle?.())
   }
 
   function closePanel(returnFocus: boolean) {
@@ -279,6 +296,8 @@ export function useListboxPanel<T extends string | number>({
     // sites need no changes AND fresh-mount scroll works; see the attach callback.
     sheetListRef: attachSheetList,
     optionId,
+    sheetTitle,
+    sheetTitleId,
     openPanel,
     closePanel,
     handleTriggerKeyDown,

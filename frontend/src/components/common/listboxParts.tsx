@@ -36,7 +36,7 @@ interface PanelSearchInputProps {
   value: string
   onChange: (value: string) => void
   onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void
-  /** 'sheet' = sticky input atop the mobile BottomSheet list; 'dropdown' = desktop panel top. */
+  /** 'sheet' = the input in the mobile sheet's pinned header band; 'dropdown' = desktop panel top. */
   variant: 'sheet' | 'dropdown'
 }
 
@@ -47,8 +47,12 @@ interface PanelSearchInputProps {
 export function PanelSearchInput({ value, onChange, onKeyDown, variant }: PanelSearchInputProps) {
   const { t } = useTranslation('common')
   return (
-    // sheet: top-4 sits just below BottomSheet's 16px drag-handle row
-    <div className={variant === 'sheet' ? 'sticky top-4 z-10 bg-surface px-4 pb-2' : 'px-2 pb-1'}>
+    // The sheet variant sits in the sheet's pinned header band, which already
+    // provides the sticky positioning and the background, so it brings neither.
+    // It does bring the shared control height: the touch floor applies to it
+    // like to every other control. Its bottom padding matches the title's, so
+    // the input sits 16px under the title and 16px above the hairline.
+    <div className={variant === 'sheet' ? 'px-4 pb-4' : 'px-2 pb-1'}>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -56,16 +60,23 @@ export function PanelSearchInput({ value, onChange, onKeyDown, variant }: PanelS
         placeholder={t('listbox.searchPlaceholder')}
         aria-label={t('listbox.searchLabel')}
         className={
-          'w-full bg-background border border-border rounded-none px-2 text-xs font-mono text-text focus:border-border-focus focus:outline-hidden placeholder:text-text-muted/50 ' +
-          (variant === 'sheet' ? 'py-2' : 'py-1.5')
+          'w-full bg-background border border-border rounded-none px-2 py-1.5 text-xs font-mono text-text focus:border-border-focus focus:outline-hidden placeholder:text-text-muted/50 ' +
+          (variant === 'sheet' ? controlHeightClass : '')
         }
       />
     </div>
   )
 }
 
+// A second value on the right of an option label (a balance, a currency code):
+// right-aligned mono so figures line up down the list, never shrinking or
+// wrapping, so the label truncates first.
+const optionSecondaryClass = 'ml-auto shrink-0 pl-3 font-mono text-xs font-normal tabular-nums whitespace-nowrap '
+
 interface SheetOptionRowProps {
   label: ReactNode
+  /** A second value on the right of the label (a balance, a currency code). */
+  secondary?: ReactNode
   selected: boolean
   /** Select renders mobile rows in JetBrains Mono (currency codes, IDs). */
   mono?: boolean
@@ -73,7 +84,7 @@ interface SheetOptionRowProps {
 }
 
 /** 44px touch row inside the mobile BottomSheet listbox. */
-export function SheetOptionRow({ label, selected, mono = false, onClick }: SheetOptionRowProps) {
+export function SheetOptionRow({ label, secondary, selected, mono = false, onClick }: SheetOptionRowProps) {
   return (
     <button
       type="button"
@@ -92,6 +103,13 @@ export function SheetOptionRow({ label, selected, mono = false, onClick }: Sheet
         <span className="w-4 shrink-0" />
       )}
       <span className="truncate">{label}</span>
+      {secondary != null && (
+        // font-normal holds against a selected row's font-medium. The colour
+        // is the row's own (muted while unselected); a caller that wraps its
+        // value in a colour class (text-negative for a negative amount) wins
+        // over it.
+        <span className={optionSecondaryClass + (selected ? 'text-text' : 'text-text-muted')}>{secondary}</span>
+      )}
     </button>
   )
 }
@@ -100,13 +118,15 @@ interface DropdownOptionRowProps {
   /** aria-activedescendant target id from the hook's `optionId(i)`. */
   id: string
   label: ReactNode
+  /** A second value on the right of the label (a balance, a currency code). */
+  secondary?: ReactNode
   selected: boolean
   highlighted: boolean
   onClick: () => void
 }
 
 /** Compact desktop dropdown row. */
-export function DropdownOptionRow({ id, label, selected, highlighted, onClick }: DropdownOptionRowProps) {
+export function DropdownOptionRow({ id, label, secondary, selected, highlighted, onClick }: DropdownOptionRowProps) {
   return (
     <button
       type="button"
@@ -130,6 +150,9 @@ export function DropdownOptionRow({ id, label, selected, highlighted, onClick }:
         <span className="w-3 shrink-0" />
       )}
       <span className="truncate">{label}</span>
+      {secondary != null && (
+        <span className={optionSecondaryClass + (selected ? 'text-text' : 'text-text-muted')}>{secondary}</span>
+      )}
     </button>
   )
 }
