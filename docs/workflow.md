@@ -163,7 +163,9 @@ transfer. Transfers replace the old currency-exchange records.
   per workspace; explicit URL params always win): **Save as default**, beside
   the bookmark action in the list controls, captures the current view, and the
   workspace settings panel's **Default views** section edits every facet. The
-  Planned and Transfers pages work the same way.
+  Planned and Transfers pages work the same way. With none saved, the date range
+  opens on the current calendar month on all three lists (the range rule is
+  described under Planned Transactions).
 - **Line items** and **receipt attachments** are managed from the Items/Receipts tabs
   on an existing transaction. Items carry per-item categories (an unset category
   inherits the transaction's), and a system-managed remainder row keeps them
@@ -227,6 +229,9 @@ always win (partial ranges pass through untouched), and clearing both params
 re-defaults within the session. An empty focused month with no other filters
 shows a month-aware empty state whose **Show all dates** action clears the
 range.
+
+The Transactions and Transfers lists take the same range default: the saved
+range, or with none saved the current calendar month.
 
 The page's **Planned | Recurring** view switch (URL-synced via `?view=`) toggles
 between the scheduled list and the workspace's recurring rules, which materialize

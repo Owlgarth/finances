@@ -38,6 +38,7 @@
 | Page header breadcrumb | Short month + full year | `Feb 2026` | JetBrains Mono |
 | Context selector (period) | Short month + full year | `Feb 2026` | JetBrains Mono |
 | Month label (stepper, month empty state) | Full month + year | `October 2026` | JetBrains Mono |
+| Period name (period cards, picker, budget data view) | App-generated monthly name: full month + year, shown in the UI language at display time; a typed name as typed | `October 2026`, `październik 2026` (pl) | The host's register (interface font on a card, row or trigger; JetBrains Mono where it labels a figure) |
 | Timestamp (last calculated) | Date + time, 12h | `3/23/2026, 11:14 AM` | JetBrains Mono |
 
 ---
@@ -49,5 +50,6 @@
 - Thousands separator default is comma (`,`); will be configurable via `UserPreferences.number_format` in a future epic
 - Right-align all amount columns in tables so decimal points visually align
 - Amounts in inline text (toasts, descriptions) follow the same rules: `150.00 PLN`, not `PLN150`
+- A currency's name follows the UI language wherever it is shown; a label that pairs code and name reads `CODE - Name` with a plain hyphen (`PLN - Polish Zloty` in English, `PLN - złoty polski` in Polish): the browser's `Intl.DisplayNames` supplies the name and the catalog's English name is the fallback for a currency it cannot name
 - All numbers, amounts, dates, and percentages must use **JetBrains Mono** — never Geist
 - Color references for amounts use semantic tokens: `text-positive` for income, `text-negative` for expenses, `text-text-muted` for zero values
