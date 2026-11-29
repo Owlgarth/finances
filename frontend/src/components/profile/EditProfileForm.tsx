@@ -5,6 +5,7 @@ import type { User } from '../../types'
 import { authApi } from '../../api/client'
 import { getApiErrorMessage } from '../../utils/errors'
 import EmailVerificationBadge from './EmailVerificationBadge'
+import { controlHeightClass } from '../common/formStyles'
 
 interface Props {
   user: User
@@ -77,15 +78,20 @@ export default function EditProfileForm({ user, onSubmit, isLoading }: Props) {
           </label>
           <EmailVerificationBadge verified={user.email_verified} email={user.email} />
         </div>
-        <div className="flex items-center gap-3">
-          <span className="flex-1 bg-surface-hover rounded-none px-3 py-2 font-mono text-sm text-text">
+        {/* The row wraps only when the address and the button do not fit: the address keeps its
+            content size as the flex basis and breaks inside its box once it is alone on its line.
+            The button stays content-sized (a stretched button centers its label) with the shared
+            control height; its fine-pointer floor (32px) sits below the 36px address box, so wider
+            screens keep one row. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="flex-auto min-w-0 break-words bg-surface-hover rounded-none px-3 py-2 font-mono text-sm text-text">
             {user.email}
           </span>
           {!showChangeEmail && (
             <button
               type="button"
               onClick={() => setShowChangeEmail(true)}
-              className="text-sm font-medium text-primary hover:text-primary-hover whitespace-nowrap"
+              className={`shrink-0 whitespace-nowrap text-sm font-medium text-primary hover:text-primary-hover ${controlHeightClass}`}
             >
               {t('editProfile.changeEmail')}
             </button>
