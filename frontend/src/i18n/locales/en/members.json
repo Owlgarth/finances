@@ -26,13 +26,13 @@
   "row": {
     "editRole": "Edit Role",
     "resetPassword": "Reset Password",
-    "reset2fa": "Reset 2FA",
+    "reset2fa": "Disable 2FA",
     "remove": "Remove"
   },
   "sheet": {
     "editRole": "Edit role",
     "resetPassword": "Reset password",
-    "reset2fa": "Reset 2FA",
+    "reset2fa": "Disable 2FA",
     "removeFromWorkspace": "Remove from workspace"
   },
   "toasts": {
@@ -44,8 +44,8 @@
     "removeFailed": "Failed to remove member",
     "passwordReset": "Password reset successfully for {{email}}",
     "passwordResetFailed": "Failed to reset password",
-    "twoFactorReset": "Two-factor authentication reset",
-    "twoFactorResetFailed": "Failed to reset 2FA",
+    "twoFactorReset": "Two-factor authentication disabled",
+    "twoFactorResetFailed": "Failed to disable 2FA",
     "ownPasswordChanged": "Your password has been changed successfully",
     "ownPasswordChangeFailed": "Failed to change password"
   },
@@ -54,9 +54,9 @@
     "message": "Are you sure you want to remove \"{{email}}\" from this workspace? They will lose access to all workspace data."
   },
   "reset2faConfirm": {
-    "title": "Reset 2FA",
-    "message": "Reset two-factor authentication for {{name}}? They will need to set up 2FA again on their next login.",
-    "confirm": "Reset 2FA"
+    "title": "Disable 2FA",
+    "message": "Disable two-factor authentication for {{name}}? They will need to set up 2FA again on their next login.",
+    "confirm": "Disable 2FA"
   },
   "addModal": {
     "title": "Add Member",

@@ -19,7 +19,7 @@
   },
   "actionSheet": {
     "defaultLabel": "Дії",
-    "cancel": "Скасувати"
+    "close": "Закрити"
   },
   "archivedBadge": "Архівовано",
   "filters": {

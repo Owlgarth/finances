@@ -19,7 +19,7 @@
   },
   "actionSheet": {
     "defaultLabel": "Actions",
-    "cancel": "Cancel"
+    "close": "Close"
   },
   "archivedBadge": "Archived",
   "filters": {

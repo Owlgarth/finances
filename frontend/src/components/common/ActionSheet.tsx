@@ -60,7 +60,7 @@ export default function ActionSheet({ open, onClose, title, actions }: ActionShe
         onClick={onClose}
         className="w-full min-h-[44px] px-4 text-sm font-medium text-text-muted border-t border-border transition-colors active:bg-surface-hover"
       >
-        {t('actionSheet.cancel')}
+        {t('actionSheet.close')}
       </button>
     </BottomSheet>
   )
