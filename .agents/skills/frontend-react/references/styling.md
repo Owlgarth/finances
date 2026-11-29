@@ -70,6 +70,8 @@ Override the library's own CSS variables (`--rdp-*` in react-day-picker) to map 
 
 The working exemplar is the `.rdp-range-editor` block in `src/index.css` (layered on `.rdp-inline`; the plain wrapper-scoped `--rdp-*` blocks elsewhere in that file are known-inert v9 leftovers). Behavior facts pinned from the v10 probe: `resetOnSelect` has NO code default - pass it explicitly, or a third click EXTENDS the completed range instead of restarting it - and the `range_start`/`range_end` highlight classes require BOTH range bounds (a partial range shows only the middle tint).
 
+**A wrapper class SHARED by two variants leaks descendant overrides across the boundary.** Any rule that sets a third-party PROPERTY (not a `--rdp-*` custom property) under the shared scope reaches every other wrapper carrying that class - the custom-property pins on `.rdp-root` guard nothing here. The single-date theming's today accent had to exclude the range editor explicitly (`.rdp-inline:not(.rdp-range-editor) .rdp-today...` in `src/index.css`: the range editor's wrapper carries `rdp-inline` too); an unexcluded shared-scope rule silently recolored the range editor's 2px accent endpoints (today-in-range filters) while every custom-property gate stayed green. A descendant override that one variant must own gets a `:not()` exclusion naming the sibling variant's class.
+
 For grid/table-based widgets (calendar grids, data tables), set `table-layout: fixed` + `width: 100%` on the grid so columns fill the container evenly.
 
 ## Theme Signal Readers Move in One Commit
