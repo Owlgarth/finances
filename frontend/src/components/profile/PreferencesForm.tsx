@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UserPreferences } from '../../types'
 import Select from '../common/Select'
+import { useLanguage } from '../../i18n/LanguageContext'
 import registry from '../../../../backend/common/languages.json'
 import fontsRegistry from '../../../../backend/common/fonts.json'
 
@@ -34,16 +35,29 @@ interface Props {
 
 export default function PreferencesForm({ preferences, onSubmit, isLoading }: Props) {
   const { t } = useTranslation('settings')
-  const [calendarStartDay, setCalendarStartDay] = useState(7)
-  const [fontFamily, setFontFamily] = useState(fontsRegistry.defaultFont)
-  const [selectedLanguage, setSelectedLanguage] = useState(registry.defaultLanguage)
-  const [numberFormat, setNumberFormat] = useState(registry.defaultNumberFormat)
+  const { language } = useLanguage()
+  // The three server-owned fields start from the saved values, normalized the
+  // same way the adjust below normalizes them. The initializer is what makes
+  // a mount with the preferences already loaded show them: the adjust's latch
+  // starts equal to the prop, so it never fires on that mount. Without it the
+  // form opens on the defaults, and a Save then writes the defaults back over
+  // the saved values.
+  const [calendarStartDay, setCalendarStartDay] = useState(preferences?.calendar_start_day ?? 7)
+  const [fontFamily, setFontFamily] = useState(() =>
+    preferences && fontsRegistry.fonts.some((f) => f.code === preferences.font_family)
+      ? preferences.font_family
+      : fontsRegistry.defaultFont,
+  )
+  // The Language field is the one exception: it shows the language IN EFFECT,
+  // never the saved value on its own (see the language latch below).
+  const [selectedLanguage, setSelectedLanguage] = useState(language)
+  const [numberFormat, setNumberFormat] = useState(preferences?.number_format || registry.defaultNumberFormat)
 
-  // Seed the editable fields from the loaded preferences (render-adjust):
-  // tracked against the previous preferences OBJECT so the initial
-  // null -> object load and any later identity change (post-save refetch)
-  // re-seed all four fields pre-commit - mirroring the old effect's
-  // [preferences] deps exactly.
+  // Re-seed the three server-owned fields when the preferences OBJECT changes
+  // (render-adjust): the initial null -> object load when the form mounted
+  // before the query resolved, and any later identity change (a post-save
+  // refetch). A mount with the preferences already loaded is the initializer's
+  // job above. The Language field is not seeded here.
   const [prevPreferences, setPrevPreferences] = useState(preferences)
   if (preferences !== prevPreferences) {
     setPrevPreferences(preferences)
@@ -54,9 +68,20 @@ export default function PreferencesForm({ preferences, onSubmit, isLoading }: Pr
           ? preferences.font_family
           : fontsRegistry.defaultFont,
       )
-      setSelectedLanguage(preferences.language || registry.defaultLanguage)
       setNumberFormat(preferences.number_format || registry.defaultNumberFormat)
     }
+  }
+
+  // The Language field shows the language IN EFFECT: the provider's value is
+  // the saved preference once the server-wins application ran, or a language
+  // picked from the account menu this session (an optimistic switch whose save
+  // may have failed), so the two screens can never disagree. The initializer
+  // covers the mount; the adjust covers a later switch while the form is
+  // open. Loop-safe: the latch lands on the value that disproves its guard.
+  const [prevLanguage, setPrevLanguage] = useState(language)
+  if (language !== prevLanguage) {
+    setPrevLanguage(language)
+    setSelectedLanguage(language)
   }
 
   const weekdayOptions = WEEKDAY_KEYS.map((d) => ({

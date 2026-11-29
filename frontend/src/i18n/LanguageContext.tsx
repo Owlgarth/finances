@@ -108,6 +108,19 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const appliedServerLanguage = useRef<string | null>(null)
   const appliedServerNumberFormat = useRef<string | null>(null)
   useEffect(() => {
+    // The provider outlives the session: it sits above the routes, so sign-out
+    // and the next sign-in both happen under the same mount. Clearing the two
+    // latches here is what makes the next sign-in apply the saved preference
+    // again. Left in place, a latch holding the previous session's server value
+    // makes an identical saved language look already applied, and a language
+    // picked from the account menu in between (its save may even have failed)
+    // would survive the sign-in. Ref writes set no state, so this stays
+    // lint-quiet.
+    if (!isAuthenticated) {
+      appliedServerNumberFormat.current = null
+      appliedServerLanguage.current = null
+      return
+    }
     // Server preference wins for the number style whenever the query has
     // data (resolveNumberStyle's precedence chain); on logout preferences
     // is undefined and the locally stored value applies again through the
@@ -141,7 +154,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     if (i18next.resolvedLanguage !== serverLanguage) {
       void setLanguage(serverLanguage)
     }
-  }, [preferences?.language, preferences?.number_format, setLanguage, setNumberFormat, numberFormat])
+  }, [isAuthenticated, preferences?.language, preferences?.number_format, setLanguage, setNumberFormat, numberFormat])
 
   const value = useMemo(
     () => ({ language, numberFormat, setLanguage, setNumberFormat }),
