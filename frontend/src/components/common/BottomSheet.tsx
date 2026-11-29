@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useOverlay } from '../../hooks/useOverlay'
@@ -13,6 +13,12 @@ interface BottomSheetProps {
   onClose: () => void
   /** Sheet body — caller provides header/form/footer/list markup. */
   children: ReactNode
+  /** Content pinned under the drag handle: a sheet's title, a Close control, a
+      search field. It stays visible while the panel scrolls and its background
+      spans the panel's full width behind the caller's padding; a hairline marks
+      the band's bottom edge once content has scrolled under it. A sheet without
+      it keeps the plain drag-handle band of today. */
+  header?: ReactNode
   /** Extra classes appended to the PANEL div (padding, flex layout). Never the scrim. */
   className?: string
   /** Accessible dialog name; set it when the children don't start with a heading. */
@@ -60,11 +66,17 @@ function useDelayedUnmount(open: boolean, exitMs: number): boolean {
  * the panel height or with a downward flick slides it off-screen (80ms) and
  * closes, while a shorter release settles back (120ms). Under reduced motion
  * the band renders as a close button instead.
+ *
+ * The same band is the sheet's pinned header when a `header` is passed: the
+ * header renders under the drag handle, the band's background spans the
+ * panel's full width, and a hairline shows at its bottom edge while the panel
+ * is scrolled.
  */
 export default function BottomSheet({
   open,
   onClose,
   children,
+  header,
   className = '',
   'aria-label': ariaLabel,
 }: BottomSheetProps) {
@@ -82,6 +94,47 @@ export default function BottomSheet({
     enabled: open && !reducedMotion,
   })
 
+  const bandRef = useRef<HTMLDivElement>(null)
+  // A header slot counts as set when React would render something for it
+  // (null, undefined and false render nothing).
+  const hasHeader = header != null && header !== false
+  // Whether the panel is scrolled. The band's hairline is reserved (always
+  // 1px tall, transparent at the top) and only its colour changes, so the
+  // first scroll moves nothing by a pixel.
+  const [scrolled, setScrolled] = useState(false)
+
+  // Mirror the panel's left and right padding onto the band so a header
+  // band's background spans the panel's inner width while its content keeps
+  // the body's text alignment. The padding is the caller's (the className)
+  // and changes with the breakpoint, so it is read from the computed style
+  // and re-read whenever the panel's box or the window changes size. DOM
+  // only, no React state. A layout effect: the write must land before the
+  // first paint, or the band is seen inset for a frame.
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    const band = bandRef.current
+    if (!hasHeader || !mounted || !panel || !band) return
+    const sync = () => {
+      const { paddingLeft, paddingRight } = getComputedStyle(panel)
+      band.style.setProperty('--sheet-bleed-left', paddingLeft)
+      band.style.setProperty('--sheet-bleed-right', paddingRight)
+    }
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(panel)
+    window.addEventListener('resize', sync)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', sync)
+    }
+  }, [hasHeader, mounted, panelRef])
+
+  // A panel that is not mounted cannot be scrolled. A reopened sheet gets a
+  // fresh panel at the top and no scroll event fires for it, so the hairline
+  // flag is cleared here instead of waiting for the next scroll. Loop-safe:
+  // the write leaves nothing for the guard to match on the re-render.
+  if (!mounted && scrolled) setScrolled(false)
+
   if (!mounted) return null
 
   // Exit-keyframe suppression: after a drag released past the dismiss
@@ -90,6 +143,19 @@ export default function BottomSheet({
   // would restart from rest and visibly jump.
   const motion = dismissed || (dragging && !open) ? '' : open ? 'animate-sheet-in' : 'animate-sheet-out'
   const scrimMotion = open ? 'animate-scrim-in' : 'animate-scrim-out'
+
+  // The band's classes. Headerless: the plain drag-handle band, byte-identical
+  // to the band every picker sheet has today. With a header the band bleeds
+  // into the caller's left and right padding (the layout effect writes the
+  // two custom properties) and its bottom border is the reserved hairline,
+  // transparent until scrolled. One colour utility at a time: two colour
+  // utilities on one element resolve by compiled-sheet order, not by the
+  // order in the className.
+  const bandClass = hasHeader
+    ? `sticky top-0 z-10 bg-surface border-b -ml-[var(--sheet-bleed-left)] -mr-[var(--sheet-bleed-right)] ${
+        scrolled ? 'border-border' : 'border-transparent'
+      }`
+    : 'sticky top-0 z-10 bg-surface'
 
   return (
     <>
@@ -114,6 +180,7 @@ export default function BottomSheet({
           aria-label={ariaLabel}
           tabIndex={-1}
           {...panelProps}
+          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
           className={`relative w-full bg-surface border border-border rounded-t-sm max-h-[92dvh] overflow-y-auto overscroll-contain pb-safe outline-hidden ${motion} ${className}`}
           style={keyboardInset ? { maxHeight: `calc(100dvh - ${keyboardInset}px)` } : undefined}
           onClick={(e) => e.stopPropagation()}
@@ -124,7 +191,7 @@ export default function BottomSheet({
               always wins. Under reduced motion the band is a close button
               instead (the visible equivalent of the gesture); useOverlay
               still owns focus capture, so the button is not auto-focused. */}
-          <div className="sticky top-0 z-10 bg-surface">
+          <div ref={bandRef} className={bandClass}>
             {reducedMotion ? (
               <button
                 type="button"
@@ -141,6 +208,17 @@ export default function BottomSheet({
                 className="flex w-full items-center justify-center pt-2 pb-1 pointer-coarse:min-h-[44px] touch-none cursor-grab active:cursor-grabbing select-none"
               >
                 <div className="h-1 w-9 rounded-sm bg-surface-muted" />
+              </div>
+            )}
+            {hasHeader && (
+              <div className="flow-root pl-[var(--sheet-bleed-left)] pr-[var(--sheet-bleed-right)]">
+                {/* flow-root keeps the header's own bottom margin inside the
+                    band: a plain block lets it collapse through the band's
+                    bottom edge, which would put the hairline right under the
+                    title instead of 16px under it. The padding re-applies
+                    what the band's negative margins took away, so the
+                    header's text lines up with the body's. */}
+                {header}
               </div>
             )}
           </div>
