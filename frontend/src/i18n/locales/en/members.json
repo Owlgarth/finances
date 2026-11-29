@@ -51,7 +51,7 @@
   },
   "removeConfirm": {
     "title": "Remove Member",
-    "message": "Are you sure you want to remove \"{{email}}\" from this workspace? They will lose access to all workspace data."
+    "message": "Are you sure you want to remove \u201c{{email}}\u201d from this workspace? They will lose access to all workspace data."
   },
   "reset2faConfirm": {
     "title": "Disable 2FA",

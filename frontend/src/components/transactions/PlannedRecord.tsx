@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Ban, CheckCircle, ChevronRight, Copy, Repeat, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import AmountField from './AmountField'
 import PlannedStatusChip from './PlannedStatusChip'
 import { FieldEditorShell, Section } from './recordParts'
@@ -23,7 +23,7 @@ import type { PlannedTransaction } from '../../types'
 import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { normalizeAmountInput } from '../../utils/amountInput'
 import { getApiErrorMessage } from '../../utils/errors'
-import { formatAmount, formatQuickPickDate, subtractAmounts } from '../../utils/format'
+import { formatAmount, formatFullDate, formatQuickPickDate, subtractAmounts } from '../../utils/format'
 import { controlHeightClass, destructiveButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
 /** The amount row's draft: the typed amount plus the currency picked on the
@@ -484,7 +484,24 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
       <ConfirmDialog
         isOpen={deleteAsk}
         title={t('deleteDialog.title')}
-        message={t('deleteDialog.message', { name: planned.name })}
+        message={
+          <>
+            <Trans
+              ns="planned"
+              i18nKey="deleteDialog.message"
+              values={{
+                name: planned.name,
+                amount: `${formatAmount(planned.amount)} ${planned.currency_code}`,
+                date: formatFullDate(planned.planned_date),
+              }}
+              components={{
+                amount: <span className="font-mono tabular-nums" />,
+                date: <span className="font-mono tabular-nums" />,
+              }}
+            />
+            {planned.transaction_id != null && ` ${t('deleteDialog.paidNote')}`}
+          </>
+        }
         isPending={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate()}
         onCancel={() => setDeleteAsk(false)}

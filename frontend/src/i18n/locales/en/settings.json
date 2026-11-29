@@ -37,7 +37,7 @@
   },
   "legacySection": {
     "title": "Import from an older Denarly version",
-    "body": "Migrating from a previous version? Upload the JSON export from the old app. It will be converted to the new account-based model \u2014 exchanges become transfers, and a verification report shows each account's balance. Reconcile any warnings with a \"Set balance…\" on the Accounts page.",
+    "body": "Migrating from a previous version? Upload the JSON export from the old app. It will be converted to the new account-based model \u2014 exchanges become transfers, and a verification report shows each account's balance. Reconcile any warnings with a \u201cSet balance…\u201d on the Accounts page.",
     "open": "Import legacy export"
   },
   "legacyModal": {
@@ -223,7 +223,7 @@
     "currencyHelper": "The first currency becomes your main account currency.",
     "submitting": "Resetting…",
     "submit": "Reset Account Data",
-    "success": "Account reset \u2014 \"{{name}}\" is ready.",
+    "success": "Account reset \u2014 \u201c{{name}}\u201d is ready.",
     "failed": "Failed to reset account"
   },
   "workspaceSettings": {
@@ -236,14 +236,14 @@
     "roleUnknown": "unknown",
     "dangerZone": "Danger Zone",
     "deleteWorkspace": "Delete Workspace",
-    "deleteConfirmTitle": "Delete \"{{name}}\"?",
+    "deleteConfirmTitle": "Delete \u201c{{name}}\u201d?",
     "deleteConfirmBody": "This will permanently delete all data in this workspace, including all transactions, categories, and budget periods. This action cannot be undone.",
     "deleting": "Deleting...",
     "confirmDelete": "Yes, delete",
     "cancel": "Cancel",
     "nameUpdated": "Workspace name updated",
     "nameUpdateFailed": "Failed to update workspace name",
-    "deleted": "\"{{name}}\" deleted",
+    "deleted": "\u201c{{name}}\u201d deleted",
     "defaults": {
       "title": "Default views",
       "plannedGroup": "Planned",

@@ -56,7 +56,7 @@
   "emptyTitle": "No bookmarks yet",
   "emptyMessage": "Add bookmarks from a budget, transactions, or planned transactions page.",
   "deleteTitle": "Delete bookmark",
-  "deleteMessage": "Delete {{name}}? This cannot be undone.",
+  "deleteMessage": "Delete \u201c{{name}}\u201d? This cannot be undone.",
   "deleted": "Bookmark deleted",
   "archived": "Bookmark archived",
   "restored": "Bookmark restored",

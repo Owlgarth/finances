@@ -59,7 +59,7 @@
   },
   "deleteDialog": {
     "title": "Usuń budżet",
-    "message": "Usunąć \"{{name}}\"? Jego okresy i kategorie zostaną usunięte, a transakcje w tych kategoriach stracą kategorię. Tej operacji nie można cofnąć."
+    "message": "Usunąć „{{name}}”? Jego okresy i kategorie zostaną usunięte, a transakcje w tych kategoriach stracą kategorię. Tej operacji nie można cofnąć."
   },
   "deleted": "Usunięto budżet",
   "deleteFailed": "Nie udało się usunąć budżetu",
@@ -114,9 +114,9 @@
     },
     "noCategories": "Brak kategorii.",
     "newCategoryPlaceholder": "Nowa kategoria",
-    "mergeInto": "Połącz inną kategorię z \"{{name}}\"…",
+    "mergeInto": "Połącz inną kategorię z „{{name}}”…",
     "mergeTitle": "Połącz kategorie",
-    "mergeBody": "Wszystkie transakcje, zaplanowane transakcje i planowane kwoty wybranej kategorii zostaną przeniesione do \"{{name}}\", a wybrana kategoria zostanie usunięta. Planowane kwoty dla tego samego okresu są sumowane. Tej operacji nie można cofnąć.",
+    "mergeBody": "Wszystkie transakcje, zaplanowane transakcje i planowane kwoty wybranej kategorii zostaną przeniesione do „{{name}}”, a wybrana kategoria zostanie usunięta. Planowane kwoty dla tego samego okresu są sumowane. Tej operacji nie można cofnąć.",
     "mergeSourceLabel": "Kategoria do połączenia",
     "selectCategoryPlaceholder": "Wybierz kategorię",
     "merging": "Łączenie…",
@@ -130,7 +130,7 @@
     "periodDeleted": "Usunięto okres",
     "deletePeriodDialog": {
       "title": "Usuń okres",
-      "message": "Usunąć \"{{name}}\"? Jego planowane kwoty zostaną usunięte. Transakcje nie zostaną zmienione. Tej operacji nie można cofnąć."
+      "message": "Usunąć „{{name}}”? Jego planowane kwoty zostaną usunięte. Transakcje nie zostaną zmienione. Tej operacji nie można cofnąć."
     }
   },
   "periods": {
@@ -193,8 +193,8 @@
     "mergeFailed": "Nie udało się połączyć kategorii",
     "deleted": "Usunięto kategorię",
     "deleteFailed": "Nie udało się usunąć kategorii",
-    "mergeTitle": "Połącz \"{{name}}\" z…",
-    "mergeBody": "Wszystkie transakcje, zaplanowane transakcje i planowane kwoty kategorii \"{{name}}\" zostaną przeniesione do wybranej kategorii, a \"{{name}}\" zostanie usunięta. Planowane kwoty dla tego samego okresu są sumowane. Tej operacji nie można cofnąć.",
+    "mergeTitle": "Połącz „{{name}}” z…",
+    "mergeBody": "Wszystkie transakcje, zaplanowane transakcje i planowane kwoty kategorii „{{name}}” zostaną przeniesione do wybranej kategorii, a „{{name}}” zostanie usunięta. Planowane kwoty dla tego samego okresu są sumowane. Tej operacji nie można cofnąć.",
     "mergeTargetLabel": "Połącz z",
     "selectCategoryPlaceholder": "Wybierz kategorię",
     "mergeTargetAria": "Połącz z kategorią",
@@ -203,11 +203,11 @@
     "merge": "Połącz",
     "deleteDialog": {
       "title": "Usuń kategorię",
-      "countingMessage": "Usunąć \"{{name}}\"? Zliczanie transakcji... Tej operacji nie można cofnąć.",
-      "message_one": "Usunąć \"{{name}}\"? {{count}} transakcja straci kategorię. Tej operacji nie można cofnąć.",
-      "message_few": "Usunąć \"{{name}}\"? {{count}} transakcje stracą kategorię. Tej operacji nie można cofnąć.",
-      "message_many": "Usunąć \"{{name}}\"? {{count}} transakcji straci kategorię. Tej operacji nie można cofnąć.",
-      "message_other": "Usunąć \"{{name}}\"? {{count}} transakcji straci kategorię. Tej operacji nie można cofnąć."
+      "countingMessage": "Usunąć „{{name}}”? Zliczanie transakcji... Tej operacji nie można cofnąć.",
+      "message_one": "Usunąć „{{name}}”? {{count}} transakcja straci kategorię. Tej operacji nie można cofnąć.",
+      "message_few": "Usunąć „{{name}}”? {{count}} transakcje stracą kategorię. Tej operacji nie można cofnąć.",
+      "message_many": "Usunąć „{{name}}”? {{count}} transakcji straci kategorię. Tej operacji nie można cofnąć.",
+      "message_other": "Usunąć „{{name}}”? {{count}} transakcji straci kategorię. Tej operacji nie można cofnąć."
     }
   }
 }

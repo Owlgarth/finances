@@ -63,7 +63,8 @@
   "deleteFailed": "Не вдалося видалити",
   "deleteDialog": {
     "title": "Видалити заплановану транзакцію",
-    "message": "Видалити «{{name}}»?"
+    "message": "Видалити «{{name}}»? <amount>{{amount}}</amount> на <date>{{date}}</date>.",
+    "paidNote": "Створена ним транзакція залишається."
   },
   "skipDialog": {
     "title": "Пропустити цю заплановану транзакцію?",

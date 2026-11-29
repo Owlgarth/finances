@@ -57,7 +57,7 @@
   },
   "deleteDialog": {
     "title": "Delete budget",
-    "message": "Delete \"{{name}}\"? Its periods and categories will be deleted, and transactions in those categories will become uncategorized. This cannot be undone."
+    "message": "Delete \u201c{{name}}\u201d? Its periods and categories will be deleted, and transactions in those categories will become uncategorized. This cannot be undone."
   },
   "deleted": "Budget deleted",
   "deleteFailed": "Failed to delete budget",
@@ -122,7 +122,7 @@
     "periodDeleted": "Period deleted",
     "deletePeriodDialog": {
       "title": "Delete period",
-      "message": "Delete \"{{name}}\"? Its planned amounts will be deleted. Transactions are not affected. This cannot be undone."
+      "message": "Delete \u201c{{name}}\u201d? Its planned amounts will be deleted. Transactions are not affected. This cannot be undone."
     }
   },
   "periods": {
@@ -195,9 +195,9 @@
     "merge": "Merge",
     "deleteDialog": {
       "title": "Delete category",
-      "countingMessage": "Delete \"{{name}}\"? Counting transactions... This cannot be undone.",
-      "message_one": "Delete \"{{name}}\"? {{count}} transaction will become uncategorized. This cannot be undone.",
-      "message_other": "Delete \"{{name}}\"? {{count}} transactions will become uncategorized. This cannot be undone."
+      "countingMessage": "Delete \u201c{{name}}\u201d? Counting transactions... This cannot be undone.",
+      "message_one": "Delete \u201c{{name}}\u201d? {{count}} transaction will become uncategorized. This cannot be undone.",
+      "message_other": "Delete \u201c{{name}}\u201d? {{count}} transactions will become uncategorized. This cannot be undone."
     }
   }
 }

@@ -58,7 +58,7 @@
   "emptyTitle": "Nie masz jeszcze zakładek",
   "emptyMessage": "Dodaj zakładki ze strony budżetu, transakcji lub planowanych transakcji.",
   "deleteTitle": "Usuń zakładkę",
-  "deleteMessage": "Usunąć {{name}}? Tej czynności nie można cofnąć.",
+  "deleteMessage": "Usunąć „{{name}}”? Tej czynności nie można cofnąć.",
   "deleted": "Zakładka usunięta",
   "archived": "Zakładka zarchiwizowana",
   "restored": "Zakładka przywrócona",

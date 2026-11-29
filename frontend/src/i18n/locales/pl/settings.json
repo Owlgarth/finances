@@ -39,7 +39,7 @@
   },
   "legacySection": {
     "title": "Import ze starszej wersji Denarly",
-    "body": "Przechodzisz z poprzedniej wersji? Wgraj eksport JSON ze starej aplikacji. Zostanie przekonwertowany na nowy model oparty na kontach - wymiany walut staną się przelewami, a raport weryfikacyjny pokaże saldo każdego konta. Uzgodnij ewentualne ostrzeżenia opcją \"Ustaw saldo...\" na stronie kont.",
+    "body": "Przechodzisz z poprzedniej wersji? Wgraj eksport JSON ze starej aplikacji. Zostanie przekonwertowany na nowy model oparty na kontach - wymiany walut staną się przelewami, a raport weryfikacyjny pokaże saldo każdego konta. Uzgodnij ewentualne ostrzeżenia opcją „Ustaw saldo...” na stronie kont.",
     "open": "Zaimportuj starszy eksport"
   },
   "legacyModal": {
