@@ -12,6 +12,7 @@ import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { getApiErrorMessage } from '../../utils/errors'
 import { normalizeAmountInput } from '../../utils/amountInput'
+import { currencyLabel } from '../../utils/currencies'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
 interface Props {
@@ -107,7 +108,7 @@ export default function AccountFormModal({ open, onClose, account, onManageCurre
     mutation.mutate(normOpeningBalance)
   }
 
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: t('currencyOption', { code: c.code, name: c.name }) }))
+  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
 
   return (
     <Modal open={open} onClose={onClose} className="p-6" title={isEdit ? t('modal.titleEdit') : t('modal.titleCreate')}>

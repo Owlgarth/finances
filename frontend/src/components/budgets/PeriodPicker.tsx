@@ -3,7 +3,7 @@ import { CalendarRange, Check, ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useListboxPanel } from '../../hooks/useListboxPanel'
-import { formatPeriodRange } from '../../utils/format'
+import { displayPeriodName, formatPeriodRange } from '../../utils/format'
 import type { Period } from '../../types'
 import BottomSheet from '../common/BottomSheet'
 import { listboxTriggerBaseClass } from '../common/listboxParts'
@@ -65,11 +65,12 @@ interface PeriodGroup {
  *  always carries BOTH endpoints with years plus the translated current
  *  suffix when temporal is current. `aria-selected` remains the selection
  *  signal. Module helper, so the suffix is threaded in by the row components
- *  (hooks cannot run at module scope); the data parts (name, range) are
- *  persisted/computed data and stay untranslated by design. */
+ *  (hooks cannot run at module scope); the range is computed data in the
+ *  shared formatter's shape, and the name is the display name, so what is
+ *  spoken is what the row shows. */
 function optionAriaLabel(period: Period, todayIso: string, currentSuffix: string): string {
   const range = formatPeriodRange(period.start_date, period.end_date, { withYears: true })
-  return `${period.name}, ${range}` + (temporalOf(period, todayIso) === 'current' ? `, ${currentSuffix}` : '')
+  return `${displayPeriodName(period)}, ${range}` + (temporalOf(period, todayIso) === 'current' ? `, ${currentSuffix}` : '')
 }
 
 /** CURRENT tag - the components.md §10 neutral chip, class string verbatim.
@@ -134,7 +135,7 @@ function DesktopPeriodRow({ id, period, selected, highlighted, todayIso, onActiv
       <span
         className={'flex-1 min-w-0 truncate ' + (temporal === 'past' ? 'text-text-muted' : 'text-text')}
       >
-        {period.name}
+        {displayPeriodName(period)}
       </span>
       <span
         className={
@@ -188,7 +189,7 @@ function SheetPeriodRow({ period, selected, todayIso, onActivate }: SheetRowProp
         <span
           className={'block truncate ' + (temporal === 'past' ? 'text-text-muted' : 'text-text')}
         >
-          {period.name}
+          {displayPeriodName(period)}
         </span>
         <span className="flex items-center justify-between gap-2 mt-0.5">
           <span
@@ -238,9 +239,9 @@ export default function PeriodPicker({
   // nothing. Desktop = anchored popover, mobile = BottomSheet.
   const { isMobile } = useBreakpoint()
 
-  // Options are { value: id, label: name } so the hook's
-  // type-ahead and filtering stay honest; rich rows look the full Period up
-  // by flat index. searchable: false - the search input is
+  // Options are { value: id, label: the period's display name } so the
+  // hook's type-ahead matches the name each row shows; rich rows look the
+  // full Period up by flat index. searchable: false - the search input is
   // deferred; printable-letter type-ahead still works (labels carry the
   // period names, and the view-all pseudo-option's label matches it too).
   const selectedIndex = periods.findIndex((p) => p.id === value)
@@ -277,7 +278,7 @@ export default function PeriodPicker({
   // accepted design). With searchable: false, filteredOptions === options.
   const viewAllLabel = t('periodPicker.viewAll')
   const options = [
-    ...windowedPeriods.map((p) => ({ value: p.id, label: p.name })),
+    ...windowedPeriods.map((p) => ({ value: p.id, label: displayPeriodName(p) })),
     ...(onViewAll ? [{ value: VIEW_ALL_VALUE, label: viewAllLabel }] : []),
   ]
   // Flat index of the pseudo-option in the hook's option space; -1 = absent.
@@ -409,7 +410,7 @@ export default function PeriodPicker({
         className={listboxTriggerBaseClass + ' w-full'}
       >
         <span className={value == null ? 'truncate text-text-muted' : 'truncate'}>
-          {selectedPeriod ? selectedPeriod.name : t('periodPicker.placeholder')}
+          {selectedPeriod ? displayPeriodName(selectedPeriod) : t('periodPicker.placeholder')}
         </span>
         <ChevronDown
           size={12}

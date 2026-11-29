@@ -37,7 +37,7 @@ function resolveNumberStyle(serverValue: string | null | undefined): NumberStyle
 
 /** Push language + number style into the module-level formatting config. */
 function applyFormatting(language: string, numberStyle: NumberStyle): void {
-  configureFormatting({ numberStyle, dateLocale: getDateLocale(language) })
+  configureFormatting({ numberStyle, dateLocale: getDateLocale(language), language })
 }
 
 interface LanguageContextType {

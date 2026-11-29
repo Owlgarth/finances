@@ -103,8 +103,9 @@ export default function DatePicker({
   }, [])
 
   // Inline mode: always-visible calendar, no input field, no popup logic.
-  // The `rdp-inline` class scopes the compact, full-width, design-token-themed
-  // overrides in index.css — the popup path keeps react-day-picker's defaults.
+  // `rdp-inline` is the single-date calendar scope for the design-token
+  // overrides in index.css - the desktop popover and the phone sheet carry
+  // it too.
   if (inline) {
     return (
       <div className={`rdp-inline bg-surface rounded-sm border border-border p-3 ${className}`}>
@@ -145,9 +146,13 @@ export default function DatePicker({
         placeholder={resolvedPlaceholder}
         readOnly
       />
+      {/* Desktop: the calendar in an anchored popover, on the same
+          `rdp-inline` scope as the inline mode and the phone sheet; the
+          extra `rdp-popover` class takes the fill-the-width rules back so
+          the calendar hugs its content instead of the anchor field. */}
       {isOpen && !isMobile && (
         <div
-          className={`absolute z-dropdown mt-2 bg-surface rounded-sm border border-border p-4${align === 'right' ? ' right-0' : ''}`}
+          className={`rdp-inline rdp-popover absolute z-dropdown mt-2 bg-surface rounded-sm border border-border p-4${align === 'right' ? ' right-0' : ''}`}
         >
           <DayPicker
             mode="single"

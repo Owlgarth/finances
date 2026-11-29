@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { usePermissions } from '../../hooks/usePermissions'
-import { formatPeriodRange } from '../../utils/format'
+import { displayPeriodName, formatPeriodRange } from '../../utils/format'
 import type { Period } from '../../types'
 
 /** Temporal classification of a period against today - byte-equivalent copy
@@ -68,6 +68,10 @@ export default function PeriodCard({ period, budgetId, onEdit, onDelete }: Perio
   const temporal = temporalOf(period, todayIso)
   // Custom periods are admin-manageable; auto-created ones are immutable history.
   const canManagePeriod = period.is_custom && canManageAccounts
+  // The name shown and spoken for this card: an app-generated monthly name
+  // follows the UI language, a typed name stays as typed. One derivation
+  // serves the title and both icon labels so they never disagree.
+  const displayName = displayPeriodName(period)
 
   return (
     <Link
@@ -80,7 +84,7 @@ export default function PeriodCard({ period, budgetId, onEdit, onDelete }: Perio
             'text-sm font-medium truncate ' + (temporal === 'past' ? 'text-text-muted' : 'text-text')
           }
         >
-          {period.name}
+          {displayName}
         </span>
         {temporal === 'current' && <CurrentChip label={t('periodCard.current')} />}
         {canManagePeriod && (
@@ -92,8 +96,8 @@ export default function PeriodCard({ period, budgetId, onEdit, onDelete }: Perio
                 e.stopPropagation()
                 onEdit(period)
               }}
-              title={t('periodCard.editTitle', { name: period.name })}
-              aria-label={t('periodCard.editTitle', { name: period.name })}
+              title={t('periodCard.editTitle', { name: displayName })}
+              aria-label={t('periodCard.editTitle', { name: displayName })}
               className="flex items-center justify-center p-1.5 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-3 text-text-muted hover:text-text"
             >
               <Pencil size={13} />
@@ -105,8 +109,8 @@ export default function PeriodCard({ period, budgetId, onEdit, onDelete }: Perio
                 e.stopPropagation()
                 onDelete(period)
               }}
-              title={t('periodCard.deleteTitle', { name: period.name })}
-              aria-label={t('periodCard.deleteTitle', { name: period.name })}
+              title={t('periodCard.deleteTitle', { name: displayName })}
+              aria-label={t('periodCard.deleteTitle', { name: displayName })}
               className="flex items-center justify-center p-1.5 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-3 text-text-muted hover:text-negative"
             >
               <Trash2 size={13} />

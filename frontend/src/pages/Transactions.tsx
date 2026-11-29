@@ -14,6 +14,7 @@ import { useActivityScope } from '../hooks/useActivityScope'
 import { formatAmount } from '../utils/format'
 import { isCalendarMonth, shiftMonth } from '../utils/dates'
 import { runBlobExport } from '../utils/blobExport'
+import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
 import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
 import { amountParam, createUpdateParams, intListParam, intParam, useStalePageReset } from '../utils/params'
@@ -417,8 +418,8 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // A facet is null in the latch when its params are present, when the
   // stored value equals the page built-in, or when the range resolves to
   // 'all' - null means "write nothing", so a fresh all-null blob latches
-  // nothing and this page behaves exactly as before the feature (unlike
-  // Planned, whose all-null blob latches the current month).
+  // only the built-in current month, the same default as Planned and
+  // Transfers.
   // Consumed - never re-applies - once a facet's param has been present
   // (see the adjusts below); a fresh mount re-initializes (accepted).
   const [defaultsLatch, setDefaultsLatch] = useState(() =>
@@ -790,7 +791,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }))
   const typeOptions = TYPE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   const sortOptions = SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: `${c.code} - ${c.name}` }))
+  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   // Editor option lists for the filter editors (sheet level and toolbar
   // popovers): the budget filter narrows the category options and prunes
   // selections that no longer belong (the registry's budget change rule).
@@ -959,7 +960,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
             onChange={handleSearchChange}
             placeholder={t('searchPlaceholder')}
             aria-label={t('searchAria')}
-            className="flex-1 min-w-40 max-w-sm"
+            className="flex-1 min-w-48 max-w-sm"
             inputRef={searchInputRef}
           />
         }
@@ -988,6 +989,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         <ListTotalsStrip
           caption={t('totals.caption', { count: data?.total ?? 0 })}
           items={totalsData?.totals ?? []}
+          groupLabel={(group) => typeOptions.find((o) => o.value === group)?.label ?? group}
           tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           help={t('totals.help')}
           isLoading={totalsIsLoading || pendingId != null}

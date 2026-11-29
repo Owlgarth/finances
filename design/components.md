@@ -427,7 +427,7 @@ A composite component — a read-only input that opens a calendar popup.
        placeholder="Select date..." />
 
 <!-- Calendar popup -->
-<div class="absolute z-dropdown mt-1 bg-surface border border-border rounded-sm p-3">
+<div class="rdp-inline rdp-popover absolute z-dropdown mt-2 bg-surface rounded-sm border border-border p-4">
   <!-- Calendar content (react-day-picker) -->
 </div>
 ```
@@ -439,6 +439,68 @@ A composite component — a read-only input that opens a calendar popup.
 | Popup border | `border border-border rounded-sm` |
 | Popup shadow | **None** — border only |
 | Z-index | `z-dropdown` |
+| Popup spacing | `mt-2 p-4` (8px below the trigger, 16px padding) |
+| Calendar scope | `rdp-inline` on the popover, the inline mode and the phone sheet (see Calendar Scope below) |
+
+#### Calendar Scope
+
+`DatePicker` mounts react-day-picker three ways: the always-visible inline mode, the
+desktop popover and the phone bottom sheet. All three wrappers carry the scope class
+`rdp-inline` (the sheet adds `rdp-sheet`, the desktop popover `rdp-popover`), so one
+rule set in `src/index.css` themes every single-date calendar. The filter range
+calendar (Section 22) layers its own `.rdp-range-editor .rdp-root` rule on the same
+`rdp-inline` wrapper and keeps its range-state marks.
+
+- **`--rdp-*` overrides live on rules that match `.rdp-root`**: `.rdp-inline .rdp-root`,
+  `.rdp-sheet .rdp-root`, and `.rdp-inline .rdp-root` again under `@media (pointer: coarse)`.
+  react-day-picker declares every `--rdp-*` variable on `.rdp-root` itself, and a declaration
+  on the element beats a value inherited from a wrapper class: a wrapper-scoped `--rdp-*`
+  override never reaches the calendar.
+- Descendant rules (`.rdp-inline .rdp-day_button`, `.rdp-inline .rdp-selected`, the weekday
+  and caption rules) still hang off the wrapper class.
+- The calendar is set in JetBrains Mono. A selected day's text is `--color-background`,
+  never `white` (the dark-mode primary is light).
+
+| Stock variable | Value | What it does |
+|---|---|---|
+| `--rdp-accent-color` | `--color-primary` | The nav chevrons' fill |
+| `--rdp-accent-background-color` | `--color-surface-hover` | The in-range tint in the range editor (the stock alias); no single-date state reads it |
+| `--rdp-today-color` | `--color-text` | Today's numeral (stock aliases it to the accent) |
+| `--rdp-selected-border` | `1px solid transparent` | Neutralizes the stock 2px accent ring around a selected day |
+| `--rdp-day_button-border` | `1px solid transparent` | Every day button has a real border, so today's rule only swaps the color |
+| `--rdp-day_button-border-radius` | `0.25rem` (`rounded-sm`) | Day button corners (stock: round) |
+
+#### Day States
+
+| State | Day button background | Border | Numeral | Weight |
+|---|---|---|---|---|
+| Default | None | 1px transparent | Inherited text color | 400 |
+| Hover, not selected | `--color-surface-hover` | 1px transparent | Inherited text color | 400 |
+| Selected, not today | `--color-primary` | 1px transparent | `--color-background` | 700 (stock) |
+| Hover on a selected day | `--color-primary-hover` | As selected | `--color-background` | As selected |
+| Today, not selected | None | 1px `--color-text-muted` | `--color-text` | 600 |
+| Today and selected | `--color-primary` | 1px `--color-text-muted` | `--color-background` | 600 |
+| Keyboard focus (`:focus-visible`) | The state's own | The state's own | The state's own | The state's own, plus a 2px `--color-border-focus` outline at offset 2px |
+
+Three states stay distinct: today is a 1px muted outline, a selected day a solid fill,
+keyboard focus a 2px ink outline. The outline comes from the global `:focus-visible` rule
+on every day and nav button; the calendar adds no focus rule of its own. Today's weight
+keeps its marker from being color-only.
+
+#### Geometry
+
+Three geometries, keyed on the sheet and on pointer coarseness - never on viewport width
+(a 640-1023px touch tablet hosts the popover, not the sheet, and needs the same targets):
+
+| Geometry | Where | Day cell | Day button | Nav bar / nav button | Base text |
+|---|---|---|---|---|---|
+| Sheet | The phone bottom sheet, whatever the pointer | 44px high | 44px square | 44px / 44px square | 14px |
+| Fine pointer | The popover and the inline mode | 36px high | 32px square | 36px / 28px square | 12px |
+| Coarse pointer | The popover and the inline mode under `@media (pointer: coarse)` | 44px high | 44px square | 44px / 44px square | 14px |
+
+Day cells stretch to the container's width in the inline mode and the sheet (seven equal
+columns); the popover is shrink-to-fit and as wide as its buttons (about 286px under a
+fine pointer, 342px under a coarse one).
 
 ### Color Picker
 
@@ -2170,8 +2232,9 @@ disabled? }[] }`.
 ### Adaptive components
 
 `Select` and `DatePicker` are adaptive: one exported API, desktop keeps the anchored
-dropdown/popover, mobile presents a sheet (44px option rows with check mark; 44px calendar
-day cells via the `rdp-sheet` scope). See `design/patterns.md` §13 for the pattern rules.
+dropdown/popover, mobile presents a sheet (44px option rows with check mark; the calendar
+in the sheet's 44px geometry, while the popover's geometry keys on pointer coarseness -
+see Date Picker in Section 4). See `design/patterns.md` §13 for the pattern rules.
 
 ---
 
@@ -2284,7 +2347,7 @@ Its old neighbor defect is gone by construction: the retired controls row
 collapsed its search input toward 0px in the ~640-725px band, and the
 `position: relative` wrapper painted over the Filters toggle, intercepting its
 clicks. The toolbar replaces the per-input fix with the wrapping-flex row
-itself: the search slot carries `flex-1 min-w-40` (a 160px floor), so the input
+itself: the search slot carries `flex-1 min-w-48` (a 192px floor), so the input
 can no longer collapse under the shrink-0 controls - the row wraps instead of
 overlapping.
 
@@ -2303,7 +2366,7 @@ primitives are the reference implementation; screen-level conformance is swept i
 | Select / dropdown | `components/common/Select.tsx` | Custom trigger + floating panel |
 | Modal | `components/common/Modal.tsx` | Scrim + centered panel, labeled "Close" button in header row |
 | Confirm dialog | `components/common/ConfirmDialog.tsx` | Built on Modal |
-| Date picker | `components/DatePicker.tsx` | react-day-picker, `.rdp-inline` theming in `index.css` |
+| Date picker | `components/DatePicker.tsx` | react-day-picker; the `rdp-inline` scope on the inline, popover and sheet wrappers, 44px geometry through `.rdp-sheet` and the coarse-pointer block, `.rdp-range-editor` for the filter range calendar; themed in `index.css` |
 | Pagination / Select page-size | `components/common/Pagination.tsx` | |
 | Tables | inline (`BudgetDetailPage`, item/attachment editors) | Ledger tables per §9 |
 

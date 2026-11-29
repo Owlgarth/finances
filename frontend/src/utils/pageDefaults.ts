@@ -12,15 +12,20 @@ import type {
   TransfersPageSettings, UserWorkspaceSettings,
 } from '../types'
 
-/** Built-in fallback per page: a null facet on the wire resolves to these,
- *  which equal the pages' pre-feature absent-param behavior (status 'all',
- *  current month, view 'planned', the pages' DEFAULT_SORT constants, type
- *  none, range all-time).
+/** Built-in fallback per page: a null facet on the wire resolves to these
+ *  (status 'all', view 'planned', the pages' DEFAULT_SORT constants, type
+ *  none, and the range below). The range built-in is the CURRENT MONTH on
+ *  all three lists: a user who saved no range opens each list on the month
+ *  in progress (the latch materializes that month's from/to into the
+ *  URL). All time is never a built-in - it is what a saved 'all' or an
+ *  explicit Clear gives, so "no saved range" stays distinguishable from
+ *  "all time chosen". The Settings panel's "Default (...)" option label
+ *  interpolates these values.
  *  Synced with backend workspaces/schemas.py member-settings Literals. */
 export const PAGE_BUILTIN_DEFAULTS = {
   planned: { status: 'all', range: 'month', view: 'planned', ordering: 'planned_date' },
-  transactions: { range: 'all', type: [] as TransactionType[], ordering: '-date' },
-  transfers: { range: 'all' },
+  transactions: { range: 'month', type: [] as TransactionType[], ordering: '-date' },
+  transfers: { range: 'month' },
 } as const
 
 // Runtime allowlists for normalizing stored values - the pages apply the
@@ -160,15 +165,16 @@ function enumLatch<T extends string>(value: T | null, builtin: T, param: string,
  * The URL params a fresh visit materializes from the user's stored page
  * defaults. A facet appears in the latch iff its URL params are absent
  * AND its resolved default (null facet -> the page built-in) differs from
- * what absent params already express - so planned range 'month'
- * materializes the current month's {from,to}, 'all' materializes nothing,
- * and a stored built-in value leaves the URL clean.
+ * what absent params already express - so range 'month' (the built-in on
+ * every page) materializes the current month's {from,to}, 'all'
+ * materializes nothing, and a stored built-in value of an enum facet
+ * leaves the URL clean.
  *
  * Designed for a page's lazy useState initializer: called ONCE at mount
  * with the cached settings and the mount-time params (pure function of
  * its arguments). `settings === undefined` (query loading on a cold
- * cache) resolves every facet to the built-ins - exactly the pages'
- * pre-feature behavior.
+ * cache) resolves every facet to the built-ins - the current month for
+ * the range, the same values an errored settings query degrades to.
  *
  * Worked examples (today = 2026-10-27, a Tuesday; calendarStartDay = 1;
  * s.planned = { status: 'pending', range: 'week', view: null, ordering: 'name' }):
@@ -249,8 +255,11 @@ function reverseResolveRange(from: string, to: string, calendarStartDay: number)
 /**
  * Reads the page's preset-able facets out of the URL into the page
  * sub-object for PATCH (a present page key is a full replace, so every
- * facet is always present in the result). Garbage param values degrade to
- * the built-ins exactly as the pages' raw-param reads do.
+ * facet is always present in the result). Garbage enum values degrade to
+ * the built-ins, as the pages' raw-param reads do; a range captures as a
+ * named preset only on an exact match with the CURRENT period and as
+ * 'all' otherwise (reverseResolveRange), whatever the page's range
+ * built-in - absent dates capture 'all' too.
  *
  * Worked examples (today = 2026-10-27; calendarStartDay = 1):
  *   capturePageDefaults('planned', params('?status=pending&view=recurring&ordering=-amount&from=2026-10-26&to=2026-11-01'), 1)

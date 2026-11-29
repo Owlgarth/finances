@@ -23,8 +23,9 @@ import type { Account, Budget, BudgetSummaryItem, Period, Transaction, Transacti
 import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { normalizeAmountInput, parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
+import { currencyLabel } from '../../utils/currencies'
 import { getApiErrorMessage } from '../../utils/errors'
-import { formatAmount } from '../../utils/format'
+import { displayPeriodName, formatAmount } from '../../utils/format'
 import { controlHeightClass, destructiveButtonClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
 // Same semantic color mapping as TYPE_STYLE in pages/Transactions.tsx (second
@@ -156,7 +157,7 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
   })
 
   // Option lists mirror the transaction form's derivations exactly.
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: `${c.code} - ${c.name}` }))
+  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   const accountOptions = accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` }))
   // Adjustments must book to an account, so their picker has no sentinel.
   const accountSelectOptions = isAdjustment
@@ -365,7 +366,7 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
             display={
               <span className="truncate">
                 {budget.name}
-                {period && <span className="text-text-muted"> · {period.name}</span>}
+                {period && <span className="text-text-muted"> · {displayPeriodName(period)}</span>}
               </span>
             }
             disabled={rowsDisabled}

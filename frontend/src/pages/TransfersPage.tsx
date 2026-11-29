@@ -116,11 +116,12 @@ export default function TransfersPage() {
   // and thread down to the content. The capture helper reads the URL at
   // click time: the URL is the source of truth once the default has
   // materialized into it. Tradeoff: a click inside the brief cold-cache
-  // gate window captures the pre-materialization URL (range 'all') - a
-  // benign degradation; every click after materialization matches the
-  // on-screen view. Toasts are per-call callbacks: the shared hook owns
-  // only the cache invalidation. NOT gated on canWrite: defaults are
-  // per-user, every role saves them.
+  // gate window captures the pre-materialization URL, whose absent dates
+  // read as range 'all' - so the click saves all time, not the month on
+  // screen; every click after materialization matches the on-screen view.
+  // Toasts are per-call callbacks: the shared hook owns only the cache
+  // invalidation. NOT gated on canWrite: defaults are per-user, every
+  // role saves them.
   const updateSettings = useUpdateWorkspaceSettings()
   const handleSaveDefaults = () => {
     updateSettings.mutate(
@@ -246,8 +247,9 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   // range (a partial date deep link kills only the latch; the missing
   // bound is never auto-filled). Range is null in the latch when either
   // date param is present or when the resolved preset is 'all' - null
-  // means "write nothing", so a fresh all-null blob (range 'all') latches
-  // nothing and this page behaves exactly as before the feature.
+  // means "write nothing", so a saved 'all' latches nothing while a fresh
+  // all-null blob latches the built-in current month (the same default as
+  // Planned and Transactions).
   // Consumed - never re-applies - once either date param has been present
   // (see the adjust below); a fresh mount re-initializes (accepted).
   const [defaultsLatch, setDefaultsLatch] = useState(() =>
@@ -302,9 +304,9 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   }
 
   // Stepper derivations on the EFFECTIVE range. This page's default range
-  // is 'all' for now, so a fresh visit shows the label-only "All time"
-  // stepper - coherent, not a defect; a default month arrives with the
-  // page-defaults phase. The hop target computes from exactMonth (the range
+  // is the current month, so a fresh visit shows the month stepper with
+  // its arrows; the label-only "All time" stepper shows for a saved 'all'
+  // or after a Clear. The hop target computes from exactMonth (the range
   // on screen), never from "today"; createUpdateParams drops ?page on any
   // patch that does not set it.
   const exactMonth = isCalendarMonth(dateFrom, dateTo)

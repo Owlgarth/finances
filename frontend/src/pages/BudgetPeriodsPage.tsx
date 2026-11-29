@@ -8,6 +8,7 @@ import { budgetsApi } from '../api/client'
 import type { Period } from '../types'
 import { usePermissions } from '../hooks/usePermissions'
 import { getApiErrorMessage } from '../utils/errors'
+import { displayPeriodName } from '../utils/format'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
 import PeriodCard from '../components/budgets/PeriodCard'
@@ -185,7 +186,7 @@ export default function BudgetPeriodsPage() {
       <ConfirmDialog
         isOpen={!!deletingPeriod}
         title={t('detail.deletePeriodDialog.title')}
-        message={t('detail.deletePeriodDialog.message', { name: deletingPeriod?.name })}
+        message={t('detail.deletePeriodDialog.message', { name: deletingPeriod ? displayPeriodName(deletingPeriod) : '' })}
         onConfirm={() => deletingPeriod && deletePeriod.mutate(deletingPeriod.id)}
         onCancel={() => setDeletingPeriod(null)}
         isPending={deletePeriod.isPending}
