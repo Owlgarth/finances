@@ -709,24 +709,39 @@ button {
   scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
 }
 
-/* --- Inline DatePicker theming (`.rdp-inline`) ---
-   Scoped to the always-visible calendar used in add-record modals. The popup
-   path keeps react-day-picker's defaults (no `.rdp-inline` wrapper). Overrides
-   use the app's design tokens so the calendar is dark-mode aware and matches
-   the monochrome / font-mono / sharp-corner aesthetic — no hardcoded colors. */
-.rdp-inline {
-  /* Accent → primary token (dark-mode aware; same inversion pattern as
-     `.dark .bg-primary.text-white`). Selected day uses background as text
-     color so it inverts correctly against the primary fill. */
+/* --- Single-date DatePicker theming (`.rdp-inline`) ---
+    Scoped to the app's own single-date calendars: the always-visible inline
+    mode, the desktop popover and the phone bottom sheet (`.rdp-sheet`).
+    The token and geometry overrides sit on `.rdp-root`, never on the
+    wrapper: react-day-picker's stock stylesheet declares every --rdp-*
+    variable ON `.rdp-root`, and a declaration on the element beats a value
+    inherited from a wrapper class, so a wrapper-scoped `--rdp-*` override
+    never reaches the calendar. Design tokens keep it dark-mode aware and
+    match the monochrome / font-mono / sharp-corner aesthetic - no hardcoded
+    colors. */
+.rdp-inline .rdp-root {
+  /* Accent -> primary token: the nav chevrons fill with it. */
   --rdp-accent-color: var(--color-primary);
   --rdp-accent-background-color: var(--color-surface-hover);
 
-  /* Compact day cells + buttons (defaults are 44px / 42px circular) */
+  /* Today's numeral in the normal text color (stock aliases it to the
+     accent, which darkens the numeral in dark mode). */
+  --rdp-today-color: var(--color-text);
+
+  /* The stock 2px accent ring around a selected day would still show around
+     the primary fill below: same width as every other day button, no color. */
+  --rdp-selected-border: 1px solid transparent;
+
+  /* Compact day cells + buttons under a fine pointer (stock: 44px cells,
+     42px round buttons). Day buttons carry a 1px transparent border so
+     today's marker only has to swap the color (buttons are border-box:
+     nothing shifts when the stock 2px becomes 1px). */
   --rdp-day-height: 2.25rem;
+  --rdp-day-width: 2.25rem;
   --rdp-day_button-width: 2rem;
   --rdp-day_button-height: 2rem;
-  --rdp-day_button-border: none;
-  --rdp-day_button-border-radius: 0.25rem; /* rounded-sm — matches app buttons */
+  --rdp-day_button-border: 1px solid transparent;
+  --rdp-day_button-border-radius: 0.25rem; /* rounded-sm - matches app buttons */
 
   /* Compact nav arrows */
   --rdp-nav-height: 2.25rem;
@@ -734,9 +749,7 @@ button {
   --rdp-nav_button-width: 1.75rem;
 
   --rdp-weekday-padding: 0.25rem 0;
-}
 
-.rdp-inline .rdp-root {
   width: 100%;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.75rem;
@@ -792,9 +805,21 @@ button {
   background-color: var(--color-primary-hover);
 }
 
-/* Today marker — emphasis via weight only, keeps the monochrome palette */
+/* Today marker - weight 600 plus a 1px muted outline on the day button, so
+   the marker is not color-only. The outline goes on the button with a
+   selector that outranks the stock `.rdp-selected .rdp-day_button` border,
+   so it survives when today is the selected day. Three day states stay
+   distinct: today 1px muted outline, selected solid fill, keyboard focus
+   2px ink outline (the global :focus-visible rule). The outline excludes
+   the range editor: its wrapper carries `rdp-inline` too, and its range
+   endpoints must keep the stock 2px accent border - a muted border-color
+   would silently recolor them whenever the range includes today. The
+   weight applies to both calendars, as it always has. */
 .rdp-inline .rdp-today:not(.rdp-outside) {
   font-weight: 600;
+}
+.rdp-inline:not(.rdp-range-editor) .rdp-today:not(.rdp-outside) .rdp-day_button {
+  border-color: var(--color-text-muted);
 }
 
 /* ============================================================
@@ -869,35 +894,76 @@ button {
 }
 
 /* ============================================================
-   Date sheet (M6) — the rdp-inline calendar inside a mobile bottom
-   sheet gets 44px touch targets; desktop popup/inline keep the
-   compact geometry above.
+   Date sheet (`.rdp-sheet`) - the calendar inside the mobile bottom
+   sheet is always 44px with 14px text, whatever the pointer. The popover
+   and inline calendars take the same geometry and text size on a coarse
+   pointer: a 640-1023 touch tablet hosts the popover, not the sheet, and
+   needs the same targets. Keyed on pointer coarseness, never on width.
    ============================================================ */
-.rdp-sheet {
+.rdp-sheet .rdp-root {
   --rdp-day-height: 2.75rem;         /* 44px */
+  --rdp-day-width: 2.75rem;
   --rdp-day_button-width: 2.75rem;
   --rdp-day_button-height: 2.75rem;
+  --rdp-nav-height: 2.75rem;
   --rdp-nav_button-height: 2.75rem;
   --rdp-nav_button-width: 2.75rem;
-}
-.rdp-sheet .rdp-root {
   font-size: 0.875rem;
+}
+
+/* 44px day/nav targets for the popover and inline calendars on a coarse
+   pointer: the sheet's values under a different key. This is the media
+   query the pointer-coarse custom variant compiles to. */
+@media (pointer: coarse) {
+  .rdp-inline .rdp-root {
+    --rdp-day-height: 2.75rem;         /* 44px */
+    --rdp-day-width: 2.75rem;
+    --rdp-day_button-width: 2.75rem;
+    --rdp-day_button-height: 2.75rem;
+    --rdp-nav-height: 2.75rem;
+    --rdp-nav_button-height: 2.75rem;
+    --rdp-nav_button-width: 2.75rem;
+    font-size: 0.875rem;
+  }
+}
+
+/* The desktop popover hugs its calendar content under both pointers: its
+   wrapper is absolutely positioned and shrink-to-fit, so the fill-the-width
+   rules inherited through the shared `rdp-inline` scope would stretch the
+   calendar to the anchor field - on a half-width field (two date pickers
+   side by side in a form) the 44px coarse day targets would not fit side
+   by side. Taking the widths back sizes the table to its seven day cells,
+   whatever the field's width; no min-width and no fixed width. The inline
+   mode, the phone sheet and the range editor never carry this class and
+   keep the stretched grid. */
+.rdp-popover .rdp-root {
+  width: max-content;
+}
+.rdp-popover .rdp-months {
+  width: max-content;
+  max-width: none;
+}
+.rdp-popover .rdp-month_grid {
+  width: max-content;
+  table-layout: auto;
+}
+.rdp-popover .rdp-day {
+  width: var(--rdp-day-width);
 }
 
 /* ============================================================
    Filter-editor range calendar (`.rdp-range-editor`) - layered on
    `.rdp-inline` (the wrapper carries both classes) by the date-range
-   filter editor. Scoped additions only: the range-state colors, the
-   compact geometry, and the coarse-pointer 44px targets. The
-   single-date paths keep their exact current rendering.
+   filter editor: the range-state colors on top of the single-date rule
+   above, plus its own coarse-pointer 44px targets. It renders exactly as
+   it did before that rule existed: it pins the two stock values it was
+   themed against and re-declares its compact geometry after it.
 
-   The overrides below target `.rdp-root` itself, NOT the wrapper:
+   Every override in this file targets `.rdp-root` itself, NOT the wrapper:
    react-day-picker's stock stylesheet declares every --rdp-* var ON
-   `.rdp-root`, and a declaration on the element beats a value
-   inherited from a wrapper class - a wrapper-scoped `--rdp-*`
-   override never reaches the calendar tree. (That is why the plain
-   `.rdp-inline` / `.rdp-sheet` var blocks above have no effect since
-   the v10 upgrade - only their direct descendant rules do.)
+   `.rdp-root`, and a declaration on the element beats a value inherited
+   from a wrapper class - a wrapper-scoped `--rdp-*` override never reaches
+   the calendar tree.
    ============================================================ */
 .rdp-range-editor .rdp-root {
   /* Token aliases: endpoints use the background token as text (inverts
@@ -909,6 +975,13 @@ button {
   --rdp-accent-background-color: var(--color-surface-hover);
   --rdp-range_start-color: var(--color-background);
   --rdp-range_end-color: var(--color-background);
+
+  /* Values the single-date rule above would otherwise carry into this
+     calendar too (its wrapper has that scope class): this editor keeps
+     the range-state marks it was themed with - today's numeral follows
+     the accent, the range endpoints keep the accent border. */
+  --rdp-today-color: var(--rdp-accent-color);
+  --rdp-selected-border: 2px solid var(--rdp-accent-color);
 
   /* Compact geometry (the .rdp-inline intent, restated where it can
      actually win): 32px day buttons, square-ish corners, compact nav. */
