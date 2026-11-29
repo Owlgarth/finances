@@ -18,6 +18,7 @@ import { useIsTouch } from '../hooks/useBreakpoint'
 import { usePermissions } from '../hooks/usePermissions'
 import { getApiErrorMessage } from '../utils/errors'
 import { formatPeriodName } from '../utils/format'
+import { todayIsoDate, toIsoDate } from '../utils/dates'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 import Select from '../components/common/Select'
 import DatePicker from '../components/DatePicker'
@@ -35,13 +36,13 @@ const CADENCE_OPTIONS = [
 // Default custom-period window: today through today + 29 days (a 30-day
 // window), pre-named with formatPeriodName exactly as date changes re-name
 // it. Reused by the state initializers and handleClose so a reopened modal
-// always shows fresh defaults. UTC-based toISOString, matching the
-// anchor-date initializer's existing semantics.
+// always shows fresh defaults. Both dates are local calendar dates, the same
+// "today" the anchor-date initializer uses.
 function initialCustomPeriod(): { start: string; end: string; name: string } {
-  const start = new Date().toISOString().slice(0, 10)
+  const start = todayIsoDate()
   const end = new Date()
   end.setDate(end.getDate() + 29)
-  const endIso = end.toISOString().slice(0, 10)
+  const endIso = toIsoDate(end)
   return { start, end: endIso, name: formatPeriodName(start, endIso) }
 }
 
@@ -62,7 +63,7 @@ function CreateBudgetModal({ open, onClose, onManageCurrencies }: { open: boolea
   const [name, setName] = useState('')
   const [cadence, setCadence] = useState<Cadence>('monthly')
   const [weeks, setWeeks] = useState('2')
-  const [anchor, setAnchor] = useState(() => new Date().toISOString().slice(0, 10))
+  const [anchor, setAnchor] = useState(() => todayIsoDate())
   // Lazy initializers run once (this modal stays mounted while the page is
   // up); handleClose regenerates everything on close.
   const [customStart, setCustomStart] = useState(() => initialCustomPeriod().start)
@@ -95,7 +96,7 @@ function CreateBudgetModal({ open, onClose, onManageCurrencies }: { open: boolea
     setName('')
     setCadence('monthly')
     setWeeks('2')
-    setAnchor(new Date().toISOString().slice(0, 10))
+    setAnchor(todayIsoDate())
     const initial = initialCustomPeriod()
     setCustomStart(initial.start)
     setCustomEnd(initial.end)

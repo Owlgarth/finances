@@ -7,6 +7,7 @@ import type { Account, Transfer } from '../types'
 import { useAccounts } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput, parseAmountNumber } from '../utils/amountInput'
+import { todayIsoDate } from '../utils/dates'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
 
 const LAST_PAIR_KEY = 'owlgarth-last-transfer-pair'
@@ -111,7 +112,7 @@ export function useTransferForm({
   const [toId, setToId] = useState<number | null>(null)
   const [fromAmount, setFromAmountState] = useState('')
   const [toAmount, setToAmount] = useState('')
-  const [date, setDateState] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDateState] = useState(todayIsoDate())
   const [description, setDescription] = useState('')
 
   // Session tracker for the render-adjust below: the open flip, or a
@@ -177,7 +178,7 @@ export function useTransferForm({
       setDescription(repeatFrom.description)
       setFromAmount('')
       setToAmount('')
-      setDate(new Date().toISOString().slice(0, 10))
+      setDate(todayIsoDate())
     } else {
       const dv = draft?.values ?? null
       const pair = deriveDefaultPair(accounts)
@@ -188,7 +189,7 @@ export function useTransferForm({
       setFromAmount(dv?.amount !== undefined ? dv.amount : '')
       setToAmount(dv?.transferToAmount ?? '')
       setDescription(dv?.transferDescription ?? '')
-      setDate(dv?.date !== undefined ? dv.date : new Date().toISOString().slice(0, 10))
+      setDate(dv?.date !== undefined ? dv.date : todayIsoDate())
     }
   }
 

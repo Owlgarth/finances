@@ -8,6 +8,7 @@ import type { Account } from '../../types'
 import { getApiErrorMessage } from '../../utils/errors'
 import { normalizeAmountInput } from '../../utils/amountInput'
 import { formatAmount, subtractAmounts } from '../../utils/format'
+import { todayIsoDate } from '../../utils/dates'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
@@ -44,7 +45,7 @@ export default function SetBalanceModal({ open, onClose, account }: Props) {
   const mutation = useMutation({
     mutationFn: () =>
       transactionsApi.create({
-        date: new Date().toISOString().slice(0, 10),
+        date: todayIsoDate(),
         description: 'Balance adjustment',
         type: 'adjustment',
         amount: delta!,

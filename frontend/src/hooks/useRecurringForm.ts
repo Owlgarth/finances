@@ -7,6 +7,7 @@ import type { PlannedTransaction, RecurringTransaction } from '../types'
 import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency, useWorkspaceCategories } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
+import { todayIsoDate } from '../utils/dates'
 import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
@@ -97,7 +98,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   // and validated at submit, exactly like the amount field.
   const [intervalCount, setIntervalCount] = useState('1')
   const [upfrontCount, setUpfrontCount] = useState('1')
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10))
+  const [startDate, setStartDate] = useState(todayIsoDate())
   // '' = no end date (submits null).
   const [endDate, setEndDate] = useState('')
   // Materialize-all exists only while an end date is set: the Switch row
@@ -197,7 +198,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       setCategoryId(null)
       setIntervalKind('monthly')
       setIntervalCount('1')
-      setStartDate(new Date().toISOString().slice(0, 10))
+      setStartDate(todayIsoDate())
       setUpfrontCount('1')
       setMaterializeAll(false)
       setEndDate('')

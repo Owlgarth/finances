@@ -12,6 +12,15 @@ export function toIsoDate(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
+/** Today's local calendar date as YYYY-MM-DD - what a person means by "today"
+    on this device. Every form default, export file name and current-period
+    lookup asks this one function, so none of them falls back to the UTC day,
+    which is still yesterday's date for the first hours after local midnight
+    in every timezone ahead of UTC. */
+export function todayIsoDate(): string {
+  return toIsoDate(new Date())
+}
+
 /** First-to-last day of a month; out-of-range months roll over (Date math). */
 export function monthRange(year: number, month: number): { from: string; to: string } {
   return {

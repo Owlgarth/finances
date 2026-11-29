@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useListboxPanel } from '../../hooks/useListboxPanel'
 import { displayPeriodName, formatPeriodRange } from '../../utils/format'
+import { todayIsoDate } from '../../utils/dates'
 import type { Period } from '../../types'
 import BottomSheet from '../common/BottomSheet'
 import { listboxTriggerBaseClass } from '../common/listboxParts'
@@ -336,9 +337,9 @@ export default function PeriodPicker({
     closePanel(true)
   }
 
-  // Page idiom (BudgetDetailPage lines 170-172): UTC ISO date string compared
-  // against the periods' ISO date strings.
-  const todayIso = new Date().toISOString().slice(0, 10)
+  // Page idiom (BudgetDetailPage): today's local ISO date, compared against
+  // the periods' ISO date strings.
+  const todayIso = todayIsoDate()
 
   // Group by start year IN LIST ORDER (newest first - the page already
   // sorted allPeriods by start_date desc, so years are monotonically

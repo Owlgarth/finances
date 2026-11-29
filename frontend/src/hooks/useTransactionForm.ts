@@ -14,6 +14,7 @@ import { invalidateReceipts } from './useReceipts'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
+import { todayIsoDate } from '../utils/dates'
 import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
@@ -195,7 +196,7 @@ export function useTransactionForm({
   const defaultBudgetId =
     budgets.length === 1 ? budgets[0].id : (budgets.find((b) => b.id === workspace?.default_budget_id)?.id ?? null)
 
-  const [date, setDateState] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDateState] = useState(todayIsoDate())
   const [description, setDescriptionState] = useState('')
   const [type, setType] = useState<TransactionType>('expense')
   const [amount, setAmountState] = useState('')
@@ -333,7 +334,7 @@ export function useTransactionForm({
     setLastAmountHint(null)
     // Copy mode prefills like edit, except the date: always today (D4).
     if (source) {
-      setDate(transaction ? source.date : new Date().toISOString().slice(0, 10))
+      setDate(transaction ? source.date : todayIsoDate())
       setDescription(source.description)
       setNote(source.note ?? '')
       setType(source.type)
@@ -367,7 +368,7 @@ export function useTransactionForm({
       setIdempotencyKey(transaction ? null : crypto.randomUUID())
     } else {
       const dv = draft?.values ?? null
-      setDate(dv?.date !== undefined ? dv.date : new Date().toISOString().slice(0, 10))
+      setDate(dv?.date !== undefined ? dv.date : todayIsoDate())
       setDescription(dv?.description ?? '')
       setNote(dv?.note ?? '')
       // Caller seeds win over the draft (?type=), the draft wins over the

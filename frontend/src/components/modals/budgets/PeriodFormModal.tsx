@@ -7,6 +7,7 @@ import DatePicker from '../../DatePicker'
 import { budgetsApi } from '../../../api/client'
 import type { Period } from '../../../types'
 import { formatPeriodName } from '../../../utils/format'
+import { todayIsoDate } from '../../../utils/dates'
 import { getApiErrorMessage } from '../../../utils/errors'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../../common/formStyles'
 
@@ -43,10 +44,10 @@ export default function PeriodFormModal({ mode, budgetId, period, onClose }: Pro
   // open session, so these re-run every time and state can never leak across
   // sessions — and the react-hooks/set-state-in-effect budget stays frozen.
   const [start, setStart] = useState(() =>
-    isEdit ? period!.start_date : new Date().toISOString().slice(0, 10),
+    isEdit ? period!.start_date : todayIsoDate(),
   )
   const [end, setEnd] = useState(() =>
-    isEdit ? period!.end_date : plusDaysIso(new Date().toISOString().slice(0, 10), 29),
+    isEdit ? period!.end_date : plusDaysIso(todayIsoDate(), 29),
   )
   const [name, setName] = useState(() => (isEdit ? period!.name : formatPeriodName(start, end)))
   // Name is derived from the dates until the user edits it manually.

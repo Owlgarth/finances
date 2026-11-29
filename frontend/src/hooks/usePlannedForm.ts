@@ -7,6 +7,7 @@ import type { PlannedTransaction } from '../types'
 import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency, useWorkspaceCategories } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
+import { todayIsoDate } from '../utils/dates'
 import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
@@ -170,7 +171,7 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
   const [accountId, setAccountId] = useState<number | null>(null)
   const [currencyCode, setCurrencyCode] = useState<string | null>(null)
   const [categoryId, setCategoryId] = useState<number | null>(null)
-  const [plannedDate, setPlannedDate] = useState(new Date().toISOString().slice(0, 10))
+  const [plannedDate, setPlannedDate] = useState(todayIsoDate())
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
 
   // Session tracker for the render-adjust below: the open flip or a
@@ -212,7 +213,7 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
       setCurrencyCode(copyFrom.currency_code)
       setCategoryId(copyFrom.category_id)
       // A copy is a new item starting today, never the source's date.
-      setPlannedDate(new Date().toISOString().slice(0, 10))
+      setPlannedDate(todayIsoDate())
       // A copy IS a create, so it carries a key - a double-click or
       // network-blip replay returns the original 201 instead of a duplicate.
       setIdempotencyKey(crypto.randomUUID())
@@ -226,7 +227,7 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
       setAccountId(accounts.length === 1 ? accounts[0].id : null)
       setCurrencyCode(accounts.length === 1 ? accounts[0].currency_code : (currencies[0]?.code ?? null))
       setCategoryId(null)
-      setPlannedDate(new Date().toISOString().slice(0, 10))
+      setPlannedDate(todayIsoDate())
       // Fresh key per session. Persists across submit retries within the
       // session - a double-click or network-blip replay returns the
       // original 201 instead of a duplicate.

@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { runBlobExport } from '../utils/blobExport'
+import { todayIsoDate } from '../utils/dates'
 import EditProfileForm from '../components/profile/EditProfileForm'
 import ChangePasswordForm from '../components/profile/ChangePasswordForm'
 import PreferencesForm from '../components/profile/PreferencesForm'
@@ -40,7 +41,7 @@ export default function ProfilePage() {
     // No loadingMessage: this export shipped without a loading toast and
     // keeps that behavior; runBlobExport never throws.
     await runBlobExport(() => authApi.exportData(), {
-      filename: `owlgarth_finances_data_export_${new Date().toISOString().slice(0, 10)}.json`,
+      filename: `owlgarth_finances_data_export_${todayIsoDate()}.json`,
       successMessage: t('profilePage.exportSuccess'),
       errorMessage: t('profilePage.exportFailed'),
     })

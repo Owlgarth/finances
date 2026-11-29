@@ -13,7 +13,7 @@ import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWo
 import { useActivityScope } from '../hooks/useActivityScope'
 import { useTransferForm } from '../hooks/useTransferForm'
 import { formatAmount } from '../utils/format'
-import { isCalendarMonth, shiftMonth } from '../utils/dates'
+import { isCalendarMonth, shiftMonth, todayIsoDate } from '../utils/dates'
 import { getApiErrorMessage } from '../utils/errors'
 import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
 import { createUpdateParams, intParam, useStalePageReset } from '../utils/params'
@@ -723,7 +723,7 @@ function TransferCreatePanel({ onClose }: { onClose: () => void }) {
   // Lifted amount/date rows, the /new shared seam: the hook's internal
   // state tracks the lifted values continuously through the override.
   const [sharedAmount, setSharedAmount] = useState('')
-  const [sharedDate, setSharedDate] = useState(new Date().toISOString().slice(0, 10))
+  const [sharedDate, setSharedDate] = useState(todayIsoDate())
   const shared = { amount: sharedAmount, onAmountChange: setSharedAmount, date: sharedDate, onDateChange: setSharedDate }
   // validationToasts: false - field errors render inline; save toasts stay.
   const form = useTransferForm({ open: true, validationToasts: false, shared })
