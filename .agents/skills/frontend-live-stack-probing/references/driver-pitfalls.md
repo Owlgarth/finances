@@ -72,6 +72,15 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   under a probe click, and a document-wide finder for a confirm control hits a
   same-labeled sibling while focus moves - reading as "the chip did not clear". Scope
   such clicks to the open region's subtree.
+- A click driven IN-PAGE (evaluate context, no coordinates) dispatches the full
+  pointer+mouse sequence, never a bare `el.click()`: `pointerdown`, `mousedown`,
+  `pointerup`, `mouseup`, then a real `click()`, each event
+  `{ bubbles: true, cancelable: true, view: window, clientX/clientY }` at the rect's
+  center. A bare `el.click()` is eaten by a still-armed outside-click closer that stops
+  the click's propagation - the overlay never opens and the probe burns its budget on a
+  product bug that does not exist (a real tap disarms the closer first with its
+  pointerdown; the full sequence disarms it the same way, which is also how it reaches
+  React handlers on this stack where the bare dispatch did not).
 - Real coordinate clicks need the layout SETTLED first: a click issued while the page is
   still moving (right after `scrollIntoView`, mid-commit on a busy tree) dies between
   pointerdown and mouseup and reads exactly like a product bug. Below-fold targets (a
@@ -119,7 +128,15 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   after EVERY viewport change in a drive loop, or later steps run un-emulated while the
   harness believes otherwise. And headless Chrome reports `(hover: none)` natively
   regardless of emulation - hover-cascade claims (hover vs zebra specificity) are proven
-  from served-sheet rule order, never from an emulated hover match.
+  from served-sheet rule order, never from an emulated hover match. Capturing a
+  hover-gated state (row action icons, hover toolbars) is the other need, and it has one
+  working route: launch Chrome with
+  `--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4`,
+  after which `(hover: hover)` matches and hover variants fire on a real mouse move. The
+  flag is browser-wide, so a run that also emulates touch keeps the touch cells in the
+  default-args browser and switches `page` to a second flagged browser for the
+  pointer-fine cells - the two concerns are independent (`useIsTouch()` keys on
+  `(pointer: coarse)`, which the flagged browser no longer matches).
 - Stale rects while an ENTRANCE animation runs: an element rect captured while a sheet is
   still animating in reads a mid-flight position and poisons every coordinate derived from
   it - wait for the entrance to finish (or a settle beat) before reading coordinates (the
