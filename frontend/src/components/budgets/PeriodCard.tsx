@@ -3,6 +3,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { usePermissions } from '../../hooks/usePermissions'
 import { displayPeriodName, formatPeriodRange } from '../../utils/format'
+import { todayIsoDate } from '../../utils/dates'
 import type { Period } from '../../types'
 
 /** Temporal classification of a period against today - byte-equivalent copy
@@ -62,9 +63,9 @@ interface PeriodCardProps {
 export default function PeriodCard({ period, budgetId, onEdit, onDelete }: PeriodCardProps) {
   const { t } = useTranslation('budgets')
   const { canManageAccounts } = usePermissions()
-  // Page idiom (PeriodPicker line 257 / BudgetDetailPage line 245): UTC ISO
-  // date string computed per render, compared against the period's ISO dates.
-  const todayIso = new Date().toISOString().slice(0, 10)
+  // Page idiom (PeriodPicker, BudgetDetailPage): today's local ISO date,
+  // computed per render and compared against the period's ISO dates.
+  const todayIso = todayIsoDate()
   const temporal = temporalOf(period, todayIso)
   // Custom periods are admin-manageable; auto-created ones are immutable history.
   const canManagePeriod = period.is_custom && canManageAccounts

@@ -9,12 +9,15 @@ import type {
   Transaction,
   TransactionType,
 } from '../types'
-import { useAccounts, useBudgets, useEnabledCurrencies } from './useDomain'
+import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency } from './useDomain'
 import { invalidateReceipts } from './useReceipts'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
+import { todayIsoDate } from '../utils/dates'
+import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT } from '../utils/accountSelect'
+import { NO_CATEGORY } from '../utils/categorySelect'
 import { rowsToItems } from '../utils/transactionItems'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
 import { currencyLabel } from '../utils/currencies'
@@ -187,11 +190,13 @@ export function useTransactionForm({
   const { data: accounts = [] } = useAccounts(false)
   const { data: budgets = [] } = useBudgets(false)
   const { data: currencies = [] } = useEnabledCurrencies()
+  const balances = useCurrentBalances()
+  const multiCurrency = useMultiCurrency()
 
   const defaultBudgetId =
     budgets.length === 1 ? budgets[0].id : (budgets.find((b) => b.id === workspace?.default_budget_id)?.id ?? null)
 
-  const [date, setDateState] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDateState] = useState(todayIsoDate())
   const [description, setDescriptionState] = useState('')
   const [type, setType] = useState<TransactionType>('expense')
   const [amount, setAmountState] = useState('')
@@ -329,7 +334,7 @@ export function useTransactionForm({
     setLastAmountHint(null)
     // Copy mode prefills like edit, except the date: always today (D4).
     if (source) {
-      setDate(transaction ? source.date : new Date().toISOString().slice(0, 10))
+      setDate(transaction ? source.date : todayIsoDate())
       setDescription(source.description)
       setNote(source.note ?? '')
       setType(source.type)
@@ -363,7 +368,7 @@ export function useTransactionForm({
       setIdempotencyKey(transaction ? null : crypto.randomUUID())
     } else {
       const dv = draft?.values ?? null
-      setDate(dv?.date !== undefined ? dv.date : new Date().toISOString().slice(0, 10))
+      setDate(dv?.date !== undefined ? dv.date : todayIsoDate())
       setDescription(dv?.description ?? '')
       setNote(dv?.note ?? '')
       // Caller seeds win over the draft (?type=), the draft wins over the
@@ -725,9 +730,23 @@ export function useTransactionForm({
     setResetCount((n) => n + 1)
   }
 
-  const accountOptions = accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` }))
+  const accountOptions = accounts.map((a) => ({
+    value: a.id,
+    label: `${a.name} (${a.currency_code})`,
+    secondary: balanceSecondary(balances.get(a.id), multiCurrency),
+  }))
   const budgetOptions = budgets.map((b) => ({ value: b.id, label: b.name }))
   const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name }))
+  // The transaction's own picker lists "Uncategorized" as a real first
+  // option. The plain list above stays sentinel-free: the items editor
+  // prepends its own inherit row (value 0) to it, and the receipt check
+  // reads its values as the set of categories a remainder may take - a
+  // second 0 in that list would light two rows at once and read as a
+  // category.
+  const transactionCategoryOptions = [
+    { value: NO_CATEGORY, label: t('form.uncategorized') },
+    ...categoryOptions,
+  ]
   // Adjustments must book to an account (an account-less adjustment moves no
   // balance), so the sentinel disappears from the option list for them; a
   // stale null accountId then simply shows the placeholder.
@@ -749,7 +768,7 @@ export function useTransactionForm({
     { value: NO_ADJUSTMENT, label: t('form.noAdjustment') },
     ...accounts
       .filter((a) => originalCurrencyCode != null && a.currency_code.toUpperCase() === originalCurrencyCode.toUpperCase())
-      .map((a) => ({ value: a.id, label: a.name })),
+      .map((a) => ({ value: a.id, label: a.name, secondary: balanceSecondary(balances.get(a.id), multiCurrency) })),
   ]
 
   // ---- Draft writes ----
@@ -951,7 +970,7 @@ export function useTransactionForm({
     handleAccountChange, handleOriginalCurrencyChange, handleAdjustmentAccountChange,
     handleDescriptionKeyDown,
     // Derived option lists
-    accountOptions, budgetOptions, categoryOptions, accountSelectOptions,
+    accountOptions, budgetOptions, categoryOptions, transactionCategoryOptions, accountSelectOptions,
     currencyOptions, otherCurrencyOptions, adjustmentAccountOptions,
     // Autocomplete derivations
     suggestions, showSuggestions,

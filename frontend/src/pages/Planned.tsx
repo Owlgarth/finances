@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Ban, CalendarClock, Copy, Download, Loader2, Pause, Play, Plus, Pencil, Repeat, SlidersHorizontal, Trash2, CheckCircle } from 'lucide-react'
@@ -14,7 +14,7 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
-import { formatAmount, formatMonthYear } from '../utils/format'
+import { formatAmount, formatFullDate, formatMonthYear } from '../utils/format'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
@@ -1556,7 +1556,29 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
       <ConfirmDialog
         isOpen={!!deleting}
         title={t('deleteDialog.title')}
-        message={t('deleteDialog.message', { name: deleting?.name })}
+        message={
+          deleting ? (
+            <>
+              <Trans
+                ns="planned"
+                i18nKey="deleteDialog.message"
+                values={{
+                  name: deleting.name,
+                  amount: `${formatAmount(deleting.amount)} ${deleting.currency_code}`,
+                  date: formatFullDate(deleting.planned_date),
+                }}
+                components={{
+                  amount: <span className="font-mono tabular-nums" />,
+                  date: <span className="font-mono tabular-nums" />,
+                }}
+              />
+              {/* A done item receives its transaction link from a background
+                  task, so the link, not the status, says a transaction exists
+                  and stays. */}
+              {deleting.transaction_id != null && ` ${t('deleteDialog.paidNote')}`}
+            </>
+          ) : undefined
+        }
         isPending={deleteMutation.isPending}
         onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
         onCancel={() => setDeleting(null)}

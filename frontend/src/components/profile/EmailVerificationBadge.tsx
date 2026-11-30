@@ -35,7 +35,7 @@ export default function EmailVerificationBadge({ verified, email }: Props) {
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm">
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
       <span className="inline-flex items-center gap-1.5 text-warning-text">
         <AlertTriangle size={14} className="text-warning" />
         {t('emailBadge.notVerified')}
@@ -44,7 +44,7 @@ export default function EmailVerificationBadge({ verified, email }: Props) {
         type="button"
         onClick={handleResend}
         disabled={isResending}
-        className="text-primary hover:text-primary-hover text-xs font-medium disabled:opacity-50"
+        className="text-primary hover:text-primary-hover text-xs font-medium disabled:opacity-50 touch-hit"
       >
         {isResending ? t('emailBadge.sending') : t('emailBadge.resend')}
       </button>

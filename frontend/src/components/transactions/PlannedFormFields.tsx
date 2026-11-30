@@ -8,6 +8,7 @@ import { useIsTouch } from '../../hooks/useBreakpoint'
 import { usePlannedFieldOptions, usePlannedForm } from '../../hooks/usePlannedForm'
 import { useButtonBlurGuard } from '../../hooks/useButtonBlurGuard'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
+import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { inputClass, labelClass } from '../common/formStyles'
 
 interface Props {
@@ -140,8 +141,8 @@ export default function PlannedFormFields({ form }: Props) {
           <label htmlFor="planned-category" className={labelClass}>{t('form.categoryLabel')}</label>
           <Select
             id="planned-category"
-            value={form.categoryId}
-            onChange={form.setCategoryId}
+            value={form.categoryId ?? NO_CATEGORY}
+            onChange={(v) => form.setCategoryId(resolveCategoryId(v))}
             options={categoryOptions}
             placeholder={t('form.uncategorized')}
             aria-label={t('form.categoryAria')}

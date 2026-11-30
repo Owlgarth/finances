@@ -63,7 +63,8 @@
   "deleteFailed": "Nie udało się usunąć",
   "deleteDialog": {
     "title": "Usuń planowaną transakcję",
-    "message": "Usunąć „{{name}}”?"
+    "message": "Usunąć „{{name}}”? <amount>{{amount}}</amount> w dniu <date>{{date}}</date>.",
+    "paidNote": "Utworzona przez niego transakcja zostaje."
   },
   "skipDialog": {
     "title": "Pominąć tę planowaną transakcję?",

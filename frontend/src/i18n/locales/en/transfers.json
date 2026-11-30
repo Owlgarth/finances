@@ -25,7 +25,6 @@
   },
   "toast": {
     "deleted": "Transfer deleted",
-    "undo": "Undo",
     "deleteRejected": "Could not delete - the transfer is back in the list",
     "updated": "Transfer updated",
     "recorded": "Transfer recorded",

@@ -60,6 +60,11 @@ export default function BudgetWidget() {
   const attention = useMemo(() => attentionRows(summary?.items ?? []), [summary])
   const totals = Object.entries(summary?.totals ?? {})
 
+  // A period has a plan only when some category carries a planned amount
+  // above zero: the summary also lists categories with spending but no plan,
+  // and a row planned at zero is no plan either.
+  const hasPlan = summary?.items.some((i) => (parseAmountNumber(i.planned) ?? 0) > 0) ?? false
+
   // Pace tick for the current period; "today" is the local calendar date.
   const paceElapsed = currentPeriod != null ? elapsedShare(currentPeriod) : null
 
@@ -88,6 +93,14 @@ export default function BudgetWidget() {
         </div>
       ) : budget.cadence === 'custom' ? (
         <p className="text-sm text-text-muted">{t('budget.customCadence')}</p>
+      ) : !hasPlan ? (
+        <div className="space-y-3">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{currentPeriod && displayPeriodName(currentPeriod)}</p>
+          <div className="text-sm space-y-1">
+            <p className="text-text-muted">{t('budget.noPlan')}</p>
+            <Link to={`/budgets/${budget.id}`} className="text-primary hover:text-primary-hover touch-hit">{t('budget.noPlanAction')}</Link>
+          </div>
+        </div>
       ) : (
         <div className="space-y-3">
           <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{currentPeriod && displayPeriodName(currentPeriod)}</p>

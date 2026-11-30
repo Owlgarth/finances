@@ -16,6 +16,7 @@ import { monthRange, toIsoDate } from '../utils/dates'
 import ActionSheet, { type ActionSheetAction } from '../components/common/ActionSheet'
 import ArchivedBadge from '../components/common/ArchivedBadge'
 import ConfirmDialog from '../components/common/ConfirmDialog'
+import UndoToast from '../components/common/UndoToast'
 import { controlHeightClass, secondaryButtonClass } from '../components/common/formStyles'
 import { listboxPanelClass } from '../components/common/listboxParts'
 import PageHeader from '../components/layout/PageHeader'
@@ -155,11 +156,35 @@ export default function AccountPage() {
   // returns to the list (replace keeps the dead URL out of Back's path -
   // TransactionRecordPage precedent).
   const archiveMutation = useMutation({
-    mutationFn: ({ id, archived }: { id: number; archived: boolean }) => accountsApi.setArchive(id, archived),
-    onSuccess: (_data, { archived }) => {
+    mutationFn: ({ id, archived }: { id: number; archived: boolean; undo?: boolean }) => accountsApi.setArchive(id, archived),
+    onSuccess: (_data, { id, archived, undo }) => {
       queryClient.invalidateQueries({ queryKey: ['accounts'] })
       queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      toast.success(archived ? t('accountPage.toast.archived') : t('accountPage.toast.unarchived'))
+      if (archived) {
+        // The archive is already stored, so Undo sends the reverse request
+        // instead of cancelling one. The toast is dismissed at the tap: the
+        // button cannot fire twice, and a failed request then leaves only
+        // its error toast. Five seconds is the delete window's length
+        // (hooks/useDeferredDelete.tsx); past it the toast is gone and the
+        // archive stands. The toast id derives from the row (the idiom of
+        // components/receipts/ReceiptReadyNotice.tsx): the compiler lint
+        // rejects a closure that reads the const it is born inside.
+        const toastId = `account-archived-${id}`
+        toast.success(
+          <UndoToast
+            message={t('accountPage.toast.archived')}
+            onUndo={() => {
+              toast.dismiss(toastId)
+              archiveMutation.mutate({ id, archived: false, undo: true })
+            }}
+          />,
+          { duration: 5000, id: toastId },
+        )
+        return
+      }
+      // After an Undo the record returning is feedback enough; an Unarchive
+      // from the menu still says so.
+      if (!undo) toast.success(t('accountPage.toast.unarchived'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('toast.archiveFailed'))),
   })

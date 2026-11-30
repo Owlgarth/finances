@@ -27,7 +27,6 @@
   },
   "toast": {
     "deleted": "Przelew usunięty",
-    "undo": "Cofnij",
     "deleteRejected": "Nie udało się usunąć - przelew wrócił na listę",
     "updated": "Przelew zaktualizowany",
     "recorded": "Przelew zarejestrowany",

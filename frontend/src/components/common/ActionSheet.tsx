@@ -28,13 +28,20 @@ interface ActionSheetProps {
 export default function ActionSheet({ open, onClose, title, actions }: ActionSheetProps) {
   const { t } = useTranslation('common')
   return (
-    <BottomSheet open={open} onClose={onClose} aria-label={title ?? t('actionSheet.defaultLabel')}>
-      {title && (
-        <div className="px-4 pt-1 pb-2 text-[11px] font-medium uppercase tracking-wider text-text-muted truncate">
-          {title}
-        </div>
-      )}
-
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      aria-label={title ?? t('actionSheet.defaultLabel')}
+      // The context line is pinned in the sheet's header band; the band holds
+      // the title only, the Close row stays the last row of the sheet.
+      header={
+        title ? (
+          <div className="px-4 pt-1 pb-2 text-[11px] font-medium uppercase tracking-wider text-text-muted truncate">
+            {title}
+          </div>
+        ) : undefined
+      }
+    >
       <div className="border-t border-border divide-y divide-border">
         {actions.map((action, i) => (
           <button
@@ -60,7 +67,7 @@ export default function ActionSheet({ open, onClose, title, actions }: ActionShe
         onClick={onClose}
         className="w-full min-h-[44px] px-4 text-sm font-medium text-text-muted border-t border-border transition-colors active:bg-surface-hover"
       >
-        {t('actionSheet.cancel')}
+        {t('actionSheet.close')}
       </button>
     </BottomSheet>
   )

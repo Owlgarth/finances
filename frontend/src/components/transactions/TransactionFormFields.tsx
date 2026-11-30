@@ -13,6 +13,7 @@ import { listboxPanelClass } from '../common/listboxParts'
 import { controlHeightClass, inputClass, labelClass } from '../common/formStyles'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
+import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { NO_ADJUSTMENT, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import { formatAmount } from '../../utils/format'
 
@@ -444,13 +445,12 @@ export default function TransactionFormFields({
               <label className={labelClass}>{t('form.categoryLabel')}</label>
               {categoryControl ?? (
                 <Select
-                  value={form.categoryId}
+                  value={form.categoryId ?? NO_CATEGORY}
                   onChange={(v) => {
                     form.markPrefillTouched('category')
-                    form.setCategoryId(v)
+                    form.setCategoryId(resolveCategoryId(v))
                   }}
-                  options={form.categoryOptions}
-                  placeholder={t('form.uncategorized')}
+                  options={form.transactionCategoryOptions}
                   aria-label={t('form.categoryAria')}
                   disabled={!form.budgetId}
                   className="w-full"

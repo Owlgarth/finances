@@ -1,5 +1,7 @@
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { accountsApi, budgetsApi, currenciesApi, plannedTransactionsApi, recurringTransactionsApi, transactionsApi } from '../api/client'
+import { accountsApi, budgetsApi, currenciesApi, plannedTransactionsApi, recurringTransactionsApi, reportsApi, transactionsApi } from '../api/client'
+import type { AccountBalanceRow } from '../types'
 
 // List hooks set refetchOnWindowFocus: 'always': each tab keeps its own
 // query cache, so a mutation in another tab (or device) can't invalidate
@@ -88,6 +90,25 @@ export function usePlannedTransaction(id: number | null) {
       return item && item.status === 'done' && item.transaction_id === null && query.state.dataUpdateCount < 20 ? 1500 : false
     },
   })
+}
+
+/** Current balance per active account, keyed by account id - the cache entry
+ *  the dashboard, the sidebar and the record pages already read, so every
+ *  ['current-balances'] invalidation (a saved transaction or transfer, a set
+ *  balance, a delete with Undo) refreshes the pickers too. Empty until the
+ *  first response: a reader finds no entry and shows no value. Archived
+ *  accounts are not in the report; a stored record that still names one
+ *  finds no entry either. No focus-refetch override: the entry is shared with
+ *  queries that keep the app defaults. */
+export function useCurrentBalances(): Map<number, AccountBalanceRow> {
+  const { data } = useQuery({
+    queryKey: ['current-balances', false],
+    queryFn: () => reportsApi.currentBalances(false),
+  })
+  return useMemo(
+    () => new Map((data?.accounts ?? []).map((row) => [row.account_id, row] as const)),
+    [data],
+  )
 }
 
 /** True when the workspace has more than one enabled currency (drives currency UI). */

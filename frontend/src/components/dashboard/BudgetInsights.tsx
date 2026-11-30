@@ -157,7 +157,13 @@ function CategoryBars({ items, currency, loading }: { items: BudgetSummaryItem[]
 
   if (rows.length === 0) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noCategoriesWithData')}</p>
 
-  const max = niceMax(Math.max(...rows.map((r) => Math.max(r.planned, r.actual))))
+  // Every row at zero: the scale would floor at 1 and draw an axis of
+  // fractions with no bar to read against it. The test mirrors niceMax's
+  // own floor, so the sentence and the floor cannot disagree.
+  const peak = Math.max(...rows.map((r) => Math.max(r.planned, r.actual)))
+  if (peak <= 0) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noFigures')}</p>
+
+  const max = niceMax(peak)
 
   return (
     <div ref={containerRef} className="relative space-y-2.5">
@@ -330,7 +336,12 @@ function PeriodColumns({ periods, currency, currentPeriodId, cadence, loading }:
 
   if (columns.length === 0) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noPeriodsYet')}</p>
 
-  const max = niceMax(Math.max(...columns.map((column) => Math.max(figures(column).planned, figures(column).actual)), 1))
+  // Every column at zero (a gap carries nothing): the floored scale would
+  // draw an axis of fractions with no bar to read against it.
+  const peak = Math.max(...columns.map((column) => Math.max(figures(column).planned, figures(column).actual)))
+  if (peak <= 0) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noFigures')}</p>
+
+  const max = niceMax(Math.max(peak, 1))
   const ticks = [1, 2, 3, 4].map((i) => (max / 4) * i)
   const PLOT_H = 150
 

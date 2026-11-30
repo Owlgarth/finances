@@ -41,11 +41,17 @@ export default function Modal({
   // Desktop-only wiring — BottomSheet runs its own useOverlay on mobile.
   const panelRef = useOverlay(open && !isMobile, onClose)
 
-  // Header row: title left, labeled Close right, always rendered.
+  // Header row: title left, labeled Close right, always rendered. The row is
+  // centred so the Close label lines up with a single-line title (its touch
+  // height floor is 44px); a long title clamps at two lines so it cannot pin
+  // three. The row's bottom margin is the title-to-content spacing on both
+  // viewports: desktop renders the row in the panel flow, mobile hands it to
+  // the sheet's pinned header band, where the margin keeps the band's hairline
+  // 16px under the title.
   const header = (
-    <div className="flex items-start justify-between gap-3 mb-4">
+    <div className="flex items-center justify-between gap-3 mb-4">
       {title ? (
-        <h2 className="text-base font-semibold text-text">{title}</h2>
+        <h2 className="line-clamp-2 text-base font-semibold text-text">{title}</h2>
       ) : (
         <span aria-hidden="true" />
       )}
@@ -60,13 +66,12 @@ export default function Modal({
     </div>
   )
 
-  // Mobile: same API, bottom-sheet presentation. The header
-  // row (with the labeled Close button) renders inside the sheet body, below
-  // the drag handle.
+  // Mobile: same API, bottom-sheet presentation. The header row (with the
+  // labeled Close button) is pinned in the sheet's header band, under the
+  // drag handle, so the title stays visible while the body scrolls.
   if (isMobile) {
     return (
-      <BottomSheet open={open} onClose={onClose} className={className} aria-label={title}>
-        {header}
+      <BottomSheet open={open} onClose={onClose} className={className} aria-label={title} header={header}>
         {children}
       </BottomSheet>
     )

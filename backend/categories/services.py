@@ -1,8 +1,9 @@
 """Business logic for the categories app (budget-scoped, persistent categories)."""
 
 from django.db import transaction as db_transaction
+from django.utils.translation import gettext as _
 
-from budgeting.models import CategoryBudget
+from budgeting.models import Budget, CategoryBudget
 from budgeting.services import BudgetService
 from categories.exceptions import CategoryDuplicateNameError, CategoryMergeSelfError, CategoryNotFoundError
 from categories.models import Category
@@ -18,7 +19,13 @@ class CategoryService:
         if exclude_id is not None:
             queryset = queryset.exclude(id=exclude_id)
         if queryset.exists():
-            raise CategoryDuplicateNameError()
+            # Only a clash needs the budget name, so the extra query stays inside this
+            # branch. Both callers have already proved the budget is the caller's
+            # (BudgetService.get on create, the category's own budget on rename).
+            budget_name = Budget.objects.filter(pk=budget_id).values_list('name', flat=True).first()
+            raise CategoryDuplicateNameError(
+                _('A category named “%(name)s” already exists in %(budget)s.') % {'name': name, 'budget': budget_name}
+            )
 
     @staticmethod
     def get(category_id: int, workspace_id: int) -> Category:

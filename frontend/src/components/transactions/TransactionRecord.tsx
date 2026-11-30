@@ -15,11 +15,12 @@ import TransactionAttachments from './TransactionAttachments'
 import TransactionItemsEditor from './TransactionItemsEditor'
 import { FieldEditorShell, Section } from './recordParts'
 import { budgetsApi, reportsApi } from '../../api/client'
-import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
+import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
 import { NO_ADJUSTMENT } from '../../hooks/useTransactionForm'
 import { useTransactionFieldSave, type TransactionFieldPatch } from '../../hooks/useTransactionFieldSave'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { Account, Budget, BudgetSummaryItem, Period, Transaction, TransactionType } from '../../types'
+import { balanceSecondary } from '../../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { normalizeAmountInput, parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
@@ -118,15 +119,12 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
   const budget = budgets.find((b) => b.id === budgetId) ?? null
   const [facetOpen, setFacetOpen] = useState(false)
 
-  // Balance for the Account row - the shared current-balances cache family
-  // (the Dashboard/Sidebar key), found by account id.
-  const { data: balances } = useQuery({
-    queryKey: ['current-balances', false],
-    queryFn: () => reportsApi.currentBalances(false),
-  })
+  // Balance for the Account row - the shared current-balances entry, found by
+  // account id.
+  const balances = useCurrentBalances()
   const balance =
     transaction.account_id != null
-      ? balances?.accounts.find((row) => row.account_id === transaction.account_id) ?? null
+      ? balances.get(transaction.account_id) ?? null
       : null
 
   // Period containing the transaction's date. The key carries the DATE so
@@ -158,7 +156,11 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
 
   // Option lists mirror the transaction form's derivations exactly.
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
-  const accountOptions = accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` }))
+  const accountOptions = accounts.map((a) => ({
+    value: a.id,
+    label: `${a.name} (${a.currency_code})`,
+    secondary: balanceSecondary(balances.get(a.id), multiCurrency),
+  }))
   // Adjustments must book to an account, so their picker has no sentinel.
   const accountSelectOptions = isAdjustment
     ? accountOptions
@@ -573,6 +575,8 @@ function FacetModal({ transaction, otherCurrencyOptions, accounts, onClose, save
   isSaving: boolean
 }) {
   const { t } = useTranslation('transactions')
+  const balances = useCurrentBalances()
+  const multiCurrency = useMultiCurrency()
   const [amount, setAmount] = useState(transaction.original_amount ?? '')
   const [currency, setCurrency] = useState<string | null>(
     transaction.original_currency_code ?? otherCurrencyOptions[0]?.value ?? null,
@@ -592,7 +596,7 @@ function FacetModal({ transaction, otherCurrencyOptions, accounts, onClose, save
     { value: NO_ADJUSTMENT, label: t('form.noAdjustment') },
     ...accounts
       .filter((a) => currency != null && a.currency_code.toUpperCase() === currency.toUpperCase())
-      .map((a) => ({ value: a.id, label: a.name })),
+      .map((a) => ({ value: a.id, label: a.name, secondary: balanceSecondary(balances.get(a.id), multiCurrency) })),
   ]
 
   async function persist(patch: TransactionFieldPatch) {

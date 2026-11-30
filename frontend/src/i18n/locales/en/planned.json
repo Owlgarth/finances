@@ -59,11 +59,12 @@
   "deleteFailed": "Failed to delete",
   "deleteDialog": {
     "title": "Delete planned transaction",
-    "message": "Delete \"{{name}}\"?"
+    "message": "Delete \u201c{{name}}\u201d? <amount>{{amount}}</amount> on <date>{{date}}</date>.",
+    "paidNote": "The transaction it created stays."
   },
   "skipDialog": {
     "title": "Skip this planned item?",
-    "message": "\"{{name}}\" moves to Skipped. You can restore it later.",
+    "message": "\u201c{{name}}\u201d moves to Skipped. You can restore it later.",
     "confirm": "Skip"
   },
   "paidToast": "Paid: {{name}}",
@@ -126,7 +127,7 @@
     "deleteFailed": "Failed to delete the recurring rule",
     "deleteDialog": {
       "title": "Delete recurring rule",
-      "message": "Delete \"{{name}}\"?",
+      "message": "Delete \u201c{{name}}\u201d?",
       "deletePending": "Also delete its {{count}} pending planned transactions"
     },
     "schedule": {

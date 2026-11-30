@@ -9,8 +9,7 @@
     "title": "Użytkownicy obszaru roboczego",
     "loadError": "Nie udało się wczytać użytkowników obszaru roboczego",
     "empty": "W tym obszarze roboczym nie ma jeszcze użytkowników.",
-    "addMember": "Dodaj użytkownika",
-    "changeMyPassword": "Zmień moje hasło"
+    "addMember": "Dodaj użytkownika"
   },
   "table": {
     "user": "Użytkownik",
@@ -26,13 +25,13 @@
   "row": {
     "editRole": "Edytuj rolę",
     "resetPassword": "Zresetuj hasło",
-    "reset2fa": "Zresetuj 2FA",
+    "reset2fa": "Wyłącz 2FA",
     "remove": "Usuń"
   },
   "sheet": {
     "editRole": "Edytuj rolę",
     "resetPassword": "Zresetuj hasło",
-    "reset2fa": "Zresetuj 2FA",
+    "reset2fa": "Wyłącz 2FA",
     "removeFromWorkspace": "Usuń z obszaru roboczego"
   },
   "toasts": {
@@ -44,19 +43,17 @@
     "removeFailed": "Nie udało się usunąć użytkownika",
     "passwordReset": "Hasło zostało pomyślnie zresetowane dla {{email}}",
     "passwordResetFailed": "Nie udało się zresetować hasła",
-    "twoFactorReset": "Uwierzytelnianie dwuskładnikowe zostało zresetowane",
-    "twoFactorResetFailed": "Nie udało się zresetować 2FA",
-    "ownPasswordChanged": "Twoje hasło zostało pomyślnie zmienione",
-    "ownPasswordChangeFailed": "Nie udało się zmienić hasła"
+    "twoFactorReset": "Wyłączono uwierzytelnianie dwuskładnikowe",
+    "twoFactorResetFailed": "Nie udało się wyłączyć 2FA"
   },
   "removeConfirm": {
     "title": "Usuwanie użytkownika",
     "message": "Czy na pewno chcesz usunąć „{{email}}” z tego obszaru roboczego? Ta osoba straci dostęp do wszystkich danych."
   },
   "reset2faConfirm": {
-    "title": "Resetowanie 2FA",
-    "message": "Zresetować uwierzytelnianie dwuskładnikowe dla {{name}}? Przy następnym logowaniu trzeba będzie ponownie skonfigurować 2FA.",
-    "confirm": "Zresetuj 2FA"
+    "title": "Wyłącz 2FA",
+    "message": "Wyłącz uwierzytelnianie dwuskładnikowe dla {{name}}? Ta osoba będzie musiała ponownie skonfigurować 2FA przy następnym logowaniu.",
+    "confirm": "Wyłącz 2FA"
   },
   "addModal": {
     "title": "Dodawanie użytkownika",
@@ -98,24 +95,5 @@
     "cancel": "Anuluj",
     "submitting": "Resetowanie...",
     "submit": "Zresetuj hasło"
-  },
-  "changeMyPasswordModal": {
-    "title": "Zmiana mojego hasła",
-    "intro": "Zaktualizuj hasło swojego konta",
-    "currentLabel": "Obecne hasło *",
-    "currentPlaceholder": "Wpisz obecne hasło",
-    "newLabel": "Nowe hasło *",
-    "newPlaceholder": "Wpisz nowe hasło",
-    "minLength": "Minimum 8 znaków",
-    "confirmLabel": "Potwierdź nowe hasło *",
-    "confirmPlaceholder": "Potwierdź nowe hasło",
-    "currentRequired": "Obecne hasło jest wymagane",
-    "tooShort": "Nowe hasło musi mieć co najmniej 8 znaków",
-    "mismatch": "Nowe hasła nie są identyczne",
-    "sameAsCurrent": "Nowe hasło musi różnić się od obecnego",
-    "stayLoggedIn": "Po zmianie hasła pozostaniesz zalogowany.",
-    "cancel": "Anuluj",
-    "submitting": "Zmiana...",
-    "submit": "Zmień hasło"
   }
 }

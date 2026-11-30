@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, Merge, Trash2 } from 'lucide-react'
+import { AlertCircle, Archive, Merge, Pencil, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, transactionsApi } from '../../../api/client'
 import type { Category } from '../../../types'
@@ -13,7 +13,8 @@ import Select from '../../common/Select'
 import ActionSheet from '../../common/ActionSheet'
 import ConfirmDialog from '../../common/ConfirmDialog'
 import ArchivedBadge from '../../common/ArchivedBadge'
-import { controlHeightClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../../common/formStyles'
+import UndoToast from '../../common/UndoToast'
+import { controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../../common/formStyles'
 
 interface Props {
   budgetId: number
@@ -21,7 +22,7 @@ interface Props {
 }
 
 /**
- * Archive / merge / delete manager for a budget's categories (archive-first:
+ * Rename / archive / merge / delete manager for a budget's categories (archive-first:
  * delete is offered only on already-archived rows). Mount-per-use: the
  * caller renders this component ONLY while it is open - the conditional
  * render IS the open/close mechanism, and the remount resets every
@@ -61,6 +62,13 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
   // Touch replacement for the hover-revealed row actions.
   const [rowAction, setRowAction] = useState<Category | null>(null)
 
+  // Rename flow: the row's category. The opener seeds the draft with the
+  // stored name, so every open starts from it.
+  const [renaming, setRenaming] = useState<Category | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+
   // A category state change ripples into the ledger, every category picker,
   // transaction/planned rows and reports - one shared invalidation set.
   const invalidateCategories = () => {
@@ -74,11 +82,27 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
 
   // Reversible, so no confirm - same shape as the accounts archive.
   const archiveMutation = useMutation({
-    mutationFn: ({ id, archived }: { id: number; archived: boolean }) =>
+    mutationFn: ({ id, archived }: { id: number; archived: boolean; undo?: boolean }) =>
       budgetsApi.setCategoryArchive(budgetId, id, archived),
-    onSuccess: (_category, { archived }) => {
+    onSuccess: (_category, { id, archived, undo }) => {
       invalidateCategories()
-      toast.success(archived ? t('manageCategories.categoryArchived') : t('manageCategories.categoryUnarchived'))
+      if (archived) {
+        // Same window, id derivation and dismissal as the account archive
+        // toast (pages/AccountPage.tsx).
+        const toastId = `category-archived-${id}`
+        toast.success(
+          <UndoToast
+            message={t('manageCategories.categoryArchived')}
+            onUndo={() => {
+              toast.dismiss(toastId)
+              archiveMutation.mutate({ id, archived: false, undo: true })
+            }}
+          />,
+          { duration: 5000, id: toastId },
+        )
+        return
+      }
+      if (!undo) toast.success(t('manageCategories.categoryUnarchived'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('manageCategories.updateFailed'))),
   })
@@ -108,6 +132,22 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
     },
   })
 
+  const renameMutation = useMutation({
+    mutationFn: ({ id, name }: { id: number; name: string }) =>
+      budgetsApi.updateCategory(budgetId, id, { name }),
+    onSuccess: () => {
+      invalidateCategories()
+      toast.success(t('manageCategories.renamed'))
+      setRenaming(null)
+    },
+    // One field, so the prompt owns its error display: the server's
+    // sentence goes under the input and focus returns to it. No toast.
+    onError: (error) => {
+      setRenameError(getApiErrorMessage(error, t('manageCategories.renameFailed')))
+      nameInputRef.current?.focus()
+    },
+  })
+
   const active = categories.filter((c) => !c.is_archived)
   const archived = categories.filter((c) => c.is_archived)
 
@@ -115,6 +155,38 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
     setMergeTargetId(null)
     setMerging(category)
   }
+
+  // The stored name is already stripped, and the server treats a case-only
+  // change as a real rename, so the compare is exact.
+  const trimmedRename = renameDraft.trim()
+  const renameUnchanged = renaming !== null && trimmedRename === renaming.name
+
+  const openRename = (category: Category) => {
+    setRenameDraft(category.name)
+    setRenameError(null)
+    setRenaming(category)
+  }
+
+  const closeRename = () => setRenaming(null)
+
+  const handleSubmitRename = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (renameMutation.isPending || renaming === null || trimmedRename === '' || renameUnchanged) return
+    renameMutation.mutate({ id: renaming.id, name: trimmedRename })
+  }
+
+  // The overlay hook focuses its panel right after mount and keeps whatever
+  // was focused before as the element to restore on close. An autofocus
+  // attribute would run first and make this input that element, so the
+  // focus comes one macrotask later, after the hook has captured the
+  // trigger. The callback identity is stable on purpose: an inline one
+  // re-attaches on every render and would re-select the whole text after
+  // each keystroke. The prompt has one field, so the keyboard is wanted
+  // on touch too, unlike the forms that autofocus only under a fine pointer.
+  const attachNameInput = useCallback((el: HTMLInputElement | null) => {
+    nameInputRef.current = el
+    if (el) setTimeout(() => { el.focus(); el.select() }, 0)
+  }, [])
 
   const sectionHeaderClass = 'text-[9px] font-mono uppercase tracking-widest text-text-muted mb-2'
 
@@ -139,12 +211,21 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
             <button
               type="button"
+              onClick={() => openRename(category)}
+              title={t('manageCategories.rename')}
+              aria-label={t('manageCategories.renameAria', { name: category.name })}
+              className="text-text-muted hover:text-text p-1"
+            >
+              <Pencil size={14} />
+            </button>
+            <button
+              type="button"
               onClick={() => archiveMutation.mutate({ id: category.id, archived: !category.is_archived })}
               title={category.is_archived ? t('manageCategories.unarchive') : t('manageCategories.archive')}
               aria-label={category.is_archived ? t('manageCategories.unarchiveAria', { name: category.name }) : t('manageCategories.archiveAria', { name: category.name })}
               className="text-text-muted hover:text-text p-1"
             >
-              <Archive size={13} />
+              <Archive size={14} />
             </button>
             <button
               type="button"
@@ -153,7 +234,7 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
               aria-label={t('manageCategories.mergeAria', { name: category.name })}
               className="text-text-muted hover:text-text p-1"
             >
-              <Merge size={13} />
+              <Merge size={14} />
             </button>
             {category.is_archived && (
               <button
@@ -163,7 +244,7 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
                 aria-label={t('manageCategories.deleteAria', { name: category.name })}
                 className="text-text-muted hover:text-negative p-1"
               >
-                <Trash2 size={13} />
+                <Trash2 size={14} />
               </button>
             )}
           </div>
@@ -243,6 +324,48 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
         </Modal>
       )}
 
+      {renaming && (
+        <Modal open onClose={closeRename} size="sm" className="p-6" title={t('manageCategories.renameTitle')}>
+          <form onSubmit={handleSubmitRename}>
+            <div>
+              <label htmlFor="category-rename-name" className={labelClass}>
+                {t('manageCategories.renameLabel')} <span className="text-negative">*</span>
+              </label>
+              <input
+                id="category-rename-name"
+                type="text"
+                value={renameDraft}
+                onChange={(e) => {
+                  setRenameDraft(e.target.value)
+                  if (renameError) setRenameError(null)
+                }}
+                maxLength={100}
+                ref={attachNameInput}
+                className={`${inputClass} ${renameError ? 'bg-negative-bg border-negative ring-1 ring-negative' : ''}`}
+              />
+              {renameError && (
+                <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+                  <AlertCircle size={12} className="shrink-0" />
+                  <span>{renameError}</span>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={closeRename} className={secondaryButtonClass}>
+                {t('manageCategories.cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={renameMutation.isPending || trimmedRename === '' || renameUnchanged}
+                className={primaryButtonClass}
+              >
+                {renameMutation.isPending ? t('manageCategories.renameSaving') : t('manageCategories.rename')}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       <ConfirmDialog
         isOpen={!!deleting}
         title={t('manageCategories.deleteDialog.title')}
@@ -259,6 +382,7 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
         onClose={() => setRowAction(null)}
         title={rowAction?.name}
         actions={rowAction ? [
+          { label: t('manageCategories.rename'), icon: Pencil, onSelect: () => openRename(rowAction) },
           {
             label: rowAction.is_archived ? t('manageCategories.unarchive') : t('manageCategories.archive'),
             icon: Archive,

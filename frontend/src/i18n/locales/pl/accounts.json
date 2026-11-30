@@ -19,7 +19,7 @@
   },
   "confirmDelete": {
     "title": "Usuń konto",
-    "message": "Usunąć \"{{name}}\"? Tej operacji nie można cofnąć."
+    "message": "Usunąć „{{name}}”? Tej operacji nie można cofnąć."
   },
   "toast": {
     "archiveFailed": "Nie udało się zarchiwizować konta",

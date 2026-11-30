@@ -11,6 +11,7 @@ import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useRecurringForm } from '../../hooks/useRecurringForm'
 import { useButtonBlurGuard } from '../../hooks/useButtonBlurGuard'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
+import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { controlHeightClass, inputClass, labelClass } from '../common/formStyles'
 
 /** Visual order of the error-capable fields (name, amount, the currency
@@ -292,8 +293,8 @@ export default function RecurringFormFields({ form }: Props) {
         <div>
           <label className={labelClass}>{t('form.categoryLabel')}</label>
           <Select
-            value={form.categoryId}
-            onChange={form.setCategoryId}
+            value={form.categoryId ?? NO_CATEGORY}
+            onChange={(v) => form.setCategoryId(resolveCategoryId(v))}
             options={form.categoryOptions}
             placeholder={t('form.uncategorized')}
             aria-label={t('form.categoryAria')}

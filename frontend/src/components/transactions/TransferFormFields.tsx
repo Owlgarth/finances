@@ -4,6 +4,8 @@ import { AlertCircle } from 'lucide-react'
 import Select from '../common/Select'
 import Disclosure from '../common/Disclosure'
 import type { UseTransferFormReturn } from '../../hooks/useTransferForm'
+import { useCurrentBalances, useMultiCurrency } from '../../hooks/useDomain'
+import { balanceSecondary } from '../../utils/accountBalance'
 import { inputClass, labelClass } from '../common/formStyles'
 
 interface Props {
@@ -67,7 +69,13 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
     else if (form.errors.toAmount) toAmountRef.current?.focus()
   }, [focusInvalidTick, form.errors])
 
-  const accountOptions = form.accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` }))
+  const balances = useCurrentBalances()
+  const multiCurrency = useMultiCurrency()
+  const accountOptions = form.accounts.map((a) => ({
+    value: a.id,
+    label: `${a.name} (${a.currency_code})`,
+    secondary: balanceSecondary(balances.get(a.id), multiCurrency),
+  }))
   const fromError = showFrom ? form.errors.from : undefined
   const toError = showTo ? form.errors.to : undefined
   const toAmountError = showToAmount ? form.errors.toAmount : undefined

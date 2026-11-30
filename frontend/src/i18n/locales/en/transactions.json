@@ -92,7 +92,6 @@
     "delete": "Delete"
   },
   "deleted": "Transaction deleted",
-  "undo": "Undo",
   "deleteRejected": "Could not delete - the transaction is back in the list",
   "form": {
     "newTitle": "New transaction",

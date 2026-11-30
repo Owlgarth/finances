@@ -6,6 +6,7 @@ import { queryClient } from '../api/queryClient'
 import type { Receipt, Transaction, Transfer } from '../types'
 import { invalidateReceipts, receiptDetailKey, receiptFileKey } from './useReceipts'
 import { getApiErrorMessage } from '../utils/errors'
+import UndoToast from '../components/common/UndoToast'
 
 /** How long the Undo window holds the delete request back. The delete is
  *  only DELAYED client-side - once the request is sent it is unrecoverable,
@@ -18,8 +19,8 @@ export interface DeferredDeleteConfig<T extends { id: number }> {
   commit: (item: T) => Promise<unknown>
   /** Query keys invalidated once the commit succeeds. */
   invalidationKeys: string[][]
-  /** Toast copy: title, Undo label, restore-on-reject fallback. */
-  messages: { deleted: string; undo: string; rejected: string }
+  /** Toast copy: title and restore-on-reject fallback. */
+  messages: { deleted: string; rejected: string }
   /** Path appended to getApiBaseUrl() for the pagehide keepalive flush. */
   keepalivePath: (item: T) => string
 }
@@ -90,19 +91,7 @@ function createDeferredDeleteStore<T extends { id: number }>(): DeferredDeleteSt
   const request = (item: T, config: DeferredDeleteConfig<T>) => {
     if (pending) void commitNow() // a second delete flushes the first
     const toastId = toast.success(
-      <span className="flex items-center">
-        <span>{config.messages.deleted}</span>
-        {/* Part of the message ReactNode, not a custom toast component:
-            this library has no action option - the default toast skin,
-            position, and the app-level Toaster all stay. */}
-        <button
-          type="button"
-          onClick={undo}
-          className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
-        >
-          {config.messages.undo}
-        </button>
-      </span>,
+      <UndoToast message={config.messages.deleted} onUndo={undo} />,
       { duration: UNDO_WINDOW_MS },
     )
     const timer = setTimeout(() => void commitNow(), UNDO_WINDOW_MS)
@@ -176,7 +165,7 @@ export function useTransactionDeferredDelete() {
   return useDeferredDelete(transactionStore, {
     commit: (tx) => transactionsApi.delete(tx.id),
     invalidationKeys: [['transactions'], ['current-balances'], ['account-balance']],
-    messages: { deleted: t('deleted'), undo: t('undo'), rejected: t('deleteRejected') },
+    messages: { deleted: t('deleted'), rejected: t('deleteRejected') },
     keepalivePath: (tx) => `/transactions/${tx.id}`,
   })
 }
@@ -187,7 +176,7 @@ export function useTransferDeferredDelete() {
   return useDeferredDelete(transferStore, {
     commit: (tr) => transfersApi.delete(tr.id),
     invalidationKeys: [['transfers'], ['current-balances'], ['account-balance']],
-    messages: { deleted: t('toast.deleted'), undo: t('toast.undo'), rejected: t('toast.deleteRejected') },
+    messages: { deleted: t('toast.deleted'), rejected: t('toast.deleteRejected') },
     keepalivePath: (tr) => `/transfers/${tr.id}`,
   })
 }
@@ -211,7 +200,7 @@ export function useReceiptDeferredDelete() {
       void invalidateReceipts(queryClient)
     },
     invalidationKeys: [],
-    messages: { deleted: t('receipts.check.deleted'), undo: t('undo'), rejected: t('receipts.check.deleteRejected') },
+    messages: { deleted: t('receipts.check.deleted'), rejected: t('receipts.check.deleteRejected') },
     keepalivePath: (receipt) => `/receipts/${receipt.id}`,
   })
 }

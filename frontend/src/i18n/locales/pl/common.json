@@ -19,9 +19,10 @@
   },
   "actionSheet": {
     "defaultLabel": "Akcje",
-    "cancel": "Anuluj"
+    "close": "Zamknij"
   },
   "archivedBadge": "Zarchiwizowane",
+  "undo": "Cofnij",
   "filters": {
     "toggle": "Filtry",
     "regionLabel": "Filtry"

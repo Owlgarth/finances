@@ -13,7 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { workspaceMembersApi, authApi } from '../api/client'
+import { workspaceMembersApi } from '../api/client'
 import { useAuth } from '../contexts/AuthContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { usePermissions } from '../hooks/usePermissions'
@@ -37,7 +37,6 @@ export default function WorkspaceMembersPage() {
   const [removingMember, setRemovingMember] = useState<WorkspaceMember | null>(null)
   const [resetPasswordMember, setResetPasswordMember] = useState<WorkspaceMember | null>(null)
   const [resetting2FA, setResetting2FA] = useState<WorkspaceMember | null>(null)
-  const [isChangeMyPasswordModalOpen, setIsChangeMyPasswordModalOpen] = useState(false)
   // Mobile card list: tapping a card opens an action sheet with its actions.
   const [actionMember, setActionMember] = useState<WorkspaceMember | null>(null)
   const { isMobile } = useBreakpoint()
@@ -119,16 +118,6 @@ export default function WorkspaceMembersPage() {
     },
   })
 
-  const changeMyPasswordMutation = useMutation({
-    mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
-      authApi.changePassword(currentPassword, newPassword),
-    onSuccess: () => {
-      toast.success(t('toasts.ownPasswordChanged'))
-      setIsChangeMyPasswordModalOpen(false)
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('toasts.ownPasswordChangeFailed'))),
-  })
-
   if (workspaceLoading || membersLoading) {
     return (
       <div className="max-w-5xl mx-auto">
@@ -138,7 +127,6 @@ export default function WorkspaceMembersPage() {
             <Skeleton className="h-4 w-32" />
           </div>
           <div className="flex gap-2">
-            <Skeleton className="h-7 w-36" />
             <Skeleton className="h-7 w-28" />
           </div>
         </div>
@@ -183,21 +171,16 @@ export default function WorkspaceMembersPage() {
         title={t('page.title')}
         actions={
           <div className="flex gap-2">
-            <button
-              onClick={() => setIsChangeMyPasswordModalOpen(true)}
-              className={`flex items-center gap-2 ${secondaryButtonClass}`}
-              title={t('page.changeMyPassword')}
-            >
-              <KeyRound size={14} />
-              <span className="hidden sm:inline">{t('page.changeMyPassword')}</span>
-            </button>
+            {/* Labelled at every width: an icon-only button has no accessible name
+                on its own, and the label fits beside the icon down to 320px. */}
             {canManageMembers && (
               <button
+                type="button"
                 onClick={() => setIsAddModalOpen(true)}
                 className={`flex items-center gap-2 ${primaryButtonClass}`}
               >
                 <UserPlus size={14} />
-                <span className="hidden sm:inline">{t('page.addMember')}</span>
+                <span>{t('page.addMember')}</span>
               </button>
             )}
           </div>
@@ -345,18 +328,6 @@ export default function WorkspaceMembersPage() {
         onConfirm={() => resetting2FA && reset2FAMutation.mutate(resetting2FA.user_id)}
         onCancel={() => setResetting2FA(null)}
       />
-
-      {/* ChangeMyPasswordModal */}
-      {isChangeMyPasswordModalOpen && (
-        <ChangeMyPasswordModal
-          onClose={() => setIsChangeMyPasswordModalOpen(false)}
-          onSubmit={(currentPassword, newPassword) => changeMyPasswordMutation.mutate({
-            currentPassword,
-            newPassword
-          })}
-          isSubmitting={changeMyPasswordMutation.isPending}
-        />
-      )}
     </div>
   )
 }
@@ -822,131 +793,3 @@ function ResetPasswordModal({ member, onClose, onSubmit, isSubmitting }: ResetPa
   )
 }
 
-interface ChangeMyPasswordModalProps {
-  onClose: () => void
-  onSubmit: (currentPassword: string, newPassword: string) => void
-  isSubmitting: boolean
-}
-
-function ChangeMyPasswordModal({ onClose, onSubmit, isSubmitting }: ChangeMyPasswordModalProps) {
-  const { t } = useTranslation('members')
-  const [currentPassword, setCurrentPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [error, setError] = useState('')
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    setError('')
-
-    if (!currentPassword) {
-      setError(t('changeMyPasswordModal.currentRequired'))
-      return
-    }
-
-    if (newPassword.length < 8) {
-      setError(t('changeMyPasswordModal.tooShort'))
-      return
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError(t('changeMyPasswordModal.mismatch'))
-      return
-    }
-
-    if (currentPassword === newPassword) {
-      setError(t('changeMyPasswordModal.sameAsCurrent'))
-      return
-    }
-
-    onSubmit(currentPassword, newPassword)
-  }
-
-  return (
-    <Modal open={true} onClose={onClose} size="md" className="p-6" title={t('changeMyPasswordModal.title')}>
-        <p className="text-text-muted mb-4">
-          {t('changeMyPasswordModal.intro')}
-        </p>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className={labelClass}>
-              {t('changeMyPasswordModal.currentLabel')}
-            </label>
-            <input
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className={inputClass}
-              placeholder={t('changeMyPasswordModal.currentPlaceholder')}
-              autoComplete="current-password"
-            />
-          </div>
-
-          <div>
-            <label className={labelClass}>
-              {t('changeMyPasswordModal.newLabel')}
-            </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className={inputClass}
-              placeholder={t('changeMyPasswordModal.newPlaceholder')}
-              autoComplete="new-password"
-            />
-            <p className="text-xs text-text-muted mt-1">
-              {t('changeMyPasswordModal.minLength')}
-            </p>
-          </div>
-
-          <div>
-            <label className={labelClass}>
-              {t('changeMyPasswordModal.confirmLabel')}
-            </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className={inputClass}
-              placeholder={t('changeMyPasswordModal.confirmPlaceholder')}
-              autoComplete="new-password"
-            />
-          </div>
-
-          {error && (
-            <p className="text-sm text-negative">{error}</p>
-          )}
-
-          <div className="bg-surface-hover rounded-sm p-3">
-            <p className="text-sm text-text">
-              {t('changeMyPasswordModal.stayLoggedIn')}
-            </p>
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className={`flex-1 ${secondaryButtonClass}`}
-              disabled={isSubmitting}
-            >
-              {t('changeMyPasswordModal.cancel')}
-            </button>
-            <button
-              type="submit"
-              className={`flex-1 ${primaryButtonClass}`}
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? t('changeMyPasswordModal.submitting') : t('changeMyPasswordModal.submit')}
-            </button>
-          </div>
-        </form>
-    </Modal>
-  )
-}

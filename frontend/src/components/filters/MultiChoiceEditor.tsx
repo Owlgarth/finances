@@ -8,9 +8,9 @@ export interface ChoiceOption<T extends string | number> {
   label: ReactNode
 }
 
-// Search field appears above this many options. Deliberately higher than
-// MultiSelect's >5: the editor bodies are wider and host their own scroll,
-// so shorter lists scan without search.
+// Search field appears above this many options, the same count Select and
+// MultiSelect switch at: past it a list no longer scans at a glance, in an
+// editor body with its own scroll as much as in a dropdown.
 const SEARCH_THRESHOLD = 8
 
 // Same stringification as useListboxPanel's module-private optionToString

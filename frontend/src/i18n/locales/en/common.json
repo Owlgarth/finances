@@ -19,9 +19,10 @@
   },
   "actionSheet": {
     "defaultLabel": "Actions",
-    "cancel": "Cancel"
+    "close": "Close"
   },
   "archivedBadge": "Archived",
+  "undo": "Undo",
   "filters": {
     "toggle": "Filters",
     "regionLabel": "Filters"

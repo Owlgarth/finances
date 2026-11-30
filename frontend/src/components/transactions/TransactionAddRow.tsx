@@ -6,6 +6,7 @@ import { inputClass, primaryButtonClass } from '../common/formStyles'
 import { useTransactionForm } from '../../hooks/useTransactionForm'
 import { hasActiveOverlay } from '../../hooks/useOverlay'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
+import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 
 /** Sign prefix shown at the amount input's left edge, keyed by type. A
  *  record lookup, not a JSX literal, keeps the literal-string lint quiet
@@ -261,10 +262,9 @@ export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: T
         </td>
         <td className="px-1 py-1 hidden @min-[560px]:table-cell">
           <Select
-            value={form.categoryId}
-            onChange={form.setCategoryId}
-            options={form.categoryOptions}
-            placeholder={t('form.uncategorized')}
+            value={form.categoryId ?? NO_CATEGORY}
+            onChange={(v) => form.setCategoryId(resolveCategoryId(v))}
+            options={form.transactionCategoryOptions}
             aria-label={t('form.categoryAria')}
             disabled={!form.budgetId}
             className="w-full"

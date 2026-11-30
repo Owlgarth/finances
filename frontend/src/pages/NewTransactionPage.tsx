@@ -15,6 +15,7 @@ import { useTransactionForm } from '../hooks/useTransactionForm'
 import { useTransferForm } from '../hooks/useTransferForm'
 import { intParam } from '../utils/params'
 import { formatAmount } from '../utils/format'
+import { todayIsoDate } from '../utils/dates'
 import { createFormDraftController, formDraftKey, readFormDraft } from '../utils/formDraft'
 import FormPage from '../components/layout/FormPage'
 import TransactionFormFields from '../components/transactions/TransactionFormFields'
@@ -138,7 +139,7 @@ export default function NewTransactionPage() {
   // mount; the copy-seed adjust below re-asserts it after both form hooks
   // have seeded.
   const [sharedAmount, setSharedAmount] = useState(() => copySource?.amount ?? '')
-  const [sharedDate, setSharedDate] = useState(new Date().toISOString().slice(0, 10))
+  const [sharedDate, setSharedDate] = useState(todayIsoDate())
   // Copy source object the lifted amount was last seeded from (null = none
   // yet). Deliberately NOT initialized to copySource: on a warm mount the
   // first render must still run the seeding assert below.

@@ -19,7 +19,7 @@
   },
   "confirmDelete": {
     "title": "Delete account",
-    "message": "Delete \"{{name}}\"? This cannot be undone."
+    "message": "Delete \u201c{{name}}\u201d? This cannot be undone."
   },
   "toast": {
     "archiveFailed": "Failed to archive account",

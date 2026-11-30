@@ -11,6 +11,8 @@
     "title": "Budget",
     "empty": "No budget yet.",
     "emptyAction": "Create a budget →",
+    "noPlan": "No budget plan yet.",
+    "noPlanAction": "Set up your budget →",
     "historyLink": "Budget history →",
     "spentOf": "{{spent}} of {{planned}}",
     "of": "of",

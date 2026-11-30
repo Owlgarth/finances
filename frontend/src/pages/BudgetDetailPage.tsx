@@ -18,6 +18,7 @@ import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput, parseAmountNumber } from '../utils/amountInput'
 import { intParam } from '../utils/params'
 import { elapsedShare } from '../utils/budgetPace'
+import { todayIsoDate } from '../utils/dates'
 import Modal from '../components/common/Modal'
 import Select from '../components/common/Select'
 import ConfirmDialog from '../components/common/ConfirmDialog'
@@ -60,7 +61,7 @@ const canonicalAmount = (raw: string): string | null => {
  * derive one: opening on the NEWEST period strands the user on a far-future
  * plan while an in-flight (or already ended) period sits unselected. */
 function nearestPeriod(periods: Period[]): Period | undefined {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayIsoDate()
   return periods.find((p) => p.start_date <= today) ?? periods[periods.length - 1]
 }
 
@@ -403,7 +404,7 @@ export default function BudgetDetailPage() {
   })
 
   const selectedPeriod = allPeriods.find((p) => p.id === periodId) ?? null
-  const todayIso = new Date().toISOString().slice(0, 10)
+  const todayIso = todayIsoDate()
   const isPast = !!selectedPeriod && selectedPeriod.end_date < todayIso
   const isFuture = !!selectedPeriod && selectedPeriod.start_date > todayIso
   // The tick and the pace words read the same "today" as the two flags above,

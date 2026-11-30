@@ -20,8 +20,8 @@ function utcDay(isoDate: string): number {
  *
  * `today` is an ISO date (yyyy-MM-dd) and defaults to the LOCAL calendar
  * date. A caller that flags periods as past or future from another "today"
- * (the budget page uses the UTC date) passes that same value here, so its
- * tick and its flags can never disagree.
+ * (the budget page passes the local date it flags its periods with) passes
+ * that same value here, so its tick and its flags can never disagree.
  *
  * Worked examples (docblock examples are the contract - the frontend
  * has no test runner, so they are the review reference; keep them in
