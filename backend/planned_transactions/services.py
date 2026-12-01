@@ -7,8 +7,8 @@ from decimal import Decimal
 
 from django.db import IntegrityError
 from django.db import transaction as db_transaction
-from django.db.models import Count, F, Q, Sum, Value
-from django.db.models.functions import Coalesce
+from django.db.models import Count, F, Max, Q, Sum, Value, Window
+from django.db.models.functions import Coalesce, RowNumber
 from django.utils import timezone
 
 from accounts.models import Account
@@ -46,6 +46,16 @@ from transactions.models import Transaction
 # counts them and rejects the rule past this cap, so one generate run can
 # never materialize an unbounded number of rows.
 MAX_MATERIALIZE_OCCURRENCES = 500
+
+# Scheduled-figure read-side math for PlannedTransaction aggregates, shared
+# by the budget summary's per-category figures and top-level expected
+# income (reports folds these rows into its response shapes). An executed
+# plan books EFFECTIVE_AMOUNT - what was paid (payment_amount) when
+# recorded, else as planned - mirroring the model's effective_amount
+# property; a done plan paid on PAID_DATE - payment_date when recorded,
+# else the planned date.
+EFFECTIVE_AMOUNT = Coalesce('payment_amount', 'amount')
+PAID_DATE = Coalesce('payment_date', 'planned_date')
 
 
 class PlannedTransactionService:
@@ -321,6 +331,87 @@ class PlannedTransactionService:
             .order_by('currency_code')
         )
         return [{'group': r['currency_code'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
+
+    @staticmethod
+    def scheduled_by_category(workspace_id: int, budget_id: int, date_from, date_to) -> list[dict]:
+        """Scheduled sums per (category, currency, type) for a budget period.
+
+        Rows of {'category_id', 'category_name', 'currency_code', 'type',
+        'scheduled', 'scheduled_pending', 'scheduled_count',
+        'last_paid_date'} for planned items dated within [date_from,
+        date_to] whose category belongs to `budget_id`, cancelled rows
+        excluded. Every counted item books EFFECTIVE_AMOUNT - done items at
+        what was paid, pending at the planned amount; `scheduled_pending`
+        sums pending amounts only (an empty pending sum reads as 0, never
+        None), `scheduled_count` counts pending plus done, and
+        `last_paid_date` is the latest PAID_DATE among done items
+        (None when no done item). Expense rows feed the budget summary's
+        per-category scheduled figures, income rows its top-level expected
+        income. Totals are unquantized sums; callers quantize. One grouped
+        query - the count is constant in the number of categories.
+        """
+        rows = (
+            PlannedTransaction.objects.for_workspace(workspace_id)
+            .filter(
+                category__budget_id=budget_id,
+                planned_date__gte=date_from,
+                planned_date__lte=date_to,
+            )
+            .exclude(status='cancelled')
+            .annotate(currency_code=F('currency__code'), category_name=F('category__name'))
+            # order_by() clears any inherited ordering; left in place it
+            # would enter the GROUP BY and split every row apart.
+            .order_by()
+            .values('category_id', 'category_name', 'currency_code', 'type')
+            .annotate(
+                scheduled=Sum(EFFECTIVE_AMOUNT),
+                # A done-only group has no pending row; Coalesce keeps the
+                # contract that scheduled_pending is always a number.
+                scheduled_pending=Coalesce(Sum('amount', filter=Q(status='pending')), Value(Decimal('0'))),
+                scheduled_count=Count('id'),
+                last_paid_date=Max(PAID_DATE, filter=Q(status='done')),
+            )
+        )
+        return list(rows)
+
+    @staticmethod
+    def next_scheduled_by_category(
+        workspace_id: int, budget_id: int, date_from, date_to
+    ) -> dict[tuple[int, str], dict]:
+        """Earliest pending expense item per (category, currency) in a period.
+
+        One window-function query: row_number() over partition by
+        (category, currency code), ordered planned_date asc then id asc
+        (tiebreak: min id). Django disallows filtering on window
+        annotations, so rn=1 rows are kept in Python during evaluation -
+        the query count stays constant in the number of categories. Maps
+        each (category_id, currency_code) to {'name', 'planned_date'} of
+        the next scheduled item.
+        """
+        rows = (
+            PlannedTransaction.objects.for_workspace(workspace_id)
+            .filter(
+                type='expense',
+                category__budget_id=budget_id,
+                planned_date__gte=date_from,
+                planned_date__lte=date_to,
+                status='pending',
+            )
+            .annotate(
+                currency_code=F('currency__code'),
+                rn=Window(
+                    expression=RowNumber(),
+                    partition_by=[F('category_id'), F('currency__code')],
+                    order_by=[F('planned_date').asc(), F('id').asc()],
+                ),
+            )
+            .values('category_id', 'currency_code', 'name', 'planned_date', 'rn')
+        )
+        return {
+            (r['category_id'], r['currency_code']): {'name': r['name'], 'planned_date': r['planned_date']}
+            for r in rows
+            if r['rn'] == 1
+        }
 
     @staticmethod
     def create(

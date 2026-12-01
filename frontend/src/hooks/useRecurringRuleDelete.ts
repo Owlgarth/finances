@@ -20,6 +20,7 @@ export function useRecurringRuleDelete() {
       // delete_pending can remove planned rows, so both lists refetch.
       queryClient.invalidateQueries({ queryKey: ['recurring'] })
       queryClient.invalidateQueries({ queryKey: ['planned'] })
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       toast.success(t('recurring.deleted'))
     },
     onError: (error) => { toast.error(getApiErrorMessage(error, t('recurring.deleteFailed'))) },

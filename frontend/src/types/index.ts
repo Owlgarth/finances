@@ -360,13 +360,33 @@ export interface BudgetSummaryItem {
   planned: string;
   actual: string;
   remaining: string;
+  /** Scheduled money from planned expense items dated in the period: done items at what was paid. */
+  scheduled: string;
+  /** The still-unpaid part of scheduled. */
+  scheduled_pending: string;
+  /** How many planned expense items make up the scheduled figure. */
+  scheduled_count: number;
+  /** Name and date of the earliest pending planned item, null when none is pending. */
+  next_scheduled: { name: string; planned_date: string } | null;
+  /** Latest date a scheduled item of this category was paid, null when never. */
+  last_paid_date: string | null;
 }
 
 export interface BudgetSummaryResponse {
   budget: { id: number; name: string };
   period: { id: number; name: string; start_date: string; end_date: string };
   items: BudgetSummaryItem[];
-  totals: Record<string, { planned: string; actual: string; remaining: string }>;
+  totals: Record<string, {
+    planned: string;
+    actual: string;
+    remaining: string;
+    scheduled: string;
+    scheduled_pending: string;
+    /** What stays after the still-unpaid scheduled money goes out. */
+    free_after_scheduled: string;
+  }>;
+  /** Per-currency total of planned income items dated in the period. */
+  expected_income: Record<string, string>;
 }
 
 export interface BudgetHistoryPeriod {

@@ -7,7 +7,7 @@ import BudgetBar from '../budgets/BudgetBar'
 import { budgetsApi, reportsApi } from '../../api/client'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
-import { displayPeriodName, formatAmount } from '../../utils/format'
+import { displayPeriodName, formatAmount, subtractAmounts } from '../../utils/format'
 import { parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
 
@@ -104,12 +104,26 @@ export default function BudgetWidget() {
       ) : (
         <div className="space-y-3">
           <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{currentPeriod && displayPeriodName(currentPeriod)}</p>
-          {totals.map(([code, tot]) => (
-            <p key={code} className="font-mono text-sm text-text">
-              {t('budget.spentOf', { spent: formatAmount(tot.actual), planned: formatAmount(tot.planned) })}
-              {multiCurrency ? ` ${code}` : ''}
-            </p>
-          ))}
+          {totals.map(([code, tot]) => {
+            // The free-after line earns its row only when the still-unpaid
+            // scheduled money drops the figure below the remaining plan -
+            // exact cents, never a float compare.
+            const freeAfterDiff = subtractAmounts(tot.free_after_scheduled, tot.remaining)
+            const freeBelowRemaining = freeAfterDiff.startsWith('-')
+            return (
+              <div key={code} className="space-y-0.5">
+                <p className="font-mono text-sm text-text">
+                  {t('budget.spentOf', { spent: formatAmount(tot.actual), planned: formatAmount(tot.planned) })}
+                  {multiCurrency ? ` ${code}` : ''}
+                </p>
+                {freeBelowRemaining && (
+                  <p className="font-mono text-xs text-text-muted">
+                    {t('budget.freeAfterScheduled', { amount: formatAmount(tot.free_after_scheduled) })}
+                  </p>
+                )}
+              </div>
+            )
+          })}
           <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{t('budget.attention')}</p>
           {attention.length === 0 ? (
             <p className="text-sm text-text-muted">{t('budget.allOnTrack')}</p>

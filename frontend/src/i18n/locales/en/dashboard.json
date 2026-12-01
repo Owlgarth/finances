@@ -20,7 +20,8 @@
     "allOnTrack": "All categories are on track.",
     "customCadence": "Custom-cadence budget - open Budget history for its periods.",
     "statusOver": "Over",
-    "statusNearLimit": "Near limit"
+    "statusNearLimit": "Near limit",
+    "freeAfterScheduled": "Free after scheduled payments {{amount}}"
   },
   "upcoming": {
     "title": "Upcoming",

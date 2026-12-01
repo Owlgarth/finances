@@ -133,6 +133,14 @@ const statusChipBase =
 const statusOverChipClass = `${statusChipBase} text-negative border-negative/20 bg-negative-bg`
 const statusNearChipClass = `${statusChipBase} text-warning-text bg-surface border-border`
 
+/** Exact above-zero test on a money string: the exact helpers never emit
+ *  '-0.00', so this sign-and-zero check is exact cents, not a display
+ *  rounding. Decides the scheduled cell's link and to-pay line. */
+function isAboveZero(amount: string): boolean {
+  const diff = subtractAmounts(amount, '0')
+  return !diff.startsWith('-') && diff !== '0.00'
+}
+
 /** Status of a budget category row: over = spent more than planned, near =
  *  75% or more of plan without going over, else on track. Structural twin
  *  of BudgetCategoryCardRow['status'] - no cross-file type import. */
@@ -530,9 +538,11 @@ export default function BudgetDetailPage() {
   const currencyIdx = viewCurrency ? Math.max(0, activeCurrencies.indexOf(viewCurrency)) : 0
   const activeCurrency = activeCurrencies[currencyIdx]
 
-  // Rows: one per active category, with planned/actual/remaining for the
-  // currency currently shown. Sits above the switch handlers and the
-  // edit-plan derivation, both of which read it.
+  // Rows: one per active category, with planned/actual/remaining plus the
+  // scheduled figures for the currency currently shown (total, unpaid
+  // part, item count, earliest pending item and latest paid date - the
+  // phone cards' scheduled line reads the last three). Sits above the
+  // switch handlers and the edit-plan derivation, both of which read it.
   const rows = categories
     .filter((c) => !c.is_archived)
     .map((c) => {
@@ -542,6 +552,11 @@ export default function BudgetDetailPage() {
         planned: item?.planned ?? '0',
         actual: item?.actual ?? '0',
         remaining: item?.remaining ?? '0',
+        scheduled: item?.scheduled ?? '0',
+        scheduled_pending: item?.scheduled_pending ?? '0',
+        scheduled_count: item?.scheduled_count ?? 0,
+        next_scheduled: item?.next_scheduled ?? null,
+        last_paid_date: item?.last_paid_date ?? null,
       }
     })
 
@@ -584,6 +599,27 @@ export default function BudgetDetailPage() {
     const draft = planDrafts[planKey(category.id, activeCurrency)]
     return draft !== undefined && draft !== '' && normalizeAmountInput(draft) === null
   })
+
+  // Per-row "Use {{amount}}" offers, keyed like the drafts map: present
+  // only while the row holds a draft, its scheduled total is above zero
+  // and the draft differs from that total (canonical compare, so a plan
+  // already equal to its scheduled total offers nothing - Use can never
+  // create a no-op changed row). The value is the exact wire string the
+  // button fills the draft with; the labels format it for display. The
+  // phone cards read the same map, so both tiers offer from one seam.
+  const scheduledOffers = Object.fromEntries(
+    rows.flatMap((row): [string, string][] => {
+      const key = planKey(row.category.id, activeCurrency)
+      const draft = planDrafts[key]
+      if (draft === undefined || !isAboveZero(row.scheduled)) return []
+      const a = canonicalAmount(draft)
+      const b = canonicalAmount(row.scheduled)
+      // Same normalized-compare shape as changedRows: an unparseable side
+      // falls back to the exact strings (a wire amount always parses, so
+      // b is never null in practice).
+      return (a === null || b === null ? draft !== row.scheduled : a !== b) ? [[key, row.scheduled]] : []
+    }),
+  )
 
   const exitEditMode = () => {
     setEditOpen(false)
@@ -775,6 +811,28 @@ export default function BudgetDetailPage() {
     requestDiscard(t('detail.confirmCancelEdit.message', { count: changedCount }), exitEditMode)
   }
 
+  // Bulk fill from the scheduled totals: every row of the viewed currency
+  // whose LOADED planned value is empty (canonical '0') and whose
+  // scheduled total is above zero takes that total as its draft - exactly
+  // those rows, nothing else. One toast reports the outcome; nothing
+  // saves until Save plan.
+  const fillEmptyFromScheduled = () => {
+    if (isSavingPlan) return
+    const fillable = rows.filter(({ category, planned, scheduled }) => {
+      if (planDrafts[planKey(category.id, activeCurrency)] === undefined) return false
+      if (!isAboveZero(scheduled)) return false
+      // Wire amounts always canonicalize, so the loaded plan reads '0'
+      // for both the no-item default and a stored 0.00.
+      return canonicalAmount(planned) === '0'
+    })
+    if (fillable.length === 0) {
+      toast(t('detail.fillFromScheduledNone'))
+      return
+    }
+    fillable.forEach(({ category, scheduled }) => onDraftChange(planKey(category.id, activeCurrency), scheduled))
+    toast.success(t('detail.filledFromScheduled', { count: fillable.length }))
+  }
+
   // Focus targets of the strip chips, keyed by code (roving tabindex).
   const chipRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
@@ -886,6 +944,15 @@ export default function BudgetDetailPage() {
   const totalPlanned = sumAmounts(rows.map((r) => r.planned))
   const totalActual = sumAmounts(rows.map((r) => r.actual))
   const totalRemaining = sumAmounts(rows.map((r) => r.remaining))
+  const totalScheduled = sumAmounts(rows.map((r) => r.scheduled))
+  const totalScheduledPending = sumAmounts(rows.map((r) => r.scheduled_pending))
+  // What stays once the still-unpaid scheduled money goes out: remaining
+  // plan minus the pending part of scheduled, exact cents.
+  const freeAfterScheduled = subtractAmounts(totalRemaining, totalScheduledPending)
+  const totalScheduledPaid = subtractAmounts(totalScheduled, totalScheduledPending)
+  // Planned income dated in the period, for the currency shown; '0'
+  // until the summary loads.
+  const expectedIncome = summary?.expected_income[activeCurrency] ?? '0'
   // String-sign check: toCents is not exported, and sumAmounts never
   // returns '-0.00', so a leading minus is exactly "the total is negative".
   const totalRemainingNegative = totalRemaining.startsWith('-')
@@ -909,6 +976,13 @@ export default function BudgetDetailPage() {
     const actualNum = parseAmountNumber(row.actual) ?? 0
     const status: CategoryStatus =
       actualNum > plannedNum ? 'over' : plannedNum > 0 && actualNum / plannedNum >= 0.75 ? 'near' : 'onTrack'
+    // The card's scheduled-line warning, the same exact claim as the
+    // desktop cell's chip: pending money above zero that no longer
+    // fits the remaining plan (exact cents; null renders the normal
+    // line, since an overspent category with nothing scheduled must
+    // not claim "Over by" its whole deficit).
+    const scheduledOverDiff = subtractAmounts(row.scheduled_pending, row.remaining)
+    const scheduledOverBy = isAboveZero(row.scheduled_pending) && !scheduledOverDiff.startsWith('-') && scheduledOverDiff !== '0.00' ? scheduledOverDiff : null
     return {
       ...row,
       status,
@@ -920,6 +994,12 @@ export default function BudgetDetailPage() {
       activityUrl: selectedPeriod
         ? `/transactions?category=${row.category.id}&from=${selectedPeriod.start_date}&to=${selectedPeriod.end_date}`
         : `/transactions?category=${row.category.id}`,
+      // The planned list uses the same link vocabulary (category plus the
+      // period's from/to); same null-selectedPeriod degradation.
+      scheduledUrl: selectedPeriod
+        ? `/planned?category=${row.category.id}&from=${selectedPeriod.start_date}&to=${selectedPeriod.end_date}`
+        : `/planned?category=${row.category.id}`,
+      scheduledOverBy,
     }
   })
   // Needs attention first: over-budget rows, then near-limit, percent
@@ -1131,7 +1211,7 @@ export default function BudgetDetailPage() {
               {showCurrencyBand && !multiCurrency && (
                 <tr className="text-[9px] font-mono uppercase tracking-widest text-text-muted border-b border-border">
                   <th className="sticky left-0 z-10 bg-surface" />
-                  <th colSpan={3} className="px-4 py-1 font-medium">
+                  <th colSpan={4} className="px-4 py-1 font-medium">
                     {currencySwitcher}
                   </th>
                 </tr>
@@ -1140,16 +1220,27 @@ export default function BudgetDetailPage() {
                 {/* Sticky: row identity stays put while amount columns scroll (S3). */}
                 <th className="text-left px-4 py-2 sticky left-0 z-10 bg-surface">{t('detail.colCategory')}</th>
                 <th className="text-right px-4 py-2">{t('detail.colPlanned')}</th>
+                <th className="text-right px-4 py-2">{t('detail.colScheduled')}</th>
                 <th className="text-right px-4 py-2">{t('detail.colActual')}</th>
                 <th className="text-right px-4 py-2">{t('detail.colRemaining')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {orderedRows.map(({ category, planned, actual, remaining }) => {
+              {orderedRows.map(({ category, planned, actual, remaining, scheduled, scheduled_pending }) => {
                 const cellKey = `${category.id}:${activeCurrency}`
                 const draft = planDrafts[cellKey]
                 const isSelected = selectedCategory === category.id
                 const attention = attentionOf(planned, actual)
+                // "Scheduled to pay exceeds remaining" is a status claim, so
+                // it compares in exact cents: a float compare can flip a row
+                // at exact equality. The claim also needs pending money above
+                // zero: an overspent category with nothing scheduled would
+                // otherwise claim "Over by" its whole deficit.
+                const scheduledOverBy = subtractAmounts(scheduled_pending, remaining)
+                const scheduledOver = isAboveZero(scheduled_pending) && !scheduledOverBy.startsWith('-') && scheduledOverBy !== '0.00'
+                const scheduledOverLabel = scheduledOver
+                  ? t('detail.overByScheduled', { amount: formatAmount(scheduledOverBy) })
+                  : undefined
                 return (
                   <tr
                     key={category.id}
@@ -1207,10 +1298,56 @@ export default function BudgetDetailPage() {
                             onChange={(e) => onDraftChange(cellKey, e.target.value)}
                             className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                           />
+                          {scheduledOffers[cellKey] && (
+                            /* Offer the row's scheduled total: one click fills
+                                the draft with the exact wire string; nothing
+                                saves until Save plan. whitespace-nowrap keeps
+                                the label on one line so the button never
+                                grows the Planned column's floor. */
+                            <button
+                              type="button"
+                              onClick={() => onDraftChange(cellKey, scheduledOffers[cellKey])}
+                              className={`${secondaryButtonClass} whitespace-nowrap mt-1 font-sans`}
+                            >
+                              {t('detail.useScheduled', { amount: formatAmount(scheduledOffers[cellKey]) })}
+                            </button>
+                          )}
                           {rowErrors[cellKey] && <span className="text-negative text-xs mt-0.5">{rowErrors[cellKey]}</span>}
                         </span>
                       ) : (
                         formatAmount(planned)
+                      )}
+                    </td>
+                    {/* Scheduled: normal text color - the three ledger
+                        colors stay reserved for the planned/actual/remaining
+                        columns. When anything is scheduled the whole cell is
+                        one Link to the planned list, filtered to this
+                        category and the viewed period (paid and pending
+                        items alike); nothing scheduled renders plain 0.00
+                        like the other columns. The chip only flags pending
+                        money that no longer fits the remaining plan, and
+                        the cell's title repeats its sentence for pointer
+                        and screen-reader users alike. */}
+                    <td
+                      className="px-4 py-2 text-right font-mono text-text"
+                      title={scheduledOverLabel}
+                    >
+                      {isAboveZero(scheduled) ? (
+                        <Link
+                          to={`/planned?category=${category.id}${activityPeriodSearch}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex flex-col items-end gap-0.5 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                        >
+                          <span>{formatAmount(scheduled)}</span>
+                          {isAboveZero(scheduled_pending) && (
+                            <span className="text-xs text-text-muted">
+                              {t('detail.toPay', { amount: formatAmount(scheduled_pending) })}
+                            </span>
+                          )}
+                          {scheduledOverLabel && <span className={statusNearChipClass}>{scheduledOverLabel}</span>}
+                        </Link>
+                      ) : (
+                        formatAmount(scheduled)
                       )}
                     </td>
                     <td className="px-4 py-2 text-right font-mono text-actual">{formatAmount(actual)}</td>
@@ -1221,7 +1358,7 @@ export default function BudgetDetailPage() {
                 )
               })}
               {rows.length === 0 && (
-                <tr><td colSpan={4} className="px-4 py-6 text-center text-text-muted">{t('detail.noCategories')}</td></tr>
+                <tr><td colSpan={5} className="px-4 py-6 text-center text-text-muted">{t('detail.noCategories')}</td></tr>
               )}
             </tbody>
             {rows.length > 0 && (
@@ -1237,6 +1374,14 @@ export default function BudgetDetailPage() {
                     {totalLabel}
                   </td>
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-planned">{formatAmount(totalPlanned)}</td>
+                  <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-text">
+                    <span className="inline-flex flex-col items-end">
+                      <span>{formatAmount(totalScheduled)}</span>
+                      <span className="text-xs font-normal text-text-muted">
+                        {t('detail.freeAfterScheduled', { amount: formatAmount(freeAfterScheduled) })}
+                      </span>
+                    </span>
+                  </td>
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-actual">{formatAmount(totalActual)}</td>
                   <td className={`px-4 py-2 text-right font-mono font-medium tabular-nums ${totalRemainingNegative ? 'text-negative' : 'text-remaining'}`}>
                     {formatAmount(totalRemaining)}
@@ -1259,7 +1404,16 @@ export default function BudgetDetailPage() {
             </div>
           )}
           {rows.length > 0 && (
-            <BudgetSummaryCard planned={totalPlanned} actual={totalActual} remaining={totalRemaining} />
+            <BudgetSummaryCard
+              planned={totalPlanned}
+              actual={totalActual}
+              remaining={totalRemaining}
+              scheduled={totalScheduled}
+              scheduledPaid={totalScheduledPaid}
+              scheduledPending={totalScheduledPending}
+              freeAfterScheduled={freeAfterScheduled}
+              expectedIncome={expectedIncome}
+            />
           )}
           <BudgetCategoryList
             groups={phoneGroups}
@@ -1268,6 +1422,7 @@ export default function BudgetDetailPage() {
             activeCurrency={activeCurrency}
             editDrafts={planDrafts}
             onDraftChange={onDraftChange}
+            scheduledOffers={scheduledOffers}
             rowErrors={rowErrors}
             paceElapsed={paceElapsed}
           />
@@ -1292,6 +1447,12 @@ export default function BudgetDetailPage() {
           <div className="flex items-center justify-between gap-3 flex-wrap pb-3">
             <span className="text-xs text-text-muted tabular-nums">{t('detail.changedCount', { count: changedCount })}</span>
             <div className="flex items-center gap-2">
+              {/* Bulk fill: every empty plan of the viewed currency adopts
+                  its scheduled total as a draft; the toast reports how many
+                  rows it filled. */}
+              <button type="button" onClick={fillEmptyFromScheduled} disabled={isSavingPlan} className={secondaryButtonClass}>
+                {t('detail.fillFromScheduled')}
+              </button>
               <button type="button" onClick={cancelEdit} disabled={isSavingPlan} className={secondaryButtonClass}>
                 {t('detail.cancel')}
               </button>

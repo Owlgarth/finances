@@ -6,8 +6,15 @@ from decimal import Decimal
 from pydantic import BaseModel
 
 
+class BudgetSummaryNextScheduled(BaseModel):
+    """The next pending scheduled item behind a summary row."""
+
+    name: str
+    planned_date: date
+
+
 class BudgetSummaryItem(BaseModel):
-    """Planned vs actual for one category in one currency."""
+    """Planned vs actual vs scheduled for one category in one currency."""
 
     category_id: int
     category_name: str
@@ -15,6 +22,11 @@ class BudgetSummaryItem(BaseModel):
     planned: Decimal
     actual: Decimal
     remaining: Decimal
+    scheduled: Decimal
+    scheduled_pending: Decimal
+    scheduled_count: int
+    next_scheduled: BudgetSummaryNextScheduled | None = None
+    last_paid_date: date | None = None
 
 
 class BudgetSummaryTotals(BaseModel):
@@ -23,6 +35,9 @@ class BudgetSummaryTotals(BaseModel):
     planned: Decimal
     actual: Decimal
     remaining: Decimal
+    scheduled: Decimal
+    scheduled_pending: Decimal
+    free_after_scheduled: Decimal
 
 
 class BudgetSummaryBudget(BaseModel):
@@ -44,6 +59,7 @@ class BudgetSummaryResponse(BaseModel):
     period: BudgetSummaryPeriod
     items: list[BudgetSummaryItem]
     totals: dict[str, BudgetSummaryTotals]
+    expected_income: dict[str, Decimal]
 
 
 class BudgetHistoryTotals(BaseModel):
