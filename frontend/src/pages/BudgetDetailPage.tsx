@@ -977,11 +977,12 @@ export default function BudgetDetailPage() {
     const status: CategoryStatus =
       actualNum > plannedNum ? 'over' : plannedNum > 0 && actualNum / plannedNum >= 0.75 ? 'near' : 'onTrack'
     // The card's scheduled-line warning, the same exact claim as the
-    // desktop cell's chip: the still-unpaid scheduled money no longer
+    // desktop cell's chip: pending money above zero that no longer
     // fits the remaining plan (exact cents; null renders the normal
-    // line).
+    // line, since an overspent category with nothing scheduled must
+    // not claim "Over by" its whole deficit).
     const scheduledOverDiff = subtractAmounts(row.scheduled_pending, row.remaining)
-    const scheduledOverBy = !scheduledOverDiff.startsWith('-') && scheduledOverDiff !== '0.00' ? scheduledOverDiff : null
+    const scheduledOverBy = isAboveZero(row.scheduled_pending) && !scheduledOverDiff.startsWith('-') && scheduledOverDiff !== '0.00' ? scheduledOverDiff : null
     return {
       ...row,
       status,
@@ -1232,9 +1233,11 @@ export default function BudgetDetailPage() {
                 const attention = attentionOf(planned, actual)
                 // "Scheduled to pay exceeds remaining" is a status claim, so
                 // it compares in exact cents: a float compare can flip a row
-                // at exact equality.
+                // at exact equality. The claim also needs pending money above
+                // zero: an overspent category with nothing scheduled would
+                // otherwise claim "Over by" its whole deficit.
                 const scheduledOverBy = subtractAmounts(scheduled_pending, remaining)
-                const scheduledOver = !scheduledOverBy.startsWith('-') && scheduledOverBy !== '0.00'
+                const scheduledOver = isAboveZero(scheduled_pending) && !scheduledOverBy.startsWith('-') && scheduledOverBy !== '0.00'
                 const scheduledOverLabel = scheduledOver
                   ? t('detail.overByScheduled', { amount: formatAmount(scheduledOverBy) })
                   : undefined
