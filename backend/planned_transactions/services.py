@@ -342,8 +342,9 @@ class PlannedTransactionService:
         date_to] whose category belongs to `budget_id`, cancelled rows
         excluded. Every counted item books EFFECTIVE_AMOUNT - done items at
         what was paid, pending at the planned amount; `scheduled_pending`
-        sums pending amounts only, `scheduled_count` counts pending plus
-        done, and `last_paid_date` is the latest PAID_DATE among done items
+        sums pending amounts only (an empty pending sum reads as 0, never
+        None), `scheduled_count` counts pending plus done, and
+        `last_paid_date` is the latest PAID_DATE among done items
         (None when no done item). Expense rows feed the budget summary's
         per-category scheduled figures, income rows its top-level expected
         income. Totals are unquantized sums; callers quantize. One grouped
@@ -364,7 +365,9 @@ class PlannedTransactionService:
             .values('category_id', 'category_name', 'currency_code', 'type')
             .annotate(
                 scheduled=Sum(EFFECTIVE_AMOUNT),
-                scheduled_pending=Sum('amount', filter=Q(status='pending')),
+                # A done-only group has no pending row; Coalesce keeps the
+                # contract that scheduled_pending is always a number.
+                scheduled_pending=Coalesce(Sum('amount', filter=Q(status='pending')), Value(Decimal('0'))),
                 scheduled_count=Count('id'),
                 last_paid_date=Max(PAID_DATE, filter=Q(status='done')),
             )

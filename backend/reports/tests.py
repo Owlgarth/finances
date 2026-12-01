@@ -531,6 +531,106 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertGreaterEqual(len(one.captured_queries), 5)
         self.assertEqual(len(one.captured_queries), len(many.captured_queries))
 
+    # Regression group: a (category, currency, type) group whose every
+    # item is done leaves the grouped query's filtered pending sum empty.
+    # The seam must read it as 0 (Coalesce in scheduled_by_category);
+    # before the fix every request below answered 500 and the budget page
+    # rendered placeholders.
+
+    def test_done_only_group_returns_paid_figures(self):
+        self._planned(
+            name='Phone bill',
+            planned_date=date(2026, 7, 15),
+            payment_date=date(2026, 7, 10),
+            payment_amount=Decimal('80.00'),
+            amount=Decimal('75.00'),
+            status='done',
+        )
+
+        data = self._get_summary()
+        row = self._row(data, 'Groceries')
+        self.assertEqual(row['scheduled'], '80.00')
+        self.assertEqual(row['scheduled_pending'], '0.00')
+        self.assertEqual(row['scheduled_count'], 1)
+        self.assertIsNone(row['next_scheduled'])
+        self.assertEqual(row['last_paid_date'], '2026-07-10')
+        self.assertEqual(data['totals']['PLN']['scheduled'], '80.00')
+        self.assertEqual(data['totals']['PLN']['scheduled_pending'], '0.00')
+        # Nothing is pending, so free_after_scheduled equals remaining.
+        self.assertEqual(data['totals']['PLN']['remaining'], '1000.00')
+        self.assertEqual(data['totals']['PLN']['free_after_scheduled'], '1000.00')
+
+    def test_done_only_group_as_planned_books_at_planned_amount(self):
+        self._planned(name='As planned', planned_date=date(2026, 7, 12), amount=Decimal('45.00'), status='done')
+
+        data = self._get_summary()
+        row = self._row(data, 'Groceries')
+        self.assertEqual(row['scheduled'], '45.00')
+        self.assertEqual(row['scheduled_pending'], '0.00')
+        # Last paid falls back to the planned date (PAID_DATE coalesce).
+        self.assertEqual(row['last_paid_date'], '2026-07-12')
+
+    def test_executing_last_pending_item_keeps_summary_at_200(self):
+        item = self._planned(name='Rent', planned_date=date(2026, 7, 20), amount=Decimal('100.00'))
+
+        data = self._get_summary()
+        row = self._row(data, 'Groceries')
+        self.assertEqual(row['scheduled'], '100.00')
+        self.assertEqual(row['scheduled_pending'], '100.00')
+        self.assertEqual(row['next_scheduled'], {'name': 'Rent', 'planned_date': '2026-07-20'})
+
+        self.post(f'/api/planned-transactions/{item.id}/execute', {}, **self.auth_headers())
+        self.assertStatus(200)
+
+        data = self._get_summary()
+        row = self._row(data, 'Groceries')
+        self.assertEqual(row['scheduled'], '100.00')
+        self.assertEqual(row['scheduled_pending'], '0.00')
+        self.assertIsNone(row['next_scheduled'])
+        self.assertEqual(row['last_paid_date'], '2026-07-20')
+        # The executed mirror became the actual (planned 1000 - actual 100);
+        # with nothing pending left, free_after_scheduled equals remaining.
+        self.assertEqual(row['remaining'], '900.00')
+        self.assertEqual(data['totals']['PLN']['free_after_scheduled'], '900.00')
+
+    def test_done_only_income_feeds_expected_income(self):
+        self._planned(
+            name='Salary',
+            planned_date=date(2026, 7, 25),
+            payment_date=date(2026, 7, 22),
+            payment_amount=Decimal('5000.00'),
+            amount=Decimal('4800.00'),
+            type='income',
+            status='done',
+        )
+
+        data = self._get_summary()
+        self.assertEqual(data['expected_income'], {'PLN': '5000.00'})
+        # Income items neither create a category row nor inflate one (D31).
+        self.assertEqual({i['category_name'] for i in data['items']}, {'Groceries'})
+
+    def test_done_only_group_in_second_currency(self):
+        usd = CurrencyCatalogService.get_enabled(self.workspace.id, 'USD')
+        self._planned(
+            name='Streaming',
+            planned_date=date(2026, 7, 9),
+            payment_date=date(2026, 7, 8),
+            payment_amount=Decimal('12.00'),
+            amount=Decimal('15.00'),
+            status='done',
+            account=self.dollars,
+            currency=usd,
+        )
+
+        data = self._get_summary()
+        row = self._row(data, 'Groceries', currency='USD')
+        self.assertEqual(row['scheduled'], '12.00')
+        self.assertEqual(row['scheduled_pending'], '0.00')
+        self.assertEqual(row['scheduled_count'], 1)
+        self.assertIsNone(row['next_scheduled'])
+        self.assertEqual(row['last_paid_date'], '2026-07-08')
+        self.assertEqual(data['totals']['USD']['scheduled'], '12.00')
+
 
 class TestCurrentBalances(ReportsTestCase):
     def test_current_balances_per_account_and_currency(self):
