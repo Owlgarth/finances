@@ -8,6 +8,8 @@ Part of the `django-backend` skill. Read before writing aggregates, GROUP BY que
 
 **`values().annotate(Sum(...))` over a model with `Meta.ordering` splits every row into its own group** unless the ordering is cleared first: Django appends the ordering columns to the GROUP BY, so `TransactionItem.Meta.ordering = ['position', 'id']` turns a per-category sum into one group per item. End the chain with an explicit `.order_by()` (the grouped columns, or empty) plus a WHY comment at the call site. The trap is invisible in assertions - a correct Python-side dict-fold over the split rows still sums to the right total while quietly pulling one row per item - so only the query shape proves the fix.
 
+**Filtered aggregates meet zero-match groups as `None`, never zero.** A `Sum(..., filter=Q(...))` (or filtered `Max`) over a GROUP BY that can hold a group with no rows matching the filter aggregates to `None` for that group, so wrap it in `Coalesce(..., Value(Decimal('0')))` (or guard the group) before quantize, subtraction or a sign test touches it. A green suite proves nothing here: the 500 only fires for the group shape no test built - `GET /api/reports/budget-summary` crashed quantizing the pending scheduled sum for a (category, currency, type) group holding only done planned items. Exemplar: the pending sums in `ReportService.get_budget_summary`.
+
 ## Newest-Per-Group Enrichment (Window Functions)
 
 Enriching grouped rows with their newest member (last-used values per frequent description) is ONE window-function query joined to the grouped rows via a dict in Python - never per-group `.first()` chains, which cost N+1 queries scaling with group count and `limit`:
