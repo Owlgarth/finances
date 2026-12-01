@@ -1122,7 +1122,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => plannedTransactionsApi.delete(id),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['planned'] }); toast.success(t('deleted')); setDeleting(null) },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['planned'] }); queryClient.invalidateQueries({ queryKey: ['budget-summary'] }); toast.success(t('deleted')); setDeleting(null) },
     onError: (error) => { toast.error(getApiErrorMessage(error, t('deleteFailed'))); setDeleting(null) },
   })
 

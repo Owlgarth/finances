@@ -296,6 +296,7 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['planned'] })
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       toast.success(t('form.added'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('form.saveFailed'))),

@@ -19,6 +19,7 @@ function usePaidEffects() {
     queryClient.invalidateQueries({ queryKey: ['planned'] })
     queryClient.invalidateQueries({ queryKey: ['transactions'] })
     queryClient.invalidateQueries({ queryKey: ['current-balances'] })
+    queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
     queryClient.invalidateQueries({ queryKey: ['account-balance'] })
     toast.success(
       updated.transaction_id != null
@@ -63,6 +64,7 @@ export function usePlannedPayment() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['planned'] })
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       toast.success(t('skippedToast'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('skipFailed'))),
@@ -82,6 +84,7 @@ export function usePlannedPayment() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['planned'] })
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       toast.success(t('restoredToast'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('restoreFailed'))),

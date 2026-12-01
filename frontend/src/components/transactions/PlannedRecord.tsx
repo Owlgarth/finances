@@ -211,6 +211,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
     mutationFn: () => plannedTransactionsApi.delete(planned.id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['planned'] })
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       toast.success(t('deleted'))
       setDeleteAsk(false)
       onDeleted(planned)

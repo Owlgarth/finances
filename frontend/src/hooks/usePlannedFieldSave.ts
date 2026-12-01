@@ -78,6 +78,9 @@ export function usePlannedFieldSave(planned: PlannedTransaction): {
       // ['planned', 'detail', id] entry (TanStack prefix match), which is
       // what re-renders the record with the saved row.
       queryClient.invalidateQueries({ queryKey: ['planned'] })
+      // The summary's scheduled figures are derived from planned items, so
+      // the budget ledger's Scheduled column refetches with them.
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       // The server copies a paid item's save onto its transaction (the name
       // at least), so every cached view of that transaction refetches too:
       // the record's own link leads straight to one.

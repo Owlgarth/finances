@@ -392,6 +392,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       // Adoption rewrites a planned row; both lists refetch.
       queryClient.invalidateQueries({ queryKey: ['recurring'] })
       queryClient.invalidateQueries({ queryKey: ['planned'] })
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       toast.success(isEdit ? t('form.updated') : t('recurring.form.added'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('form.saveFailed'))),

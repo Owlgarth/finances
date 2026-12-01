@@ -133,6 +133,14 @@ const statusChipBase =
 const statusOverChipClass = `${statusChipBase} text-negative border-negative/20 bg-negative-bg`
 const statusNearChipClass = `${statusChipBase} text-warning-text bg-surface border-border`
 
+/** Exact above-zero test on a money string: the exact helpers never emit
+ *  '-0.00', so this sign-and-zero check is exact cents, not a display
+ *  rounding. Decides the scheduled cell's link and to-pay line. */
+function isAboveZero(amount: string): boolean {
+  const diff = subtractAmounts(amount, '0')
+  return !diff.startsWith('-') && diff !== '0.00'
+}
+
 /** Status of a budget category row: over = spent more than planned, near =
  *  75% or more of plan without going over, else on track. Structural twin
  *  of BudgetCategoryCardRow['status'] - no cross-file type import. */
@@ -530,9 +538,9 @@ export default function BudgetDetailPage() {
   const currencyIdx = viewCurrency ? Math.max(0, activeCurrencies.indexOf(viewCurrency)) : 0
   const activeCurrency = activeCurrencies[currencyIdx]
 
-  // Rows: one per active category, with planned/actual/remaining for the
-  // currency currently shown. Sits above the switch handlers and the
-  // edit-plan derivation, both of which read it.
+  // Rows: one per active category, with planned/actual/remaining plus the
+  // scheduled figures for the currency currently shown. Sits above the
+  // switch handlers and the edit-plan derivation, both of which read it.
   const rows = categories
     .filter((c) => !c.is_archived)
     .map((c) => {
@@ -542,6 +550,8 @@ export default function BudgetDetailPage() {
         planned: item?.planned ?? '0',
         actual: item?.actual ?? '0',
         remaining: item?.remaining ?? '0',
+        scheduled: item?.scheduled ?? '0',
+        scheduled_pending: item?.scheduled_pending ?? '0',
       }
     })
 
@@ -886,6 +896,11 @@ export default function BudgetDetailPage() {
   const totalPlanned = sumAmounts(rows.map((r) => r.planned))
   const totalActual = sumAmounts(rows.map((r) => r.actual))
   const totalRemaining = sumAmounts(rows.map((r) => r.remaining))
+  const totalScheduled = sumAmounts(rows.map((r) => r.scheduled))
+  const totalScheduledPending = sumAmounts(rows.map((r) => r.scheduled_pending))
+  // What stays once the still-unpaid scheduled money goes out: remaining
+  // plan minus the pending part of scheduled, exact cents.
+  const freeAfterScheduled = subtractAmounts(totalRemaining, totalScheduledPending)
   // String-sign check: toCents is not exported, and sumAmounts never
   // returns '-0.00', so a leading minus is exactly "the total is negative".
   const totalRemainingNegative = totalRemaining.startsWith('-')
@@ -1131,7 +1146,7 @@ export default function BudgetDetailPage() {
               {showCurrencyBand && !multiCurrency && (
                 <tr className="text-[9px] font-mono uppercase tracking-widest text-text-muted border-b border-border">
                   <th className="sticky left-0 z-10 bg-surface" />
-                  <th colSpan={3} className="px-4 py-1 font-medium">
+                  <th colSpan={4} className="px-4 py-1 font-medium">
                     {currencySwitcher}
                   </th>
                 </tr>
@@ -1140,16 +1155,25 @@ export default function BudgetDetailPage() {
                 {/* Sticky: row identity stays put while amount columns scroll (S3). */}
                 <th className="text-left px-4 py-2 sticky left-0 z-10 bg-surface">{t('detail.colCategory')}</th>
                 <th className="text-right px-4 py-2">{t('detail.colPlanned')}</th>
+                <th className="text-right px-4 py-2">{t('detail.colScheduled')}</th>
                 <th className="text-right px-4 py-2">{t('detail.colActual')}</th>
                 <th className="text-right px-4 py-2">{t('detail.colRemaining')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {orderedRows.map(({ category, planned, actual, remaining }) => {
+              {orderedRows.map(({ category, planned, actual, remaining, scheduled, scheduled_pending }) => {
                 const cellKey = `${category.id}:${activeCurrency}`
                 const draft = planDrafts[cellKey]
                 const isSelected = selectedCategory === category.id
                 const attention = attentionOf(planned, actual)
+                // "Scheduled to pay exceeds remaining" is a status claim, so
+                // it compares in exact cents: a float compare can flip a row
+                // at exact equality.
+                const scheduledOverBy = subtractAmounts(scheduled_pending, remaining)
+                const scheduledOver = !scheduledOverBy.startsWith('-') && scheduledOverBy !== '0.00'
+                const scheduledOverLabel = scheduledOver
+                  ? t('detail.overByScheduled', { amount: formatAmount(scheduledOverBy) })
+                  : undefined
                 return (
                   <tr
                     key={category.id}
@@ -1213,6 +1237,38 @@ export default function BudgetDetailPage() {
                         formatAmount(planned)
                       )}
                     </td>
+                    {/* Scheduled: normal text color - the three ledger
+                        colors stay reserved for the planned/actual/remaining
+                        columns. When anything is scheduled the whole cell is
+                        one Link to the planned list, filtered to this
+                        category and the viewed period (paid and pending
+                        items alike); nothing scheduled renders plain 0.00
+                        like the other columns. The chip only flags pending
+                        money that no longer fits the remaining plan, and
+                        the cell's title repeats its sentence for pointer
+                        and screen-reader users alike. */}
+                    <td
+                      className="px-4 py-2 text-right font-mono text-text"
+                      title={scheduledOverLabel}
+                    >
+                      {isAboveZero(scheduled) ? (
+                        <Link
+                          to={`/planned?category=${category.id}${activityPeriodSearch}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex flex-col items-end gap-0.5 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                        >
+                          <span>{formatAmount(scheduled)}</span>
+                          {isAboveZero(scheduled_pending) && (
+                            <span className="text-xs text-text-muted">
+                              {t('detail.toPay', { amount: formatAmount(scheduled_pending) })}
+                            </span>
+                          )}
+                          {scheduledOverLabel && <span className={statusNearChipClass}>{scheduledOverLabel}</span>}
+                        </Link>
+                      ) : (
+                        formatAmount(scheduled)
+                      )}
+                    </td>
                     <td className="px-4 py-2 text-right font-mono text-actual">{formatAmount(actual)}</td>
                     <td className={`px-4 py-2 text-right font-mono ${(parseAmountNumber(remaining) ?? 0) < 0 ? 'text-negative' : 'text-remaining'}`}>
                       {formatAmount(remaining)}
@@ -1221,7 +1277,7 @@ export default function BudgetDetailPage() {
                 )
               })}
               {rows.length === 0 && (
-                <tr><td colSpan={4} className="px-4 py-6 text-center text-text-muted">{t('detail.noCategories')}</td></tr>
+                <tr><td colSpan={5} className="px-4 py-6 text-center text-text-muted">{t('detail.noCategories')}</td></tr>
               )}
             </tbody>
             {rows.length > 0 && (
@@ -1237,6 +1293,14 @@ export default function BudgetDetailPage() {
                     {totalLabel}
                   </td>
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-planned">{formatAmount(totalPlanned)}</td>
+                  <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-text">
+                    <span className="inline-flex flex-col items-end">
+                      <span>{formatAmount(totalScheduled)}</span>
+                      <span className="text-xs font-normal text-text-muted">
+                        {t('detail.freeAfterScheduled', { amount: formatAmount(freeAfterScheduled) })}
+                      </span>
+                    </span>
+                  </td>
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-actual">{formatAmount(totalActual)}</td>
                   <td className={`px-4 py-2 text-right font-mono font-medium tabular-nums ${totalRemainingNegative ? 'text-negative' : 'text-remaining'}`}>
                     {formatAmount(totalRemaining)}
