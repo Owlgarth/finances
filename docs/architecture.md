@@ -63,12 +63,14 @@ Workspace (top-level container)
 │     ├── Transfer           (money moved between two accounts; replaces exchanges)
 │     ├── PlannedTransaction (scheduled future transaction, optionally on this
 │                               account - stores its own currency, equal to the
-│                               account's whenever one is set; rows materialized
-│                               by a recurring rule link back to it via a
-│                               nullable FK)
+│                               account's whenever one is set; income | expense
+│                               type - what execution books as; rows
+│                               materialized by a recurring rule link back to
+│                               it via a nullable FK)
 │     └── RecurringTransaction (recurrence rule that materializes planned
 │                               transactions ahead of their due date; optionally
-│                               on this account)
+│                               on this account; its type copies onto every row
+│                               it materializes)
 │
 ├── ReceiptCapture           (a receipt photo stored and read in the background
 │                             before it becomes a transaction; nullable FK to
@@ -182,8 +184,9 @@ path defers the dispatch to `on_commit`, so the message publishes only after the
 outermost transaction commits (never at a savepoint release - a worker that beat the
 commit would find no row and skip permanently). The worker re-fetches with
 `select_for_update()`, guards idempotency via `transaction_id`, and creates the
-`Transaction` with the plan's account (possibly none), the plan's own currency, and
-`effective_amount` (the actual recorded at execute time, else the planned amount).
+`Transaction` with the plan's account (possibly none), the plan's own currency, the
+plan's own `type` (an income plan books income), and `effective_amount` (the actual
+recorded at execute time, else the planned amount).
 
 **Recurring-rule materialization** - the daily beat entry `generate-recurring-transactions`
 (crontab `minute=5, hour=0` UTC - the codebase's first periodic task) runs
