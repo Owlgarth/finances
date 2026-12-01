@@ -115,10 +115,14 @@ def planned_totals(
     search: str | None = Query(None),
     amount_gte: Decimal | None = Query(None),
     amount_lte: Decimal | None = Query(None),
-    group_by: str = Query('currency', pattern=r'^(currency|category)$'),
+    group_by: str = Query('currency', pattern=r'^(currency|category|type)$'),
 ):
-    """Get aggregated planned transaction totals grouped by currency or category.
+    """Get aggregated planned transaction totals grouped by type, currency or category.
 
+    The type branch mirrors the transactions totals endpoint: one row per
+    (type, currency), `group` carrying "income"/"expense". The default
+    stays currency (the planned strip's existing wire contract); the
+    frontend sends group_by=type explicitly for the per-type strip.
     currency_code filters by the planned transaction's own stored currency;
     unknown codes match nothing (filters are not resource lookups).
     """

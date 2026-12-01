@@ -27,6 +27,7 @@ class PlannedTransactionFactory(DjangoModelFactory):
     currency = factory.LazyAttribute(lambda obj: obj.account.currency)
     name = factory.Faker('sentence')
     amount = Decimal('100.00')
+    type = 'expense'
     category = None
     planned_date = factory.Faker('future_date')
     payment_date = None
@@ -55,6 +56,7 @@ class RecurringTransactionFactory(DjangoModelFactory):
     category = None
     name = factory.Faker('sentence')
     amount = Decimal('100.00')
+    type = 'expense'
     interval_kind = 'monthly'
     interval_count = 1
     start_date = date(2026, 1, 31)

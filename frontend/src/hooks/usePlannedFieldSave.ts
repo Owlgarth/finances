@@ -8,8 +8,11 @@ import { useAccounts } from './useDomain'
  *  own status, so a field edit can never execute, skip or restore the item. */
 export type PlannedFieldPatch = Partial<Omit<PlannedInput, 'status'>>
 
-/** The fields a paid item no longer owns: its transaction is their source. */
-const PAID_LOCKED_FIELDS = ['amount', 'account_id', 'currency_code', 'category_id', 'planned_date'] as const satisfies readonly (keyof PlannedFieldPatch)[]
+/** The fields a paid item no longer owns: its transaction is their source.
+ *  Type rides along - the server copies it onto that transaction the same
+ *  way, so a paid item's income/expense can only change through the
+ *  transaction, never through the plan row. */
+const PAID_LOCKED_FIELDS = ['amount', 'account_id', 'currency_code', 'category_id', 'planned_date', 'type'] as const satisfies readonly (keyof PlannedFieldPatch)[]
 
 /**
  * One-field saves for the planned item's record. `update` is a full-replace
@@ -32,7 +35,7 @@ const PAID_LOCKED_FIELDS = ['amount', 'account_id', 'currency_code', 'category_i
  * second full PUT silently revert the first field.
  *
  * A paid item (wire status 'done') accepts a name patch only. Its amount,
- * date, account, currency and category belong to the transaction its
+ * date, account, currency, category and type belong to the transaction its
  * payment created, and the server copies a change to them from the plan
  * row straight onto that transaction. `save` throws, before any request
  * leaves, when a patch on a paid item carries one of those fields.
@@ -50,6 +53,7 @@ export function usePlannedFieldSave(planned: PlannedTransaction): {
       const payload: PlannedInput = {
         name: planned.name,
         amount: planned.amount,
+        type: planned.type,
         account_id: planned.account_id,
         currency_code: planned.currency_code,
         category_id: planned.category_id,
@@ -83,14 +87,14 @@ export function usePlannedFieldSave(planned: PlannedTransaction): {
 
   return {
     save: (patch: PlannedFieldPatch) => {
-      // A paid item's amount, date, account and category are its
-      // transaction's: the server would copy a plan-row change onto that
-      // transaction, overwriting what was really paid. The record saves
-      // only the name on a paid item, so any other field here is a
+      // A paid item's amount, date, account, currency, category and type
+      // are its transaction's: the server would copy a plan-row change onto
+      // that transaction, overwriting what was really paid. The record
+      // saves only the name on a paid item, so any other field here is a
       // programming error - refused before a request leaves.
       if (planned.status === 'done' && PAID_LOCKED_FIELDS.some((field) => field in patch)) {
         throw new Error(
-          'A paid planned item saves its name only; amount, date, account, currency and category come from its transaction',
+          'A paid planned item saves its name only; amount, date, account, currency, category and type come from its transaction',
         )
       }
       return mutation.mutateAsync(patch)

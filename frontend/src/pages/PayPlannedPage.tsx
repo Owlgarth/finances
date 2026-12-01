@@ -47,6 +47,11 @@ function PayPlannedBody({ planned, stateSearch, onLeave }: PayPlannedBodyProps) 
     navigate(itemHandoverTarget(planned.id, stateSearch), { replace: true, state: { search: stateSearch } })
   }
 
+  // An income item's submit reads "Mark as received": its payment books a
+  // receipt, the same action word its record and list row use.
+  const submitKey = planned.type === 'income' ? 'pay.submitIncome' : 'pay.submit'
+  const submittingKey = planned.type === 'income' ? 'pay.submittingIncome' : 'pay.submitting'
+
   return (
     <div className={PAGE_CLASS}>
       <FormPage
@@ -68,10 +73,10 @@ function PayPlannedBody({ planned, stateSearch, onLeave }: PayPlannedBodyProps) 
               {form.isSaving ? (
                 <>
                   <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                  {t('pay.submitting')}
+                  {t(submittingKey)}
                 </>
               ) : (
-                t('pay.submit')
+                t(submitKey)
               )}
             </button>
           </div>

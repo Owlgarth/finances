@@ -19,9 +19,9 @@ interface Props {
 export default function PayPlannedForm({ form, planned }: Props) {
   const { t } = useTranslation('planned')
   // The Amount error stays hidden until the field's first invalid blur -
-  // but a blur that the Mark as paid or Cancel button caused is the
-  // button's own action, not that blur: an error row raised by it would
-  // move the button under the pointer between the press and the release.
+  // but a blur that the submit or Cancel button caused is the button's own
+  // action, not that blur: an error row raised by it would move the button
+  // under the pointer between the press and the release.
   const isButtonBlur = useButtonBlurGuard()
   // The currency is the plan's: a payment cannot change it, so the code
   // button shows it locked. The single option is what the button displays.

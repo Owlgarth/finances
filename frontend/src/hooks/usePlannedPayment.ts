@@ -20,7 +20,11 @@ function usePaidEffects() {
     queryClient.invalidateQueries({ queryKey: ['transactions'] })
     queryClient.invalidateQueries({ queryKey: ['current-balances'] })
     queryClient.invalidateQueries({ queryKey: ['account-balance'] })
-    toast.success(updated.transaction_id != null ? t('paidToast', { name: updated.name }) : t('markedPaidToast'))
+    toast.success(
+      updated.transaction_id != null
+        ? t(updated.type === 'income' ? 'paidToastIncome' : 'paidToast', { name: updated.name })
+        : t(updated.type === 'income' ? 'markedPaidToastIncome' : 'markedPaidToast'),
+    )
   }
   const onPayFailed = (error: unknown) => toast.error(getApiErrorMessage(error, t('payFailed')))
   return { onPaid, onPayFailed }
@@ -50,6 +54,7 @@ export function usePlannedPayment() {
       plannedTransactionsApi.update(p.id, {
         name: p.name,
         amount: p.amount,
+        type: p.type,
         account_id: p.account_id,
         currency_code: p.currency_code,
         category_id: p.category_id,
@@ -68,6 +73,7 @@ export function usePlannedPayment() {
       plannedTransactionsApi.update(p.id, {
         name: p.name,
         amount: p.amount,
+        type: p.type,
         account_id: p.account_id,
         currency_code: p.currency_code,
         category_id: p.category_id,

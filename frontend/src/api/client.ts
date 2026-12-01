@@ -493,6 +493,8 @@ export const reportsApi = {
 export interface PlannedInput {
   name: string;
   amount: string;
+  /** Full-replace PUT: always send - an omitted key resets the row to 'expense' (backend default). */
+  type?: 'income' | 'expense';
   account_id?: number | null;
   currency_code?: string | null;
   category_id?: number | null;
@@ -511,7 +513,7 @@ export interface PlannedExecuteInput {
 export const plannedTransactionsApi = {
   getAll: (params?: { status?: string; account_id?: number[]; currency_code?: string[]; start_date?: string; end_date?: string; category_id?: number[]; budget_id?: number[]; search?: string; amount_gte?: number; amount_lte?: number; page?: number; page_size?: number; ordering?: PlannedTransactionOrdering }): Promise<PaginatedResponse<PlannedTransaction>> =>
     api.get<PaginatedResponse<PlannedTransaction>>('/planned-transactions', { params }).then(res => res.data),
-  getTotals: (params?: { status?: string; account_id?: number[]; currency_code?: string[]; start_date?: string; end_date?: string; category_id?: number[]; budget_id?: number[]; search?: string; amount_gte?: number; amount_lte?: number; group_by?: 'currency' | 'category' }): Promise<PlannedTransactionTotalsResponse> =>
+  getTotals: (params?: { status?: string; account_id?: number[]; currency_code?: string[]; start_date?: string; end_date?: string; category_id?: number[]; budget_id?: number[]; search?: string; amount_gte?: number; amount_lte?: number; group_by?: 'currency' | 'category' | 'type' }): Promise<PlannedTransactionTotalsResponse> =>
     api.get<PlannedTransactionTotalsResponse>('/planned-transactions/totals', { params }).then(res => res.data),
   get: (id: number): Promise<PlannedTransaction> =>
     api.get<PlannedTransaction>(`/planned-transactions/${id}`).then(res => res.data),
@@ -536,6 +538,8 @@ export const plannedTransactionsApi = {
 export interface RecurringInput {
   name: string;
   amount: string;
+  /** Full-replace PUT: always send - an omitted key resets the rule to 'expense' (backend default). */
+  type?: 'income' | 'expense';
   account_id?: number | null;
   currency_code?: string | null;
   category_id?: number | null;

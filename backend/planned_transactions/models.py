@@ -54,6 +54,15 @@ class PlannedTransaction(WorkspaceScopedModel):
     currency = models.ForeignKey('currencies.Currency', on_delete=models.PROTECT, related_name='planned_transactions')
     name = models.CharField(max_length=200)
     amount = models.DecimalField(max_digits=15, decimal_places=2)
+    # income | expense (D21): what the plan books as when executed. Existing
+    # rows default to expense; adjustment is a Transaction-only type (a plan
+    # never books one).
+    TYPE_CHOICES = [
+        ('income', 'Income'),
+        ('expense', 'Expense'),
+    ]
+
+    type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='expense')
     category = models.ForeignKey(
         'categories.Category', on_delete=models.SET_NULL, null=True, blank=True, related_name='planned_transactions'
     )
@@ -168,6 +177,14 @@ class RecurringTransaction(WorkspaceScopedModel):
     )
     name = models.CharField(max_length=200)
     amount = models.DecimalField(max_digits=15, decimal_places=2)
+    # income | expense (D21), copied onto every materialized planned row;
+    # adjustment is a Transaction-only type. Existing rules default to expense.
+    TYPE_CHOICES = [
+        ('income', 'Income'),
+        ('expense', 'Expense'),
+    ]
+
+    type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='expense')
     interval_kind = models.CharField(
         max_length=10, choices=RecurringIntervalKind.choices, default=RecurringIntervalKind.MONTHLY
     )

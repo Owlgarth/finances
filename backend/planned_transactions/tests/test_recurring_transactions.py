@@ -396,10 +396,29 @@ class TestCreateSyncGeneratesFirstOccurrence(RecurringRuleTestCase):
         self.assertEqual(row.account_id, rule.account_id)
         self.assertEqual(row.currency_id, rule.currency_id)
         self.assertEqual(row.created_by, rule.created_by)
+        self.assertEqual(row.type, rule.type)
         # Wire fact: the response instance is pre-generation (no re-fetch).
         self.assertIsNone(rule.last_generated_date)
         rule.refresh_from_db()
         self.assertEqual(rule.last_generated_date, today + timedelta(days=1))
+
+    def test_income_rule_sync_generates_income_rows(self):
+        """D21: the rule's type copies onto every sync-generated row."""
+        today = timezone.now().date()
+        rule = RecurringTransactionService.create(
+            user=self.user,
+            workspace_id=self.workspace.id,
+            data=self._payload(
+                type='income',
+                interval_kind='daily',
+                interval_count=1,
+                start_date=today - timedelta(days=10),
+            ),
+        )
+        self.assertEqual(rule.type, 'income')
+        self.assertEqual(
+            set(PlannedTransaction.objects.filter(recurring=rule).values_list('type', flat=True)), {'income'}
+        )
 
     def test_create_fills_window_to_upfront_count_inline(self):
         first = timezone.now().date() + timedelta(days=10)
@@ -463,6 +482,18 @@ class TestGenerateDue(RecurringRuleTestCase):
         self.assertEqual(dates, [date(2026, 2, 1), date(2026, 2, 2), date(2026, 2, 3)])
         rule.refresh_from_db()
         self.assertEqual(rule.last_generated_date, date(2026, 2, 3))
+
+    def test_income_rule_materializes_income_rows(self):
+        """D21: the rule's type copies onto every generated planned row."""
+        rule = self._rule(
+            interval_kind='daily', interval_count=1, start_date=date(2026, 2, 1), upfront_count=3, type='income'
+        )
+        self._freeze_created_at(rule, timezone.make_aware(datetime(2026, 1, 15, 12, 0)))
+        created = RecurringTransactionService.generate_due(today=date(2026, 1, 20))
+        self.assertEqual(created, 3)
+        self.assertEqual(
+            set(PlannedTransaction.objects.filter(recurring=rule).values_list('type', flat=True)), {'income'}
+        )
 
     def test_deadline_day_tops_up_window(self):
         rule = self._rule(interval_kind='daily', interval_count=1, start_date=date(2026, 2, 1), upfront_count=3)

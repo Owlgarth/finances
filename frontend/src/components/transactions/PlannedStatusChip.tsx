@@ -9,10 +9,13 @@ interface Props {
 type ChipStatus = 'upcoming' | 'overdue' | 'paid' | 'skipped'
 
 // Literal keys, so the translator checks each one against the catalog.
+// paidIncome is an income item's paid state - it reads "Received" and
+// shares the paid chip's styling.
 const STATUS_KEY = {
   upcoming: 'record.status.upcoming',
   overdue: 'record.status.overdue',
   paid: 'record.status.paid',
+  paidIncome: 'record.status.paidIncome',
   skipped: 'record.status.skipped',
 } as const
 
@@ -41,5 +44,9 @@ export default function PlannedStatusChip({ planned }: Props) {
     : planned.status === 'cancelled' ? 'skipped'
     : planned.planned_date < toIsoDate(new Date()) ? 'overdue'
     : 'upcoming'
-  return <span className={`${CHIP_BASE} ${STATUS_CLASS[status]}`}>{t(STATUS_KEY[status])}</span>
+  // An income item's paid state reads "Received" (its payment books an
+  // income, not an expense); the styling stays the paid chip's.
+  const label =
+    status === 'paid' && planned.type === 'income' ? STATUS_KEY.paidIncome : STATUS_KEY[status]
+  return <span className={`${CHIP_BASE} ${STATUS_CLASS[status]}`}>{t(label)}</span>
 }

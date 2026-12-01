@@ -88,6 +88,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
 
   const isEdit = mode === 'edit' && rule != null
 
+  const [type, setType] = useState<RecurringTransaction['type']>('expense')
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [accountId, setAccountId] = useState<number | null>(null)
@@ -128,6 +129,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   // below moves the baseline with the defaults it fills.
   const [seedSession, setSeedSession] = useState<typeof session | null>(null)
   const [seedSnapshot, setSeedSnapshot] = useState<{
+    type: RecurringTransaction['type']
     name: string
     amount: string
     accountId: number | null
@@ -155,6 +157,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     // Each mode seeds from its own row, so a stale seed of another mode
     // can never prefill the form.
     if (mode === 'edit' && rule) {
+      setType(rule.type)
       setName(rule.name)
       setAmount(rule.amount)
       setAccountId(rule.account_id)
@@ -174,6 +177,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       // "Make recurring": shared fields prefill from the planned row; its
       // date is the natural first occurrence (the adopt Switch links the
       // row itself when it stays on). Monthly is the common case - default.
+      setType(fromPlanned.type)
       setName(fromPlanned.name)
       setAmount(fromPlanned.amount)
       setAccountId(fromPlanned.account_id)
@@ -188,6 +192,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       setIsActive(true)
       setAdopt(true)
     } else {
+      setType('expense')
       setName('')
       setAmount('')
       setAccountId(accounts.length === 1 ? accounts[0].id : null)
@@ -239,6 +244,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   if (open && seedSession !== session) {
     setSeedSession(session)
     setSeedSnapshot({
+      type,
       name,
       amount,
       accountId,
@@ -258,7 +264,8 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const isDirty =
     open &&
     seedSnapshot !== null &&
-    (name !== seedSnapshot.name ||
+    (type !== seedSnapshot.type ||
+      name !== seedSnapshot.name ||
       amount !== seedSnapshot.amount ||
       accountId !== seedSnapshot.accountId ||
       currencyCode !== seedSnapshot.currencyCode ||
@@ -356,6 +363,9 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       const input: RecurringInput = {
         name: name.trim(),
         amount: normAmount,
+        // Always sent, never omitted (full-replace PUT resets it to
+        // 'expense'); edit and from-planned seed it from the rule or row.
+        type,
         account_id: accountId,
         currency_code: currencyCode,
         category_id: categoryId,
@@ -414,6 +424,8 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
 
   return {
     mode,
+    type,
+    setType,
     name,
     setName,
     amount,

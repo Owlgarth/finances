@@ -29,10 +29,15 @@ class PlannedTransactionCreate(BaseModel):
 
     currency_code is optional when account_id is set (auto-derived from the
     account in the service) and required when the plan has no account.
+    type is income | expense (D21): what execution books as. It rides the
+    full-replace PUT payload like status - the frontend always sends it;
+    an omitted field stores the default expense (matching the model
+    default, so pre-change clients keep creating expenses).
     """
 
     name: str = Field(..., max_length=200)
     amount: Decimal = Field(..., gt=0)
+    type: str = Field(default='expense', pattern=r'^(income|expense)$')
     account_id: Optional[int] = None
     currency_code: Optional[CurrencyCode] = None
     category_id: Optional[int] = None
@@ -102,6 +107,7 @@ class PlannedTransactionOut(BaseModel):
     currency_code: str
     name: str
     amount: Decimal
+    type: str
     category_id: Optional[int]
     category: Optional[CategoryOut] = None
     planned_date: date
@@ -119,7 +125,7 @@ class PlannedTransactionOut(BaseModel):
 class PlannedTransactionTotalsItem(BaseModel):
     """Schema for a single planned transaction totals group."""
 
-    group: str  # currency code (when group_by=currency) or category name (when group_by=category)
+    group: str  # "income"/"expense" (when group_by=type), currency code (when group_by=currency) or category name (when group_by=category)
     currency: str
     total: Decimal
 
@@ -135,7 +141,11 @@ class RecurringTransactionCreate(BaseModel):
 
     currency_code follows the planned-transaction contract: optional when
     account_id is set (derived from the account in the service), required
-    when the rule has no account. adopt_planned_id is create-only - it
+    when the rule has no account. type is income | expense (D21) and is
+    copied onto every materialized planned row; it rides the full-replace
+    PUT payload like is_active - the frontend always sends it; an omitted
+    field stores the default expense (matching the model default).
+    adopt_planned_id is create-only - it
     adopts an existing pending planned transaction as the rule's first
     occurrence ("make recurring" conversion); the service rejects it on
     update. is_active rides the payload on create and update alike, so
@@ -151,6 +161,7 @@ class RecurringTransactionCreate(BaseModel):
 
     name: str = Field(..., max_length=200)
     amount: Decimal = Field(..., gt=0)
+    type: str = Field(default='expense', pattern=r'^(income|expense)$')
     account_id: Optional[int] = None
     currency_code: Optional[CurrencyCode] = None
     category_id: Optional[int] = None
@@ -183,6 +194,7 @@ class RecurringTransactionOut(BaseModel):
     currency_code: str
     name: str
     amount: Decimal
+    type: str
     category_id: Optional[int]
     category: Optional[CategoryOut] = None
     interval_kind: str

@@ -142,6 +142,7 @@ interface Options {
 
 /** Every value a user can edit, as the isDirty baseline records it. */
 interface SeedSnapshot {
+  type: PlannedTransaction['type']
   name: string
   amount: string
   accountId: number | null
@@ -166,6 +167,7 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
   const { data: accounts = [] } = useAccounts(false)
   const { data: currencies = [] } = useEnabledCurrencies()
 
+  const [type, setType] = useState<PlannedTransaction['type']>('expense')
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [accountId, setAccountId] = useState<number | null>(null)
@@ -207,6 +209,7 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
   // the seeded state before anything commits.
   if (seeding && open) {
     if (copyFrom) {
+      setType(copyFrom.type)
       setName(copyFrom.name)
       setAmount(copyFrom.amount)
       setAccountId(copyFrom.account_id)
@@ -218,6 +221,7 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
       // network-blip replay returns the original 201 instead of a duplicate.
       setIdempotencyKey(crypto.randomUUID())
     } else {
+      setType('expense')
       setName('')
       setAmount('')
       // Single account: prefill it and its currency. Otherwise the plan
@@ -263,13 +267,14 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
   // compares.
   if (open && seedSession !== session) {
     setSeedSession(session)
-    setSeedSnapshot({ name, amount, accountId, currencyCode, categoryId, plannedDate })
+    setSeedSnapshot({ type, name, amount, accountId, currencyCode, categoryId, plannedDate })
     setSubmitCount(0)
   }
 
   const isDirty =
     seedSnapshot !== null &&
-    (name !== seedSnapshot.name ||
+    (type !== seedSnapshot.type ||
+      name !== seedSnapshot.name ||
       amount !== seedSnapshot.amount ||
       accountId !== seedSnapshot.accountId ||
       currencyCode !== seedSnapshot.currencyCode ||
@@ -286,7 +291,7 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
 
   const mutation = useMutation({
     mutationFn: (normAmount: string) => {
-      const payload = { name: name.trim(), amount: normAmount, account_id: accountId, currency_code: currencyCode, category_id: categoryId, planned_date: plannedDate }
+      const payload = { name: name.trim(), amount: normAmount, type, account_id: accountId, currency_code: currencyCode, category_id: categoryId, planned_date: plannedDate }
       return plannedTransactionsApi.create(payload, { idempotencyKey: idempotencyKey ?? undefined })
     },
     onSuccess: () => {
@@ -332,6 +337,8 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
   const sessionKey = `${session.open ? 'o' : 'c'}-${session.mode}-${session.sourceId ?? 'new'}`
 
   return {
+    type,
+    setType,
     name,
     setName,
     amount,

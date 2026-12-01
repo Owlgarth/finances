@@ -834,6 +834,65 @@ class V3ItemCategoryImportTests(AuthMixin, TestCase):
         self.assertIsNone(shop.items.get(name='Bread').category_id)
 
 
+class V3PlannedTypeImportTests(AuthMixin, TestCase):
+    """The planned `type` key (D21): additive on the v3 export, defaulted on import."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3(self, **ws_extra):
+        ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
+        ws.update(ws_extra)
+        return {'export_version': '3.0', 'workspaces': [ws]}
+
+    def test_older_export_without_type_imports_expense(self):
+        """Done criterion: older v3 exports predate the key - every planned
+        row imports as expense (the model default)."""
+        export = self._v3(
+            planned_transactions=[
+                {
+                    'name': 'Old rent',
+                    'amount': '10.00',
+                    'planned_date': '2026-08-01',
+                    'status': 'pending',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                }
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_planned_transactions'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        planned = PlannedTransaction.objects.get(workspace__owner=self.user, name='Old rent')
+        self.assertEqual(planned.type, 'expense')
+
+    def test_explicit_income_imports_as_income(self):
+        export = self._v3(
+            planned_transactions=[
+                {
+                    'name': 'Salary',
+                    'amount': '5000.00',
+                    'type': 'income',
+                    'planned_date': '2026-08-01',
+                    'status': 'pending',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                }
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_planned_transactions'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        planned = PlannedTransaction.objects.get(workspace__owner=self.user, name='Salary')
+        self.assertEqual(planned.type, 'income')
+
+
 class V3RecurringImportTests(AuthMixin, TestCase):
     """Recurring rules round-trip; the occurrence pointer survives restore."""
 
@@ -876,6 +935,7 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         self.assertEqual(restored.last_generated_date, date(2026, 10, 5))
         self.assertEqual(restored.next_occurrence_date, date(2026, 11, 5))
         self.assertEqual(restored.account.name, 'Cash')
+        self.assertEqual(restored.type, 'expense')
         self.assertTrue(restored.is_active)
         self.assertEqual(restored.upfront_count, 3)
         self.assertFalse(restored.materialize_all)
@@ -981,6 +1041,50 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         rule = RecurringTransaction.objects.get(workspace__owner=self.user, name='Old rule')
         self.assertEqual(rule.upfront_count, 1)
         self.assertFalse(rule.materialize_all)
+
+    def test_type_key_defaults_expense_on_old_exports_and_rides_income(self):
+        """D21 additive contract, same shape as upfront_count above: pre-type
+        files lack the key and import expense; an explicit income rides through."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Old rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'budget_name': None,
+                    'category_name': None,
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'type': 'income',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'budget_name': None,
+                    'category_name': None,
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 2)
+        self.assertEqual(result['skipped']['errors'], [])
+        old = RecurringTransaction.objects.get(workspace__owner=self.user, name='Old rule')
+        self.assertEqual(old.type, 'expense')
+        salary = RecurringTransaction.objects.get(workspace__owner=self.user, name='Salary rule')
+        self.assertEqual(salary.type, 'income')
 
     def test_materialize_all_without_end_date_coerces_to_false(self):
         """A hand-edited materialize_all=true with no end_date would

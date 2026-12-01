@@ -19,8 +19,8 @@ from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
 from core.schemas import FullImportIn
 from currencies.services import CurrencyCatalogService
-from planned_transactions.factories import PlannedTransactionFactory
-from planned_transactions.models import PlannedTransaction, PlannedTransactionIdempotencyKey
+from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
+from planned_transactions.models import PlannedTransaction, PlannedTransactionIdempotencyKey, RecurringTransaction
 from planned_transactions.schemas import PlannedTransactionCreate
 from planned_transactions.services import PlannedTransactionService
 from planned_transactions.tasks import execute_planned_transaction
@@ -318,6 +318,36 @@ class TestPlannedTransactionTotals(PlannedTransactionTestCase):
         as_map = {t['currency']: t['total'] for t in data['totals']}
         self.assertEqual(as_map, {'PLN': '1350.00', 'USD': '30.00'})
 
+    def test_totals_grouped_by_type(self):
+        """D21: the type strip mirrors the transactions totals - one row per
+        (type, currency), `group` carrying income/expense, ordered by type
+        then currency."""
+        PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='Salary',
+            amount=Decimal('5000.00'),
+            planned_date=date(2025, 1, 1),
+            status='pending',
+            type='income',
+        )
+
+        data = self.get('/api/planned-transactions/totals?group_by=type', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(
+            data['totals'],
+            [
+                {'group': 'expense', 'currency': 'PLN', 'total': '1350.00'},
+                {'group': 'expense', 'currency': 'USD', 'total': '30.00'},
+                {'group': 'income', 'currency': 'PLN', 'total': '5000.00'},
+            ],
+        )
+
+    def test_totals_unknown_group_by_returns_422(self):
+        # The pattern allowlist widened to accept 'type'; unknown values stay rejected.
+        self.get('/api/planned-transactions/totals?group_by=bogus', **self.auth_headers())
+        self.assertStatus(422)
+
     def test_totals_cross_workspace_isolation(self):
         PlannedTransactionFactory(amount=Decimal('9999.00'))
         data = self.get('/api/planned-transactions/totals', **self.auth_headers())
@@ -381,6 +411,23 @@ class TestCreatePlannedTransaction(PlannedTransactionTestCase):
         archived = CategoryFactory(budget=self.budget, workspace=self.workspace, name='Old', is_archived=True)
         self.post('/api/planned-transactions', self._payload(category_id=archived.id), **self.auth_headers())
         self.assertStatus(400)
+
+    def test_create_income_planned(self):
+        data = self.post('/api/planned-transactions', self._payload(type='income'), **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['type'], 'income')
+        self.assertEqual(PlannedTransaction.objects.get(id=data['id']).type, 'income')
+
+    def test_create_omitted_type_defaults_to_expense(self):
+        """A payload without type (pre-D21 client) stores the model default."""
+        data = self.post('/api/planned-transactions', self._payload(), **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['type'], 'expense')
+
+    def test_create_invalid_type_returns_422(self):
+        # 'adjustment' is a valid Transaction type but never a planned one.
+        self.post('/api/planned-transactions', self._payload(type='adjustment'), **self.auth_headers())
+        self.assertStatus(422)
 
     def test_create_with_status_done_creates_transaction(self):
         initial_count = Transaction.objects.count()
@@ -583,6 +630,40 @@ class TestUpdatePlannedTransaction(PlannedTransactionTestCase):
         self.assertEqual(data['status'], 'cancelled')
         self.assertEqual(data['name'], 'Renamed')
 
+    def test_update_pending_type_stored(self):
+        data = self.put(
+            f'/api/planned-transactions/{self.planned1.id}',
+            self._payload(type='income'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['type'], 'income')
+        self.planned1.refresh_from_db()
+        self.assertEqual(self.planned1.type, 'income')
+
+    def test_update_done_type_flip_mirrors_onto_linked_transaction(self):
+        """Editing a done planned's type re-applies it to the executed mirror
+        transaction, so the pair cannot desync (the twin's type follows the
+        plan's, like name/amount/category/account)."""
+        data = self.put(
+            f'/api/planned-transactions/{self.planned1.id}',
+            self._payload(name='Monthly Rent', amount='1200.00', status='done'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        transaction_id = data['transaction_id']
+        self.assertEqual(Transaction.objects.get(id=transaction_id).type, 'expense')
+
+        data = self.put(
+            f'/api/planned-transactions/{self.planned1.id}',
+            self._payload(name='Monthly Rent', amount='1200.00', status='done', type='income'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['type'], 'income')
+        mirror = Transaction.objects.get(id=transaction_id)
+        self.assertEqual(mirror.type, 'income')
+
     def test_update_cannot_revert_from_done(self):
         self.planned1.status = 'done'
         self.planned1.save()
@@ -633,6 +714,30 @@ class TestExecutePlannedTransaction(PlannedTransactionTestCase):
         self.assertEqual(created.amount, Decimal('1200.00'))
         self.assertEqual(created.type, 'expense')
         self.assertEqual(created.category_id, self.rent.id)
+
+    def test_execute_income_item_creates_income_transaction(self):
+        """D21: an income plan books an income transaction (execution used to
+        hard-code expense)."""
+        salary = PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='Salary',
+            amount=Decimal('5000.00'),
+            planned_date=date(2025, 1, 5),
+            status='pending',
+            type='income',
+        )
+        initial_count = Transaction.objects.count()
+
+        data = self.post(f'/api/planned-transactions/{salary.id}/execute', {}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['status'], 'done')
+        self.assertEqual(data['type'], 'income')
+
+        self.assertEqual(Transaction.objects.count(), initial_count + 1)
+        created = Transaction.objects.get(id=data['transaction_id'])
+        self.assertEqual(created.type, 'income')
+        self.assertEqual(created.amount, Decimal('5000.00'))
 
     def test_execute_planned_twice_fails(self):
         self.post(
@@ -783,6 +888,19 @@ class TestExecutePlannedTransactionTask(PlannedTransactionTestCase):
         created = Transaction.objects.get(id=self.planned3.transaction_id)
         self.assertEqual(created.amount, Decimal('28.00'))
         self.assertEqual(self.planned3.amount, Decimal('30.00'))
+
+    def test_task_books_income_planned_as_income(self):
+        """The task reads the plan's own type (the former hard-coded expense)."""
+        self.planned3.status = 'done'
+        self.planned3.payment_date = date(2025, 2, 5)
+        self.planned3.type = 'income'
+        self.planned3.save()
+
+        execute_planned_transaction(self.planned3.id)
+
+        self.planned3.refresh_from_db()
+        created = Transaction.objects.get(id=self.planned3.transaction_id)
+        self.assertEqual(created.type, 'income')
 
     def test_task_falls_back_to_planned_amount_when_payment_amount_null(self):
         self.planned1.status = 'done'
@@ -1260,3 +1378,44 @@ class TestPaymentAmountGdprRoundTrip(PlannedTransactionTestCase):
         # tolerance is the same .get() path - the key is simply absent).
         rent_row = PlannedTransaction.objects.get(workspace=ws, name='Monthly Rent')
         self.assertIsNone(rent_row.payment_amount)
+
+    def test_income_type_round_trips_through_export_and_import(self):
+        """D21: the type key rides the v3 export (additive, no version bump)
+        and restores verbatim for planned rows and recurring rules alike."""
+        PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='Salary',
+            amount=Decimal('5000.00'),
+            planned_date=date(2025, 1, 1),
+            status='pending',
+            type='income',
+        )
+        RecurringTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='Freelance rule',
+            amount=Decimal('300.00'),
+            interval_kind='monthly',
+            start_date=date(2026, 1, 31),
+            type='income',
+        )
+
+        export_data = UserService.export_all_data(self.user)
+        exported_pt = next(p for p in export_data['workspaces'][0]['planned_transactions'] if p['name'] == 'Salary')
+        self.assertEqual(exported_pt['type'], 'income')
+        exported_rt = next(
+            r for r in export_data['workspaces'][0]['recurring_transactions'] if r['name'] == 'Freelance rule'
+        )
+        self.assertEqual(exported_rt['type'], 'income')
+
+        # The real wire shape (GDPREncoder writes Decimals as strings) plus a
+        # fresh workspace name, mirroring the payment_amount round-trip above.
+        payload = json.loads(json.dumps(export_data, cls=GDPREncoder))
+        payload['workspaces'][0]['workspace_name'] = 'Imported Workspace'
+        result = UserService.import_all_data(self.user, FullImportIn(data=payload))
+        self.assertEqual(result['skipped']['errors'], [])
+
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Salary').type, 'income')
+        self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Freelance rule').type, 'income')
