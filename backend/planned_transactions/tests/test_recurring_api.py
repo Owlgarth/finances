@@ -129,6 +129,7 @@ class TestListRecurring(RecurringApiTestCase):
         self.assertIsNone(rent_rule['last_generated_date'])
         self.assertEqual(rent_rule['upfront_count'], 1)
         self.assertFalse(rent_rule['materialize_all'])
+        self.assertEqual(rent_rule['type'], 'expense')
         self.assertNotIn('lead_days', rent_rule)
 
     def test_viewer_can_list(self):
@@ -148,7 +149,16 @@ class TestCreateRecurring(RecurringApiTestCase):
         self.assertEqual(data['interval_kind'], 'monthly')
         self.assertEqual(data['upfront_count'], 1)
         self.assertFalse(data['materialize_all'])
+        self.assertEqual(data['type'], 'expense')
         self.assertNotIn('lead_days', data)
+
+    def test_create_income_rule_response_and_rows_are_income(self):
+        """D21: the rule carries income and copies it onto its materialized rows."""
+        data = self.post('/api/recurring-transactions', self._payload(type='income'), **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['type'], 'income')
+        row = PlannedTransaction.objects.get(recurring_id=data['id'])
+        self.assertEqual(row.type, 'income')
 
     def test_create_accountless_with_currency_returns_201(self):
         payload = self._payload(currency_code='PLN')
@@ -355,6 +365,19 @@ class TestUpdateRecurring(RecurringApiTestCase):
         self.assertTrue(data['is_active'])
         self.rule.refresh_from_db()
         self.assertTrue(self.rule.is_active)
+
+    def test_update_type_replaces_rule_type(self):
+        """Full-replace PUT carries the type; already-materialized rows are
+        future-only and keep the type they were generated with."""
+        data = self.put(
+            f'/api/recurring-transactions/{self.rule.id}',
+            self._payload(type='income'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['type'], 'income')
+        self.rule.refresh_from_db()
+        self.assertEqual(self.rule.type, 'income')
 
     def test_update_missing_rule_returns_404(self):
         data = self.put('/api/recurring-transactions/99999', self._payload(), **self.auth_headers())

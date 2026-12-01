@@ -152,6 +152,7 @@ class DataExportTests(AuthMixin, TestCase):
         exported_pt = next(p for p in data['workspaces'][0]['planned_transactions'] if p['name'] == 'Future tips')
         self.assertIsNone(exported_pt['account_name'])
         self.assertEqual(exported_pt['currency_code'], 'PLN')
+        self.assertEqual(exported_pt['type'], 'expense')
 
     def test_export_contains_transaction_note(self):
         """The optional transaction note serializes into the v3 export."""
@@ -375,6 +376,7 @@ class RecurringExportTests(AuthMixin, TestCase):
         rent = next(r for r in rules if r['name'] == 'Rent')
         self.assertEqual(rent['account_name'], 'Cash')
         self.assertEqual(rent['currency_code'], account.currency.code)
+        self.assertEqual(rent['type'], 'expense')
         self.assertEqual(rent['interval_kind'], 'monthly')
         self.assertEqual(rent['interval_count'], 1)
         self.assertEqual(rent['start_date'], '2026-01-05')

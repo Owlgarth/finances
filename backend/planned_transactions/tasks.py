@@ -61,7 +61,9 @@ def execute_planned_transaction(self, planned_id: int) -> None:
                 currency_code=planned.currency.code,
                 category_id=planned.category_id,
                 amount=planned.effective_amount,
-                type='expense',
+                # The booked transaction carries the plan's own type (D21):
+                # an income plan books income, everything else expense.
+                type=planned.type,
             ),
         )
 

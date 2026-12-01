@@ -844,6 +844,10 @@ class UserService:
                 {
                     'name': pt.name,
                     'amount': pt.amount,
+                    # v3 additive key (no export_version bump): income |
+                    # expense (D21). Older readers ignore it; the importer
+                    # .get()s it with the model default for pre-type exports.
+                    'type': pt.type,
                     'planned_date': pt.planned_date.isoformat() if pt.planned_date else None,
                     'payment_date': pt.payment_date.isoformat() if pt.payment_date else None,
                     'payment_amount': pt.payment_amount,
@@ -866,6 +870,9 @@ class UserService:
                 {
                     'name': rt.name,
                     'amount': rt.amount,
+                    # v3 additive key (no export_version bump), same
+                    # contract as the planned section's type above.
+                    'type': rt.type,
                     'account_name': rt.account_name or None,
                     'currency_code': rt.currency_code,
                     'budget_name': rt.category.budget.name if rt.category else None,
@@ -1291,6 +1298,9 @@ class UserService:
                     currency=currency,
                     name=pt_data.get('name'),
                     amount=pt_data.get('amount'),
+                    # Older v3 exports predate the key: every such row
+                    # imports as expense (the model default).
+                    type=pt_data.get('type', 'expense'),
                     category=category,
                     planned_date=UserService._parse_import_date(pt_data.get('planned_date')),
                     payment_date=UserService._parse_import_date(pt_data.get('payment_date')),
@@ -1353,6 +1363,9 @@ class UserService:
                     category=category,
                     name=rt_data.get('name'),
                     amount=rt_data.get('amount'),
+                    # Older v3 exports predate the key: rules import as
+                    # expense (the model default).
+                    type=rt_data.get('type', 'expense'),
                     interval_kind=rt_data.get('interval_kind', 'monthly'),
                     interval_count=rt_data.get('interval_count', 1),
                     start_date=UserService._parse_import_date(rt_data.get('start_date')),

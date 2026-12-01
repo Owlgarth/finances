@@ -175,6 +175,7 @@ class PlannedTransactionService:
                     currency=currency,
                     name=data.name,
                     amount=data.amount,
+                    type=data.type,
                     category_id=data.category_id,
                     planned_date=data.planned_date,
                     status='done',
@@ -191,6 +192,7 @@ class PlannedTransactionService:
             currency=currency,
             name=data.name,
             amount=data.amount,
+            type=data.type,
             category_id=data.category_id,
             planned_date=data.planned_date,
             status=data.status,
@@ -268,7 +270,12 @@ class PlannedTransactionService:
         amount_lte: Decimal | None = None,
         group_by: str = 'currency',
     ) -> list[dict]:
-        """Return aggregated totals grouped by currency or category."""
+        """Return aggregated totals grouped by type, currency or category.
+
+        The type branch mirrors TransactionService.totals' default: one row
+        per (type, currency), `group` carrying the type. Planned items are
+        income | expense only - there is no adjustment branch to exclude.
+        """
         queryset = PlannedTransactionService._build_filtered_queryset(
             workspace_id,
             status,
@@ -296,6 +303,15 @@ class PlannedTransactionService:
             return [
                 {'group': r['grouped_category_name'], 'currency': r['currency_code'], 'total': r['total']} for r in rows
             ]
+
+        if group_by == 'type':
+            rows = (
+                queryset.annotate(currency_code=F('currency__code'))
+                .values('type', 'currency_code')
+                .annotate(total=Sum('amount'))
+                .order_by('type', 'currency_code')
+            )
+            return [{'group': r['type'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
 
         # Default: group by currency
         rows = (
@@ -345,10 +361,11 @@ class PlannedTransactionService:
         sync-generate on rule create both reach this method through
         RecurringTransactionService's materialization helpers.
 
-        Copies name/amount/account/currency/category from the rule as stored. The
-        archived-account and category validations deliberately do NOT re-run: the
-        rule was validated at create time, and a rule whose account got archived
-        later still generates - the row is a plan, execution validates.
+        Copies name/amount/type/account/currency/category from the rule as
+        stored. The archived-account and category validations deliberately do
+        NOT re-run: the rule was validated at create time, and a rule whose
+        account got archived later still generates - the row is a plan,
+        execution validates.
 
         Returns None when a concurrent generator already created this occurrence
         (IntegrityError on the partial unique constraint (recurring,
@@ -363,6 +380,7 @@ class PlannedTransactionService:
                     currency_id=rule.currency_id,
                     name=rule.name,
                     amount=rule.amount,
+                    type=rule.type,
                     category_id=rule.category_id,
                     planned_date=occurrence,
                     status='pending',
@@ -377,9 +395,9 @@ class PlannedTransactionService:
     def update(user, workspace_id: int, planned_id: int, data: PlannedTransactionCreate) -> PlannedTransaction:
         """Update a planned transaction.
 
-        Editing a done planned re-applies name/amount/category/account to the
-        transaction its execution created, so the two never desync; the
-        transaction keeps its own date (the payment date).
+        Editing a done planned re-applies name/amount/type/category/account
+        to the transaction its execution created, so the two never desync;
+        the transaction keeps its own date (the payment date).
         """
         planned = PlannedTransactionService.get_planned(planned_id, workspace_id)
 
@@ -394,6 +412,7 @@ class PlannedTransactionService:
         planned.currency = currency
         planned.name = data.name
         planned.amount = data.amount
+        planned.type = data.type
         planned.category_id = data.category_id
         planned.planned_date = data.planned_date
         planned.updated_by = user
@@ -420,6 +439,10 @@ class PlannedTransactionService:
                     # (the pre-payment_amount behavior, bit-for-bit).
                     mirror.amount = planned.effective_amount
                     mirror.category_id = planned.category_id
+                    # The twin's type follows the plan's (income flips book
+                    # as income); TransactionService.update accepts the same
+                    # change on its own PUT path.
+                    mirror.type = planned.type
                     # The executed twin tracks the plan's account and stored
                     # currency in lockstep, including the account-less state.
                     mirror.account_id = planned.account_id
@@ -804,6 +827,7 @@ class RecurringTransactionService:
             category_id=data.category_id,
             name=data.name,
             amount=data.amount,
+            type=data.type,
             interval_kind=data.interval_kind,
             interval_count=data.interval_count,
             start_date=data.start_date,
@@ -876,6 +900,7 @@ class RecurringTransactionService:
         rule.category_id = data.category_id
         rule.name = data.name
         rule.amount = data.amount
+        rule.type = data.type
         rule.interval_kind = data.interval_kind
         rule.interval_count = data.interval_count
         rule.start_date = data.start_date
