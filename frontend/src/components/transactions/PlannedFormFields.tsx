@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle } from 'lucide-react'
+import SegmentedControl from '../common/SegmentedControl'
 import Select from '../common/Select'
 import DatePicker from '../DatePicker'
 import AmountField from './AmountField'
@@ -41,6 +42,14 @@ const FIELD_IDS: Record<FieldKey, string> = {
  *  required marker. Self-translating. */
 export default function PlannedFormFields({ form }: Props) {
   const { t } = useTranslation('planned')
+  // The type labels live in the transactions namespace - the same keys the
+  // transaction form's Expense/Income control uses (one label per concept,
+  // no planned-namespace duplicate). Hoisted per the aliased-t rule.
+  const { t: tTx } = useTranslation('transactions')
+  const typeLabel = tTx('form.typeLabel')
+  const typeAria = tTx('form.typeAria')
+  const expenseLabel = tTx('type.expense')
+  const incomeLabel = tTx('type.income')
   const isTouch = useIsTouch()
   const { accountOptions, currencyOptions, categoryOptions } = usePlannedFieldOptions(form.stored)
 
@@ -71,6 +80,21 @@ export default function PlannedFormFields({ form }: Props) {
 
   return (
     <div className="space-y-4">
+      {/* Type: Expense / Income first, as on the transaction form.
+          Income uses the positive tone. */}
+      <div>
+        <label className={labelClass}>{typeLabel}</label>
+        <SegmentedControl
+          value={form.type}
+          onChange={form.setType}
+          aria-label={typeAria}
+          options={[
+            { value: 'expense', label: expenseLabel },
+            { value: 'income', label: incomeLabel, tone: 'positive' },
+          ]}
+        />
+      </div>
+
       {/* No autofocus on touch - never yank the keyboard up over a fresh form. */}
       <div>
         <label htmlFor="planned-name" className={labelClass}>{t('form.nameLabel')} <span className="text-negative">*</span></label>

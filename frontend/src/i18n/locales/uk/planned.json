@@ -53,6 +53,7 @@
   "noAccount": "Без рахунку",
   "rowActions": {
     "markPaid": "Позначити як сплачену",
+    "markPaidIncome": "Позначити як отриману",
     "paidDifferently": "Сплатити інакше…",
     "paidDifferentlyShort": "Сплатити інакше",
     "skip": "Пропустити",
@@ -72,7 +73,9 @@
     "confirm": "Пропустити"
   },
   "paidToast": "Сплачено: {{name}}",
+  "paidToastIncome": "Отримано: {{name}}",
   "markedPaidToast": "Позначено як сплачену",
+  "markedPaidToastIncome": "Позначено як отриману",
   "payFailed": "Не вдалося позначити як сплачену",
   "skippedToast": "Пропущено",
   "skipFailed": "Не вдалося пропустити",
@@ -82,7 +85,9 @@
     "title": "Сплатити інакше",
     "context": "Заплановано: {{amount}} {{date}}",
     "submit": "Позначити як сплачену",
+    "submitIncome": "Позначити як отриману",
     "submitting": "Позначаємо як сплачену…",
+    "submittingIncome": "Позначаємо як отриману…",
     "notFound": "Не знайдено в цьому робочому просторі",
     "backToList": "Назад до планованих транзакцій"
   },
@@ -100,6 +105,7 @@
       "upcoming": "Майбутня",
       "overdue": "Прострочена",
       "paid": "Сплачена",
+      "paidIncome": "Отримана",
       "skipped": "Пропущена"
     }
   },

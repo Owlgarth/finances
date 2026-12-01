@@ -260,7 +260,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
                 className={`inline-flex items-center gap-1.5 ${primaryButtonClass}`}
               >
                 <CheckCircle size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t('rowActions.markPaid')}
+                {t(planned.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')}
               </button>
               <button
                 type="button"

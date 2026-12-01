@@ -53,6 +53,7 @@
   "noAccount": "Bez konta",
   "rowActions": {
     "markPaid": "Oznacz jako opłaconą",
+    "markPaidIncome": "Oznacz jako otrzymaną",
     "paidDifferently": "Zapłać inaczej…",
     "paidDifferentlyShort": "Zapłać inaczej",
     "skip": "Pomiń",
@@ -72,7 +73,9 @@
     "confirm": "Pomiń"
   },
   "paidToast": "Opłacono: {{name}}",
+  "paidToastIncome": "Otrzymano: {{name}}",
   "markedPaidToast": "Oznaczono jako opłaconą",
+  "markedPaidToastIncome": "Oznaczono jako otrzymaną",
   "payFailed": "Nie udało się oznaczyć jako opłaconej",
   "skippedToast": "Pominięto",
   "skipFailed": "Nie udało się pominąć",
@@ -82,7 +85,9 @@
     "title": "Zapłać inaczej",
     "context": "Zaplanowano: {{amount}} {{date}}",
     "submit": "Oznacz jako opłaconą",
+    "submitIncome": "Oznacz jako otrzymaną",
     "submitting": "Oznaczanie jako opłaconej…",
+    "submittingIncome": "Oznaczanie jako otrzymanej…",
     "notFound": "Nie znaleziono w tej przestrzeni roboczej",
     "backToList": "Wróć do planowanych"
   },
@@ -100,6 +105,7 @@
       "upcoming": "Nadchodząca",
       "overdue": "Zaległa",
       "paid": "Opłacona",
+      "paidIncome": "Otrzymana",
       "skipped": "Pominięta"
     }
   },

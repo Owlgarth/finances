@@ -285,6 +285,7 @@ export interface PlannedTransaction {
   currency_code: string;
   name: string;
   amount: string;
+  type: 'income' | 'expense';
   category_id: number | null;
   category: { id: number; budget_id: number; name: string } | null;
   planned_date: string;
@@ -305,6 +306,7 @@ export interface RecurringTransaction {
   currency_code: string;
   name: string;
   amount: string;
+  type: 'income' | 'expense';
   category_id: number | null;
   category: { id: number; budget_id: number; name: string } | null;
   interval_kind: 'daily' | 'weekly' | 'monthly';

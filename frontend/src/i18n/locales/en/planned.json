@@ -49,6 +49,7 @@
   "noAccount": "No account",
   "rowActions": {
     "markPaid": "Mark as paid",
+    "markPaidIncome": "Mark as received",
     "paidDifferently": "Paid differently...",
     "paidDifferentlyShort": "Paid differently",
     "skip": "Skip",
@@ -68,7 +69,9 @@
     "confirm": "Skip"
   },
   "paidToast": "Paid: {{name}}",
+  "paidToastIncome": "Received: {{name}}",
   "markedPaidToast": "Marked as paid",
+  "markedPaidToastIncome": "Marked as received",
   "payFailed": "Failed to mark as paid",
   "skippedToast": "Skipped",
   "skipFailed": "Failed to skip",
@@ -78,7 +81,9 @@
     "title": "Paid differently",
     "context": "Planned: {{amount}} on {{date}}",
     "submit": "Mark as paid",
+    "submitIncome": "Mark as received",
     "submitting": "Marking as paid...",
+    "submittingIncome": "Marking as received...",
     "notFound": "Not found in this workspace",
     "backToList": "Back to planned items"
   },
@@ -96,6 +101,7 @@
       "upcoming": "Upcoming",
       "overdue": "Overdue",
       "paid": "Paid",
+      "paidIncome": "Received",
       "skipped": "Skipped"
     }
   },

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FocusEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, X } from 'lucide-react'
+import SegmentedControl from '../common/SegmentedControl'
 import Select from '../common/Select'
 import Switch from '../common/Switch'
 import InfoHint from '../common/InfoHint'
@@ -65,6 +66,13 @@ export default function RecurringFormFields({ form }: Props) {
   const { t: tTx } = useTranslation('transactions')
   const isTouch = useIsTouch()
   const moreDetailsLabel = tTx('form.moreDetails')
+  // The Expense/Income labels ride the same transactions namespace: the
+  // same keys the transaction form's type control uses (one label per
+  // concept). Hoisted per the aliased-t rule.
+  const typeLabel = tTx('form.typeLabel')
+  const typeAria = tTx('form.typeAria')
+  const expenseLabel = tTx('type.expense')
+  const incomeLabel = tTx('type.income')
 
   // Error-display gate: an error shows after its field's first blur
   // (touched) or after any submit attempt; once shown it tracks every
@@ -183,7 +191,22 @@ export default function RecurringFormFields({ form }: Props) {
         )}
       </div>
 
-      {/* 2. Name. */}
+      {/* 2. Type: Expense / Income first among the inputs, as on the
+          transaction form. Income uses the positive tone. */}
+      <div>
+        <label className={labelClass}>{typeLabel}</label>
+        <SegmentedControl
+          value={form.type}
+          onChange={form.setType}
+          aria-label={typeAria}
+          options={[
+            { value: 'expense', label: expenseLabel },
+            { value: 'income', label: incomeLabel, tone: 'positive' },
+          ]}
+        />
+      </div>
+
+      {/* 3. Name. */}
       <div>
         <label htmlFor="recurring-name" className={labelClass}>{t('form.nameLabel')} <span className="text-negative">*</span></label>
         <input
@@ -197,7 +220,7 @@ export default function RecurringFormFields({ form }: Props) {
         {nameError}
       </div>
 
-      {/* 3. Amount with the account-locked currency code button. */}
+      {/* 4. Amount with the account-locked currency code button. */}
       <AmountField
         id="recurring-amount"
         label={t('form.amountLabel')}
@@ -218,7 +241,7 @@ export default function RecurringFormFields({ form }: Props) {
         onBlur={(e) => markTouched('amount', e)}
       />
 
-      {/* 4. Every N | Interval unit. */}
+      {/* 5. Every N | Interval unit. */}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="recurring-interval-count" className={labelClass}>{t('recurring.form.intervalCountLabel')} <span className="text-negative">*</span></label>
@@ -245,7 +268,7 @@ export default function RecurringFormFields({ form }: Props) {
         </div>
       </div>
 
-      {/* 5. Start date | End date (optional, with its clear control). */}
+      {/* 6. Start date | End date (optional, with its clear control). */}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelClass}>{t('recurring.form.startDateLabel')}</label>
@@ -277,7 +300,7 @@ export default function RecurringFormFields({ form }: Props) {
         </div>
       </div>
 
-      {/* 6. Account | Category (every workspace category). */}
+      {/* 7. Account | Category (every workspace category). */}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelClass}>{t('form.accountLabel')}</label>
@@ -303,7 +326,7 @@ export default function RecurringFormFields({ form }: Props) {
         </div>
       </div>
 
-      {/* 7. Active (edit only) and Adopt (make-recurring only) stay in the
+      {/* 8. Active (edit only) and Adopt (make-recurring only) stay in the
           main body: adopt defaults to on and rewrites the planned row, so
           it must never be a hidden default, and Active is the rule's
           pause and resume control, so it stays one tap away. */}
@@ -323,7 +346,7 @@ export default function RecurringFormFields({ form }: Props) {
         </label>
       )}
 
-      {/* 8. More details: Plan ahead, and Create all until end date while
+      {/* 9. More details: Plan ahead, and Create all until end date while
           an end date is set. */}
       <Disclosure
         title={moreDetailsLabel}

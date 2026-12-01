@@ -66,6 +66,21 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', labelKey: 'status.cancelled' },
 ] as const
 
+// Signed-amount color per item type - the same semantic mapping the
+// Activity table uses (TYPE_STYLE in components/transactions/TransactionsTable.tsx;
+// keep in sync). Planned items and rules are only income or expense.
+const TYPE_STYLE: Record<string, string> = {
+  income: 'text-positive-text',
+  expense: 'text-negative',
+}
+
+// Totals-strip group labels: the same type keys the Activity page's strip
+// resolves through (transactions namespace; one label per concept).
+const TYPE_TOTALS_OPTIONS = [
+  { value: 'income', labelKey: 'type.income' },
+  { value: 'expense', labelKey: 'type.expense' },
+] as const
+
 // Curated sort options; the backend's ORDERING_PATTERN allows more, but the
 // Select only offers what reads well in a divider-row list.
 const SORT_OPTIONS = [
@@ -462,6 +477,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
   const statusOptions = STATUS_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   const sortOptions = SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   const statusLabel = (value: StatusFilter) => t(STATUS_OPTIONS.find((o) => o.value === value)!.labelKey)
+  const typeTotalsOptions = TYPE_TOTALS_OPTIONS.map((o) => ({ value: o.value, label: tTx(o.labelKey) }))
 
   // Resolved in the body, not inside the JSX: the literal-string lint only
   // recognizes the unaliased t() callee, in attributes and children alike.
@@ -1003,7 +1019,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
         amount_lte: amountParam(amountMax),
         start_date: dateFrom || undefined,
         end_date: dateTo || undefined,
-        group_by: 'currency',
+        group_by: 'type',
       }),
   })
 
@@ -1118,6 +1134,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
       recurringTransactionsApi.update(r.id, {
         name: r.name,
         amount: r.amount,
+        type: r.type,
         account_id: r.account_id,
         currency_code: r.currency_code,
         category_id: r.category_id,
@@ -1314,8 +1331,8 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
         <ListTotalsStrip
           caption={t('totals.caption', { count: data?.total ?? 0 })}
           items={totalsData?.totals ?? []}
-          groupLabel={(group) => group}
-          tone={() => 'neutral'}
+          groupLabel={(group) => typeTotalsOptions.find((o) => o.value === group)?.label ?? group}
+          tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           isLoading={totalsIsLoading}
         />
       )}
@@ -1378,7 +1395,10 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0 pl-3">
-                      <span className="font-mono text-text whitespace-nowrap">{formatAmount(p.amount)} {multiCurrency ? p.currency_code : ''}</span>
+                      <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[p.type]}`}>
+                        {p.type === 'expense' ? '−' : '+'}
+                        {formatAmount(p.amount)}{multiCurrency ? ' ' + p.currency_code : ''}
+                      </span>
                       {/* Hover and keyboard focus reveal the action group on a fine
                           pointer; at every pointer type the row itself opens the
                           record. The wrapper stops a button's click, and Enter
@@ -1393,7 +1413,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
                           onKeyDown={stopActivationKeys}
                         >
                           {p.status === 'pending' && (
-                            <button type="button" onClick={() => markPaid(p)} disabled={paymentPending} title={t('rowActions.markPaid')} aria-label={t('rowActions.markPaid')} className="text-text-muted hover:text-positive p-1"><CheckCircle size={13} /></button>
+                            <button type="button" onClick={() => markPaid(p)} disabled={paymentPending} title={t(p.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')} aria-label={t(p.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')} className="text-text-muted hover:text-positive p-1"><CheckCircle size={13} /></button>
                           )}
                           {p.status === 'pending' && (
                             <button
@@ -1459,7 +1479,10 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 pl-3">
-                    <span className="font-mono text-text whitespace-nowrap">{formatAmount(r.amount)} {multiCurrency ? r.currency_code : ''}</span>
+                    <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[r.type]}`}>
+                      {r.type === 'expense' ? '−' : '+'}
+                      {formatAmount(r.amount)}{multiCurrency ? ' ' + r.currency_code : ''}
+                    </span>
                     {/* Hover reveals are pointer-fine only; at every pointer type
                         the writer's row itself is a button that opens the rule
                         page (click, tap, Enter or Space). A viewer's row is inert:
@@ -1709,10 +1732,10 @@ function PlannedPayBody({ planned, onClose }: PlannedPayBodyProps) {
             {form.isSaving ? (
               <>
                 <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                {t('pay.submitting')}
+                {t(planned.type === 'income' ? 'pay.submittingIncome' : 'pay.submitting')}
               </>
             ) : (
-              t('pay.submit')
+              t(planned.type === 'income' ? 'pay.submitIncome' : 'pay.submit')
             )}
           </button>
         </div>
