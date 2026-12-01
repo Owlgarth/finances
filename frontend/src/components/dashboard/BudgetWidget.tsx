@@ -117,7 +117,7 @@ export default function BudgetWidget() {
                   {multiCurrency ? ` ${code}` : ''}
                 </p>
                 {freeBelowRemaining && (
-                  <p className="text-xs text-text-muted">
+                  <p className="font-mono text-xs text-text-muted">
                     {t('budget.freeAfterScheduled', { amount: formatAmount(tot.free_after_scheduled) })}
                   </p>
                 )}

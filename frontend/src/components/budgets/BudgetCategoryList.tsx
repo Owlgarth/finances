@@ -98,12 +98,14 @@ const isAboveZero = (amount: string): boolean => {
 
 /** Scheduled-line link under the bar: a muted caption in the normal
  *  variant, the warning box (warning bg, border and text) when the
- *  still-unpaid scheduled money exceeds the remaining plan. Focus ring
- *  matches the chevron link above. */
+ *  still-unpaid scheduled money exceeds the remaining plan. The whole
+ *  line is mono: it carries an amount and a date, and financial data
+ *  renders in JetBrains Mono, never Geist. Focus ring matches the
+ *  chevron link above. */
 const scheduledLinkClass = (warning: boolean): string =>
   warning
-    ? 'flex items-center gap-1.5 rounded-sm border border-warning/40 bg-warning-bg px-2 py-1 text-xs text-warning-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
-    : 'flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+    ? 'flex items-center gap-1.5 rounded-sm border border-warning/40 bg-warning-bg px-2 py-1 font-mono text-xs text-warning-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+    : 'flex items-center gap-1.5 font-mono text-xs text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
 
 export default function BudgetCategoryList({
   groups,
