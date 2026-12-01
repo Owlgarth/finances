@@ -600,6 +600,27 @@ export default function BudgetDetailPage() {
     return draft !== undefined && draft !== '' && normalizeAmountInput(draft) === null
   })
 
+  // Per-row "Use {{amount}}" offers, keyed like the drafts map: present
+  // only while the row holds a draft, its scheduled total is above zero
+  // and the draft differs from that total (canonical compare, so a plan
+  // already equal to its scheduled total offers nothing - Use can never
+  // create a no-op changed row). The value is the exact wire string the
+  // button fills the draft with; the labels format it for display. The
+  // phone cards read the same map, so both tiers offer from one seam.
+  const scheduledOffers = Object.fromEntries(
+    rows.flatMap((row): [string, string][] => {
+      const key = planKey(row.category.id, activeCurrency)
+      const draft = planDrafts[key]
+      if (draft === undefined || !isAboveZero(row.scheduled)) return []
+      const a = canonicalAmount(draft)
+      const b = canonicalAmount(row.scheduled)
+      // Same normalized-compare shape as changedRows: an unparseable side
+      // falls back to the exact strings (a wire amount always parses, so
+      // b is never null in practice).
+      return (a === null || b === null ? draft !== row.scheduled : a !== b) ? [[key, row.scheduled]] : []
+    }),
+  )
+
   const exitEditMode = () => {
     setEditOpen(false)
     setPlanDrafts({})
@@ -788,6 +809,28 @@ export default function BudgetDetailPage() {
     if (isSavingPlan) return
     if (changedCount === 0) return exitEditMode()
     requestDiscard(t('detail.confirmCancelEdit.message', { count: changedCount }), exitEditMode)
+  }
+
+  // Bulk fill from the scheduled totals: every row of the viewed currency
+  // whose LOADED planned value is empty (canonical '0') and whose
+  // scheduled total is above zero takes that total as its draft - exactly
+  // those rows, nothing else. One toast reports the outcome; nothing
+  // saves until Save plan.
+  const fillEmptyFromScheduled = () => {
+    if (isSavingPlan) return
+    const fillable = rows.filter(({ category, planned, scheduled }) => {
+      if (planDrafts[planKey(category.id, activeCurrency)] === undefined) return false
+      if (!isAboveZero(scheduled)) return false
+      // Wire amounts always canonicalize, so the loaded plan reads '0'
+      // for both the no-item default and a stored 0.00.
+      return canonicalAmount(planned) === '0'
+    })
+    if (fillable.length === 0) {
+      toast(t('detail.fillFromScheduledNone'))
+      return
+    }
+    fillable.forEach(({ category, scheduled }) => onDraftChange(planKey(category.id, activeCurrency), scheduled))
+    toast.success(t('detail.filledFromScheduled', { count: fillable.length }))
   }
 
   // Focus targets of the strip chips, keyed by code (roving tabindex).
@@ -1252,6 +1295,20 @@ export default function BudgetDetailPage() {
                             onChange={(e) => onDraftChange(cellKey, e.target.value)}
                             className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                           />
+                          {scheduledOffers[cellKey] && (
+                            /* Offer the row's scheduled total: one click fills
+                                the draft with the exact wire string; nothing
+                                saves until Save plan. whitespace-nowrap keeps
+                                the label on one line so the button never
+                                grows the Planned column's floor. */
+                            <button
+                              type="button"
+                              onClick={() => onDraftChange(cellKey, scheduledOffers[cellKey])}
+                              className={`${secondaryButtonClass} whitespace-nowrap mt-1 font-sans`}
+                            >
+                              {t('detail.useScheduled', { amount: formatAmount(scheduledOffers[cellKey]) })}
+                            </button>
+                          )}
                           {rowErrors[cellKey] && <span className="text-negative text-xs mt-0.5">{rowErrors[cellKey]}</span>}
                         </span>
                       ) : (
@@ -1362,6 +1419,7 @@ export default function BudgetDetailPage() {
             activeCurrency={activeCurrency}
             editDrafts={planDrafts}
             onDraftChange={onDraftChange}
+            scheduledOffers={scheduledOffers}
             rowErrors={rowErrors}
             paceElapsed={paceElapsed}
           />
@@ -1386,6 +1444,12 @@ export default function BudgetDetailPage() {
           <div className="flex items-center justify-between gap-3 flex-wrap pb-3">
             <span className="text-xs text-text-muted tabular-nums">{t('detail.changedCount', { count: changedCount })}</span>
             <div className="flex items-center gap-2">
+              {/* Bulk fill: every empty plan of the viewed currency adopts
+                  its scheduled total as a draft; the toast reports how many
+                  rows it filled. */}
+              <button type="button" onClick={fillEmptyFromScheduled} disabled={isSavingPlan} className={secondaryButtonClass}>
+                {t('detail.fillFromScheduled')}
+              </button>
               <button type="button" onClick={cancelEdit} disabled={isSavingPlan} className={secondaryButtonClass}>
                 {t('detail.cancel')}
               </button>

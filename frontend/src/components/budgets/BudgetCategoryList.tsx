@@ -4,6 +4,7 @@ import { CalendarClock, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Category } from '../../types'
 import { formatAmount, formatQuickPickDate, subtractAmounts } from '../../utils/format'
+import { secondaryButtonClass } from '../common/formStyles'
 import BudgetBar from './BudgetBar'
 
 /** One phone card's data, derived page-side (derivations and surface gates
@@ -49,10 +50,17 @@ interface BudgetCategoryListProps {
   activeCurrency: string
   /* Edit-plan props - all state lives in the page: the drafts map for the
      viewed currency (keyed `${categoryId}:${currencyCode}`), the shared
-     draft change handler, and per-row server errors from a failed Save. A
-     key present in the map = that row renders an input. */
+     draft change handler, per-row server errors from a failed Save, and
+     the per-row scheduled totals a row may adopt (see scheduledOffers). A
+     key present in the drafts map = that row renders an input. */
   editDrafts: Record<string, string | undefined>
   onDraftChange: (key: string, value: string) => void
+  /** Row key -> scheduled total the row may adopt with one tap, derived
+   *  page-side: present only while the row holds a draft, its scheduled
+   *  total is above zero and the draft differs from it (canonical
+   *  compare). The value is the exact wire string the button fills the
+   *  draft with. */
+  scheduledOffers: Record<string, string>
   rowErrors: Record<string, string>
   /** Elapsed share of the viewed period (elapsedShare in utils/budgetPace),
    *  or null when the period does not contain today: the cards' bars then
@@ -104,6 +112,7 @@ export default function BudgetCategoryList({
   activeCurrency,
   editDrafts,
   onDraftChange,
+  scheduledOffers,
   rowErrors,
   paceElapsed,
 }: BudgetCategoryListProps) {
@@ -222,6 +231,18 @@ export default function BudgetCategoryList({
                               onChange={(e) => onDraftChange(cellKey, e.target.value)}
                               className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                             />
+                            {scheduledOffers[cellKey] && (
+                              /* Offer the row's scheduled total: one tap
+                                  fills the draft with the exact wire
+                                  string; nothing saves until Save plan. */
+                              <button
+                                type="button"
+                                onClick={() => onDraftChange(cellKey, scheduledOffers[cellKey])}
+                                className={`${secondaryButtonClass} whitespace-nowrap mt-1 font-sans`}
+                              >
+                                {t('detail.useScheduled', { amount: formatAmount(scheduledOffers[cellKey]) })}
+                              </button>
+                            )}
                             {rowErrors[cellKey] && <span className="text-negative text-xs mt-0.5 text-right">{rowErrors[cellKey]}</span>}
                           </span>
                         ) : (
