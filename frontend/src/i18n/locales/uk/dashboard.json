@@ -20,7 +20,8 @@
     "allOnTrack": "Усі категорії в межах плану.",
     "customCadence": "Бюджет із власними періодами - відкрийте історію бюджету.",
     "statusOver": "Перевищено",
-    "statusNearLimit": "Близько межі"
+    "statusNearLimit": "Близько межі",
+    "freeAfterScheduled": "Вільно після запланованих платежів {{amount}}"
   },
   "upcoming": {
     "title": "Найближчі",

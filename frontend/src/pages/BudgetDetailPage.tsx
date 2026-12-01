@@ -539,7 +539,9 @@ export default function BudgetDetailPage() {
   const activeCurrency = activeCurrencies[currencyIdx]
 
   // Rows: one per active category, with planned/actual/remaining plus the
-  // scheduled figures for the currency currently shown. Sits above the
+  // scheduled figures for the currency currently shown (total, unpaid
+  // part, item count, earliest pending item and latest paid date - the
+  // phone cards' scheduled line reads the last three). Sits above the
   // switch handlers and the edit-plan derivation, both of which read it.
   const rows = categories
     .filter((c) => !c.is_archived)
@@ -552,6 +554,9 @@ export default function BudgetDetailPage() {
         remaining: item?.remaining ?? '0',
         scheduled: item?.scheduled ?? '0',
         scheduled_pending: item?.scheduled_pending ?? '0',
+        scheduled_count: item?.scheduled_count ?? 0,
+        next_scheduled: item?.next_scheduled ?? null,
+        last_paid_date: item?.last_paid_date ?? null,
       }
     })
 
@@ -901,6 +906,10 @@ export default function BudgetDetailPage() {
   // What stays once the still-unpaid scheduled money goes out: remaining
   // plan minus the pending part of scheduled, exact cents.
   const freeAfterScheduled = subtractAmounts(totalRemaining, totalScheduledPending)
+  const totalScheduledPaid = subtractAmounts(totalScheduled, totalScheduledPending)
+  // Planned income dated in the period, for the currency shown; '0'
+  // until the summary loads.
+  const expectedIncome = summary?.expected_income[activeCurrency] ?? '0'
   // String-sign check: toCents is not exported, and sumAmounts never
   // returns '-0.00', so a leading minus is exactly "the total is negative".
   const totalRemainingNegative = totalRemaining.startsWith('-')
@@ -924,6 +933,12 @@ export default function BudgetDetailPage() {
     const actualNum = parseAmountNumber(row.actual) ?? 0
     const status: CategoryStatus =
       actualNum > plannedNum ? 'over' : plannedNum > 0 && actualNum / plannedNum >= 0.75 ? 'near' : 'onTrack'
+    // The card's scheduled-line warning, the same exact claim as the
+    // desktop cell's chip: the still-unpaid scheduled money no longer
+    // fits the remaining plan (exact cents; null renders the normal
+    // line).
+    const scheduledOverDiff = subtractAmounts(row.scheduled_pending, row.remaining)
+    const scheduledOverBy = !scheduledOverDiff.startsWith('-') && scheduledOverDiff !== '0.00' ? scheduledOverDiff : null
     return {
       ...row,
       status,
@@ -935,6 +950,12 @@ export default function BudgetDetailPage() {
       activityUrl: selectedPeriod
         ? `/transactions?category=${row.category.id}&from=${selectedPeriod.start_date}&to=${selectedPeriod.end_date}`
         : `/transactions?category=${row.category.id}`,
+      // The planned list uses the same link vocabulary (category plus the
+      // period's from/to); same null-selectedPeriod degradation.
+      scheduledUrl: selectedPeriod
+        ? `/planned?category=${row.category.id}&from=${selectedPeriod.start_date}&to=${selectedPeriod.end_date}`
+        : `/planned?category=${row.category.id}`,
+      scheduledOverBy,
     }
   })
   // Needs attention first: over-budget rows, then near-limit, percent
@@ -1323,7 +1344,16 @@ export default function BudgetDetailPage() {
             </div>
           )}
           {rows.length > 0 && (
-            <BudgetSummaryCard planned={totalPlanned} actual={totalActual} remaining={totalRemaining} />
+            <BudgetSummaryCard
+              planned={totalPlanned}
+              actual={totalActual}
+              remaining={totalRemaining}
+              scheduled={totalScheduled}
+              scheduledPaid={totalScheduledPaid}
+              scheduledPending={totalScheduledPending}
+              freeAfterScheduled={freeAfterScheduled}
+              expectedIncome={expectedIncome}
+            />
           )}
           <BudgetCategoryList
             groups={phoneGroups}

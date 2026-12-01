@@ -20,7 +20,8 @@
     "allOnTrack": "Wszystkie kategorie w planie.",
     "customCadence": "Budżet z własnymi okresami - otwórz historię budżetu.",
     "statusOver": "Ponad plan",
-    "statusNearLimit": "Blisko limitu"
+    "statusNearLimit": "Blisko limitu",
+    "freeAfterScheduled": "Wolne po zaplanowanych płatnościach {{amount}}"
   },
   "upcoming": {
     "title": "Nadchodzące",
