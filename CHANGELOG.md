@@ -2,6 +2,32 @@
 
 All notable changes to Owlgarth Finances will be documented in this file.
 
+## [0.6.2] - 2026-12-02
+
+### Features
+
+- Planned income - type on planned and recurring items (#48)
+- Scheduled amounts on the budget (redesign phase 20) (#50)
+- Profile and settings (redesign phase 18) (#52)
+- Customization - appearance, category order, favorites, tags, Home layout and density (redesign phase 19) (#54)
+
+
+### Bug Fixes
+
+- Px-3 horizontal padding on Activity tab segment labels (#43)
+- Redesign phase 15 - fixes from the second walk-through (#45)
+
+
+### Documentation
+
+- Post-merge follow-up for crud-walkthrough-findings (#46)
+- Post-merge follow-up for activity-tab-spacing (#44)
+- Post-merge follow-up for planned-income (#49)
+- Post-merge follow-up for budget-scheduled-amounts (#51)
+- Post-merge follow-up for settings-redesign (#53)
+- Post-merge follow-up for customization (#55)
+
+
 ## [0.6.1] - 2026-11-29
 
 ### Features
