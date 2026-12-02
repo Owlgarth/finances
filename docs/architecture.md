@@ -50,6 +50,12 @@ Workspace (top-level container)
 │                             filter set)
 ├── UserWorkspaceSettings    (personal per-page view settings - versioned JSON blob, one row per user per workspace)
 │
+├── Tag                      (workspace-shared transaction label, M2M to transactions;
+│                             color-grouping that never touches budgets or reports)
+├── TransactionFavorite      (one user's saved transaction templates - personal quick
+│                             fills on the /new create flow, position-ordered; nullable
+│                             account/category references clear when archived)
+│
 ├── Account                  (cash / bank / other; holds money in one currency)
 │     ├── Transaction        (income / expense / adjustment; optional category; optionally on this
 │     │     │                  account - every transaction stores its own currency, so account-less
@@ -146,6 +152,8 @@ backend/
 │   ├── idempotency.py      # Idempotency-Key create dedup (transactions + planned)
 │   ├── languages.py +      # language/number-format registry (single source of truth,
 │   │   languages.json      #   read by backend validation and imported by the frontend)
+│   ├── appearance.py +     # icon/color registry (single source of truth shared with
+│   │   appearance.json     #   the frontend; schema validators read these constants)
 │   └── fonts.py +          # font registry (same pattern: single source of truth
 │       fonts.json          #   shared with the frontend)
 ├── users/                  # Custom user model (email auth), GDPR export/import, legacy import
@@ -167,6 +175,8 @@ backend/
 │                           #   generate_recurring_transactions (daily beat)
 ├── bookmarks/              # Personal per-workspace bookmarks (budget +
 │                           #   currency view or saved filter params)
+├── favorites/              # Personal transaction favorites (per-user quick
+│                           #   fills for the /new create flow, position-ordered)
 ├── reports/                # budget-summary, budget-history (planned vs actual), current-balances
 └── locale/                 # gettext catalogs (uk/pl) for translated API error messages
 ```
@@ -264,6 +274,7 @@ frontend/src/
 │   ├── budgets/            # PeriodPicker (period listbox), PeriodCard (periods page),
 │   │                       #   BudgetSummaryCard + BudgetCategoryList (phone budget detail)
 │   ├── dashboard/          # Home widgets (Accounts, Budget, Upcoming, RecentActivity),
+│   │                       #   CustomizeHomeSheet (reorder + show/hide the Home sections),
 │   │                       #   SetupChecklist (first-run checklist card),
 │   │                       #   BudgetInsights (planned-vs-spent charts on the periods page),
 │   │                       #   ReceiptsToCheckRow (ready receipts on Home)
@@ -272,6 +283,8 @@ frontend/src/
 │   │                       #   AmountField), record content (TransactionRecord,
 │   │                       #   TransferRecord, PlannedRecord, PlannedStatusChip,
 │   │                       #   recordParts: FieldEditorShell + Section), items editor,
+│   │                       #   FavoriteChips + FavoriteFormModal (personal quick
+│   │                       #   fills on the create flow),
 │   │                       #   attachments + the inline receipt read result,
 │   │                       #   the 1024px+ panels (PlannedCreatePanel, RecurringFormPanel)
 │   ├── receipts/           # The receipt-to-transaction flow: ReceiptRow +
@@ -312,7 +325,8 @@ frontend/src/
 │                              #   useOverlay, useKeyboardInset, useExtractionPolling,
 │                              #   useReceipts (the receipts data layer:
 │                              #   list/detail/file queries, upload, retry,
-│                              #   entry-point counts)
+│                              #   entry-point counts), useFavorites / useTags
+│                              #   (the favorites and tags data layers)
 ├── i18n/                   # i18next bootstrap (synchronous, before first render),
 │                           #   LanguageContext + useLanguage, date-fns locales,
 │                           #   and the per-language catalogs in locales/<lang>/
@@ -389,7 +403,9 @@ const { data } = useQuery({
 | `planned_transactions` | Scheduled transactions |
 | `recurring_transactions` | Recurrence rules that materialize planned transactions |
 | `bookmarks` | Personal quick-access bookmarks (budget + currency view or a saved filter set), one row per user per workspace |
-| `user_workspace_settings` | Personal per-page view settings - a versioned JSON blob (Planned/Transactions/Transfers defaults), one row per user per workspace |
+| `tags` | Workspace-shared transaction labels (M2M to transactions; case-insensitive unique name per workspace) |
+| `transaction_favorites` | Personal saved transaction templates - one user's quick fills for the create flow, position-ordered |
+| `user_workspace_settings` | Personal per-page view settings - a versioned JSON blob (Planned/Transactions/Transfers defaults + Home layout), one row per user per workspace |
 
 ### Workspace-Scoped Queries
 

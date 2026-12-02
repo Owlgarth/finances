@@ -32,9 +32,10 @@ backend/
 | `accounts` | Money-holding accounts (cash/bank/other); balances computed from transactions ± transfers |
 | `budgeting` | `Budget` (plan + cadence), `BudgetCurrency` (ordered per-budget currency set), derived `Period`, `CategoryBudget` (planned amount per period) |
 | `categories` | Persistent, budget-scoped categories |
-| `transactions` | Income/expense/adjustment records; `TransactionItem` (line items carrying category spending); `TransactionAttachment` (+ receipt extraction); `ReceiptCapture` (a receipt photo stored and read in the background before it becomes a transaction) |
+| `transactions` | Income/expense/adjustment records; `TransactionItem` (line items carrying category spending); `TransactionAttachment` (+ receipt extraction); `ReceiptCapture` (a receipt photo stored and read in the background before it becomes a transaction); `Tag` (workspace-shared transaction labels, M2M to transactions) |
 | `transfers` | Money moved between accounts, incl. cross-currency with implied rate |
 | `planned_transactions` | Scheduled transactions with status tracking (pending/done/cancelled); `RecurringTransaction` rules that materialize planned rows ahead of their due date |
+| `favorites` | Personal transaction favorites - one user's saved create-form quick fills per workspace, position-ordered |
 | `reports` | Budget summary (planned vs actual) and current balances (per account + per currency) |
 
 ## Common Module (`common/`)
@@ -52,6 +53,7 @@ Shared utilities used across the project:
 - **`email.py`**: Email sending via Celery
   - `EmailService.send_email()` - Dispatches email to Celery task (with sync fallback)
   - `EmailService._send_sync()` - Synchronous email rendering and delivery via the configured `EMAIL_MODE` backend
+- **`appearance.py` + `appearance.json`**: icon/color registry - `ICON_NAMES` / `COLOR_KEYS` loaded from `appearance.json` (single source of truth shared with the frontend; schema validators read these constants instead of hardcoded lists)
 - **`enums.py`**: `TotalsLabel` - shared labels for totals aggregation (the "Uncategorized" bucket)
 - **`exceptions.py`**: `ServiceError` base class and subclasses (`NotFoundError`, `AuthenticationError`, `ValidationError`, `PermissionDeniedError`); a global handler in `config/urls.py` maps them to HTTP responses automatically
 - **`fonts.py` + `fonts.json`**: font registry - `FONT_CODES` / `DEFAULT_FONT` loaded from `fonts.json` (single source of truth shared with the frontend)
@@ -237,8 +239,8 @@ Both endpoints live in the `core` app (`core/legal_api.py`); the database is the
 | GET | `/api/workspaces` | List user's workspaces |
 | POST | `/api/workspaces` | Create new workspace (optional `currency_codes` list, max 20, first = primary - used verbatim; otherwise the primary `currency_code` plus silent EUR/USD defaults) |
 | GET | `/api/workspaces/current` | Get current workspace |
-| PUT | `/api/workspaces/current` | Update current workspace name |
-| GET | `/api/workspaces/member-settings` | Get the current member's page-default settings for the current workspace (personal - every role, viewers included, manages only their own; no role gate; returns the full shape with every facet null when nothing was saved) |
+| PUT | `/api/workspaces/current` | Update current workspace name and/or appearance (`icon`, `color` - appearance-registry keys; assign-when-non-null: an absent or null key leaves the stored value, so there is no clear-to-null path) (admin+) |
+| GET | `/api/workspaces/member-settings` | Get the current member's settings for the current workspace (page defaults + Home layout; personal - every role, viewers included, manages only their own; no role gate; returns the full shape with every facet null when nothing was saved) |
 | PATCH | `/api/workspaces/member-settings` | Update the current member's page defaults (personal, any role; only changed page keys are sent - a present page key fully replaces that page's sub-object, absent page keys are untouched; returns the full GET shape) |
 | DELETE | `/api/workspaces/{id}` | Delete workspace (owner only) |
 | POST | `/api/workspaces/{workspaceId}/switch` | Switch to another workspace |
@@ -293,6 +295,7 @@ Budget + period CRUD is admin+; categories and category-budget amounts are write
 | GET/POST | `/api/budgets/{id}/categories` | List (`include_archived`) / create category |
 | PUT/PATCH/DELETE | `/api/budgets/{id}/categories/{cid}` | Update / archive / delete category |
 | POST | `/api/budgets/{id}/categories/{cid}/merge` | Merge another category into this one (`source_category_id`): its history moves here and the source is deleted |
+| POST | `/api/budgets/{id}/categories/{cid}/move` | Move a category one slot up/down its budget's active ordering (write+) |
 | GET | `/api/budgets/categories` | List categories across all of the workspace's budgets (filter pickers; `include_archived`) |
 | GET | `/api/budgets/{id}/periods/{pid}/category-budgets` | List planned amounts |
 | PUT | `/api/budgets/{id}/periods/{pid}/category-budgets` | Set a category's planned amount |
@@ -302,8 +305,8 @@ Budget + period CRUD is admin+; categories and category-budget amounts are write
 
 | Method | Endpoint | Query Params | Description |
 |--------|----------|--------------|-------------|
-| GET | `/api/transactions` | `date_from`, `date_to`, `account_id`, `category_id[]`, `budget_id`, `transaction_type[]`, `currency_code[]`, `search`, `amount_gte`, `amount_lte`, `ordering`, `page`, `page_size` | List transactions (paginated; `currency_code` filters by the transaction's stored own currency - account-less rows match their own - never the original-amount facet; `category_id`/`budget_id` OR-match the transaction's own category or any item's explicit category) |
-| GET | `/api/transactions/totals` | same filters + `group_by` | Totals grouped by `type`, `category`, or `type,category` (`category` totals aggregate items by effective category) |
+| GET | `/api/transactions` | `date_from`, `date_to`, `account_id`, `category_id[]`, `budget_id`, `tag_id[]`, `transaction_type[]`, `currency_code[]`, `search`, `amount_gte`, `amount_lte`, `ordering`, `page`, `page_size` | List transactions (paginated; `currency_code` filters by the transaction's stored own currency - account-less rows match their own - never the original-amount facet; `category_id`/`budget_id` OR-match the transaction's own category or any item's explicit category; `tag_id` OR-matches the transaction's tags - unknown ids match nothing) |
+| GET | `/api/transactions/totals` | same filters + `group_by` | Totals grouped by `type`, `category`, `tag`, or `type,category` (`category` totals aggregate items by effective category; `tag` sums whole transaction amounts per (tag, currency) - a transaction with several tags counts once under each, untagged transactions form no group) |
 | GET | `/api/transactions/export/` | `date_from`, `date_to`, `transaction_type` | JSON file export (honors only these filters - a single type at most) |
 | GET/POST/PUT/DELETE | `/api/transactions[/{id}]` | - | Get / create / update / delete (optional account; own `currency_code`, derived from the account when omitted with an account set, required when account-less; adjustments always require an account; optional `note` - free text, full-replace: an absent or null note clears) |
 | POST | `/api/transactions/bulk-account` | - | Reassign many transactions to an account |
@@ -315,6 +318,24 @@ Budget + period CRUD is admin+; categories and category-budget amounts are write
 | GET | `/api/transactions/extraction/config` | - | Whether receipt extraction is configured |
 | POST | `/api/transactions/{id}/attachments/{aid}/extract` | - | Queue extraction for an attachment |
 | GET | `/api/transactions/{id}/attachments/{aid}/extraction` | - | Poll extraction state / result |
+| GET | `/api/transactions/tags` | - | List the workspace's tags in name order (any role - tags are workspace-shared) |
+| POST | `/api/transactions/tags` | - | Create a tag (case-insensitive unique name per workspace; optional palette-key `color`) (write+) |
+| PUT/DELETE | `/api/transactions/tags/{id}` | - | Update / delete a tag (write+; deleting detaches it from every transaction) |
+
+### Favorites (personal - any role, own rows only)
+
+Favorites are one user's saved transaction templates (quick fills on the
+create flow) - the bookmarks rule: every role, viewers included, manages only
+its own rows. Account/category references are `SET_NULL`: deleting the
+referenced record clears the reference instead of blocking.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/favorites` | List the current user's favorites in the workspace, position-ordered |
+| POST | `/api/favorites` | Create a favorite (400 duplicate name; 404 unknown, foreign or archived account/category reference; amount must be positive when sent) |
+| PUT | `/api/favorites/{id}` | Full-replace update of every editable field - an omitted key stores the schema default and clears it (`position` is not a member: order changes go through move) |
+| POST | `/api/favorites/{id}/move` | Swap the favorite one slot (`direction` up/down; moving past the end is a no-op) |
+| DELETE | `/api/favorites/{id}` | Delete the favorite |
 
 ### Receipts (write / member+)
 
@@ -387,7 +408,7 @@ deterministic id tiebreaker is always appended so pagination stays stable.
 |--------|----------|--------------|-------------|
 | GET | `/api/reports/budget-summary` | `budget_id`, `period_id` | Planned vs actual per category (actuals aggregate items by effective category) |
 | GET | `/api/reports/budget-history` | `budget_id`, `limit` | Planned vs actual totals per currency for the budget's most recent periods (oldest first; `limit` 1-24, default 6) |
-| GET | `/api/reports/current-balances` | `include_archived` | Balances per account + per-currency totals |
+| GET | `/api/reports/current-balances` | `include_archived` | Balances per account + per-currency totals (accounts flagged `exclude_from_totals` stay in `accounts` with their balance but are summed into a separate `excluded_totals` map instead of `totals`) |
 
 ## Import/Export
 
@@ -397,8 +418,11 @@ deterministic id tiebreaker is always appended so pagination stays stable.
 workspaces (accounts, budgets with their ordered currency sets, periods,
 categories, category budgets, transactions with line items + attachments,
 open (unsaved) receipts with their photos, transfers, planned transactions,
-recurring transaction rules, plus the member's personal rows: bookmarks and
-per-workspace view settings).
+recurring transaction rules, workspace-shared tags (name-referenced; the
+transaction rows carry `tag_names`), plus the member's personal rows:
+bookmarks, favorites and per-workspace view settings). Appearance keys ride
+beside the names additively with no `export_version` bump (workspace
+icon/color, category color/icon/display_order).
 
 `POST /api/users/me/import` restores a v3.0 export (same-system restore). Receipt
 attachments and open (unsaved) receipts - photos as base64, with their read
