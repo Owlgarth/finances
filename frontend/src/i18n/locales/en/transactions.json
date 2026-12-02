@@ -218,6 +218,21 @@
     "spentOf": "{{spent}} of {{planned}} spent"
   },
   "leftOut": "Left out",
+  "favorites": {
+    "chipsAria": "Favorite quick fills",
+    "saveAsFavorite": "Save as favorite",
+    "saveTitle": "Save as favorite",
+    "editTitle": "Edit favorite",
+    "nameLabel": "Name",
+    "namePlaceholder": "Favorite name",
+    "nameRequired": "Name is required",
+    "includeAmount": "Include amount",
+    "willSave": "Will save: {{values}}",
+    "needDescription": "Add a description to the record first - favorites save it.",
+    "amountInvalid": "Enter an amount greater than zero",
+    "saved": "Favorite saved",
+    "saveFailed": "Could not save favorite"
+  },
   "receipts": {
     "attachmentRead": {
       "title": "Review extracted receipt",

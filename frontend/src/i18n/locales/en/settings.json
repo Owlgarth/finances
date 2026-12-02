@@ -4,12 +4,14 @@
     "security": "Security",
     "preferences": "Preferences",
     "lists": "Lists",
+    "favorites": "Favorites",
     "data": "Data",
     "danger": "Danger zone"
   },
   "summaries": {
     "security": "Password and two-factor authentication",
     "preferences": "Language, theme, formats and font",
+    "favorites": "Quick-fill presets for new records",
     "data": "Export and import your data",
     "danger": "Reset or delete your account"
   },
@@ -328,6 +330,23 @@
     "codeExists": "Code already exists in the catalog",
     "nameRequired": "Name is required",
     "symbolRequired": "Symbol is required"
+  },
+  "favorites": {
+    "sectionTitle": "Your favorites",
+    "forUser": "Personal to {{name}}",
+    "emptyTitle": "No favorites yet",
+    "emptyMessage": "Save a record as a favorite from the new-record form to fill it in one tap.",
+    "noAccount": "No account",
+    "uncategorized": "Uncategorized",
+    "editAria": "Edit favorite {{name}}",
+    "deleteAria": "Delete favorite {{name}}",
+    "moveUpAria": "Move {{name}} up",
+    "moveDownAria": "Move {{name}} down",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "deleted": "Favorite deleted",
+    "deleteRejected": "Could not delete favorite",
+    "updateFailed": "Could not save favorite"
   },
   "currencySet": {
     "label": "Currencies",

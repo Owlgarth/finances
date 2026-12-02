@@ -34,5 +34,6 @@
   "viewAllBudgets": "View all budgets",
   "receipts": "Receipts",
   "leftOut": "Left out",
+  "favoritesTitle": "Favorites",
   "receiptsWithCount": "Receipts ({{count}} ready to check)"
 }

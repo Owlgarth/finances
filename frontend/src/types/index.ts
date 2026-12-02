@@ -363,6 +363,27 @@ export interface Bookmark {
   params: Record<string, string>;
 }
 
+/**
+ * Personal quick-fill favorite (one user's rows per workspace): a named
+ * snapshot of a record's fields that the new-record form fills in one tap.
+ * amount is a backend Decimal as a string; null = the favorite fills no
+ * amount. budget_id is derived server-side from the category.
+ */
+export interface Favorite {
+  id: number;
+  name: string;
+  type: 'income' | 'expense';
+  description: string;
+  amount: string | null;
+  account_id: number | null;
+  account_name: string | null;
+  category_id: number | null;
+  category_name: string | null;
+  budget_id: number | null;
+  note: string | null;
+  position: number;
+}
+
 // ============= Reports =============
 
 export interface BudgetSummaryItem {

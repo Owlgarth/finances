@@ -7,7 +7,7 @@ import type {
   TransfersPageSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
-  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget,
+  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget, Favorite,
   Cadence, Period, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
   RecurringTransaction,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
@@ -336,6 +336,36 @@ export const bookmarksApi = {
     api.post<Bookmark>(`/bookmarks/${id}/move`, { direction }).then(res => res.data),
   delete: (id: number): Promise<void> =>
     api.delete(`/bookmarks/${id}`).then(() => undefined),
+};
+
+// ============= Favorites API =============
+/** Full favorite payload - the create body AND the full-replace update
+    body (FavoriteUpdate is a full replace, so every key is always sent,
+    with null as the cleared value). */
+export interface FavoriteInput {
+  name: string;
+  type: 'income' | 'expense';
+  description: string;
+  amount: string | null;
+  account_id: number | null;
+  category_id: number | null;
+  note: string | null;
+}
+
+export const favoritesApi = {
+  /** All of the user's favorites in the current workspace, ordered by position. */
+  list: (): Promise<Favorite[]> =>
+    api.get<Favorite[]>('/favorites').then(res => res.data),
+  create: (data: FavoriteInput): Promise<Favorite> =>
+    api.post<Favorite>('/favorites', data).then(res => res.data),
+  /** Full-replace update - send every FavoriteInput key (null clears). */
+  update: (id: number, data: FavoriteInput): Promise<Favorite> =>
+    api.put<Favorite>(`/favorites/${id}`, data).then(res => res.data),
+  /** Atomic neighbor swap; returns the moved favorite - callers invalidate the list. */
+  move: (id: number, direction: 'up' | 'down'): Promise<Favorite> =>
+    api.post<Favorite>(`/favorites/${id}/move`, { direction }).then(res => res.data),
+  delete: (id: number): Promise<void> =>
+    api.delete(`/favorites/${id}`).then(() => undefined),
 };
 
 // ============= Transactions API =============

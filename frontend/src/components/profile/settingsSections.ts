@@ -1,4 +1,4 @@
-// The six settings sections, in display order. `key` is the URL `section`
+// The seven settings sections, in display order. `key` is the URL `section`
 // param value (/settings?section=...); the label/summary members are catalog
 // keys resolved by the page's own translator - module scope holds keys, never
 // translated text. profile and lists carry no static summary: their phone-list
@@ -8,6 +8,7 @@ export const SETTINGS_SECTIONS = [
   { key: 'security', labelKey: 'sections.security', summaryKey: 'summaries.security' },
   { key: 'preferences', labelKey: 'sections.preferences', summaryKey: 'summaries.preferences' },
   { key: 'lists', labelKey: 'sections.lists', summaryKey: null },
+  { key: 'favorites', labelKey: 'sections.favorites', summaryKey: 'summaries.favorites' },
   { key: 'data', labelKey: 'sections.data', summaryKey: 'summaries.data' },
   { key: 'danger', labelKey: 'sections.danger', summaryKey: 'summaries.danger' },
 ] as const

@@ -222,6 +222,21 @@
     "spentOf": "Wydano {{spent}} z {{planned}}"
   },
   "leftOut": "Poza sumą",
+  "favorites": {
+    "chipsAria": "Szybkie wypełnianie z ulubionych",
+    "saveAsFavorite": "Zapisz jako ulubione",
+    "saveTitle": "Zapisz jako ulubione",
+    "editTitle": "Edytuj ulubione",
+    "nameLabel": "Nazwa",
+    "namePlaceholder": "Nazwa ulubionych",
+    "nameRequired": "Podaj nazwę",
+    "includeAmount": "Uwzględnij kwotę",
+    "willSave": "Zostanie zapisane: {{values}}",
+    "needDescription": "Najpierw dodaj opis do transakcji - ulubione go zapisze.",
+    "amountInvalid": "Podaj kwotę większą od zera",
+    "saved": "Ulubione zapisane",
+    "saveFailed": "Nie udało się zapisać ulubionych"
+  },
   "receipts": {
     "attachmentRead": {
       "title": "Sprawdź rozpoznany paragon",

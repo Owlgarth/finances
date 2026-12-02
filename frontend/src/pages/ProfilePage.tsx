@@ -14,6 +14,7 @@ import EditProfileForm from '../components/profile/EditProfileForm'
 import ChangePasswordForm from '../components/profile/ChangePasswordForm'
 import PreferencesForm from '../components/profile/PreferencesForm'
 import WorkspaceDefaultsSection from '../components/settings/WorkspaceDefaultsSection'
+import FavoritesSection from '../components/settings/FavoritesSection'
 import DeleteAccountSection from '../components/profile/DeleteAccountSection'
 import ResetAccountSection from '../components/profile/ResetAccountSection'
 import TwoFactorSection from '../components/profile/TwoFactorSection'
@@ -264,6 +265,8 @@ export default function ProfilePage() {
           {shownKey === 'preferences' && <PreferencesForm />}
 
           {shownKey === 'lists' && <WorkspaceDefaultsSection />}
+
+          {shownKey === 'favorites' && <FavoritesSection />}
 
           {shownKey === 'data' && <DataSection />}
 

@@ -1,9 +1,9 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
-import { getApiBaseUrl, getAuthToken, receiptsApi, transactionsApi, transfersApi } from '../api/client'
+import { getApiBaseUrl, getAuthToken, favoritesApi, receiptsApi, transactionsApi, transfersApi } from '../api/client'
 import { queryClient } from '../api/queryClient'
-import type { Receipt, Transaction, Transfer } from '../types'
+import type { Favorite, Receipt, Transaction, Transfer } from '../types'
 import { invalidateReceipts, receiptDetailKey, receiptFileKey } from './useReceipts'
 import { getApiErrorMessage } from '../utils/errors'
 import UndoToast from '../components/common/UndoToast'
@@ -141,6 +141,7 @@ function createDeferredDeleteStore<T extends { id: number }>(): DeferredDeleteSt
 const transactionStore = createDeferredDeleteStore<Transaction>()
 const transferStore = createDeferredDeleteStore<Transfer>()
 const receiptStore = createDeferredDeleteStore<Receipt>()
+const favoriteStore = createDeferredDeleteStore<Favorite>()
 
 /** Deferred delete for one entity family. `pendingId` is reactive: hosts
  *  filter it out of the rendered list and thread it into totals strips;
@@ -202,5 +203,19 @@ export function useReceiptDeferredDelete() {
     invalidationKeys: [],
     messages: { deleted: t('receipts.check.deleted'), rejected: t('receipts.check.deleteRejected') },
     keepalivePath: (receipt) => `/receipts/${receipt.id}`,
+  })
+}
+
+/** Favorites. Deleting one touches nothing else (no transaction reads a
+ *  favorite), so only the list family refetches on commit. The Undo copy
+ *  lives in the settings namespace - the manage section is the delete's
+ *  only surface. */
+export function useFavoriteDeferredDelete() {
+  const { t } = useTranslation('settings')
+  return useDeferredDelete(favoriteStore, {
+    commit: (favorite) => favoritesApi.delete(favorite.id),
+    invalidationKeys: [['favorites']],
+    messages: { deleted: t('favorites.deleted'), rejected: t('favorites.deleteRejected') },
+    keepalivePath: (favorite) => `/favorites/${favorite.id}`,
   })
 }
