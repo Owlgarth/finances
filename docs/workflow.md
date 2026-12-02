@@ -78,7 +78,7 @@ transfer. Transfers replace the old currency-exchange records.
   empty selection submits the workspace's primary; currencies the budget's data
   carries but the set omits stay visible after the configured ones.
 - The **Budget detail** page shows a category table of **planned vs actual vs
-  remaining** for the selected period, with a period switcher capped at seven rows
+  remaining vs scheduled** for the selected period, with a period switcher capped at seven rows
   centered on the viewed period plus a "View all periods" row that opens the
   periods page (the selection is carried in the `?period=` URL param, so reloads
   and shared links land on the chosen period; an invalid id falls back to the
@@ -86,12 +86,16 @@ transfer. Transfers replace the old currency-exchange records.
   or, when none can be derived (custom cadence, a failed fetch), the period
   nearest today. Categories are created inline; planned amounts are edited through
   the page-wide **Edit plan** mode (member+): every planned figure
-  of the viewed currency becomes a draft input, a sticky footer offers Save plan /
+  of the viewed currency becomes a draft input - a row whose draft differs from its
+  scheduled total offers a **Use {amount}** button that fills the draft with that
+  total (nothing saves until Save plan) - and a sticky footer offers
+  Fill empty plans from scheduled (every empty plan of the viewed currency adopts
+  its scheduled total as a draft; a toast reports the count) beside Save plan /
   Cancel with a changed-row count, Save sequentially PUTs only the changed rows
   (failed rows keep their drafts and show their server error inline), and
   discarding dirty drafts - via Cancel or a period/currency switch - asks to
   confirm. Past periods render as read-only snapshots. The table
-  totals its three money columns exactly (a footer row on desktop, a
+  totals its four money columns exactly (a footer row on desktop, a
   swatch-labeled summary card on mobile), summing the visible, non-archived
   category rows client-side -
   never the API's summary totals, which include archived categories' money the
@@ -99,9 +103,14 @@ transfer. Transfers replace the old currency-exchange records.
   then near-limit, percent descending; a row-order select keeps the natural
   category order one click away and remembers the choice per budget) and carries
   status chips beside each category name, the name linking into Activity filtered
-  to that category and the viewed period; phones render grouped cards ("Needs
-  attention" first, then "On track") with spend bars and the same Activity links.
-  Custom-cadence
+  to that category and the viewed period; its Scheduled column links into the
+  planned list filtered the same way, showing a pending "{amount} to pay" line
+  under the total and an "Over by" chip when the pending scheduled money exceeds
+  the remaining plan (nothing scheduled renders plain 0.00); phones render grouped
+  cards ("Needs attention" first, then "On track") with spend bars, a scheduled
+  line under each bar (the over-by warning box, the pending money with its next
+  item, or the paid total - linking into the planned list the same way) and the
+  same Activity links. Custom-cadence
   budgets get add/edit/delete period controls beside the switcher (admin+;
   deleting a period removes its planned amounts but never transactions), and a
   custom budget with no periods yet shows an "Add period" empty state instead of
