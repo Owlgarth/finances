@@ -133,7 +133,7 @@ export default function AccountFormModal({ open, onClose, account, onManageCurre
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
 
   return (
-    <Modal open={open} onClose={onClose} className="p-6" title={isEdit ? t('modal.titleEdit') : t('modal.titleCreate')}>
+    <Modal open={open} onClose={onClose} className="p-6 max-h-[90vh] overflow-y-auto" title={isEdit ? t('modal.titleEdit') : t('modal.titleCreate')}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="acc-name" className={labelClass}>{t('fields.name')}</label>

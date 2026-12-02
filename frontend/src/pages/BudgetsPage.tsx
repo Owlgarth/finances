@@ -153,7 +153,7 @@ function CreateBudgetModal({ open, onClose, onManageCurrencies }: { open: boolea
   })
 
   return (
-    <Modal open={open} onClose={handleClose} className="p-6" title={t('createForm.title')}>
+    <Modal open={open} onClose={handleClose} className="p-6 max-h-[90vh] overflow-y-auto" title={t('createForm.title')}>
       <form onSubmit={(e) => {
         e.preventDefault()
         if (!name.trim()) return toast.error(t('createForm.nameRequired'))
@@ -281,7 +281,7 @@ function EditBudgetModal({ budget, onClose, onManageCurrencies }: { budget: Budg
   })
 
   return (
-    <Modal open onClose={onClose} className="p-6" title={t('editForm.title')}>
+    <Modal open onClose={onClose} className="p-6 max-h-[90vh] overflow-y-auto" title={t('editForm.title')}>
       <form onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return toast.error(t('editForm.nameRequired')); mutation.mutate() }} className="space-y-4">
         <div>
           <label htmlFor="budget-edit-name" className={labelClass}>{t('editForm.nameLabel')}</label>
