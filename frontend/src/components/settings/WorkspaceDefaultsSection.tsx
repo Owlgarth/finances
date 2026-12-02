@@ -120,6 +120,16 @@ function optionLabel<T extends string | number>(options: SelectOption<T>[], valu
   return options.find((o) => o.value === value)?.label
 }
 
+// "Nothing changed" for the type facet. The committed value is a fresh array
+// on every render (normalizeTransactionsPage rebuilds it in the wire enum's
+// order) and the draft keeps the toggle order, so reference identity cannot
+// answer it: two selections are the same setting when they hold the same
+// members. Both sides hold unique values (the multi-select toggles membership;
+// the normalize keeps one entry per wire value).
+function sameTypes(next: TransactionType[], value: TransactionType[]): boolean {
+  return next.length === value.length && next.every((type) => value.includes(type))
+}
+
 /** The Lists section body: the personal per-workspace page defaults, one
  *  autosaving row per facet. Each save PATCHes the full blob shape (all
  *  three page sub-objects) with only its own facet replaced; the other
@@ -316,6 +326,7 @@ export default function WorkspaceDefaultsSection() {
               })
             }
             disabled={!loaded}
+            isUnchanged={sameTypes}
           />
           <PreferenceRow<TransactionsOrderingValue | typeof NO_DEFAULT>
             value={current.transactions!.ordering ?? NO_DEFAULT}

@@ -22,7 +22,15 @@ interface PreferenceRowProps<T> {
   onSave: (value: T) => Promise<unknown>
   /** Read-only row: the display renders but cannot be edited. */
   disabled?: boolean
+  /** True when `next` and the committed `value` are the same setting, so a
+   *  dismissed editor writes nothing and shows no Saved line. Defaults to
+   *  identity; an array-valued row passes a comparison by members, because
+   *  its `value` is a fresh array on every render of its section. */
+  isUnchanged?: (next: T, value: T) => boolean
 }
+
+/** The default no-change test: the same reference. */
+const identical = (next: unknown, value: unknown) => next === value
 
 /** One autosaving settings row: an EditableField plus a muted "Saved" line
  *  under it. The line appears when a save resolves and clears the moment the
@@ -34,6 +42,7 @@ export default function PreferenceRow<T>({
   renderEditor,
   onSave,
   disabled = false,
+  isUnchanged = identical,
 }: PreferenceRowProps<T>) {
   const { t } = useTranslation('settings')
   const [saved, setSaved] = useState(false)
@@ -42,8 +51,10 @@ export default function PreferenceRow<T>({
     setSaved(false)
     // Dismissed without a change: no write, no Saved line. A choice editor's
     // outside-click blur and a text editor's blur both commit, including the
-    // no-change case - an unchanged value must not PATCH the server.
-    if (next === value) return
+    // no-change case - an unchanged value must not PATCH the server. What
+    // counts as unchanged is the row's to say: the same reference by default,
+    // the same members for an array-valued row.
+    if (isUnchanged(next, value)) return
     await onSave(next)
     setSaved(true)
   }
