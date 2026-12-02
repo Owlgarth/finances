@@ -49,9 +49,10 @@ function navRowClass(active: boolean): string {
 // Sub-row register: the item rhythm, indented to the parent's label
 // (px-3 + 14px icon + gap-3 = 38px). Padding sides are spelled out
 // separately - stacking pl-* on px-* would resolve through compiled-sheet
-// order of logical vs physical padding utilities.
+// order of logical vs physical padding utilities. The tighter gap-2 buys
+// an excluded account row room for its "Left out" mark beside the name.
 function subRowClass(active: boolean): string {
-  return `flex items-center gap-3 py-2 pl-[38px] pr-3 rounded-sm transition-colors mb-1
+  return `flex items-center gap-2 py-2 pl-[38px] pr-3 rounded-sm transition-colors mb-1
     ${active
       ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
       : 'text-text-muted hover:bg-surface-hover hover:text-text'
@@ -134,18 +135,26 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
           account's row and cannot collide /accounts/5 with /accounts/55. */}
       {!collapsed &&
         cappedAccounts.map((a) => (
-          <NavLink key={a.account_id} to={`/accounts/${a.account_id}`} className={({ isActive }) => subRowClass(isActive)}>
+          <NavLink
+            key={a.account_id}
+            to={`/accounts/${a.account_id}`}
+            className={({ isActive }) => subRowClass(isActive)}
+            title={a.exclude_from_totals ? t('leftOut') : undefined}
+          >
             {recordGlyph(accountsById.get(a.account_id) ?? { icon: null, color: null })}
-            <span className="font-mono text-xs uppercase tracking-wider truncate flex-1 min-w-0 text-left">
+            <span className="font-mono text-xs uppercase tracking-wider truncate flex-1 min-w-[2.5rem] text-left">
               {a.account_name}
             </span>
             <span className="font-mono text-xs whitespace-nowrap shrink-0">
               {formatAmount(a.balance)} {multiCurrency ? a.currency_code : ''}
             </span>
             {/* Muted text mark, never color alone: the figure stays out of
-                the workspace totals. */}
+                the workspace totals. Under width pressure it truncates
+                before the name does (the name keeps a width floor and the
+                amount never truncates), and the row title carries the full
+                mark text whenever the visible one clips. */}
             {a.exclude_from_totals && (
-              <span className="text-[10px] text-text-muted whitespace-nowrap shrink-0">{t('leftOut')}</span>
+              <span className="text-[10px] text-text-muted min-w-0 truncate">{t('leftOut')}</span>
             )}
           </NavLink>
         ))}
