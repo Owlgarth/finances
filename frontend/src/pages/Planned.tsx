@@ -34,6 +34,7 @@ import SegmentedControl from '../components/common/SegmentedControl'
 import SearchInput from '../components/common/SearchInput'
 import Select from '../components/common/Select'
 import SwipeRow from '../components/common/SwipeRow'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import ListTotalsStrip from '../components/common/ListTotalsStrip'
 import PlannedStatusChip from '../components/transactions/PlannedStatusChip'
 import PlannedRecord from '../components/transactions/PlannedRecord'
@@ -1032,12 +1033,12 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
     enabled: view === 'recurring',
   })
 
-  const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }))
+  const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name, leading: recordGlyph(a) }))
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   // Editor option lists for the phone filter sheet, mirroring the panel
   // fields: the budget filter narrows the category options and prunes
   // selections that no longer belong (the registry's budget change rule).
-  const budgetOptions = budgets.map((b) => ({ value: b.id, label: b.name }))
+  const budgetOptions = budgets.map((b) => ({ value: b.id, label: b.name, leading: recordGlyph(b) }))
   const budgetNames = new Map(budgets.map((b) => [b.id, b.name]))
   const budgetSet = new Set(budgetFilter)
   const showBudgetSuffix = budgets.length > 1 && budgetFilter.length !== 1
@@ -1046,6 +1047,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
     .map((c) => ({
       value: c.id,
       label: showBudgetSuffix ? `${c.name} · ${budgetNames.get(c.budget_id) ?? ''}` : c.name,
+      leading: recordGlyph(c),
     }))
 
   // Editor bodies for every filter-editor host (the phone sheet's editor

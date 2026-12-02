@@ -21,6 +21,7 @@ import { elapsedShare } from '../utils/budgetPace'
 import { todayIsoDate } from '../utils/dates'
 import Modal from '../components/common/Modal'
 import Select from '../components/common/Select'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
 import PeriodFormModal from '../components/modals/budgets/PeriodFormModal'
@@ -1501,7 +1502,7 @@ export default function BudgetDetailPage() {
             onChange={setMergeSourceId}
             options={categories
               .filter((c) => c.id !== selectedCategory)
-              .map((c) => ({ value: c.id, label: c.name }))}
+              .map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
             placeholder={t('detail.selectCategoryPlaceholder')}
             aria-label={t('detail.mergeSourceLabel')}
             className="w-full"

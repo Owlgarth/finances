@@ -21,6 +21,7 @@ import { NO_CATEGORY } from '../utils/categorySelect'
 import { rowsToItems } from '../utils/transactionItems'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
 import { currencyLabel } from '../utils/currencies'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import type { Row } from '../components/transactions/TransactionItemsList'
 
 /**
@@ -733,10 +734,13 @@ export function useTransactionForm({
   const accountOptions = accounts.map((a) => ({
     value: a.id,
     label: `${a.name} (${a.currency_code})`,
-    secondary: balanceSecondary(balances.get(a.id), multiCurrency),
+    // An account left out of the totals shows the mark instead of its
+    // balance - the figure no longer contributes to any total line.
+    secondary: a.exclude_from_totals ? t('leftOut') : balanceSecondary(balances.get(a.id), multiCurrency),
+    leading: recordGlyph(a),
   }))
-  const budgetOptions = budgets.map((b) => ({ value: b.id, label: b.name }))
-  const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name }))
+  const budgetOptions = budgets.map((b) => ({ value: b.id, label: b.name, leading: recordGlyph(b) }))
+  const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))
   // The transaction's own picker lists "Uncategorized" as a real first
   // option. The plain list above stays sentinel-free: the items editor
   // prepends its own inherit row (value 0) to it, and the receipt check
@@ -768,7 +772,12 @@ export function useTransactionForm({
     { value: NO_ADJUSTMENT, label: t('form.noAdjustment') },
     ...accounts
       .filter((a) => originalCurrencyCode != null && a.currency_code.toUpperCase() === originalCurrencyCode.toUpperCase())
-      .map((a) => ({ value: a.id, label: a.name, secondary: balanceSecondary(balances.get(a.id), multiCurrency) })),
+      .map((a) => ({
+        value: a.id,
+        label: a.name,
+        secondary: a.exclude_from_totals ? t('leftOut') : balanceSecondary(balances.get(a.id), multiCurrency),
+        leading: recordGlyph(a),
+      })),
   ]
 
   // ---- Draft writes ----

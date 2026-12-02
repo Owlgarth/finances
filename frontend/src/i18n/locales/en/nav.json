@@ -33,5 +33,6 @@
   "viewAllAccounts": "View all accounts",
   "viewAllBudgets": "View all budgets",
   "receipts": "Receipts",
+  "leftOut": "Left out",
   "receiptsWithCount": "Receipts ({{count}} ready to check)"
 }

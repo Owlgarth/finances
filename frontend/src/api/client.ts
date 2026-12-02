@@ -217,9 +217,9 @@ export const accountsApi = {
     api.get<Account[]>('/accounts', { params: { include_archived: includeArchived } }).then(res => res.data),
   get: (id: number): Promise<Account> =>
     api.get<Account>(`/accounts/${id}`).then(res => res.data),
-  create: (data: { name: string; type: AccountType; currency_code: string; opening_balance?: string; display_order?: number; is_default_for_currency?: boolean }): Promise<Account> =>
+  create: (data: { name: string; type: AccountType; currency_code: string; opening_balance?: string; display_order?: number; is_default_for_currency?: boolean; icon?: string | null; color?: string | null; note?: string | null; exclude_from_totals?: boolean }): Promise<Account> =>
     api.post<Account>('/accounts', data).then(res => res.data),
-  update: (id: number, data: { name?: string; type?: AccountType; opening_balance?: string; display_order?: number; is_default_for_currency?: boolean }): Promise<Account> =>
+  update: (id: number, data: { name?: string; type?: AccountType; opening_balance?: string; display_order?: number; is_default_for_currency?: boolean; icon?: string | null; color?: string | null; note?: string | null; exclude_from_totals?: boolean }): Promise<Account> =>
     api.put<Account>(`/accounts/${id}`, data).then(res => res.data),
   delete: (id: number) => api.delete(`/accounts/${id}`),
   setArchive: (id: number, isArchived: boolean): Promise<Account> =>
@@ -229,12 +229,16 @@ export const accountsApi = {
 };
 
 // ============= Budgets & Periods API =============
-/** Writable budget fields (create/update payloads). */
+/** Writable budget fields (create/update payloads). Icon and color hold
+    appearance registry KEYS (components/common/IconColorPicker.tsx reads the
+    shared backend/common/appearance.json), never hex values. */
 export interface BudgetInput {
   name?: string;
   cadence?: Cadence;
   cadence_weeks?: number | null;
   cadence_anchor?: string | null;
+  icon?: string | null;
+  color?: string | null;
   /** Ordered set of workspace-enabled ISO codes; index 0 = shown first in the
       budget table. Empty array = automatic (data-driven) currency list. */
   currency_codes?: string[];
@@ -268,9 +272,9 @@ export const budgetsApi = {
     api.get<Category[]>('/budgets/categories', { params: { include_archived: includeArchived } }).then(res => res.data),
   listCategories: (budgetId: number, includeArchived = false): Promise<Category[]> =>
     api.get<Category[]>(`/budgets/${budgetId}/categories`, { params: { include_archived: includeArchived } }).then(res => res.data),
-  createCategory: (budgetId: number, data: { name: string }): Promise<Category> =>
+  createCategory: (budgetId: number, data: { name: string; icon?: string | null; color?: string | null }): Promise<Category> =>
     api.post<Category>(`/budgets/${budgetId}/categories`, data).then(res => res.data),
-  updateCategory: (budgetId: number, categoryId: number, data: { name: string }): Promise<Category> =>
+  updateCategory: (budgetId: number, categoryId: number, data: { name: string; icon?: string | null; color?: string | null }): Promise<Category> =>
     api.put<Category>(`/budgets/${budgetId}/categories/${categoryId}`, data).then(res => res.data),
   setCategoryArchive: (budgetId: number, categoryId: number, isArchived: boolean): Promise<Category> =>
     api.patch<Category>(`/budgets/${budgetId}/categories/${categoryId}/archive`, { is_archived: isArchived }).then(res => res.data),
@@ -674,7 +678,7 @@ export const workspacesApi = {
   getCurrent: (): Promise<Workspace> =>
     api.get<Workspace>('/workspaces/current').then(res => res.data),
 
-  update: (data: { name: string }): Promise<Workspace> =>
+  update: (data: { name: string; icon?: string | null; color?: string | null }): Promise<Workspace> =>
     api.put<Workspace>('/workspaces/current', data).then(res => res.data),
 
   switch: (workspaceId: number) =>
@@ -683,7 +687,7 @@ export const workspacesApi = {
   setDefaultBudget: (workspaceId: number, budgetId: number | null): Promise<Workspace> =>
     api.put<Workspace>(`/workspaces/${workspaceId}/default-budget`, { budget_id: budgetId }).then(res => res.data),
 
-  create: (data: { name: string; currency_code?: string; currency_codes?: string[] }): Promise<Workspace> =>
+  create: (data: { name: string; currency_code?: string; currency_codes?: string[]; icon?: string | null; color?: string | null }): Promise<Workspace> =>
     api.post<Workspace>('/workspaces', data).then(res => res.data),
 
   delete: (id: number): Promise<void> =>

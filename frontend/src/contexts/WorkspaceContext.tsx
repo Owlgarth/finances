@@ -14,9 +14,14 @@ interface WorkspaceContextValue {
   error: Error | null;
   refetch: () => void;
   switchWorkspace: (id: number) => Promise<void>;
-  createWorkspace: (name: string, currencyCodes?: string[]) => Promise<Workspace>;
+  createWorkspace: (
+    name: string,
+    currencyCodes?: string[],
+    icon?: string | null,
+    color?: string | null,
+  ) => Promise<Workspace>;
   deleteWorkspace: (id: number) => Promise<void>;
-  updateWorkspace: (data: { name: string }) => Promise<Workspace>;
+  updateWorkspace: (data: { name: string; icon?: string | null; color?: string | null }) => Promise<Workspace>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefined);
@@ -100,7 +105,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: { name: string; currency_codes?: string[] }) => workspacesApi.create(data),
+    mutationFn: (data: { name: string; currency_codes?: string[]; icon?: string | null; color?: string | null }) => workspacesApi.create(data),
     onSuccess: () => {
       clearWorkspaceScopedQueries();
       localStorage.removeItem('owlgarth_selected_account');
@@ -116,7 +121,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   });
 
   const updateMutation = useMutation({
-    mutationFn: (data: { name: string }) => workspacesApi.update(data),
+    mutationFn: (data: { name: string; icon?: string | null; color?: string | null }) => workspacesApi.update(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['workspace-current'] });
       queryClient.invalidateQueries({ queryKey: ['workspaces'] });
@@ -127,8 +132,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await switchMutation.mutateAsync(id);
   };
 
-  const createWorkspace = async (name: string, currencyCodes?: string[]): Promise<Workspace> => {
-    const ws = await createMutation.mutateAsync({ name, currency_codes: currencyCodes });
+  const createWorkspace = async (
+    name: string,
+    currencyCodes?: string[],
+    icon?: string | null,
+    color?: string | null,
+  ): Promise<Workspace> => {
+    const ws = await createMutation.mutateAsync({ name, currency_codes: currencyCodes, icon, color });
     return ws;
   };
 
@@ -136,7 +146,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await deleteMutation.mutateAsync(id);
   };
 
-  const updateWorkspace = async (data: { name: string }): Promise<Workspace> => {
+  const updateWorkspace = async (data: { name: string; icon?: string | null; color?: string | null }): Promise<Workspace> => {
     return await updateMutation.mutateAsync(data);
   };
 

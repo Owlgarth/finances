@@ -7,6 +7,7 @@ import BudgetBar from '../budgets/BudgetBar'
 import { budgetsApi, reportsApi } from '../../api/client'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { recordGlyph } from '../common/IconColorPicker'
 import { displayPeriodName, formatAmount, subtractAmounts } from '../../utils/format'
 import { parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
@@ -72,7 +73,8 @@ export default function BudgetWidget() {
     <div className="border border-border rounded-sm bg-surface p-4">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-medium text-text flex items-center gap-2">
-          <PieChart size={14} strokeWidth={1.5} /> {budget ? budget.name : t('budget.title')}
+          {recordGlyph(budget ?? { icon: null, color: null }) ?? <PieChart size={14} strokeWidth={1.5} />}
+          {budget ? budget.name : t('budget.title')}
         </h3>
         {budgetId != null && (
           <Link to={`/budgets/${budgetId}/periods`} className="text-xs text-primary hover:text-primary-hover touch-hit">

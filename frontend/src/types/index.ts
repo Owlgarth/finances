@@ -12,6 +12,13 @@ export interface Account {
   is_archived: boolean;
   is_default_for_currency: boolean;
   display_order: number;
+  /** Appearance registry key (backend/common/appearance.json) or null. */
+  color: string | null;
+  icon: string | null;
+  /** Free-form note, capped at 2000 chars by the backend. */
+  note: string | null;
+  /** True when the account's balance stays out of the workspace totals. */
+  exclude_from_totals: boolean;
   created_at: string;
 }
 
@@ -61,6 +68,11 @@ export interface Category {
   id: number;
   budget_id: number;
   name: string;
+  /** Appearance registry key (backend/common/appearance.json) or null. */
+  color: string | null;
+  icon: string | null;
+  /** Manual sort position; lists order by (display_order, name). */
+  display_order: number;
   is_archived: boolean;
   created_at: string;
 }
@@ -407,12 +419,17 @@ export interface AccountBalanceRow {
   account_name: string;
   currency_code: string;
   is_archived: boolean;
+  /** True when the balance stays out of the `totals` sums (it is reported
+   *  under `excluded_totals` instead). */
+  exclude_from_totals: boolean;
   balance: string;
 }
 
 export interface CurrentBalancesResponse {
   accounts: AccountBalanceRow[];
   totals: Record<string, string>;
+  /** Per-currency sums over accounts flagged exclude_from_totals. */
+  excluded_totals: Record<string, string>;
 }
 
 // ============= Auth Types =============
@@ -442,6 +459,10 @@ export type Role = 'owner' | 'admin' | 'member' | 'viewer';
 export interface Workspace {
   id: number;
   name: string;
+  /** Appearance registry key (backend/common/appearance.json) or null.
+   *  The update wire is assign-when-non-null: no clear-to-null path. */
+  icon: string | null;
+  color: string | null;
   owner_id?: number;
   default_budget_id?: number | null;
   created_at: string;

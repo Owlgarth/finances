@@ -221,6 +221,7 @@
     "backToList": "Назад до транзакцій",
     "spentOf": "Витрачено {{spent}} із {{planned}}"
   },
+  "leftOut": "Поза підсумком",
   "receipts": {
     "attachmentRead": {
       "title": "Перегляд розпізнаної квитанції",

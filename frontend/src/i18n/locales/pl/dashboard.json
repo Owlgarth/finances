@@ -5,6 +5,7 @@
     "title": "Konta",
     "empty": "Brak kont.",
     "emptyAction": "Dodaj konto →",
+    "leftOut": "Poza sumą",
     "total": "Łącznie"
   },
   "budget": {

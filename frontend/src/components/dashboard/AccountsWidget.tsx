@@ -3,13 +3,16 @@ import { useQuery } from '@tanstack/react-query'
 import { Wallet } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { reportsApi } from '../../api/client'
-import { useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
+import { useAccounts, useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
 import { formatAmount, sumAmounts } from '../../utils/format'
+import { recordGlyph } from '../common/IconColorPicker'
 
 export default function AccountsWidget() {
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   const { data: currencies = [] } = useEnabledCurrencies()
+  const { data: accountsList = [] } = useAccounts()
+  const accountsById = new Map(accountsList.map((a) => [a.id, a]))
   const { data, isLoading } = useQuery({
     queryKey: ['current-balances', false],
     queryFn: () => reportsApi.currentBalances(false),
@@ -20,15 +23,19 @@ export default function AccountsWidget() {
   const accounts = [...(data?.accounts ?? [])].sort(
     (a, b) => (rank.get(a.currency_code) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.currency_code) ?? Number.MAX_SAFE_INTEGER),
   )
-  // Per-currency totals over exactly the rows rendered above: exact BigInt
-  // sums, one row per currency present, never one converted figure. Codes
-  // are the row LABEL here (registry data renders verbatim), not an amount
-  // suffix, so they show in single-currency workspaces too.
+  // Per-currency totals over exactly the rows rendered above, minus the
+  // accounts flagged out of the totals (they keep their row and their
+  // balance): exact BigInt sums, one row per currency present, never one
+  // converted figure. Codes are the row LABEL here (registry data renders
+  // verbatim), not an amount suffix, so they show in single-currency
+  // workspaces too.
   const totals = Object.entries(
-    accounts.reduce<Record<string, string[]>>((acc, a) => {
-      ;(acc[a.currency_code] ??= []).push(a.balance)
-      return acc
-    }, {}),
+    accounts
+      .filter((a) => !a.exclude_from_totals)
+      .reduce<Record<string, string[]>>((acc, a) => {
+        ;(acc[a.currency_code] ??= []).push(a.balance)
+        return acc
+      }, {}),
   ).map(([code, balances]) => ({ code, total: sumAmounts(balances) }))
 
   return (
@@ -55,9 +62,19 @@ export default function AccountsWidget() {
                 to={`/accounts/${a.account_id}`}
                 className="flex items-center justify-between text-sm rounded-sm hover:bg-surface-hover transition-colors px-1.5 -mx-1.5"
               >
-                <span className="text-text truncate mr-2">{a.account_name}</span>
-                <span className="font-mono text-text whitespace-nowrap">
-                  {formatAmount(a.balance)} {multiCurrency ? a.currency_code : ''}
+                <span className="flex items-center gap-1.5 min-w-0 mr-2">
+                  {recordGlyph(accountsById.get(a.account_id) ?? { icon: null, color: null })}
+                  <span className="text-text truncate">{a.account_name}</span>
+                </span>
+                <span className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-text whitespace-nowrap">
+                    {formatAmount(a.balance)} {multiCurrency ? a.currency_code : ''}
+                  </span>
+                  {/* Muted text mark, never color alone: the figure stays
+                      out of the totals below. */}
+                  {a.exclude_from_totals && (
+                    <span className="text-[11px] text-text-muted whitespace-nowrap">{t('balances.leftOut')}</span>
+                  )}
                 </span>
               </Link>
             ))}

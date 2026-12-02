@@ -25,6 +25,7 @@ import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { normalizeAmountInput, parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
 import { currencyLabel } from '../../utils/currencies'
+import { recordGlyph } from '../common/IconColorPicker'
 import { getApiErrorMessage } from '../../utils/errors'
 import { displayPeriodName, formatAmount } from '../../utils/format'
 import { controlHeightClass, destructiveButtonClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
@@ -532,7 +533,7 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
               // session: the pick must belong to the new budget's list.
               bag.onChange(null)
             }}
-            options={budgets.map((b) => ({ value: b.id, label: b.name }))}
+            options={budgets.map((b) => ({ value: b.id, label: b.name, leading: recordGlyph(b) }))}
             placeholder={t('form.budgetPlaceholder')}
             aria-label={t('form.budgetLabel')}
             className="w-full"
@@ -541,7 +542,7 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
         <Select
           value={bag.value}
           onChange={bag.onChange}
-          options={categories.map((c) => ({ value: c.id, label: c.name }))}
+          options={categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
           placeholder={t('form.uncategorized')}
           aria-label={t('form.categoryAria')}
           disabled={sessionBudgetId == null}
@@ -596,7 +597,12 @@ function FacetModal({ transaction, otherCurrencyOptions, accounts, onClose, save
     { value: NO_ADJUSTMENT, label: t('form.noAdjustment') },
     ...accounts
       .filter((a) => currency != null && a.currency_code.toUpperCase() === currency.toUpperCase())
-      .map((a) => ({ value: a.id, label: a.name, secondary: balanceSecondary(balances.get(a.id), multiCurrency) })),
+      .map((a) => ({
+        value: a.id,
+        label: a.name,
+        secondary: a.exclude_from_totals ? t('leftOut') : balanceSecondary(balances.get(a.id), multiCurrency),
+        leading: recordGlyph(a),
+      })),
   ]
 
   async function persist(patch: TransactionFieldPatch) {

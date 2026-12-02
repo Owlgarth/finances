@@ -33,5 +33,6 @@
   "viewAllAccounts": "Переглянути всі рахунки",
   "viewAllBudgets": "Переглянути всі бюджети",
   "receipts": "Квитанції",
+  "leftOut": "Поза підсумком",
   "receiptsWithCount": "Квитанції (готово до перевірки: {{count}})"
 }

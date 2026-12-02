@@ -28,6 +28,7 @@ import Pagination from '../components/common/Pagination'
 import SwipeRow from '../components/common/SwipeRow'
 import { type AppliedFilterChip } from '../components/common/AppliedFilters'
 import MonthStepper, { stepperRangeLabel } from '../components/common/MonthStepper'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import DateQuickPick from '../components/common/DateQuickPick'
 import { FiltersTrigger } from '../components/filters/FiltersTrigger'
 import FilterSheet from '../components/filters/FilterSheet'
@@ -459,7 +460,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   // all-time choice for THIS session (the latch is consumed).
   const clearFilters = () => updateParams(clearAllFilters(filterDefs))
 
-  const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }))
+  const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name, leading: recordGlyph(a) }))
   // Single-choice editor options for the sheet: the unset row first, then
   // the accounts ("All accounts" clears the param).
   const accountEditorOptions: ChoiceOption<number>[] = [

@@ -6,6 +6,10 @@ export interface ListboxOption<T extends string | number> {
   label: ReactNode
   /** A second value on the right of the label (a balance, a currency code). */
   secondary?: ReactNode
+  /** Glyph rendered before the label (a record's icon). Must stay out of
+   *  `label`: type-ahead and the search box read the label as a string, and
+   *  a non-string label falls back to matching the raw value. */
+  leading?: ReactNode
 }
 
 export interface UseListboxPanelOptions<T extends string | number> {

@@ -221,6 +221,7 @@
     "backToList": "Wróć do transakcji",
     "spentOf": "Wydano {{spent}} z {{planned}}"
   },
+  "leftOut": "Poza sumą",
   "receipts": {
     "attachmentRead": {
       "title": "Sprawdź rozpoznany paragon",

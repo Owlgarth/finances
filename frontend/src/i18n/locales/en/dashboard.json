@@ -5,6 +5,7 @@
     "title": "Accounts",
     "empty": "No accounts.",
     "emptyAction": "Add an account →",
+    "leftOut": "Left out",
     "total": "Total"
   },
   "budget": {

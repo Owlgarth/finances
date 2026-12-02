@@ -13,6 +13,7 @@ import Select from '../../common/Select'
 import ActionSheet from '../../common/ActionSheet'
 import ConfirmDialog from '../../common/ConfirmDialog'
 import ArchivedBadge from '../../common/ArchivedBadge'
+import IconColorPicker, { recordGlyph } from '../../common/IconColorPicker'
 import UndoToast from '../../common/UndoToast'
 import { controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../../common/formStyles'
 
@@ -63,9 +64,11 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
   const [rowAction, setRowAction] = useState<Category | null>(null)
 
   // Rename flow: the row's category. The opener seeds the draft with the
-  // stored name, so every open starts from it.
+  // stored name (and the stored icon/color), so every open starts from it.
   const [renaming, setRenaming] = useState<Category | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
+  const [renameIcon, setRenameIcon] = useState<string | null>(null)
+  const [renameColor, setRenameColor] = useState<string | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
 
@@ -133,8 +136,8 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
   })
 
   const renameMutation = useMutation({
-    mutationFn: ({ id, name }: { id: number; name: string }) =>
-      budgetsApi.updateCategory(budgetId, id, { name }),
+    mutationFn: ({ id, name, icon, color }: { id: number; name: string; icon: string | null; color: string | null }) =>
+      budgetsApi.updateCategory(budgetId, id, { name, icon, color }),
     onSuccess: () => {
       invalidateCategories()
       toast.success(t('manageCategories.renamed'))
@@ -157,12 +160,20 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
   }
 
   // The stored name is already stripped, and the server treats a case-only
-  // change as a real rename, so the compare is exact.
+  // change as a real rename, so the compare is exact. The appearance pair
+  // joins the unchanged check: the prompt saves all three fields together,
+  // so an icon-only or color-only change must still enable Save.
   const trimmedRename = renameDraft.trim()
-  const renameUnchanged = renaming !== null && trimmedRename === renaming.name
+  const renameUnchanged =
+    renaming !== null &&
+    trimmedRename === renaming.name &&
+    renameIcon === (renaming.icon ?? null) &&
+    renameColor === (renaming.color ?? null)
 
   const openRename = (category: Category) => {
     setRenameDraft(category.name)
+    setRenameIcon(category.icon ?? null)
+    setRenameColor(category.color ?? null)
     setRenameError(null)
     setRenaming(category)
   }
@@ -172,7 +183,7 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
   const handleSubmitRename = (e: React.FormEvent) => {
     e.preventDefault()
     if (renameMutation.isPending || renaming === null || trimmedRename === '' || renameUnchanged) return
-    renameMutation.mutate({ id: renaming.id, name: trimmedRename })
+    renameMutation.mutate({ id: renaming.id, name: trimmedRename, icon: renameIcon, color: renameColor })
   }
 
   // The overlay hook focuses its panel right after mount and keeps whatever
@@ -198,8 +209,13 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
         isTouch ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
       }`}
     >
-      <span className={`text-sm truncate ${category.is_archived ? 'text-text-muted' : 'font-medium text-text'}`}>
-        {category.name}
+      {/* The glyph sits OUTSIDE the truncating span: an inline child of a
+          truncate element can be ellipsized away with the text it precedes. */}
+      <span className="flex items-center gap-2 min-w-0">
+        {recordGlyph(category)}
+        <span className={`text-sm truncate ${category.is_archived ? 'text-text-muted' : 'font-medium text-text'}`}>
+          {category.name}
+        </span>
       </span>
       <span className="flex items-center gap-2 shrink-0">
         {category.is_archived && (
@@ -302,7 +318,7 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
               onChange={setMergeTargetId}
               options={active
                 .filter((c) => c.id !== merging.id)
-                .map((c) => ({ value: c.id, label: c.name }))}
+                .map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
               placeholder={t('manageCategories.selectCategoryPlaceholder')}
               aria-label={t('manageCategories.mergeTargetAria')}
               className="w-full"
@@ -350,6 +366,12 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
                 </div>
               )}
             </div>
+            <IconColorPicker
+              icon={renameIcon}
+              color={renameColor}
+              name={renameDraft}
+              onChange={(next) => { setRenameIcon(next.icon); setRenameColor(next.color) }}
+            />
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={closeRename} className={secondaryButtonClass}>
                 {t('manageCategories.cancel')}

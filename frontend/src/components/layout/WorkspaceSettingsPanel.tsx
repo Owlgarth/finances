@@ -6,6 +6,7 @@ import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { usePermissions } from '../../hooks/usePermissions'
 import { getApiErrorMessage } from '../../utils/errors'
 import Modal from '../common/Modal'
+import IconColorPicker from '../common/IconColorPicker'
 import CurrenciesSettingsSection from '../currencies/CurrenciesSettingsSection'
 import { inputClass, primaryButtonClass } from '../common/formStyles'
 
@@ -19,13 +20,15 @@ export default function WorkspaceSettingsPanel({ isOpen, onClose }: WorkspaceSet
   const { workspace, deleteWorkspace, updateWorkspace, userRole } = useWorkspace()
   const { canManageCurrencies } = usePermissions()
   const [newName, setNewName] = useState(workspace?.name || '')
+  const [newIcon, setNewIcon] = useState<string | null>(workspace?.icon ?? null)
+  const [newColor, setNewColor] = useState<string | null>(workspace?.color ?? null)
   const [isSaving, setIsSaving] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
 
-  // Sync the editable name to the server's workspace (render-adjust):
+  // Sync the editable fields to the server's workspace (render-adjust):
   // tracked against the previous {id, name} pair so the null -> object
-  // load, a workspace switch, or a server-side rename re-seeds the draft
+  // load, a workspace switch, or a server-side rename re-seeds the drafts
   // - mirroring the old effect's [workspace?.id, workspace?.name] deps.
   // A same-value refetch (new identity, equal name) leaves an in-progress
   // draft untouched, as before.
@@ -33,6 +36,8 @@ export default function WorkspaceSettingsPanel({ isOpen, onClose }: WorkspaceSet
   if (workspace?.id !== syncedWorkspace.id || workspace?.name !== syncedWorkspace.name) {
     setSyncedWorkspace({ id: workspace?.id, name: workspace?.name })
     setNewName(workspace?.name || '')
+    setNewIcon(workspace?.icon ?? null)
+    setNewColor(workspace?.color ?? null)
   }
 
   // Close path: every dismissal - Modal scrim/Escape/cancel, save
@@ -49,11 +54,18 @@ export default function WorkspaceSettingsPanel({ isOpen, onClose }: WorkspaceSet
   const canEditName = userRole === 'owner' || userRole === 'admin'
   const canDelete = isOwner
 
-  const handleSaveName = async () => {
-    if (!newName.trim() || newName === workspace?.name) return
+  const handleSave = async () => {
+    if (!newName.trim()) return
+    // All three fields save together; skip the PUT when none changed. The
+    // update wire is assign-when-non-null: null keeps the stored value, so
+    // a null pick only ever re-saves the already-null state (the picker
+    // offers no unset choice - there is no clear-to-null on the wire).
+    const appearanceUnchanged =
+      newIcon === (workspace?.icon ?? null) && newColor === (workspace?.color ?? null)
+    if (newName === workspace?.name && appearanceUnchanged) return
     setIsSaving(true)
     try {
-      await updateWorkspace({ name: newName.trim() })
+      await updateWorkspace({ name: newName.trim(), icon: newIcon, color: newColor })
       toast.success(t('workspaceSettings.nameUpdated'))
       handleClose()
     } catch (error) {
@@ -100,8 +112,8 @@ export default function WorkspaceSettingsPanel({ isOpen, onClose }: WorkspaceSet
                   />
                   {canEditName && (
                     <button
-                      onClick={handleSaveName}
-                      disabled={isSaving || !newName.trim() || newName === workspace?.name}
+                      onClick={handleSave}
+                      disabled={isSaving || !newName.trim() || (newName === workspace?.name && newIcon === (workspace?.icon ?? null) && newColor === (workspace?.color ?? null))}
                       className={primaryButtonClass}
                     >
                       {isSaving ? t('workspaceSettings.saving') : t('workspaceSettings.save')}
@@ -111,6 +123,15 @@ export default function WorkspaceSettingsPanel({ isOpen, onClose }: WorkspaceSet
                 {!canEditName && (
                   <p className="mt-1 text-xs text-text-muted">{t('workspaceSettings.namePermissionNote')}</p>
                 )}
+                <div className="mt-3">
+                  <IconColorPicker
+                    icon={newIcon}
+                    color={newColor}
+                    name={newName}
+                    disabled={!canEditName}
+                    onChange={(next) => { setNewIcon(next.icon); setNewColor(next.color) }}
+                  />
+                </div>
               </div>
 
               <div>

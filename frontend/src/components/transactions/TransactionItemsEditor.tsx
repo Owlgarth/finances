@@ -8,6 +8,7 @@ import { parseAmountNumber } from '../../utils/amountInput'
 import { getApiErrorMessage } from '../../utils/errors'
 import { formatAmount } from '../../utils/format'
 import { rowsToItems } from '../../utils/transactionItems'
+import { recordGlyph } from '../common/IconColorPicker'
 import { primaryButtonClass } from '../common/formStyles'
 import TransactionItemsList from './TransactionItemsList'
 import type { Row } from './TransactionItemsList'
@@ -75,7 +76,7 @@ export default function TransactionItemsEditor({ transaction }: Props) {
     queryFn: () => budgetsApi.listCategories(transaction.category_budget_id!),
     enabled: transaction.category_budget_id != null,
   })
-  const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name }))
+  const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))
 
   const [rows, setRows] = useState<Row[]>(() => (data ? toUserRows(data.items) : []))
   // Identity of the query data the rows were last seeded from, and a dirty

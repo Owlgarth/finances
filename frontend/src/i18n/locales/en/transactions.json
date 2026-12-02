@@ -217,6 +217,7 @@
     "backToList": "Back to transactions",
     "spentOf": "{{spent}} of {{planned}} spent"
   },
+  "leftOut": "Left out",
   "receipts": {
     "attachmentRead": {
       "title": "Review extracted receipt",

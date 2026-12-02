@@ -2,6 +2,7 @@
   "uk": [],
   "pl": [
     "transactions.autoBadge",
-    "settings.workspaceSettings.defaults.plannedStatus"
+    "settings.workspaceSettings.defaults.plannedStatus",
+    "bookmarks.icons.film"
   ]
 }

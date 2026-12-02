@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import CurrencySetField from '../currencies/CurrencySetField'
+import IconColorPicker from '../common/IconColorPicker'
 import Modal from '../common/Modal'
 import { currenciesApi } from '../../api/client'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -35,6 +36,11 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
   // account currency. Preselected with the light default (the backend's own
   // default primary); the user opts in to more.
   const [currencyCodes, setCurrencyCodes] = useState<string[]>(['PLN'])
+  // Workspace appearance keys; a null pair creates the workspace without one
+  // (the update path has no clear-to-null either, so the picker never offers
+  // an unset choice - picking a key is the only way a value appears).
+  const [icon, setIcon] = useState<string | null>(null)
+  const [color, setColor] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Options for a workspace that does not exist yet: the workspace-scoped
@@ -66,7 +72,7 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
     if (currencyCodes.length === 0) return
     setIsSubmitting(true)
     try {
-      await createWorkspace(name.trim(), currencyCodes)
+      await createWorkspace(name.trim(), currencyCodes, icon, color)
       toast.success(t('createWorkspace.created'))
       onClose()
     } catch (error) {
@@ -103,6 +109,12 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
             onKeyDown={handleKeyDown}
           />
         </div>
+        <IconColorPicker
+          icon={icon}
+          color={color}
+          name={name}
+          onChange={(next) => { setIcon(next.icon); setColor(next.color) }}
+        />
         <div>
           <CurrencySetField
             value={currencyCodes}

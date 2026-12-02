@@ -17,10 +17,11 @@ import { useTranslation } from 'react-i18next'
 import { reportsApi } from '../../api/client'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useVisibleBookmarks } from '../../hooks/useBookmarks'
-import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
+import { useAccounts, useBudgets, useMultiCurrency } from '../../hooks/useDomain'
 import { bookmarkIsActive, bookmarkTargetPath } from '../../utils/bookmarks'
 import { formatAmount } from '../../utils/format'
 import { BookmarkGlyph } from '../bookmarks/bookmarkMeta'
+import { recordGlyph } from '../common/IconColorPicker'
 import { isMacLike, openPageSearch } from '../common/CommandPalette'
 import UserMenu from './UserMenu'
 import WorkspaceSelector from './WorkspaceSelector'
@@ -73,6 +74,11 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
     queryFn: () => reportsApi.currentBalances(false),
   })
   const { data: budgets = [] } = useBudgets(false)
+  // Appearance glyphs for the account sub-rows: the balances report carries
+  // ids and figures only, so the icon/color come from the accounts list
+  // (shared cache entry; a row missing here simply renders without a glyph).
+  const { data: accounts = [] } = useAccounts()
+  const accountsById = new Map(accounts.map((a) => [a.id, a]))
 
   const accountRows = balances?.accounts ?? []
   const cappedAccounts = accountRows.slice(0, SUB_ROW_CAP)
@@ -129,12 +135,18 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
       {!collapsed &&
         cappedAccounts.map((a) => (
           <NavLink key={a.account_id} to={`/accounts/${a.account_id}`} className={({ isActive }) => subRowClass(isActive)}>
+            {recordGlyph(accountsById.get(a.account_id) ?? { icon: null, color: null })}
             <span className="font-mono text-xs uppercase tracking-wider truncate flex-1 min-w-0 text-left">
               {a.account_name}
             </span>
             <span className="font-mono text-xs whitespace-nowrap shrink-0">
               {formatAmount(a.balance)} {multiCurrency ? a.currency_code : ''}
             </span>
+            {/* Muted text mark, never color alone: the figure stays out of
+                the workspace totals. */}
+            {a.exclude_from_totals && (
+              <span className="text-[10px] text-text-muted whitespace-nowrap shrink-0">{t('leftOut')}</span>
+            )}
           </NavLink>
         ))}
       {!collapsed && accountRows.length > SUB_ROW_CAP && (
@@ -157,6 +169,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
             to={`/budgets/${b.id}`}
             className={({ isActive }) => subRowClass(isActive)}
           >
+            {recordGlyph(b)}
             <span className="font-mono text-xs uppercase tracking-wider truncate">{b.name}</span>
           </NavLink>
         ))}

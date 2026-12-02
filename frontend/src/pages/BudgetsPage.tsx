@@ -13,6 +13,7 @@ import WorkspaceSettingsPanel from '../components/layout/WorkspaceSettingsPanel'
 import PageHeader from '../components/layout/PageHeader'
 import { budgetsApi } from '../api/client'
 import type { Budget, Cadence } from '../types'
+import IconColorPicker, { recordGlyph } from '../components/common/IconColorPicker'
 import { useBudgets, useEnabledCurrencies } from '../hooks/useDomain'
 import { useIsTouch } from '../hooks/useBreakpoint'
 import { usePermissions } from '../hooks/usePermissions'
@@ -61,6 +62,8 @@ function CreateBudgetModal({ open, onClose, onManageCurrencies }: { open: boolea
   // No autofocus on touch — don't yank the keyboard up over a fresh modal.
   const isTouch = useIsTouch()
   const [name, setName] = useState('')
+  const [icon, setIcon] = useState<string | null>(null)
+  const [color, setColor] = useState<string | null>(null)
   const [cadence, setCadence] = useState<Cadence>('monthly')
   const [weeks, setWeeks] = useState('2')
   const [anchor, setAnchor] = useState(() => todayIsoDate())
@@ -94,6 +97,8 @@ function CreateBudgetModal({ open, onClose, onManageCurrencies }: { open: boolea
   // next open. Event handler, not an effect — keeps set-state-in-effect quiet.
   const handleClose = () => {
     setName('')
+    setIcon(null)
+    setColor(null)
     setCadence('monthly')
     setWeeks('2')
     setAnchor(todayIsoDate())
@@ -116,6 +121,8 @@ function CreateBudgetModal({ open, onClose, onManageCurrencies }: { open: boolea
       const budget = await budgetsApi.create({
         name: name.trim(),
         cadence,
+        icon,
+        color,
         cadence_weeks: cadence === 'weeks' ? parseInt(weeks, 10) : null,
         cadence_anchor: cadence === 'weeks' ? anchor : null,
         currency_codes: effectiveCurrencyCodes,
@@ -161,6 +168,12 @@ function CreateBudgetModal({ open, onClose, onManageCurrencies }: { open: boolea
           <label htmlFor="budget-name" className={labelClass}>{t('createForm.nameLabel')}</label>
           <input id="budget-name" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} autoFocus={!isTouch} />
         </div>
+        <IconColorPicker
+          icon={icon}
+          color={color}
+          name={name}
+          onChange={(next) => { setIcon(next.icon); setColor(next.color) }}
+        />
         <div>
           <label className={labelClass}>{t('createForm.cadenceLabel')}</label>
           <Select
@@ -248,13 +261,15 @@ function EditBudgetModal({ budget, onClose, onManageCurrencies }: { budget: Budg
   // No autofocus on touch - don't yank the keyboard up over a fresh modal.
   const isTouch = useIsTouch()
   const [name, setName] = useState(budget.name)
+  const [icon, setIcon] = useState<string | null>(budget.icon ?? null)
+  const [color, setColor] = useState<string | null>(budget.color ?? null)
   // Single order-significant source of truth (index 0 = shown first): the
   // field appends new picks at the end and removes deselections; only its
   // arrow list reorders.
   const [currencyCodes, setCurrencyCodes] = useState<string[]>(budget.currency_codes)
 
   const mutation = useMutation({
-    mutationFn: () => budgetsApi.update(budget.id, { name: name.trim(), currency_codes: currencyCodes }),
+    mutationFn: () => budgetsApi.update(budget.id, { name: name.trim(), icon, color, currency_codes: currencyCodes }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budgets'] })
       // The detail page switcher reads ['budget', id].
@@ -272,6 +287,12 @@ function EditBudgetModal({ budget, onClose, onManageCurrencies }: { budget: Budg
           <label htmlFor="budget-edit-name" className={labelClass}>{t('editForm.nameLabel')}</label>
           <input id="budget-edit-name" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} autoFocus={!isTouch} />
         </div>
+        <IconColorPicker
+          icon={icon}
+          color={color}
+          name={name}
+          onChange={(next) => { setIcon(next.icon); setColor(next.color) }}
+        />
         <CurrencySetField value={currencyCodes} onChange={setCurrencyCodes} onManageCurrencies={onManageCurrencies} />
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>{t('editForm.cancel')}</button>
@@ -359,8 +380,8 @@ export default function BudgetsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {budgets.map((b) => (
             <Link key={b.id} to={`/budgets/${b.id}`} className="border border-border rounded-sm bg-surface p-4 hover:bg-surface-hover active:bg-surface-hover transition-colors">
-              <div className="flex items-center gap-2">
-                <PieChart size={16} className="text-text-muted" />
+              <div className="flex items-center gap-2 min-w-0">
+                {recordGlyph(b) ?? <PieChart size={16} className="text-text-muted shrink-0" />}
                 {/* Archived budgets stay full cards and stay navigable - the
                     detail page works for them; only the presentation is
                     muted (badge chip identical to AccountsPage's). */}
