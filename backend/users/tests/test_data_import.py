@@ -23,6 +23,8 @@ from categories.models import Category
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.models import WorkspaceCurrency
 from currencies.services import CurrencyCatalogService
+from favorites.factories import TransactionFavoriteFactory
+from favorites.models import TransactionFavorite
 from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from planned_transactions.services import RecurringTransactionService
@@ -1706,6 +1708,209 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertEqual(result['skipped']['errors'], [])
         preferences = UserService.get_or_create_preferences(self.user)
         self.assertEqual(preferences.bookmark_visible_limit, 5)
+
+
+class V3FavoriteImportTests(AuthMixin, TestCase):
+    """Favorite round-trip, stale-file tolerance, hand-edited degradation."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3(self, **ws_extra):
+        ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
+        ws.update(ws_extra)
+        return {'export_version': '3.0', 'workspaces': [ws]}
+
+    def _favorite_row(self, **overrides):
+        row = {
+            'name': 'Coffee',
+            'type': 'expense',
+            'description': 'Latte',
+            'amount': '4.50',
+            'account_name': None,
+            'budget_name': None,
+            'category_name': None,
+            'note': None,
+            'position': 0,
+        }
+        row.update(overrides)
+        return row
+
+    def test_favorites_round_trip_preserves_fields_refs_and_positions(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        cash = AccountFactory(workspace=self.workspace, name='Cash')
+        budget = BudgetFactory(workspace=self.workspace, name='Household')
+        food = CategoryFactory(budget=budget, workspace=self.workspace, name='Food')
+        TransactionFavoriteFactory(
+            user=self.user,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            name='Coffee',
+            type='expense',
+            description='Latte',
+            amount=Decimal('4.50'),
+            account=cash,
+            category=food,
+            note='Oat milk',
+            position=0,
+        )
+        TransactionFavoriteFactory(
+            user=self.user,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            name='Salary',
+            type='income',
+            description='Monthly salary',
+            amount=None,
+            account=None,
+            category=None,
+            note=None,
+            position=1,
+        )
+
+        export = UserService.export_all_data(self.user)
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 2)
+        self.assertEqual(result['skipped']['errors'], [])
+        # Workspace ambiguity (skill rule): the imported copy is renamed, so
+        # exclude the AuthMixin workspace instead of matching the new name.
+        imported_ws = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+        restored = list(
+            TransactionFavorite.objects.filter(user=self.user, workspace=imported_ws).order_by('position', 'id')
+        )
+        self.assertEqual([f.name for f in restored], ['Coffee', 'Salary'])
+        self.assertEqual([f.position for f in restored], [0, 1])
+        coffee, salary = restored
+        # SAME resolved ids, derived from the RECREATED entities (names in
+        # the new workspace), not from the source workspace's ids.
+        new_cash = Account.objects.get(workspace=imported_ws, name='Cash')
+        new_food = Category.objects.get(workspace=imported_ws, name='Food')
+        self.assertEqual(coffee.type, 'expense')
+        self.assertEqual(coffee.description, 'Latte')
+        self.assertEqual(coffee.amount, Decimal('4.50'))
+        self.assertEqual(coffee.account_id, new_cash.id)
+        self.assertEqual(coffee.category_id, new_food.id)
+        self.assertEqual(coffee.budget_id, new_food.budget_id)
+        self.assertEqual(coffee.note, 'Oat milk')
+        self.assertIsNone(salary.amount)
+        self.assertIsNone(salary.account_id)
+        self.assertIsNone(salary.category_id)
+
+    def test_legacy_export_without_favorites_section_imports_clean(self):
+        """Pre-favorites v3 files lack the key - no crash, no rows, no errors."""
+        export = self._v3(accounts=[{'name': 'Main', 'currency_code': 'PLN'}])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 0)
+        self.assertEqual(result['skipped']['errors'], [])
+        self.assertEqual(
+            TransactionFavorite.objects.filter(user=self.user).exclude(workspace=self.workspace).count(), 0
+        )
+
+    def test_unresolvable_account_name_imports_null_no_error(self):
+        """A favorite is a convenience template: the row stays, the
+        unresolvable reference clears (no error - the bookmark-params
+        divergence does not apply; there is no partial utility to preserve
+        per id, the whole reference is optional)."""
+        export = self._v3(
+            accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
+            favorites=[self._favorite_row(account_name='Ghost')],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        favorite = TransactionFavorite.objects.get(workspace=ws, name='Coffee')
+        self.assertIsNone(favorite.account_id)
+        self.assertEqual(favorite.description, 'Latte')
+
+    def test_unresolvable_category_name_imports_null_no_error(self):
+        export = self._v3(favorites=[self._favorite_row(budget_name='Nope', category_name='Food')])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        favorite = TransactionFavorite.objects.get(workspace=ws, name='Coffee')
+        self.assertIsNone(favorite.category_id)
+
+    def test_resolvable_refs_rebuild_ids(self):
+        export = self._v3(
+            accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
+            budgets=[
+                {
+                    'name': 'Household',
+                    'categories': [{'name': 'Food', 'is_archived': False}],
+                }
+            ],
+            favorites=[self._favorite_row(account_name='Main', budget_name='Household', category_name='Food')],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        favorite = TransactionFavorite.objects.get(workspace=ws, name='Coffee')
+        self.assertEqual(favorite.account_id, Account.objects.get(workspace=ws, name='Main').id)
+        self.assertEqual(favorite.category_id, Category.objects.get(workspace=ws, name='Food').id)
+
+    def test_unknown_type_skips_row(self):
+        export = self._v3(favorites=[self._favorite_row(type='transfer')])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 0)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+
+    def test_missing_name_type_or_description_skips_row(self):
+        export = self._v3(
+            favorites=[
+                self._favorite_row(name=None),
+                self._favorite_row(type=None),
+                self._favorite_row(description=None),
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 0)
+        self.assertEqual(len(result['skipped']['errors']), 3)
+        for error in result['skipped']['errors']:
+            self.assertIn('missing name, type or description', error)
+
+    def test_duplicate_names_within_file_skip_second_row(self):
+        """The CI unique constraint would IntegrityError the whole atomic
+        import; the guard degrades to skipping the duplicate row."""
+        export = self._v3(favorites=[self._favorite_row(), self._favorite_row(name='coffee')])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('duplicate name', result['skipped']['errors'][0])
+
+    def test_non_numeric_amount_degrades_to_null(self):
+        """A hand-edited non-numeric amount would DataError inside the
+        atomic import; it degrades to None instead of skipping the row."""
+        export = self._v3(favorites=[self._favorite_row(amount='lots')])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertIsNone(TransactionFavorite.objects.get(workspace=ws, name='Coffee').amount)
 
 
 class V3DisplayPreferencesImportTests(AuthMixin, TestCase):

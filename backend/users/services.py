@@ -3,6 +3,7 @@
 import random
 import time
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -28,6 +29,7 @@ from common.tokens import (
 )
 from core.legal import get_privacy, get_terms
 from core.schemas import UserPreferencesUpdate, UserUpdate
+from favorites.models import FavoriteType, TransactionFavorite
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from transactions.attachments import AttachmentService
 from transactions.models import Transaction, TransactionItem
@@ -510,6 +512,10 @@ class UserService:
             # Delete bookmarks (user FK CASCADE handles this, but explicit for defense-in-depth)
             Bookmark.objects.filter(user=user).delete()
 
+            # Delete favorites (user FK CASCADE handles this, but explicit for
+            # defense-in-depth)
+            TransactionFavorite.objects.filter(user=user).delete()
+
             # Delete per-workspace view settings (user FK CASCADE handles
             # this, but explicit for defense-in-depth)
             UserWorkspaceSettings.objects.filter(user=user).delete()
@@ -778,6 +784,29 @@ class UserService:
             .order_by('position', 'id')
         ]
 
+        # v3 additive section (no export_version bump): personal favorites,
+        # exported name-referenced like every other section. Personal rows
+        # only: the section carries the exporting member's own favorites,
+        # never other members'. budget_name is the category's budget (the
+        # importer's category_map is keyed by exactly that pair).
+        favorites = [
+            {
+                'name': fav.name,
+                'type': fav.type,
+                'description': fav.description,
+                'amount': fav.amount,
+                'account_name': fav.account.name if fav.account else None,
+                'budget_name': fav.category.budget.name if fav.category else None,
+                'category_name': fav.category.name if fav.category else None,
+                'note': fav.note,
+                'position': fav.position,
+            }
+            for fav in TransactionFavorite.objects.for_workspace(ws.id)
+            .filter(user=membership.user)
+            .select_related('account', 'category__budget')
+            .order_by('position', 'id')
+        ]
+
         member_settings_row = UserWorkspaceSettings.objects.for_workspace(ws.id).filter(user=membership.user).first()
 
         return {
@@ -949,6 +978,10 @@ class UserService:
             ],
             'bookmarks': bookmarks,
             # v3 additive key (no export_version bump): the exporting
+            # member's own favorites, name-referenced. Older readers ignore
+            # the key; the importer .get()s it for pre-favorites exports.
+            'favorites': favorites,
+            # v3 additive key (no export_version bump): the exporting
             # member's own per-workspace view-settings blob, as-is. Unlike
             # bookmark params there is nothing to translate - the blob's
             # enums are plain wire strings. None when the member never
@@ -1040,6 +1073,7 @@ class UserService:
             'imported_planned_transactions': 0,
             'imported_recurring_transactions': 0,
             'imported_bookmarks': 0,
+            'imported_favorites': 0,
             'imported_receipts': 0,
         }
         skipped: dict[str, list[str]] = {'workspaces': [], 'errors': []}
@@ -1570,6 +1604,78 @@ class UserService:
                 )
                 bookmark_names.add(name.lower())
                 counts['imported_bookmarks'] += 1
+
+            # v3 additive section (older v3 files lack the key entirely - the
+            # .get() default imports zero favorites, no errors). A favorite is
+            # a convenience template, so an unresolvable account or category
+            # name imports as NULL with NO error (degradation - the row
+            # stays), unlike financial rows which skip. Rows restore via
+            # objects.create - never the favorites service's create flow -
+            # with positions pinned to file order (enumerate index),
+            # mirroring the bookmarks section.
+            favorite_names: set[str] = set()
+            for position, fav_data in enumerate(ws_data.get('favorites', [])):
+                # Malformed guard BEFORE any resolver that writes: a missing
+                # name, type or description would import a useless row (the
+                # description column is NOT NULL).
+                name = fav_data.get('name')
+                fav_type = fav_data.get('type')
+                description = fav_data.get('description')
+                if not name or not fav_type or not description:
+                    skipped['errors'].append(
+                        _('%(name)s: favorite missing name, type or description') % {'name': original_name}
+                    )
+                    continue
+                # Unknown type would import a row the API cannot accept
+                # (hand-edited files only - well-formed exports always carry
+                # a valid type).
+                if fav_type not in FavoriteType.values:
+                    skipped['errors'].append(_('%(name)s: favorite has invalid type') % {'name': original_name})
+                    continue
+                # Degradation, not skip (the bookmark_visible_limit
+                # precedent): a hand-edited non-numeric amount would
+                # DataError inside this atomic block and roll back the whole
+                # import; it imports as None instead (the optional-field
+                # nearest-valid value). Well-formed exports carry the DB's
+                # own Decimal, so only hand edits reach the except branch.
+                amount = None
+                if fav_data.get('amount') is not None:
+                    try:
+                        amount = Decimal(str(fav_data.get('amount')))
+                    except (InvalidOperation, ValueError, TypeError):
+                        amount = None
+                # References degrade to NULL with no error: the account_map
+                # and category_map (keyed by the exported category's budget
+                # pair) are the same maps every sibling section resolves
+                # through. An absent name and an unresolvable name behave
+                # identically.
+                account_name = fav_data.get('account_name')
+                account = account_map.get(account_name) if account_name else None
+                category_name = fav_data.get('category_name')
+                category = category_map.get((fav_data.get('budget_name'), category_name)) if category_name else None
+                # CI duplicate guard (the uniq_favorite_name_per_user_workspace_ci
+                # constraint would IntegrityError inside this atomic block).
+                # Seen-set holds only CREATED names, so a name whose first
+                # row failed an earlier guard stays reusable.
+                if name.lower() in favorite_names:
+                    skipped['errors'].append(_('%(name)s: favorite duplicate name') % {'name': original_name})
+                    continue
+                TransactionFavorite.objects.create(
+                    workspace=workspace,
+                    user=user,
+                    name=name,
+                    type=fav_type,
+                    description=description,
+                    amount=amount,
+                    account=account,
+                    category=category,
+                    note=fav_data.get('note'),
+                    position=position,
+                    created_by=user,
+                    updated_by=user,
+                )
+                favorite_names.add(name.lower())
+                counts['imported_favorites'] += 1
 
             # v3 additive section: the member's own per-workspace view-settings
             # blob. Older v3 files lack the key entirely - .get() imports

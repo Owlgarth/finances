@@ -15,6 +15,7 @@ from categories.factories import CategoryFactory
 from common.tests.factories import UserFactory
 from common.tests.mixins import AuthMixin
 from currencies.services import CurrencyCatalogService
+from favorites.factories import TransactionFavoriteFactory
 from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
 from transactions.factories import TransactionFactory, TransactionItemFactory
 from users.models import UserConsent
@@ -533,6 +534,74 @@ class BookmarkExportTests(AuthMixin, TestCase):
         self.assertFalse(tx_bm['is_active'])
         self.assertTrue(planned_bm['is_archived'])
         self.assertEqual([b['position'] for b in bookmarks], [0, 1, 2])
+
+
+class FavoriteExportTests(AuthMixin, TestCase):
+    """Favorites serialize into the v3 export name-referenced, personal rows only."""
+
+    def test_export_contains_favorites_with_names(self):
+        account = AccountFactory(workspace=self.workspace, name='Cash')
+        budget = BudgetFactory(workspace=self.workspace, name='Household')
+        food = CategoryFactory(budget=budget, workspace=self.workspace, name='Food')
+        TransactionFavoriteFactory(
+            user=self.user,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            name='Coffee',
+            type='expense',
+            description='Latte',
+            amount=Decimal('4.50'),
+            account=account,
+            category=food,
+            note='Oat milk',
+            position=0,
+        )
+        TransactionFavoriteFactory(
+            user=self.user,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            name='Salary',
+            type='income',
+            description='Monthly salary',
+            amount=None,
+            account=None,
+            category=None,
+            note=None,
+            position=1,
+        )
+        # Personal rows only: another member's favorite in the same workspace
+        # must stay out of this user's export.
+        other_user = UserFactory(email='other@test.com')
+        WorkspaceMemberFactory(workspace=self.workspace, user=other_user)
+        TransactionFavoriteFactory(
+            user=other_user,
+            workspace=self.workspace,
+            created_by=other_user,
+            updated_by=other_user,
+            name='Theirs',
+            description='Theirs',
+            position=0,
+        )
+
+        data = UserService.export_all_data(self.user)
+
+        favorites = data['workspaces'][0]['favorites']
+        self.assertEqual([f['name'] for f in favorites], ['Coffee', 'Salary'])
+        coffee, salary = favorites
+        self.assertEqual(coffee['type'], 'expense')
+        self.assertEqual(coffee['description'], 'Latte')
+        self.assertEqual(coffee['amount'], Decimal('4.50'))
+        self.assertEqual(coffee['account_name'], 'Cash')
+        self.assertEqual(coffee['budget_name'], 'Household')
+        self.assertEqual(coffee['category_name'], 'Food')
+        self.assertEqual(coffee['note'], 'Oat milk')
+        self.assertIsNone(salary['amount'])
+        self.assertIsNone(salary['account_name'])
+        self.assertIsNone(salary['budget_name'])
+        self.assertIsNone(salary['category_name'])
+        self.assertEqual([f['position'] for f in favorites], [0, 1])
 
 
 class MemberSettingsExportTests(AuthMixin, TestCase):

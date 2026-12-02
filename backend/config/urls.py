@@ -16,6 +16,7 @@ from common.exceptions import ServiceError
 from core.api import router as auth_router
 from core.legal_api import router as legal_router
 from currencies.api import router as currencies_router
+from favorites.api import router as favorites_router
 from planned_transactions.api import recurring_router
 from planned_transactions.api import router as planned_transactions_router
 from reports.api import router as reports_router
@@ -43,6 +44,7 @@ api.add_router('/legal', legal_router)
 api.add_router('/users', users_router)
 api.add_router('/accounts', accounts_router)
 api.add_router('/bookmarks', bookmarks_router)
+api.add_router('/favorites', favorites_router)
 api.add_router('/budgets', budgeting_router)
 api.add_router('/currencies', currencies_router)
 api.add_router('/planned-transactions', planned_transactions_router)

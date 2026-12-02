@@ -163,6 +163,33 @@ class AccountDeletionTests(AuthMixin, TestCase):
         self.assertFalse(User.objects.filter(id=self.user.id).exists())
         self.assertEqual(Bookmark.objects.filter(user_id=self.user.id).count(), 0)
 
+    def test_favorites_deleted_on_account_deletion(self):
+        """Favorites are explicitly deleted on account deletion (defense-in-depth)."""
+        from budgeting.factories import BudgetFactory
+        from categories.factories import CategoryFactory
+        from favorites.factories import TransactionFavoriteFactory
+        from favorites.models import TransactionFavorite
+
+        budget = BudgetFactory(workspace=self.workspace)
+        category = CategoryFactory(budget=budget, workspace=self.workspace)
+        TransactionFavoriteFactory(
+            user=self.user,
+            workspace=self.workspace,
+            category=category,
+            created_by=self.user,
+            updated_by=self.user,
+        )
+
+        self.client.delete(
+            '/api/users/me',
+            {'password': self.user_password},
+            content_type='application/json',
+            **self.auth_headers(),
+        )
+
+        self.assertFalse(User.objects.filter(id=self.user.id).exists())
+        self.assertEqual(TransactionFavorite.objects.filter(user_id=self.user.id).count(), 0)
+
     def test_member_settings_deleted_on_account_deletion(self):
         """Per-workspace view settings are explicitly deleted on account deletion (defense-in-depth)."""
         from workspaces.factories import UserWorkspaceSettingsFactory
