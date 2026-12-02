@@ -60,14 +60,19 @@ export default function ThemeToggleRow() {
 
   return (
     <div className="flex items-center min-h-[44px] px-4 hover:bg-surface-hover transition-colors">
-      <span className="flex items-center gap-3 text-sm text-text">
+      {/* The label and the mode name never wrap: each text truncates on its own
+          inner span, so the icon and the 36px switch keep their size in a narrow
+          host and a long word ends in an ellipsis instead. */}
+      <span className="flex min-w-0 flex-1 items-center gap-3 text-sm text-text">
         <Moon size={16} strokeWidth={1.5} className="shrink-0" />
-        {t('darkMode')}
+        <span className="min-w-0 truncate">{t('darkMode')}</span>
       </span>
-      <span className="ml-auto max-w-[96px] truncate pr-3 text-xs text-text-muted">
+      <span className="shrink-0 max-w-[84px] truncate pr-3 text-xs text-text-muted">
         {modeLabel}
       </span>
-      <Switch checked={isDark} onChange={handleToggle} aria-label={t('darkMode')} />
+      <span className="flex shrink-0">
+        <Switch checked={isDark} onChange={handleToggle} aria-label={t('darkMode')} />
+      </span>
     </div>
   )
 }
