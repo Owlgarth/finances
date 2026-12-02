@@ -4,13 +4,12 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { recurringTransactionsApi, type RecurringInput } from '../api/client'
 import type { PlannedTransaction, RecurringTransaction } from '../types'
-import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency, useWorkspaceCategories } from './useDomain'
+import { useAccounts, useCurrentBalances, useEnabledCurrencies, useMultiCurrency } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
 import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
-import { NO_CATEGORY } from '../utils/categorySelect'
 import { recurrenceSummary, type RecurrenceSummary } from '../utils/recurrenceSummary'
 import { currencyLabel } from '../utils/currencies'
 
@@ -77,14 +76,9 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
   const { data: accounts = [] } = useAccounts(false)
-  const { data: budgets = [] } = useBudgets(false)
   const { data: currencies = [] } = useEnabledCurrencies()
   const balances = useCurrentBalances()
   const multiCurrency = useMultiCurrency()
-  // Every category of the workspace: the form has no Budget row, so the
-  // list is not narrowed to one budget. A category is labelled with its
-  // budget's name only while the workspace has more than one budget.
-  const { data: categories = [] } = useWorkspaceCategories(false)
 
   const isEdit = mode === 'edit' && rule != null
 
@@ -281,31 +275,22 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
 
   const intervalKindOptions = INTERVAL_KIND_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
 
-  // Account, currency and category options: keep in sync with
-  // usePlannedFieldOptions, the planned form's option helper (two consumers;
-  // extract a shared helper at the third). The stored side is this form's
-  // own: only the rule form edits a stored row whose account or category may
-  // have been archived since.
-  const multiBudget = budgets.length > 1
-  // A category is labelled with its budget's name only while the workspace
-  // has more than one budget.
-  const categoryLabel = (name: string, budgetId: number) =>
-    multiBudget ? `${name} (${budgets.find((b) => b.id === budgetId)?.name ?? ''})` : name
-  // A rule being edited may name an account or a category that was archived
-  // since, so the active lists no longer hold it. It stays in its list: a
-  // Select shows its placeholder for a value that is not among its options,
-  // which would read as an empty field while the stored id is still what the
-  // form submits. Create and from-planned have no stored side.
+  // Account and currency options: keep in sync with usePlannedFieldOptions,
+  // the planned form's option helper (two consumers; extract a shared helper
+  // at the third). The category options live in CategoryPicker, which reads
+  // the workspace's own cross-budget category query and adds a stored
+  // category back itself. The stored account side is this form's own: only
+  // the rule form edits a stored row whose account may have been archived
+  // since, so the active list no longer holds it - a Select shows its
+  // placeholder for such a value, which would read as an empty field while
+  // the stored id is still what the form submits. Create and from-planned
+  // have no stored side.
   const storedRule = isEdit ? rule : null
   const storedAccount =
     storedRule && storedRule.account_id !== null && !accounts.some((a) => a.id === storedRule.account_id)
       ? { value: storedRule.account_id, label: `${storedRule.account_name ?? ''} (${storedRule.currency_code})` }
       : null
   const storedCategory = storedRule?.category ?? null
-  const storedCategoryOption =
-    storedRule && storedCategory !== null && storedRule.category_id !== null && !categories.some((c) => c.id === storedCategory.id)
-      ? { value: storedRule.category_id, label: categoryLabel(storedCategory.name, storedCategory.budget_id) }
-      : null
   const accountOptions = [
     { value: NO_ACCOUNT, label: t('noAccount') },
     ...(storedAccount ? [storedAccount] : []),
@@ -316,11 +301,6 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     })),
   ]
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
-  const categoryOptions = [
-    { value: NO_CATEGORY, label: t('form.uncategorized') },
-    ...(storedCategoryOption ? [storedCategoryOption] : []),
-    ...categories.map((c) => ({ value: c.id, label: categoryLabel(c.name, c.budget_id) })),
-  ]
 
   // Picking an account locks the rule's currency to the account's (the
   // backend rejects a mismatch); picking "No account" keeps the current
@@ -457,7 +437,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     // Derived option lists
     accountOptions,
     currencyOptions,
-    categoryOptions,
+    storedCategory,
     intervalKindOptions,
     // Schedule sentence parts (pure; the fields component translates them)
     summary,

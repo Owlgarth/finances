@@ -58,6 +58,11 @@
     "searchLabel": "Пошук варіантів",
     "noOptions": "Немає варіантів"
   },
+  "categoryPicker": {
+    "uncategorized": "Без категорії",
+    "ariaLabel": "Категорія",
+    "sheetTitle": "Виберіть категорію"
+  },
   "palette": {
     "searchPlaceholder": "Пошук сторінок і даних\u2026",
     "searchLabel": "Пошук",

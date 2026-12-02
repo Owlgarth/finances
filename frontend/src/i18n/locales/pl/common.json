@@ -58,6 +58,11 @@
     "searchLabel": "Szukaj opcji",
     "noOptions": "Brak opcji"
   },
+  "categoryPicker": {
+    "uncategorized": "Bez kategorii",
+    "ariaLabel": "Kategoria",
+    "sheetTitle": "Wybierz kategorię"
+  },
   "palette": {
     "searchPlaceholder": "Szukaj stron i danych\u2026",
     "searchLabel": "Szukaj",

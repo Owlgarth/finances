@@ -9,7 +9,7 @@ import type {
   Transaction,
   TransactionType,
 } from '../types'
-import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency } from './useDomain'
+import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency, useWorkspaceCategories } from './useDomain'
 import { invalidateReceipts } from './useReceipts'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
@@ -193,6 +193,9 @@ export function useTransactionForm({
   const { workspace } = useWorkspace()
   const { data: accounts = [] } = useAccounts(false)
   const { data: budgets = [] } = useBudgets(false)
+  // Every active category of the workspace: the category picker lists them
+  // all grouped by budget, so a pick from any budget lands in one step.
+  const { data: allCategories = [] } = useWorkspaceCategories(false)
   const { data: currencies = [] } = useEnabledCurrencies()
   const balances = useCurrentBalances()
   const multiCurrency = useMultiCurrency()
@@ -242,8 +245,8 @@ export function useTransactionForm({
   }>({ open: false, mode: 'none', source: null, reseedNonce: 0 })
   // Reference-list lengths the create-mode seeding last saw.
   const [seededLens, setSeededLens] = useState({ a: accounts.length, b: budgets.length, c: currencies.length })
-  // Length of the categories list the draft-category guard last saw.
-  const [seededCategoriesLen, setSeededCategoriesLen] = useState(0)
+  // Length of the category list the draft-category guard last saw.
+  const [seededAllCategoriesLen, setSeededAllCategoriesLen] = useState(0)
   // Description autocomplete: keyboard highlight index into `suggestions`
   // (-1 = none) and the panel-open flag (follows focus/typing, closed on
   // Escape/Tab/select/blur). Reset in the open-effect and on type change.
@@ -369,10 +372,9 @@ export function useTransactionForm({
           ? source.original_account_id
           : pickAccountForCurrency(accounts, source.original_currency_code),
       )
-      // Uncategorized source → fall back to the create-mode default budget so the
-      // Category select is immediately usable (it is disabled while budgetId is
-      // null, and the Budget select below only renders for multi-budget
-      // workspaces). Mirrors the create branch's setBudgetId(defaultBudgetId).
+      // Uncategorized source → fall back to the create-mode default budget
+      // so the line items' same-budget category options are usable
+      // immediately. Mirrors the create branch's setBudgetId(defaultBudgetId).
       setBudgetId(source.category_budget_id ?? defaultBudgetId)
       // Edit mode bypasses the idempotency-key dedup — only create-mode
       // submissions carry a key (Q5=A: no items on update, same rationale).
@@ -562,14 +564,22 @@ export function useTransactionForm({
     queryFn: () => budgetsApi.listCategories(budgetId!),
     enabled: open && !!budgetId && type !== 'adjustment',
   })
-  // Draft-restored categoryId guard: categories arrive after seeding via
-  // their own query, so a restored category that no longer exists restores
-  // as absent once the list lands. Length-keyed like the accounts arrival
-  // adjust; gated on restored draft values only.
-  if (categories.length !== seededCategoriesLen) {
-    setSeededCategoriesLen(categories.length)
-    if (open && draft?.values != null && categoryId !== null && !categories.some((c) => c.id === categoryId)) {
-      setCategoryId(null)
+  // Draft-restored categoryId guard: the picker's list (every active
+  // category of the workspace) arrives after seeding via its own query, so
+  // a restored category that no longer exists there restores as absent
+  // once the list lands. Length-keyed like the accounts arrival adjust;
+  // gated on restored draft values only. A kept category also re-derives
+  // the budget from its own budget_id: an older draft can carry a category
+  // without the budget key today's pick seam always writes alongside it.
+  if (allCategories.length !== seededAllCategoriesLen) {
+    setSeededAllCategoriesLen(allCategories.length)
+    if (open && draft?.values != null && categoryId !== null) {
+      const picked = allCategories.find((c) => c.id === categoryId)
+      if (picked === undefined) {
+        setCategoryId(null)
+      } else if (picked.budget_id !== budgetId) {
+        setBudgetId(picked.budget_id)
+      }
     }
   }
 
@@ -758,14 +768,14 @@ export function useTransactionForm({
     secondary: a.exclude_from_totals ? t('leftOut') : balanceSecondary(balances.get(a.id), multiCurrency),
     leading: recordGlyph(a),
   }))
-  const budgetOptions = budgets.map((b) => ({ value: b.id, label: b.name, leading: recordGlyph(b) }))
   const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))
-  // The transaction's own picker lists "Uncategorized" as a real first
-  // option. The plain list above stays sentinel-free: the items editor
-  // prepends its own inherit row (value 0) to it, and the receipt check
-  // reads its values as the set of categories a remainder may take - a
-  // second 0 in that list would light two rows at once and read as a
-  // category.
+  // The list-add row's picker lists "Uncategorized" as a real first option
+  // (the transaction form's own picker is the grouped CategoryPicker, whose
+  // list spans every budget). The plain list above stays sentinel-free: the
+  // items editor prepends its own inherit row (value 0) to it, and the
+  // receipt check reads its values as the set of categories a remainder may
+  // take - a second 0 in that list would light two rows at once and read
+  // as a category.
   const transactionCategoryOptions = [
     { value: NO_CATEGORY, label: t('form.uncategorized') },
     ...categoryOptions,
@@ -827,7 +837,14 @@ export function useTransactionForm({
   }
   const changeCategoryId = (v: number | null) => {
     setCategoryId(v)
-    draftUpdate({ categoryId: v })
+    // The budget follows the category: the picker lists categories of all
+    // budgets, so the pick carries its own budget (the same derivation the
+    // suggestion prefill applies). Picking "Uncategorized" keeps the
+    // current budget - there is nothing to derive from, and the typed
+    // line items keep their options.
+    const picked = v !== null ? allCategories.find((c) => c.id === v) : undefined
+    if (picked !== undefined) setBudgetId(picked.budget_id)
+    draftUpdate(picked !== undefined ? { categoryId: v, budgetId: picked.budget_id } : { categoryId: v })
   }
   const changeOtherCurrency = (v: boolean) => {
     setOtherCurrency(v)
@@ -962,6 +979,16 @@ export function useTransactionForm({
     }
   }
 
+  // The edited/copied row's own category while the picker's active list no
+  // longer holds it (archived since the row was saved): the picker adds it
+  // back under its budget so the trigger keeps showing the row's own value
+  // instead of reading as an empty field. Same rule as the planned and
+  // recurring forms' stored options; create mode has none.
+  const storedCategory =
+    source !== null && source.category_id !== null && !allCategories.some((c) => c.id === source.category_id)
+      ? { id: source.category_id, budget_id: source.category_budget_id ?? 0, name: source.category_name ?? '' }
+      : null
+
   // Stable discriminator for the current seeding session: hosts key their
   // fields component on it so a session change remounts it - the remount is
   // the reset for that component's local state (disclosure latches, focus
@@ -973,13 +1000,16 @@ export function useTransactionForm({
   }`
 
   return {
-    // Field values (budgets is exposed raw: hosts gate multi-budget UI on
-    // its length, like the modal's budget/category row); mode discriminates
-    // edit/copy/create for host UI gates
+    // Field values (budgetId is derived state: the budget of the chosen
+    // category, falling back to the workspace default while the record is
+    // uncategorized - it drives the line items' same-budget options and the
+    // list-add row's category gate); mode discriminates edit/copy/create
+    // for host UI gates
     mode,
     date, description, type, amount, accountId, currencyCode, budgetId, categoryId,
     otherCurrency, originalAmount, originalCurrencyCode, originalAccountId,
-    note, pendingRows, budgets,
+    note, pendingRows,
+    storedCategory,
     pendingTags, setPendingTags,
     // Combobox + detail-tab state (detailTab is modal-only UI state that the
     // session seeding resets; /new-style hosts ignore it)
@@ -999,7 +1029,7 @@ export function useTransactionForm({
     handleAccountChange, handleOriginalCurrencyChange, handleAdjustmentAccountChange,
     handleDescriptionKeyDown,
     // Derived option lists
-    accountOptions, budgetOptions, categoryOptions, transactionCategoryOptions, accountSelectOptions,
+    accountOptions, categoryOptions, transactionCategoryOptions, accountSelectOptions,
     currencyOptions, otherCurrencyOptions, adjustmentAccountOptions,
     // Autocomplete derivations
     suggestions, showSuggestions,
