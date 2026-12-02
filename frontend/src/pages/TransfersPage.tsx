@@ -588,7 +588,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                           ? tappableProps(() => handleOpenRecord(row))
                           : { onClick: () => handleOpenRecord(row) })}
                         aria-current={selected ? 'true' : undefined}
-                        className={`flex items-center justify-between px-4 py-2.5 text-sm group border-l-2 transition-colors cursor-pointer ${
+                        className={`flex items-center justify-between px-4 py-2.5 text-sm group border-l-2 density-compact:h-8 transition-colors cursor-pointer ${
                           selected
                             ? 'border-l-primary bg-surface-hover'
                             : 'border-l-transparent active:bg-surface-hover'
@@ -599,7 +599,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                           {row.from_account_name} → {row.to_account_name}
                           {row.description && <span className="text-text-muted"> · {row.description}</span>}
                         </div>
-                        <div className="text-[10px] font-mono text-text-muted">{row.date}</div>
+                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">{row.date}</div>
                       </div>
                       <div className="flex items-center gap-3 shrink-0 pl-3">
                         {/* Cross-currency: second small line instead of one long string

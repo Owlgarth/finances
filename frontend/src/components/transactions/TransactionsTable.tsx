@@ -21,8 +21,14 @@ const SHORT_DATE_VARIANT = 'date' as const
 // computed 44px min-height left the row at its 33px content height), while
 // height on a row/cell is treated as a MINIMUM (CSS table sizing), so
 // taller content still grows the row. 32px fine pointer, 44px coarse,
-// 52px coarse on the two-line A set.
-const ROW_FLOOR = 'h-8 pointer-coarse:h-[44px] pointer-coarse:@max-[559.98px]:h-[52px]'
+// 52px coarse on the two-line A set. The trailing density-compact variant
+// (the stored density preference on <html>) pulls the row back to the 32px
+// fine-pointer height on every pointer: density-compact rules compile
+// AFTER the pointer-coarse floors in the sheet (equal specificity - the
+// :where() contributes none - so the later rule wins; verified offsets in
+// dist/assets/*.css), and the control floors (controlHeightClass) are
+// untouched.
+const ROW_FLOOR = 'h-8 pointer-coarse:h-[44px] pointer-coarse:@max-[559.98px]:h-[52px] density-compact:h-8'
 
 interface TransactionsTableProps {
   items: Transaction[]
@@ -201,7 +207,7 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                       Same floor-removal pair as the first line, base-only:
                       this line is display:none at 760 and up, so no
                       restore variant is needed. */}
-                  <div className="block @min-[760px]:hidden text-[10px] font-mono text-text-muted truncate w-0 min-w-full">
+                  <div className="block @min-[760px]:hidden density-compact:hidden text-[10px] font-mono text-text-muted truncate w-0 min-w-full">
                     {accountSegment != null && <span>{accountSegment}</span>}
                     {accountSegment != null && tx.category_name != null && <span className="@min-[560px]:hidden">{' · '}</span>}
                     {tx.category_name != null && <span className="@min-[560px]:hidden">{tx.category_name}</span>}

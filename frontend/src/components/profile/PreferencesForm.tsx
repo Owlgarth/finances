@@ -160,8 +160,6 @@ export default function PreferencesForm() {
           onSave={(font) => savePreference({ font_family: font })}
         />
 
-        {/* Saving density changes nothing on screen in this phase; the
-            surfaces that read it apply it in a later phase. */}
         <PreferenceRow<UserPreferences['density']>
           value={preferences.density}
           label={t('preferences.densityLabel')}

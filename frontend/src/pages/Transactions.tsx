@@ -1060,7 +1060,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                 >
                   <div
                     {...(!auto && isTouch && canWrite ? tappableProps(() => openRecord(tx)) : {})}
-                    className={`flex items-center justify-between px-4 py-2.5 text-sm group ${
+                    className={`flex items-center justify-between px-4 py-2.5 text-sm group density-compact:h-8 ${
                       !auto && isTouch && canWrite ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
                     }`}
                   >
@@ -1078,7 +1078,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                         category/account names and grow the row past spec height.
                         Tag names ride after the other segments; an empty list
                         adds nothing. */}
-                    <div className="text-[10px] font-mono text-text-muted truncate">
+                    <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">
                       {[tx.date, tx.category_name, showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null, ...tx.tags.map((tag) => tag.name)]
                         .filter(Boolean)
                         .join(' · ')}

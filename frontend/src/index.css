@@ -26,6 +26,12 @@
    tablets and landscape phones above `sm` are still touch devices. */
 @custom-variant pointer-coarse (@media (pointer: coarse));
 
+/* Ledger-row density keys on the stored preference (comfortable|compact),
+   mirrored onto <html data-density> by UserPreferencesContext. Compact
+   collapses the ledger rows to the fine-pointer height on every pointer;
+   control floors are untouched. */
+@custom-variant density-compact (&:where([data-density="compact"], [data-density="compact"] *));
+
 /* Design tokens (design/tokens.md is the contract) - inline mode: utilities emit the
    :root/.dark runtime vars below, no duplicate :root emission. Key name == var name. */
 @theme inline {

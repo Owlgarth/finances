@@ -1378,7 +1378,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
                     <div
                       {...tappableProps(() => handleOpenRecord(p))}
                       aria-current={p.id === selectedId ? 'true' : undefined}
-                      className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 active:bg-surface-hover transition-colors cursor-pointer ${
+                      className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 density-compact:h-8 active:bg-surface-hover transition-colors cursor-pointer ${
                         p.id === selectedId ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'
                       }`}
                     >
@@ -1392,7 +1392,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] font-mono text-text-muted">
+                      <div className="text-[10px] font-mono text-text-muted density-compact:hidden">
                         {p.planned_date}{p.category?.name ? ` · ${p.category.name}` : ''} · {p.account_name ?? t('noAccount')}
                       </div>
                     </div>
@@ -1465,7 +1465,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
                   key={r.id}
                   {...(canWrite ? tappableProps(() => handleOpenRule(r)) : {})}
                   aria-current={r.id === selectedRuleId ? 'true' : undefined}
-                  className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 ${
+                  className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 density-compact:h-8 ${
                     canWrite ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
                   }${r.id === selectedRuleId ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'}`}
                 >
@@ -1476,7 +1476,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
                         {r.is_active ? t('recurring.activeChip') : t('recurring.pausedChip')}
                       </span>
                     </div>
-                    <div className="text-[10px] font-mono text-text-muted truncate">
+                    <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">
                       {scheduleSummary(r)}{r.next_occurrence_date ? ` · ${r.next_occurrence_date}` : ''}{r.category?.name ? ` · ${r.category.name}` : ''} · {r.account_name ?? t('noAccount')}
                     </div>
                   </div>

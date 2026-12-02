@@ -4,7 +4,7 @@ import { getRuntimeApiUrl } from '../runtimeConfig';
 import type {
   User, Token, LoginRequest, RegisterRequest, Workspace, WorkspaceMember, AddMemberRequest,
   AddMemberResponse, UserPreferences, UserWorkspaceSettings, PlannedPageSettings, TransactionsPageSettings,
-  TransfersPageSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
+  TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
   ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget, Favorite, Tag,
@@ -789,6 +789,10 @@ export interface WorkspaceSettingsPatch {
   planned?: PlannedPageSettings;
   transactions?: TransactionsPageSettings;
   transfers?: TransfersPageSettings;
+  /** Full facet replace when present: send the COMPLETE section list on
+      every change - an omitted entry is a saved section the user never
+      touched. An empty list stores null (= the default layout). */
+  home?: HomeLayoutSettings;
 }
 
 export const workspaceSettingsApi = {

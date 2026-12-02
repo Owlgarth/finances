@@ -59,6 +59,14 @@
     "termsTitle": "Terms of Service",
     "termsFailure": "Failed to load terms of service. Please try again later."
   },
+  "customize": {
+    "action": "Customize",
+    "title": "Customize Home",
+    "showAria": "Show {{name}} on Home",
+    "moveUpAria": "Move {{name}} up",
+    "moveDownAria": "Move {{name}} down",
+    "saveFailed": "Could not save the layout. Please try again."
+  },
   "receipts": {
     "toCheck_one": "{{count}} receipt to check",
     "toCheck_other": "{{count}} receipts to check"

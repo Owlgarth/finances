@@ -638,6 +638,22 @@ export interface TransfersPageSettings {
   range: RangePreset | null;
 }
 
+/** Home layout section keys - the four Dashboard widgets. Backend
+    workspaces/schemas.py HomeSectionKey is the wire source of truth;
+    utils/pageDefaults.ts HOME_SECTIONS mirrors it with the default order. */
+export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent';
+
+export interface HomeSection {
+  key: HomeSectionKey;
+  visible: boolean;
+}
+
+/** The home facet of the member-settings blob: the saved section order,
+    null = no preference (the default order, all visible). */
+export interface HomeLayoutSettings {
+  sections: HomeSection[] | null;
+}
+
 /** The member-settings blob: GET response, PATCH response. The axios
     generic asserts this shape without validating it - utils/pageDefaults.ts
     re-checks every facet against its enum before use. */
@@ -646,6 +662,7 @@ export interface UserWorkspaceSettings {
   planned: PlannedPageSettings;
   transactions: TransactionsPageSettings;
   transfers: TransfersPageSettings;
+  home: HomeLayoutSettings;
 }
 
 // ============= Pagination Types =============

@@ -7,8 +7,8 @@
 
 import { monthRange, weekRange, yearRange } from './dates'
 import type {
-  PageKey, PlannedOrderingValue, PlannedPageSettings, PlannedStatusValue, PlannedViewValue,
-  RangePreset, TransactionType, TransactionsOrderingValue, TransactionsPageSettings,
+  HomeSection, HomeSectionKey, PageKey, PlannedOrderingValue, PlannedPageSettings, PlannedStatusValue,
+  PlannedViewValue, RangePreset, TransactionType, TransactionsOrderingValue, TransactionsPageSettings,
   TransfersPageSettings, UserWorkspaceSettings,
 } from '../types'
 
@@ -77,6 +77,62 @@ export function normalizeTransactionsPage(raw: TransactionsPageSettings | undefi
 /** Stored transfers settings, same discipline. */
 export function normalizeTransfersPage(raw: TransfersPageSettings | undefined): TransfersPageSettings {
   return { range: oneOf(RANGE_PRESET_VALUES, raw?.range) }
+}
+
+/** Home layout section keys in their default display order - the read
+ *  allowlist below and the layout a null facet resolves to. Synced with
+ *  backend workspaces/schemas.py HomeSectionKey (declaration order IS the
+ *  default display order there too). */
+export const HOME_SECTIONS: readonly HomeSectionKey[] = ['accounts', 'budget', 'upcoming', 'recent']
+
+/**
+ * The effective Dashboard layout from the stored home facet: the same
+ * merge rule the backend's read-side normalizer applies
+ * (UserWorkspaceSettingsService._home_or_none), re-implemented client-side
+ * so the Dashboard and the Customize sheet read one function and can never
+ * disagree. Known keys only, wrong shapes dropped, the first occurrence of
+ * a key wins, a missing visible reads True (any present value is
+ * truthiness-coerced, mirroring the backend's bool()), and every default
+ * key missing from the stored list merges in at its default place - after
+ * its nearest default-order predecessor already present, or at the front
+ * when none is. A null or otherwise non-array facet (and a list with no
+ * known entry) resolves to the default order, all visible.
+ *
+ * Worked examples (default order: accounts, budget, upcoming, recent):
+ *   normalizeHomeLayout([{ key: 'upcoming', visible: false }, { key: 'accounts', visible: true }])
+ *     === [{ key: 'upcoming', visible: false }, { key: 'recent', visible: true },
+ *          { key: 'accounts', visible: true }, { key: 'budget', visible: true }]
+ *   normalizeHomeLayout([{ key: 'recent', visible: false }])
+ *     === [{ key: 'accounts', visible: true }, { key: 'budget', visible: true },
+ *          { key: 'upcoming', visible: true }, { key: 'recent', visible: false }]
+ */
+export function normalizeHomeLayout(raw: unknown): HomeSection[] {
+  const stored: HomeSection[] = []
+  if (Array.isArray(raw)) {
+    const seen = new Set<HomeSectionKey>()
+    for (const entry of raw) {
+      if (entry === null || typeof entry !== 'object') continue
+      const key = oneOf(HOME_SECTIONS, (entry as { key?: unknown }).key)
+      if (key === null || seen.has(key)) continue
+      seen.add(key)
+      const visible = (entry as { visible?: unknown }).visible
+      stored.push({ key, visible: visible === undefined ? true : Boolean(visible) })
+    }
+  }
+  const sections: HomeSection[] = [...stored]
+  for (const key of HOME_SECTIONS) {
+    if (sections.some((section) => section.key === key)) continue
+    let insertAt = 0
+    for (let p = HOME_SECTIONS.indexOf(key) - 1; p >= 0; p--) {
+      const predecessorAt = sections.findIndex((section) => section.key === HOME_SECTIONS[p])
+      if (predecessorAt !== -1) {
+        insertAt = predecessorAt + 1
+        break
+      }
+    }
+    sections.splice(insertAt, 0, { key, visible: true })
+  }
+  return sections
 }
 
 /**
