@@ -64,6 +64,21 @@ export interface Period {
   start_date: string;
   end_date: string;
   is_custom: boolean;
+  /** Plan provenance, optional on the wire (an older backend omits the
+      keys entirely; reads treat absent and null alike via `!= null`).
+      A non-null copy link means "copied forward, never edited" - any
+      plan edit clears the link and stamps plan_edited_at. */
+  plan_copied_from_id?: number | null;
+  plan_copied_from_name?: string | null;
+  plan_edited_at?: string | null;
+}
+
+/** A derived period range preview (GET /budgets/{id}/periods/next): the
+    range and name materializing would create - nothing is persisted. */
+export interface PeriodRange {
+  name: string;
+  start_date: string;
+  end_date: string;
 }
 
 /** What deleting a budget would change, one count per real effect

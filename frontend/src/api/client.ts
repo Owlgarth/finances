@@ -9,7 +9,7 @@ import type {
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
   ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
-  Cadence, Period, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
+  Cadence, Period, PeriodRange, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
   RecurringTransaction,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
   TransactionAttachment, ExtractionConfig, ExtractionResult,
@@ -289,6 +289,24 @@ export const budgetsApi = {
     api.put<Period>(`/budgets/${budgetId}/periods/${periodId}`, data).then(res => res.data),
   deletePeriod: (budgetId: number, periodId: number) =>
     api.delete(`/budgets/${budgetId}/periods/${periodId}`),
+  /** Next-period preview: the derived range of the period that stepping
+      past the newest one would create (newest end + 1, same clamp the
+      lazy materialization uses) - nothing is persisted. */
+  nextPeriod: (budgetId: number): Promise<PeriodRange> =>
+    api.get<PeriodRange>(`/budgets/${budgetId}/periods/next`).then(res => res.data),
+
+  /** Bulk plan operations (admin-gated server-side). Every one returns the
+      updated period: its plan_copied_from/plan_edited_at provenance tells
+      whether the plan is still a pristine copy. clear zeroes every planned
+      amount but keeps the rows; copy replaces the plan with another
+      period's plan of the SAME budget; apply-forward copies the listed
+      categories' amounts from this period into every later period. */
+  clearPlan: (budgetId: number, periodId: number): Promise<Period> =>
+    api.post<Period>(`/budgets/${budgetId}/periods/${periodId}/plan/clear`).then(res => res.data),
+  copyPlan: (budgetId: number, periodId: number, fromPeriodId: number): Promise<Period> =>
+    api.post<Period>(`/budgets/${budgetId}/periods/${periodId}/plan/copy`, { from_period_id: fromPeriodId }).then(res => res.data),
+  applyPlanForward: (budgetId: number, periodId: number, categoryIds: number[]): Promise<Period> =>
+    api.post<Period>(`/budgets/${budgetId}/periods/${periodId}/plan/apply-forward`, { category_ids: categoryIds }).then(res => res.data),
 
   listAllCategories: (includeArchived = false): Promise<Category[]> =>
     api.get<Category[]>('/budgets/categories', { params: { include_archived: includeArchived } }).then(res => res.data),

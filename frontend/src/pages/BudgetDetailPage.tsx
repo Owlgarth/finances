@@ -5,14 +5,14 @@ import toast from 'react-hot-toast'
 import { Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, Pencil, Plus, Settings, Tags, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../api/client'
-import type { Period } from '../types'
+import type { Period, PeriodRange } from '../types'
 import type { Bookmark as BookmarkModel } from '../types'
 import { useBookmarks } from '../hooks/useBookmarks'
 import { useIsTouch } from '../hooks/useBreakpoint'
 import { useEnabledCurrencies } from '../hooks/useDomain'
 import { useHorizontalStepDrag } from '../hooks/useHorizontalStepDrag'
 import { usePermissions } from '../hooks/usePermissions'
-import { displayPeriodName, formatAmount, subtractAmounts, sumAmounts } from '../utils/format'
+import { displayPeriodName, formatAmount, formatPeriodRange, subtractAmounts, sumAmounts } from '../utils/format'
 import { activeCurrencyCodes } from '../utils/currencies'
 import { sortByCategoryOrder } from '../utils/categorySelect'
 import { getApiErrorMessage } from '../utils/errors'
@@ -134,6 +134,13 @@ const statusChipBase =
   'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none shrink-0'
 const statusOverChipClass = `${statusChipBase} text-negative border-negative/20 bg-negative-bg`
 const statusNearChipClass = `${statusChipBase} text-warning-text bg-surface border-border`
+
+/** Link-register action button for the provenance line and the future-
+ *  period remove affordance: muted text that darkens (or reddens, for the
+ *  destructive remove) on hover, touch-hit expanded area, visible focus
+ *  ring - the merge-into button's register. */
+const provenanceActionClass = (danger = false): string =>
+  `inline-flex items-center gap-1 text-xs text-text-muted transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ${danger ? 'hover:text-negative' : 'hover:text-text'}`
 
 /** Exact above-zero test on a money string: the exact helpers never emit
  *  '-0.00', so this sign-and-zero check is exact cents, not a display
@@ -365,6 +372,48 @@ export default function BudgetDetailPage() {
     onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeFailed'))),
   })
 
+  // Plan provenance operations: the viewed period is a pristine copy
+  // (plan_copied_from set) and the two gestures reset that plan. Both are
+  // admin-gated server-side, like the period delete above. One confirmation
+  // each; both refresh the queries the provenance line and the summary read,
+  // so the line tracks the server's link (an edit breaks it, a copy
+  // re-points it) instead of a local flag.
+  const [clearPlanConfirmOpen, setClearPlanConfirmOpen] = useState(false)
+  const [copyPlanOpen, setCopyPlanOpen] = useState(false)
+  const [copyPlanSourceId, setCopyPlanSourceId] = useState<number | null>(null)
+  const invalidateAfterPlanOp = () => {
+    // The period list and the lazily materialized current period BOTH feed
+    // allPeriods (the current-period cache entry wins for its id), so both
+    // must refetch for the provenance fields to update.
+    queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
+    queryClient.invalidateQueries({ queryKey: ['current-period', budgetId] })
+    queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
+    queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+  }
+  const clearPlan = useMutation({
+    mutationFn: () => budgetsApi.clearPlan(budgetId, periodId!),
+    onSuccess: () => {
+      invalidateAfterPlanOp()
+      toast.success(t('detail.planCleared'))
+      setClearPlanConfirmOpen(false)
+    },
+    onError: (error) => {
+      // Destructive confirm with nothing to correct: close on error too.
+      toast.error(getApiErrorMessage(error, t('detail.planClearFailed')))
+      setClearPlanConfirmOpen(false)
+    },
+  })
+  const copyPlan = useMutation({
+    mutationFn: (fromPeriodId: number) => budgetsApi.copyPlan(budgetId, periodId!, fromPeriodId),
+    onSuccess: () => {
+      invalidateAfterPlanOp()
+      toast.success(t('detail.planCopied'))
+      setCopyPlanOpen(false)
+      setCopyPlanSourceId(null)
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error, t('detail.planCopyFailed'))),
+  })
+
   // Custom-cadence period management. `nonce` forces a keyed remount of
   // PeriodFormModal per open session so its lazy state initializers re-run —
   // edit prefill and add-mode defaults with zero open-effects.
@@ -413,6 +462,27 @@ export default function BudgetDetailPage() {
     },
   })
 
+  // Apply-forward prompt state: latched by savePlan after a clean save when
+  // later periods exist. `categoryIds` are the categories whose rows were
+  // just saved - exactly what apply-forward copies into the later periods.
+  const [applyForwardAsk, setApplyForwardAsk] = useState<{ categoryIds: number[] } | null>(null)
+  const applyForward = useMutation({
+    mutationFn: (categoryIds: number[]) => budgetsApi.applyPlanForward(budgetId, periodId!, categoryIds),
+    onSuccess: () => {
+      // Later periods' plans and provenance changed: the family-prefix
+      // summary invalidation covers every period's summary entry.
+      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
+      queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
+      queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+      toast.success(t('detail.appliedForward'))
+      setApplyForwardAsk(null)
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, t('detail.applyForwardFailed')))
+      setApplyForwardAsk(null)
+    },
+  })
+
   const selectedPeriod = allPeriods.find((p) => p.id === periodId) ?? null
   const todayIso = todayIsoDate()
   const isPast = !!selectedPeriod && selectedPeriod.end_date < todayIso
@@ -423,16 +493,41 @@ export default function BudgetDetailPage() {
   // Current and future periods are editable; past periods are immutable history.
   const canEditPlan = canWrite && !!periodId && !isPast
 
-  // Chronological navigation; stepping past the newest period materializes the next one.
+  // Chronological navigation; stepping past the newest period previews the
+  // next one (goToPeriod below) - only the preview's Plan button creates it.
   const ascPeriods = useMemo(
     () => [...allPeriods].sort((a, b) => (a.start_date < b.start_date ? -1 : 1)),
     [allPeriods],
   )
   const selectedIdx = ascPeriods.findIndex((p) => p.id === periodId)
   const canPlanAhead = budget?.cadence !== 'custom'
-  const hasPrev = selectedIdx > 0
-  const hasNext = selectedIdx >= 0 && (selectedIdx < ascPeriods.length - 1 || canPlanAhead)
+  // Next-period preview: stepping past the newest period fetches the
+  // derived range (GET /periods/next) and shows it - no period is created
+  // from stepping, no matter how often the arrow is pressed. The preview
+  // holds while the selection stays on the newest period; every switch
+  // handler closes it. null = closed.
+  const [nextPreview, setNextPreview] = useState<PeriodRange | null>(null)
   const [isPlanningNext, setIsPlanningNext] = useState(false)
+  // While the preview is open the stepper is parked past the newest period:
+  // the back chevron must stay reachable (a single-period budget has
+  // selectedIdx 0 and no real previous period) to close it.
+  const hasPrev = nextPreview != null || selectedIdx > 0
+  const hasNext = selectedIdx >= 0 && (selectedIdx < ascPeriods.length - 1 || canPlanAhead)
+
+  // The periods AFTER the viewed one, in chronological order. Drives the
+  // apply-forward prompt (same later-period definition as the backend's
+  // apply_forward: start_date strictly after this period's start).
+  const laterPeriods = selectedIdx >= 0 ? ascPeriods.slice(selectedIdx + 1) : []
+  // Prompt message body: the names, up to three, with a translated count
+  // for the rest. Names are persisted data (displayPeriodName), so the
+  // message composes around them instead of interpolating them into one
+  // long translated sentence.
+  const shownLaterPeriods = laterPeriods.slice(0, 3).map((p) => displayPeriodName(p))
+  const restLaterPeriods = laterPeriods.length - shownLaterPeriods.length
+  const laterPeriodsLabel =
+    restLaterPeriods > 0
+      ? `${shownLaterPeriods.join(', ')} ${t('detail.applyForwardMore', { count: restLaterPeriods })}`
+      : shownLaterPeriods.join(', ')
 
   // goToPeriod lives with the other switch handlers below the edit-plan
   // derivation (same unsaved-changes guard); isPlanningNext state stays
@@ -510,6 +605,10 @@ export default function BudgetDetailPage() {
       return prev != null && allPeriodsRef.current.some((p) => p.id === prev) ? prev : null
     })
     setSelectedCategory(null)
+    // The next-period preview is per-budget transient state; a preview from
+    // the previous budget must never survive the navigation. Same effect,
+    // zero new set-state-in-effect cost (the rule flags once per effect).
+    setNextPreview(null)
     // Edit mode is per-budget-session state; a draft map from the previous
     // budget must never survive the navigation. Same effect, zero new
     // set-state-in-effect cost (the rule flags once per effect).
@@ -694,6 +793,7 @@ export default function BudgetDetailPage() {
   const selectPeriod = (id: number) => {
     if (isSavingPlan) return
     const apply = () => {
+      setNextPreview(null)
       setPeriodId(id)
       writePeriodParam(id)
     }
@@ -703,15 +803,25 @@ export default function BudgetDetailPage() {
   }
 
   // Chronological stepper (header chevrons), same guard wrapped around
-  // BOTH branches: the direct jump to a listed period and the
-  // materialize-next-period API call.
+  // BOTH branches. Forward past the newest period only PREVIEWS the next
+  // one: a read-only GET /periods/next, never a create - the period is
+  // materialized only when the preview's "Plan ..." button (planNext
+  // below) is pressed, so stepping can be repeated any number of times
+  // without side effects.
   const goToPeriod = async (dir: 1 | -1) => {
-    // isPlanningNext is guarded here, not just on the next-chevron's
-    // disabled prop: a second step (a swipe or the PREV chevron) while the
-    // next period is materializing would race the in-flight currentPeriod
-    // call and land on the wrong period.
+    // isPlanningNext is guarded here, not just on the chevrons' disabled
+    // props: a second step (a swipe or the other chevron) while a preview
+    // fetch or the materialization is in flight would race it.
     if (selectedIdx < 0 || isSavingPlan || isPlanningNext) return
     const apply = async () => {
+      // While the preview is open the stepper is parked past the end: a
+      // backward step closes it (the selection already sits on the newest
+      // period, so nothing else changes), a forward one is a no-op.
+      if (nextPreview) {
+        if (dir === 1) return
+        setNextPreview(null)
+        return
+      }
       const target = ascPeriods[selectedIdx + dir]
       if (target) {
         setPeriodId(target.id)
@@ -721,12 +831,9 @@ export default function BudgetDetailPage() {
       if (dir === 1 && canPlanAhead && selectedPeriod) {
         setIsPlanningNext(true)
         try {
-          const next = await budgetsApi.currentPeriod(budgetId, nextDayIso(selectedPeriod.end_date))
-          await queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
-          setPeriodId(next.id)
-          writePeriodParam(next.id)
+          setNextPreview(await budgetsApi.nextPeriod(budgetId))
         } catch (error) {
-          toast.error(getApiErrorMessage(error, t('detail.openNextFailed')))
+          toast.error(getApiErrorMessage(error, t('detail.nextPreviewFailed')))
         } finally {
           setIsPlanningNext(false)
         }
@@ -735,6 +842,28 @@ export default function BudgetDetailPage() {
     if (!editOpen) return apply()
     if (changedCount === 0) { exitEditMode(); return apply() }
     requestDiscard(t('detail.confirmCancelEdit.message', { count: changedCount }), () => { exitEditMode(); void apply() })
+  }
+
+  // The preview's "Plan {{name}}" button: the ONLY place stepping forward
+  // materializes the period, via the same lazy current-period call the
+  // stepper used before the preview existed (the server derives the range
+  // from the real newest period and copies its plan - the source the
+  // button's label names). The fresh periods list carries the new period's
+  // plan_copied_from provenance, so the copied-plan line appears on its own.
+  const planNext = async () => {
+    if (!nextPreview || !selectedPeriod || isPlanningNext || !canWrite) return
+    setIsPlanningNext(true)
+    try {
+      const next = await budgetsApi.currentPeriod(budgetId, nextDayIso(selectedPeriod.end_date))
+      await queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
+      setNextPreview(null)
+      setPeriodId(next.id)
+      writePeriodParam(next.id)
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, t('detail.openNextFailed')))
+    } finally {
+      setIsPlanningNext(false)
+    }
   }
 
   // A horizontal drag on the phone content block (the sm:hidden
@@ -777,6 +906,7 @@ export default function BudgetDetailPage() {
     setIsSavingPlan(true)
     const failed: { key: string; message: string }[] = []
     const savedKeys: string[] = []
+    const savedCategories: number[] = []
     for (const { category } of changedRows) {
       const key = planKey(category.id, activeCurrency)
       const draft = planDrafts[key] ?? ''
@@ -788,6 +918,7 @@ export default function BudgetDetailPage() {
           amount,
         })
         savedKeys.push(key)
+        savedCategories.push(category.id)
       } catch (error) {
         // One inline error per failed row; the toast below fires once.
         failed.push({ key, message: getApiErrorMessage(error, t('detail.setAmountFailed')) })
@@ -803,6 +934,11 @@ export default function BudgetDetailPage() {
         return next
       })
       queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId, periodId] })
+      // The edit breaks the period's copied-plan provenance server-side
+      // (plan_copied_from cleared, plan_edited_at stamped); refetch the two
+      // period sources so the provenance line disappears with the save.
+      queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
+      queryClient.invalidateQueries({ queryKey: ['current-period', budgetId] })
     }
     setIsSavingPlan(false)
     if (failed.length > 0) {
@@ -810,6 +946,15 @@ export default function BudgetDetailPage() {
       toast.error(t('detail.saveFailedCount', { count: failed.length }))
     } else {
       exitEditMode()
+      // Apply-forward prompt (default No): after a CLEAN save of a period
+      // that has later periods, offer pushing the saved categories' new
+      // amounts into all of them. Admin-gated server-side, so a writer
+      // without manage rights is never shown a dead-end prompt; a partial
+      // save does not prompt (only categories whose new amounts are stored
+      // in this period may be pushed forward).
+      if (savedCategories.length > 0 && laterPeriods.length > 0 && canManageAccounts) {
+        setApplyForwardAsk({ categoryIds: savedCategories })
+      }
     }
   }
 
@@ -1076,7 +1221,7 @@ export default function BudgetDetailPage() {
                 <button
                   type="button"
                   onClick={() => goToPeriod(1)}
-                  disabled={!hasNext || isPlanningNext}
+                  disabled={!hasNext || isPlanningNext || nextPreview != null}
                   aria-label={t('detail.nextPeriod')}
                   title={selectedIdx === ascPeriods.length - 1 && canPlanAhead ? t('detail.planNextPeriod') : undefined}
                   className="w-8 h-8 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
@@ -1131,7 +1276,7 @@ export default function BudgetDetailPage() {
                 and a wrapping row carries them together. The group itself wraps
                 only when the two buttons cannot share a line at all. */}
             <div className="flex flex-wrap items-center gap-3">
-              {canEditPlan && !editOpen && !summaryLoading && (
+              {canEditPlan && !editOpen && !summaryLoading && !nextPreview && (
                 /* Edit plan: page-wide draft mode for the viewed currency.
                    Absent while open - the sticky footer owns exiting - and
                    while the summary is still loading: entering then would
@@ -1178,14 +1323,82 @@ export default function BudgetDetailPage() {
         showAccountActions
       />
 
-      {isPast && (
+      {!nextPreview && isPast && (
         <p className="text-xs text-warning-text mb-3">{t('detail.pastPeriodNote')}</p>
       )}
-      {isFuture && (
-        <p className="text-xs text-text-muted mb-3">{t('detail.futurePeriodNote')}</p>
+      {!nextPreview && isFuture && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
+          <p className="text-xs text-text-muted">{t('detail.futurePeriodNote')}</p>
+          {/* A future AUTOMATIC period (custom periods have the header tools)
+              can be removed outright - the same confirm as the custom-cadence
+              delete, admin-gated like the delete endpoint. */}
+          {selectedPeriod && !selectedPeriod.is_custom && canManageAccounts && (
+            <button
+              type="button"
+              onClick={() => setDeletingPeriod(selectedPeriod)}
+              className={provenanceActionClass(true)}
+            >
+              <Trash2 size={12} strokeWidth={1.5} aria-hidden="true" /> {t('detail.removeFuturePeriod')}
+            </button>
+          )}
+        </div>
+      )}
+      {/* Copied-plan provenance line: shown while the period's plan is still
+          a pristine copy (plan_copied_from set - any edit breaks the link
+          server-side and the line goes with it). The two gestures reset the
+          plan from scratch or from another period; hidden during a plan edit
+          (mutating behind open drafts would race the save) and on past
+          periods (immutable history, like edit-plan). */}
+      {!nextPreview && selectedPeriod?.plan_copied_from_name != null && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
+          <span className="text-xs text-text-muted">
+            {t('detail.planCopiedFrom', { name: selectedPeriod.plan_copied_from_name })}
+          </span>
+          {canManageAccounts && !editOpen && !isPast && (
+            <>
+              <button type="button" onClick={() => setClearPlanConfirmOpen(true)} className={provenanceActionClass()}>
+                {t('detail.startFromZero')}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setCopyPlanSourceId(null); setCopyPlanOpen(true) }}
+                className={provenanceActionClass()}
+              >
+                {t('detail.copyFromAnotherPeriod')}
+              </button>
+            </>
+          )}
+        </div>
       )}
 
-      {budget?.cadence === 'custom' && periods.length === 0 ? (
+      {nextPreview ? (
+        /* Next-period preview: the derived dates and the not-planned note,
+            nothing else - no ledger, no summary, no totals. The Plan button
+            below is the only thing that creates the period; write-gated
+            because materializing creates data. The block is also the swipe
+            target, so the gesture that stepped into the preview steps back
+            out of it. */
+        <div className="border border-border rounded-sm bg-surface p-6 max-sm:p-4 touch-pan-y" {...periodStepDrag}>
+          <h2 className="text-sm font-medium text-text">{displayPeriodName(nextPreview)}</h2>
+          <p className="font-mono text-[11px] font-normal text-text-muted mt-0.5">
+            {formatPeriodRange(nextPreview.start_date, nextPreview.end_date)}
+          </p>
+          <p className="text-sm text-text-muted mt-4">{t('detail.previewNotPlanned')}</p>
+          {canWrite && selectedPeriod && (
+            <button
+              type="button"
+              onClick={() => void planNext()}
+              disabled={isPlanningNext}
+              className={`${primaryButtonClass} mt-4`}
+            >
+              {t('detail.planNextFromSource', {
+                name: displayPeriodName(nextPreview),
+                source: displayPeriodName(selectedPeriod),
+              })}
+            </button>
+          )}
+        </div>
+      ) : budget?.cadence === 'custom' && periods.length === 0 ? (
         /* Custom budget with no periods: nothing to summarize or plan — the
            designed empty state (patterns.md §2 "Periods" row) replaces the
            ledger. Non-admins see the message without the CTA. */
@@ -1607,6 +1820,72 @@ export default function BudgetDetailPage() {
         }}
         onCancel={() => setDiscardConfirm(null)}
       />
+
+      {/* Start-from-zero confirm: one press zeroes the viewed period's plan
+          (the rows stay for refilling). Destructive confirm with nothing to
+          correct - closes on both outcomes. */}
+      <ConfirmDialog
+        isOpen={clearPlanConfirmOpen}
+        title={t('detail.clearPlanTitle')}
+        message={t('detail.clearPlanMessage', { name: selectedPeriod ? displayPeriodName(selectedPeriod) : '' })}
+        confirmLabel={t('detail.startFromZero')}
+        onConfirm={() => clearPlan.mutate()}
+        onCancel={() => setClearPlanConfirmOpen(false)}
+        isPending={clearPlan.isPending}
+      />
+
+      {/* Apply-forward prompt after a clean plan save: default No (Cancel is
+          autofocused), Yes copies the saved categories' new amounts into
+          every later period. */}
+      <ConfirmDialog
+        isOpen={!!applyForwardAsk}
+        title={t('detail.applyForwardTitle')}
+        message={t('detail.applyForwardMessage', { periods: laterPeriodsLabel })}
+        confirmLabel={t('detail.applyForwardConfirm')}
+        onConfirm={() => applyForwardAsk && applyForward.mutate(applyForwardAsk.categoryIds)}
+        onCancel={() => setApplyForwardAsk(null)}
+        isPending={applyForward.isPending}
+      />
+
+      {/* Copy-from-another-period: pick a source period of this budget, one
+          press applies (the same shape as the merge dialog). */}
+      <Modal
+        open={copyPlanOpen}
+        onClose={() => setCopyPlanOpen(false)}
+        size="sm"
+        className="p-6"
+        title={t('detail.copyPlanTitle')}
+      >
+        <p className="text-xs text-text-muted -mt-3 mb-4">
+          {t('detail.copyPlanBody', { name: selectedPeriod ? displayPeriodName(selectedPeriod) : '' })}
+        </p>
+        <div className="mb-4">
+          <label className={labelClass}>{t('detail.copyPlanSourceLabel')}</label>
+          <Select
+            value={copyPlanSourceId}
+            onChange={setCopyPlanSourceId}
+            options={allPeriods
+              .filter((p) => p.id !== periodId)
+              .map((p) => ({ value: p.id, label: displayPeriodName(p) }))}
+            placeholder={t('detail.selectPeriodPlaceholder')}
+            aria-label={t('detail.copyPlanSourceLabel')}
+            className="w-full"
+          />
+        </div>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={() => setCopyPlanOpen(false)} className={secondaryButtonClass}>
+            {t('detail.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={() => { if (copyPlanSourceId != null) copyPlan.mutate(copyPlanSourceId) }}
+            disabled={copyPlanSourceId == null || copyPlan.isPending}
+            className={primaryButtonClass}
+          >
+            {copyPlan.isPending ? t('detail.copying') : t('detail.copyPlanConfirm')}
+          </button>
+        </div>
+      </Modal>
     </div>
   )
 }
