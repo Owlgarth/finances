@@ -141,9 +141,9 @@ function ProtectedApp() {
 function App() {
   return (
     <BrowserRouter>
-      <ThemeProvider>
-        <AuthProvider>
-          <LanguageProvider>
+      <AuthProvider>
+        <LanguageProvider>
+          <ThemeProvider>
             <Routes>
             {/* Public routes */}
             <Route path="/login" element={<Login />} />
@@ -159,9 +159,9 @@ function App() {
             {/* Protected routes */}
             <Route path="/*" element={<ProtectedApp />} />
             </Routes>
-          </LanguageProvider>
-        </AuthProvider>
-      </ThemeProvider>
+          </ThemeProvider>
+        </LanguageProvider>
+      </AuthProvider>
     </BrowserRouter>
   )
 }

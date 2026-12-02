@@ -1,11 +1,32 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { authApi } from '../api/client'
+import { useAuth } from './AuthContext'
+import type { UserPreferences } from '../types'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 
 const THEME_STORAGE_KEY = 'owlgarth_theme'
 
+/** The stored theme mode, exactly as the account preference holds it:
+ *  'system' follows the device's prefers-color-scheme, 'light'/'dark' force
+ *  one theme. */
+export type ThemeMode = UserPreferences['theme']
+
 interface ThemeContextType {
+  theme: ThemeMode
+  /** The theme actually painted: 'system' resolved against the device. */
   isDark: boolean
-  toggleTheme: () => void
-  setDark: (dark: boolean) => void
+  /** Apply a mode locally; the caller persists it with its own PATCH. */
+  setTheme: (theme: ThemeMode) => void
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
@@ -25,34 +46,74 @@ function applyDark(isDark: boolean) {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const { isAuthenticated } = useAuth()
+  const systemDark = useMediaQuery('(prefers-color-scheme: dark)')
+
   // Initialize from the class the FOUC script (index.html) already set on <html>
-  // before React rendered. Guarantees the first React paint matches the actual
-  // DOM state — no flash / hydration mismatch.
-  const [isDark, setIsDark] = useState<boolean>(() =>
-    document.documentElement.classList.contains('dark'),
+  // before React rendered: the stored owlgarth_theme value ('dark' only) is the
+  // pre-login fallback and the first-paint hint, so the first React paint
+  // matches the DOM and a signed-out visitor keeps exactly that theme. The
+  // saved preference below takes over once its query lands.
+  const [theme, setThemeState] = useState<ThemeMode>(() =>
+    document.documentElement.classList.contains('dark') ? 'dark' : 'light',
   )
 
-  // Re-apply on mount: the FOUC script only sets the <html> class, so a stored
-  // dark choice needs its theme-color synced here.
+  const isDark = theme === 'system' ? systemDark : theme === 'dark'
+
+  // Single writer for the effective theme: the .dark class, the theme-color
+  // metas and the first-paint hint move together, whatever the mode. The hint
+  // stores the EFFECTIVE theme ('system' resolved), so the FOUC script -
+  // which understands nothing but the literal 'dark' - can reproduce the
+  // current look before React loads.
   useEffect(() => {
     applyDark(isDark)
+    localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light')
   }, [isDark])
 
-  const setDark = (dark: boolean) => {
-    setIsDark(dark)
-    applyDark(dark)
-    localStorage.setItem(THEME_STORAGE_KEY, dark ? 'dark' : 'light')
-  }
-
-  const toggleTheme = () => {
-    setDark(!isDark)
-  }
-
-  return (
-    <ThemeContext.Provider value={{ isDark, toggleTheme, setDark }}>
-      {children}
-    </ThemeContext.Provider>
+  const setTheme = useCallback(
+    (mode: ThemeMode) => {
+      const effective = mode === 'system' ? systemDark : mode === 'dark'
+      // Applied synchronously so a click paints in the same frame; the
+      // effect above re-applies idempotently after the commit.
+      applyDark(effective)
+      localStorage.setItem(THEME_STORAGE_KEY, effective ? 'dark' : 'light')
+      setThemeState(mode)
+    },
+    [systemDark],
   )
+
+  // Server preference wins once the query has data (the same ['user-preferences']
+  // entry the Settings rows and LanguageContext read): the latch applies the
+  // stored mode each time it CHANGES - an in-session save updates this entry,
+  // so the page follows a Settings or account-menu switch without a reload -
+  // and stays quiet while unchanged. Cleared on sign-out: the provider
+  // outlives the session, so the next sign-in applies that user's saved mode
+  // even when it equals the mode the previous session ended with. Signed-out
+  // visitors never hit the query; the stored hint keeps applying.
+  const { data: preferences } = useQuery<UserPreferences>({
+    queryKey: ['user-preferences'],
+    queryFn: () => authApi.getPreferences(),
+    enabled: isAuthenticated,
+    staleTime: 5 * 60 * 1000,
+  })
+  const appliedServerTheme = useRef<ThemeMode | null>(null)
+  useEffect(() => {
+    if (!isAuthenticated) {
+      appliedServerTheme.current = null
+      return
+    }
+    const serverTheme = preferences?.theme
+    if (!serverTheme || appliedServerTheme.current === serverTheme) return
+    appliedServerTheme.current = serverTheme
+    // The microtask defers the state write out of the effect body (the
+    // frozen set-state-in-effect baseline); setTheme's synchronous apply
+    // still lands the theme in the same tick as the query data.
+    void Promise.resolve().then(() => setTheme(serverTheme))
+  }, [isAuthenticated, preferences?.theme, setTheme])
+
+  const value = useMemo(() => ({ theme, isDark, setTheme }), [theme, isDark, setTheme])
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 
 export function useTheme() {

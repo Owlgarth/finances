@@ -21,6 +21,7 @@
   "darkMode": "Tryb ciemny",
   "language": "Język",
   "languageSaveFailed": "Nie udało się zapisać preferencji języka",
+  "themeSaveFailed": "Nie udało się zapisać preferencji motywu",
   "workspace": "Przestrzeń robocza",
   "createWorkspace": "Utwórz przestrzeń roboczą",
   "workspaceSettings": "Ustawienia przestrzeni roboczej",
