@@ -1,10 +1,14 @@
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { UserPreferences } from '../../types'
-import Select from '../common/Select'
+import { authApi } from '../../api/client'
+import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useLanguage } from '../../i18n/LanguageContext'
 import registry from '../../../../backend/common/languages.json'
 import fontsRegistry from '../../../../backend/common/fonts.json'
+import type { UserPreferences } from '../../types'
+import type { SelectOption } from '../common/Select'
+import PreferenceRow, { choiceEditor } from './PreferenceRow'
+import LocalSettingsSection from './LocalSettingsSection'
 
 // Font options derive from the shared backend registry - the same source the
 // API validates font codes against. Font names are proper nouns - they stay
@@ -22,158 +26,152 @@ const NUMBER_FORMAT_OPTIONS = registry.numberFormats.map((f) => ({ value: f.code
 const WEEKDAY_KEYS = [1, 2, 3, 4, 5, 6, 7] as const
 const WEEKDAY_NAMES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const
 
-interface Props {
-  preferences: UserPreferences | null
-  onSubmit: (data: {
-    calendar_start_day: number
-    font_family: string
-    language: string
-    number_format: string
-  }) => void
-  isLoading: boolean
+// Theme and density mode labels are catalog keys: module scope holds keys,
+// never translated text; the labels resolve through t() in the component.
+const THEME_KEYS = [
+  { value: 'system', labelKey: 'preferences.themeSystem' },
+  { value: 'light', labelKey: 'preferences.themeLight' },
+  { value: 'dark', labelKey: 'preferences.themeDark' },
+] as const
+
+const DENSITY_KEYS = [
+  { value: 'comfortable', labelKey: 'preferences.densityComfortable' },
+  { value: 'compact', labelKey: 'preferences.densityCompact' },
+] as const
+
+// Catalog key of one option value, looked up in the same key array that
+// feeds the row's options. Keep in sync with labelKeyFor in
+// components/settings/WorkspaceDefaultsSection.tsx (byte-equivalent copy;
+// the third consumer is the extraction trigger).
+function labelKeyFor<T extends string, K extends string>(
+  keys: ReadonlyArray<{ readonly value: T; readonly labelKey: K }>,
+  value: T,
+): K {
+  return keys.find((o) => o.value === value)!.labelKey
 }
 
-export default function PreferencesForm({ preferences, onSubmit, isLoading }: Props) {
+// The client's own payload shape: one facet per save.
+type PreferencesPatch = Parameters<typeof authApi.updatePreferences>[0]
+
+/** The Preferences section body: one autosaving row per account preference,
+ *  with the browser-local settings mounted below them under their own
+ *  heading. No Start page row: nothing in this phase consumes it. */
+export default function PreferencesForm() {
   const { t } = useTranslation('settings')
-  const { language } = useLanguage()
-  // The three server-owned fields start from the saved values, normalized the
-  // same way the adjust below normalizes them. The initializer is what makes
-  // a mount with the preferences already loaded show them: the adjust's latch
-  // starts equal to the prop, so it never fires on that mount. Without it the
-  // form opens on the defaults, and a Save then writes the defaults back over
-  // the saved values.
-  const [calendarStartDay, setCalendarStartDay] = useState(preferences?.calendar_start_day ?? 7)
-  const [fontFamily, setFontFamily] = useState(() =>
-    preferences && fontsRegistry.fonts.some((f) => f.code === preferences.font_family)
-      ? preferences.font_family
-      : fontsRegistry.defaultFont,
-  )
-  // The Language field is the one exception: it shows the language IN EFFECT,
-  // never the saved value on its own (see the language latch below).
-  const [selectedLanguage, setSelectedLanguage] = useState(language)
-  const [numberFormat, setNumberFormat] = useState(preferences?.number_format || registry.defaultNumberFormat)
+  const { language, setLanguage } = useLanguage()
+  const { preferences } = useUserPreferences()
+  const queryClient = useQueryClient()
 
-  // Re-seed the three server-owned fields when the preferences OBJECT changes
-  // (render-adjust): the initial null -> object load when the form mounted
-  // before the query resolved, and any later identity change (a post-save
-  // refetch). A mount with the preferences already loaded is the initializer's
-  // job above. The Language field is not seeded here.
-  const [prevPreferences, setPrevPreferences] = useState(preferences)
-  if (preferences !== prevPreferences) {
-    setPrevPreferences(preferences)
-    if (preferences) {
-      setCalendarStartDay(preferences.calendar_start_day)
-      setFontFamily(
-        fontsRegistry.fonts.some((f) => f.code === preferences.font_family)
-          ? preferences.font_family
-          : fontsRegistry.defaultFont,
-      )
-      setNumberFormat(preferences.number_format || registry.defaultNumberFormat)
-    }
+  // Every row resolves only after the cache can serve the new value: the
+  // PATCH response lands in ['user-preferences'] first (every observer sees
+  // it on the next render), then the refetch runs to completion before this
+  // promise resolves. LanguageContext's server-wins effect picks language and
+  // number-format changes up from the same entry - no extra wiring here.
+  const savePreference = async (patch: PreferencesPatch) => {
+    const updated = await authApi.updatePreferences(patch)
+    queryClient.setQueryData(['user-preferences'], updated)
+    await queryClient.invalidateQueries({ queryKey: ['user-preferences'] })
   }
 
-  // The Language field shows the language IN EFFECT: the provider's value is
-  // the saved preference once the server-wins application ran, or a language
-  // picked from the account menu this session (an optimistic switch whose save
-  // may have failed), so the two screens can never disagree. The initializer
-  // covers the mount; the adjust covers a later switch while the form is
-  // open. Loop-safe: the latch lands on the value that disproves its guard.
-  const [prevLanguage, setPrevLanguage] = useState(language)
-  if (language !== prevLanguage) {
-    setPrevLanguage(language)
-    setSelectedLanguage(language)
-  }
+  if (!preferences) return null
 
-  const weekdayOptions = WEEKDAY_KEYS.map((d) => ({
+  // Registry-backed fields clamp stored codes that match no option (a stale
+  // or empty code) to the registry default - Select renders a blank trigger
+  // for a value that matches no option.
+  const fontFamily = fontsRegistry.fonts.some((f) => f.code === preferences.font_family)
+    ? preferences.font_family
+    : fontsRegistry.defaultFont
+  const numberFormat = preferences.number_format || registry.defaultNumberFormat
+
+  const themeOptions = THEME_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
+  const densityOptions = DENSITY_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
+  // Widened to plain number: the row's generic works over the wire type
+  // (calendar_start_day is a number), not the option-array literal union.
+  const weekdayOptions: SelectOption<number>[] = WEEKDAY_KEYS.map((d) => ({
     value: d,
     label: t(`weekdays.${WEEKDAY_NAMES[d - 1]}`),
   }))
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    onSubmit({
-      calendar_start_day: calendarStartDay,
-      font_family: fontFamily,
-      language: selectedLanguage,
-      number_format: numberFormat,
-    })
-  }
-
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div>
-        <label htmlFor="font_family" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
-          {t('preferences.fontLabel')}
-        </label>
-        <p className="text-sm text-text-muted mb-3">
-          {t('preferences.fontHelper')}
-        </p>
-        <Select
-          id="font_family"
-          value={fontFamily}
-          onChange={(v) => setFontFamily(v)}
-          options={FONT_OPTIONS}
-          aria-label={t('preferences.fontAria')}
-          className="w-full"
+    <div>
+      <div className="divide-y divide-border">
+        {/* The language row follows LanguageModal: the local switch lands
+            first (the display always shows the language in effect), then the
+            PATCH persists it. Its option labels stay the registry's native
+            names - data, never translated. */}
+        <PreferenceRow<string>
+          value={language}
+          label={t('preferences.languageLabel')}
+          display={
+            <span className="truncate">
+              {registry.languages.find((l) => l.code === language)?.nativeName ?? language}
+            </span>
+          }
+          renderEditor={choiceEditor(LANGUAGE_OPTIONS, t('preferences.languageAria'))}
+          onSave={async (code) => {
+            await setLanguage(code)
+            await savePreference({ language: code })
+          }}
         />
-      </div>
 
-      <div>
-        <label htmlFor="calendar_start_day" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
-          {t('preferences.weekLabel')}
-        </label>
-        <p className="text-sm text-text-muted mb-3">
-          {t('preferences.weekHelper')}
-        </p>
-        <Select
-          id="calendar_start_day"
-          value={calendarStartDay}
-          onChange={(v) => setCalendarStartDay(v)}
-          options={weekdayOptions}
-          aria-label={t('preferences.weekAria')}
-          className="w-full"
+        {/* The theme row saves the preference; applying it to the page is the
+            account-menu row's job (this phase saves only). */}
+        <PreferenceRow<UserPreferences['theme']>
+          value={preferences.theme}
+          label={t('preferences.themeLabel')}
+          display={<span className="truncate">{t(labelKeyFor(THEME_KEYS, preferences.theme))}</span>}
+          renderEditor={choiceEditor(themeOptions, t('preferences.themeAria'))}
+          onSave={(theme) => savePreference({ theme })}
         />
-      </div>
 
-      <div>
-        <label htmlFor="language" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
-          {t('preferences.languageLabel')}
-        </label>
-        <p className="text-sm text-text-muted mb-3">{t('preferences.languageHelper')}</p>
-        <Select
-          id="language"
-          value={selectedLanguage}
-          onChange={(v) => setSelectedLanguage(v)}
-          options={LANGUAGE_OPTIONS}
-          aria-label={t('preferences.languageAria')}
-          className="w-full"
-        />
-      </div>
-
-      <div>
-        <label htmlFor="number_format" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
-          {t('preferences.numberFormatLabel')}
-        </label>
-        <p className="text-sm text-text-muted mb-3">{t('preferences.numberFormatHelper')}</p>
-        <Select
-          id="number_format"
+        <PreferenceRow<string>
           value={numberFormat}
-          onChange={(v) => setNumberFormat(v)}
-          options={NUMBER_FORMAT_OPTIONS}
-          aria-label={t('preferences.numberFormatAria')}
-          className="w-full"
+          label={t('preferences.numberFormatLabel')}
+          display={
+            <span className="truncate">
+              {NUMBER_FORMAT_OPTIONS.find((o) => o.value === numberFormat)?.label ?? numberFormat}
+            </span>
+          }
+          renderEditor={choiceEditor(NUMBER_FORMAT_OPTIONS, t('preferences.numberFormatAria'))}
+          onSave={(format) => savePreference({ number_format: format })}
+        />
+
+        <PreferenceRow<number>
+          value={preferences.calendar_start_day}
+          label={t('preferences.weekLabel')}
+          display={
+            <span className="truncate">
+              {t(`weekdays.${WEEKDAY_NAMES[preferences.calendar_start_day - 1]}`)}
+            </span>
+          }
+          renderEditor={choiceEditor(weekdayOptions, t('preferences.weekAria'))}
+          onSave={(day) => savePreference({ calendar_start_day: day })}
+        />
+
+        <PreferenceRow<string>
+          value={fontFamily}
+          label={t('preferences.fontLabel')}
+          display={
+            <span className="truncate">
+              {FONT_OPTIONS.find((o) => o.value === fontFamily)?.label ?? fontFamily}
+            </span>
+          }
+          renderEditor={choiceEditor(FONT_OPTIONS, t('preferences.fontAria'))}
+          onSave={(font) => savePreference({ font_family: font })}
+        />
+
+        {/* Saving density changes nothing on screen in this phase; the
+            surfaces that read it apply it in a later phase. */}
+        <PreferenceRow<UserPreferences['density']>
+          value={preferences.density}
+          label={t('preferences.densityLabel')}
+          display={<span className="truncate">{t(labelKeyFor(DENSITY_KEYS, preferences.density))}</span>}
+          renderEditor={choiceEditor(densityOptions, t('preferences.densityAria'))}
+          onSave={(density) => savePreference({ density })}
         />
       </div>
 
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={isLoading}
-          className="bg-primary text-white px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {isLoading ? t('preferences.saving') : t('preferences.save')}
-        </button>
-      </div>
-    </form>
+      <LocalSettingsSection />
+    </div>
   )
 }

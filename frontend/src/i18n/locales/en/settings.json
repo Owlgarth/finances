@@ -1,10 +1,17 @@
 {
-  "tabs": {
+  "sections": {
     "profile": "Profile",
-    "password": "Password",
     "security": "Security",
     "preferences": "Preferences",
-    "account": "Account"
+    "lists": "Lists",
+    "data": "Data",
+    "danger": "Danger zone"
+  },
+  "summaries": {
+    "security": "Password and two-factor authentication",
+    "preferences": "Language, theme, formats and font",
+    "data": "Export and import your data",
+    "danger": "Reset or delete your account"
   },
   "profilePage": {
     "title": "Profile Settings",
@@ -14,10 +21,6 @@
     "importFailed": "Failed to import data. Please try again.",
     "importToast_one": "Imported {{count}} workspace successfully!",
     "importToast_other": "Imported {{count}} workspaces successfully!",
-    "profileUpdated": "Profile updated successfully!",
-    "profileUpdateFailed": "Failed to update profile",
-    "prefsUpdated": "Preferences updated successfully!",
-    "prefsUpdateFailed": "Failed to update preferences",
     "version": "Version {{version}}"
   },
   "importSection": {
@@ -118,8 +121,6 @@
     "confirming": "Sending...",
     "confirm": "Confirm",
     "cancel": "Cancel",
-    "saving": "Saving...",
-    "save": "Save Changes",
     "emailSent": "Check your new email for confirmation",
     "emailFailed": "Failed to request email change"
   },
@@ -190,8 +191,16 @@
     "numberFormatLabel": "Number format",
     "numberFormatAria": "Number format",
     "numberFormatHelper": "How amounts and dates are formatted.",
-    "saving": "Saving...",
-    "save": "Save Preferences"
+    "saved": "Saved",
+    "themeLabel": "Theme",
+    "themeAria": "Theme",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "densityLabel": "Density",
+    "densityAria": "Density",
+    "densityComfortable": "Comfortable",
+    "densityCompact": "Compact"
   },
   "weekdays": {
     "monday": "Monday",
@@ -262,8 +271,7 @@
       "rangeYear": "Year",
       "rangeAll": "All time",
       "defaultOption": "Default ({{builtIn}})",
-      "savedToast": "Default views saved",
-      "saveFailed": "Failed to save default views"
+      "forWorkspace": "For {{workspace}}"
     },
     "deleteFailed": "Failed to delete workspace"
   },

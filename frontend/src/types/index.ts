@@ -432,6 +432,9 @@ export interface UserPreferences {
   language: string;
   number_format: string;
   bookmark_visible_limit: number;
+  theme: 'system' | 'light' | 'dark';
+  start_page: 'home' | 'activity' | 'budget';
+  density: 'comfortable' | 'compact';
 }
 
 export type Role = 'owner' | 'admin' | 'member' | 'viewer';

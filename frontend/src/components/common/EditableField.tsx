@@ -20,6 +20,11 @@ export interface EditorBag<T> {
   value: T
   onChange: (next: T) => void
   commit: () => void
+  /** Commits an explicit value in the same handler that picked it. A choice
+   *  editor (Select, MultiSelect pick) calls onChange then wants the save to
+   *  fire immediately: commit() cannot do that there, because it reads the
+   *  draft state, which has not updated yet in the same handler. */
+  commitWith: (next: T) => void
   cancel: () => void
   inputProps: {
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => void
@@ -74,11 +79,11 @@ export default function EditableField<T>({
     setEditing(false)
   }
 
-  async function commit() {
+  async function commitValue(next: T) {
     if (!editing || saving) return
     setSaving(true)
     try {
-      await onSave(draft)
+      await onSave(next)
       setError(null)
       setEditing(false)
     } catch (err) {
@@ -92,10 +97,18 @@ export default function EditableField<T>({
     }
   }
 
+  function commit() {
+    void commitValue(draft)
+  }
+
   const editor = renderEditor({
     value: draft,
     onChange: setDraft,
     commit,
+    commitWith: (next) => {
+      setDraft(next)
+      void commitValue(next)
+    },
     cancel,
     inputProps: {
       onKeyDown: (e) => {

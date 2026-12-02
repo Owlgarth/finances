@@ -3,30 +3,31 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import type { User } from '../../types'
 import { authApi } from '../../api/client'
+import { useAuth } from '../../contexts/AuthContext'
 import { getApiErrorMessage } from '../../utils/errors'
 import EmailVerificationBadge from './EmailVerificationBadge'
-import { controlHeightClass } from '../common/formStyles'
+import PreferenceRow from './PreferenceRow'
+import { controlHeightClass, inputClass } from '../common/formStyles'
 
 interface Props {
   user: User
-  onSubmit: (data: { full_name?: string }) => void
-  isLoading: boolean
 }
 
-export default function EditProfileForm({ user, onSubmit, isLoading }: Props) {
+export default function EditProfileForm({ user }: Props) {
   const { t } = useTranslation('settings')
-  const [fullName, setFullName] = useState(user.full_name || '')
+  const { updateUser } = useAuth()
   const [showChangeEmail, setShowChangeEmail] = useState(false)
   const [newEmail, setNewEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isChangingEmail, setIsChangingEmail] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-
-    if (fullName !== user.full_name) {
-      onSubmit({ full_name: fullName })
-    }
+  // The name row autosaves: the PATCH resolves before the auth context gets
+  // the updated user. Failures reject so the row itself shows the server
+  // message; a success shows the row's Saved line, which is the feedback -
+  // no toast on top of it.
+  const saveFullName = async (fullName: string) => {
+    const updated = await authApi.updateProfile({ full_name: fullName })
+    updateUser(updated)
   }
 
   const handleChangeEmail = async () => {
@@ -46,9 +47,8 @@ export default function EditProfileForm({ user, onSubmit, isLoading }: Props) {
     }
   }
 
-  // Enter inside the change-email inputs must submit the email change, not the
-  // outer profile form (implicit submission - the confirm button is
-  // type="button").
+  // Enter inside the change-email inputs must submit the email change (the
+  // confirm button is type="button" and there is no form to submit).
   const handleEmailKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== 'Enter' || isChangingEmail) return
     e.preventDefault()
@@ -56,22 +56,29 @@ export default function EditProfileForm({ user, onSubmit, isLoading }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div>
-        <label htmlFor="full_name" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
-          {t('editProfile.fullNameLabel')}
-        </label>
-        <input
-          type="text"
-          id="full_name"
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          className="w-full bg-surface-hover border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-colors"
-          placeholder={t('editProfile.fullNamePlaceholder')}
-        />
-      </div>
+    <div>
+      <PreferenceRow<string>
+        value={user.full_name ?? ''}
+        label={t('editProfile.fullNameLabel')}
+        display={
+          user.full_name ? (
+            <span className="truncate">{user.full_name}</span>
+          ) : (
+            <span className="truncate text-text-muted">{t('editProfile.fullNamePlaceholder')}</span>
+          )
+        }
+        renderEditor={(bag) => (
+          <input
+            value={bag.value}
+            onChange={(e) => bag.onChange(e.target.value)}
+            {...bag.inputProps} /* Enter=commit, Escape=cancel, blur=commit */
+            className={inputClass}
+          />
+        )}
+        onSave={saveFullName}
+      />
 
-      <div>
+      <div className="mt-4">
         <div className="flex items-center justify-between mb-2">
           <label className="block font-mono text-[9px] uppercase tracking-widest text-text-muted">
             {t('editProfile.emailLabel')}
@@ -140,16 +147,6 @@ export default function EditProfileForm({ user, onSubmit, isLoading }: Props) {
           </div>
         )}
       </div>
-
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={isLoading}
-          className="bg-primary text-white px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-primary-hover transition-colors focus:outline-hidden focus:ring-2 focus:ring-border-focus focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {isLoading ? t('editProfile.saving') : t('editProfile.save')}
-        </button>
-      </div>
-    </form>
+    </div>
   )
 }
