@@ -52,6 +52,8 @@ export interface Budget {
   cadence: Cadence;
   cadence_weeks: number | null;
   cadence_anchor: string | null;
+  /** The day of the month a MONTHLY period runs from, 1 to 28. */
+  month_start_day: number;
   created_at: string;
 }
 

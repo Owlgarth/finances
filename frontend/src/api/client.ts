@@ -237,6 +237,9 @@ export interface BudgetInput {
   cadence?: Cadence;
   cadence_weeks?: number | null;
   cadence_anchor?: string | null;
+  /** The day of the month a MONTHLY period runs from, 1 to 28 (1 default).
+      Also accepted by update; other cadences ignore it server-side. */
+  month_start_day?: number | null;
   icon?: string | null;
   color?: string | null;
   /** Ordered set of workspace-enabled ISO codes; index 0 = shown first in the
@@ -244,12 +247,24 @@ export interface BudgetInput {
   currency_codes?: string[];
 }
 
+/** Create payload: BudgetInput plus the create-only starting-point fields
+    (the create page seeds categories either by name or from another budget).
+    Update does not accept the starting-point keys. */
+export interface BudgetCreateInput extends BudgetInput {
+  /** Create this budget from another workspace budget: copies its active
+      categories and its newest period plan into the new budget. */
+  copy_from_budget_id?: number | null;
+  /** Categories created by name (the create page's starter set, already in
+      the UI language). Max 30 names server-side. */
+  category_names?: string[];
+}
+
 export const budgetsApi = {
   list: (includeInactive = false): Promise<Budget[]> =>
     api.get<Budget[]>('/budgets', { params: { include_inactive: includeInactive } }).then(res => res.data),
   get: (id: number): Promise<Budget> =>
     api.get<Budget>(`/budgets/${id}`).then(res => res.data),
-  create: (data: BudgetInput): Promise<Budget> =>
+  create: (data: BudgetCreateInput): Promise<Budget> =>
     api.post<Budget>('/budgets', data).then(res => res.data),
   update: (id: number, data: BudgetInput): Promise<Budget> =>
     api.put<Budget>(`/budgets/${id}`, data).then(res => res.data),

@@ -11,6 +11,7 @@ import AccountsPage from './pages/AccountsPage'
 import AccountPage from './pages/AccountPage'
 import BookmarksPage from './pages/BookmarksPage'
 import BudgetsPage from './pages/BudgetsPage'
+import NewBudgetPage from './pages/NewBudgetPage'
 import BudgetDetailPage from './pages/BudgetDetailPage'
 import BudgetPeriodsPage from './pages/BudgetPeriodsPage'
 import Transactions from './pages/Transactions'
@@ -102,6 +103,7 @@ function AppContent() {
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/accounts/:id" element={<AccountPage />} />
         <Route path="/budgets" element={<BudgetsPage />} />
+        <Route path="/budgets/new" element={<NewBudgetPage />} />
         <Route path="/budgets/:id" element={<BudgetDetailPage />} />
         <Route path="/budgets/:id/periods" element={<BudgetPeriodsPage />} />
         <Route path="/transactions" element={<Transactions />} />
