@@ -40,6 +40,20 @@ class BudgetSummaryTotals(BaseModel):
     free_after_scheduled: Decimal
 
 
+class BudgetSummaryOutside(BaseModel):
+    """Workspace-wide figures outside the budget's categories (D47).
+
+    Uncategorized spending/count aggregate expense items whose effective
+    category is NULL (the count is distinct transactions); income sums
+    income transactions. Neither is ever budget-scoped or part of a
+    category row's figures.
+    """
+
+    uncategorized_spending: Decimal
+    uncategorized_count: int
+    income: Decimal
+
+
 class BudgetSummaryBudget(BaseModel):
     id: int
     name: str
@@ -60,6 +74,7 @@ class BudgetSummaryResponse(BaseModel):
     items: list[BudgetSummaryItem]
     totals: dict[str, BudgetSummaryTotals]
     expected_income: dict[str, Decimal]
+    outside_budget: dict[str, BudgetSummaryOutside]
 
 
 class BudgetHistoryTotals(BaseModel):

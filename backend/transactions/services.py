@@ -245,6 +245,7 @@ class TransactionService:
         search: str | None = None,
         amount_gte: Decimal | None = None,
         amount_lte: Decimal | None = None,
+        uncategorized: bool = False,
     ):
         """Build a filtered queryset for transactions.
 
@@ -261,6 +262,11 @@ class TransactionService:
         the listed tags; the tags join can duplicate a multi-tag
         transaction, so .distinct() keeps one row per transaction. An
         unknown tag id matches nothing (filters are not resource lookups).
+        uncategorized matches transactions with no category of their own
+        and NO item carrying one (every item's effective category is NULL,
+        the same rule the budget summary's outside figures aggregate at
+        item granularity). Partially categorized transactions do not
+        match; combine with transaction_type to scope to expenses.
         """
         queryset = Transaction.objects.for_workspace(workspace_id)
 
@@ -297,6 +303,12 @@ class TransactionService:
             queryset = queryset.filter(amount__gte=amount_gte)
         if amount_lte is not None:
             queryset = queryset.filter(amount__lte=amount_lte)
+        if uncategorized:
+            # D47: no category on the transaction AND none on any item. The
+            # negated multi-valued arm compiles to a NOT-IN subquery over
+            # the items (exclude-with-relation semantics); .distinct()
+            # keeps one row per transaction like the OR-match filters.
+            queryset = queryset.filter(category__isnull=True).exclude(items__category__isnull=False).distinct()
 
         return queryset
 
@@ -356,6 +368,7 @@ class TransactionService:
         search: str | None = None,
         amount_gte: Decimal | None = None,
         amount_lte: Decimal | None = None,
+        uncategorized: bool = False,
         ordering: str | None = None,
         page: int = 1,
         page_size: int = DEFAULT_PAGE_SIZE,
@@ -374,6 +387,7 @@ class TransactionService:
             search=search,
             amount_gte=amount_gte,
             amount_lte=amount_lte,
+            uncategorized=uncategorized,
         )
 
         queryset = queryset.select_related(
@@ -406,6 +420,7 @@ class TransactionService:
         search: str | None = None,
         amount_gte: Decimal | None = None,
         amount_lte: Decimal | None = None,
+        uncategorized: bool = False,
         group_by: str = 'type',
     ) -> list[dict]:
         """Aggregated totals grouped by (type, currency), (category, currency)
@@ -431,6 +446,7 @@ class TransactionService:
             search=search,
             amount_gte=amount_gte,
             amount_lte=amount_lte,
+            uncategorized=uncategorized,
         ).exclude(type='adjustment')
 
         if group_by == 'tag':
@@ -488,6 +504,7 @@ class TransactionService:
         search: str | None = None,
         amount_gte: Decimal | None = None,
         amount_lte: Decimal | None = None,
+        uncategorized: bool = False,
     ) -> dict:
         """Get both type and category totals (two queries).
 
@@ -508,6 +525,7 @@ class TransactionService:
             search=search,
             amount_gte=amount_gte,
             amount_lte=amount_lte,
+            uncategorized=uncategorized,
         ).exclude(type='adjustment')
 
         type_rows = queryset.annotate(currency_code=F('currency__code')).values_list('type', 'currency_code', 'amount')
@@ -576,6 +594,68 @@ class TransactionService:
             .values('effective_category_id', 'effective_category_name', 'currency_code')
             .annotate(total=Sum(EFFECTIVE_TOTAL))
         )
+
+    @staticmethod
+    def uncategorized_and_income_by_currency(workspace_id: int, date_from, date_to) -> dict[str, dict]:
+        """Workspace-wide spending outside every category, plus actual income, per currency.
+
+        Feeds the budget summary's "outside the budget" figures (D47),
+        which are workspace-wide over [date_from, date_to] - never
+        budget-scoped - and grouped by the transaction's own currency,
+        account-less transactions counting. The uncategorized side
+        aggregates TRANSACTION ITEM rows (the `actuals_by_category`
+        precedent) whose effective category is NULL: the item's own
+        category unset AND the transaction's - so a mixed transaction
+        (one categorized item, one uncategorized) counts only its
+        uncategorized part - and the count is DISTINCT transactions,
+        not items. Income sums whole transaction amounts (the type
+        branch precedent in `totals`); item-less income rows count.
+        Expense rows feed the uncategorized figures, income transactions
+        feed `income`; adjustments never appear. Totals are unquantized;
+        callers quantize.
+        """
+        uncategorized_rows = (
+            TransactionItem.objects.filter(
+                transaction__workspace_id=workspace_id,
+                transaction__type='expense',
+                transaction__date__gte=date_from,
+                transaction__date__lte=date_to,
+                category__isnull=True,
+                transaction__category__isnull=True,
+            )
+            .annotate(currency_code=F('transaction__currency__code'))
+            # order_by() clears Meta.ordering ('position', 'id'); left in
+            # place it would enter the GROUP BY and split every row apart.
+            .order_by()
+            .values('currency_code')
+            .annotate(
+                total=Sum(EFFECTIVE_TOTAL),
+                count=Count('transaction_id', distinct=True),
+            )
+        )
+        income_rows = (
+            Transaction.objects.for_workspace(workspace_id)
+            .filter(type='income', date__gte=date_from, date__lte=date_to)
+            .annotate(currency_code=F('currency__code'))
+            # Explicit order_by pins the GROUP BY (aggregation discipline).
+            .order_by()
+            .values('currency_code')
+            .annotate(total=Sum('amount'))
+        )
+
+        outside: dict[str, dict] = {}
+        for row in uncategorized_rows:
+            outside[row['currency_code']] = {
+                'uncategorized_spending': row['total'],
+                'uncategorized_count': row['count'],
+                'income': Decimal('0'),
+            }
+        for row in income_rows:
+            outside.setdefault(
+                row['currency_code'],
+                {'uncategorized_spending': Decimal('0'), 'uncategorized_count': 0, 'income': Decimal('0')},
+            )['income'] = row['total']
+        return outside
 
     @staticmethod
     def _last_transactions_by_group(queryset) -> dict[tuple[str, str], dict]:

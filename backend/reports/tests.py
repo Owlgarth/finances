@@ -154,6 +154,9 @@ class TestBudgetSummary(ReportsTestCase):
         )
         by_category = {item['category_name']: item for item in data['items']}
         self.assertEqual(by_category['Groceries']['actual'], '100.00')
+        # The uncategorized adjustment feeds no outside figure either
+        # (adjustments never count, D47).
+        self.assertEqual(data['outside_budget'], {})
 
     def test_budget_summary_actual_outside_period_ignored(self):
         _covered_transaction(
@@ -293,6 +296,13 @@ class TestBudgetSummary(ReportsTestCase):
         )
         by_category = {item['category_name']: item for item in data['items']}
         self.assertEqual(by_category['Groceries']['actual'], '0.00')
+        # Income lands in the workspace-wide outside figure - categorized
+        # or not (D47) - and never in a category row or the totals' actual.
+        self.assertEqual(
+            data['outside_budget'],
+            {'PLN': {'uncategorized_spending': '0.00', 'uncategorized_count': 0, 'income': '500.00'}},
+        )
+        self.assertEqual(data['totals']['PLN']['actual'], '0.00')
 
     def test_budget_summary_period_not_found(self):
         self.get(
@@ -526,8 +536,8 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertEqual(rows['Aaa']['scheduled'], '20.00')
         self.assertEqual(rows['Bbb']['scheduled'], '30.00')
         # Fixed query budget (auth + budget/period + planned + actuals +
-        # grouped scheduled + one window query) regardless of how many
-        # categories carry plans.
+        # uncategorized/income + grouped scheduled + one window query)
+        # regardless of how many categories carry plans.
         self.assertGreaterEqual(len(one.captured_queries), 5)
         self.assertEqual(len(one.captured_queries), len(many.captured_queries))
 
@@ -630,6 +640,173 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertIsNone(row['next_scheduled'])
         self.assertEqual(row['last_paid_date'], '2026-07-08')
         self.assertEqual(data['totals']['USD']['scheduled'], '12.00')
+
+
+class TestBudgetSummaryOutsideFigures(ReportsTestCase):
+    """Workspace-wide outside figures (D47): uncategorized spending/count and income.
+
+    Uncategorized aggregates expense ITEM rows whose effective category is
+    NULL (per-item, never whole-transaction sums); the count is distinct
+    transactions. Income sums whole income transaction amounts. Both are
+    workspace-wide over the period's date range, grouped by the
+    transaction's own currency, adjustments excluded, and never part of any
+    category row's actual or the totals' actual.
+    """
+
+    def _get_summary(self):
+        data = self.get(
+            f'/api/reports/budget-summary?budget_id={self.budget.id}&period_id={self.period.id}',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        return data
+
+    def _row(self, data, name, currency='PLN'):
+        return {(i['category_name'], i['currency_code']): i for i in data['items']}[(name, currency)]
+
+    def test_mixed_transaction_counts_only_uncategorized_item(self):
+        # Read-side fixture only: the write paths reject an item category
+        # on a category-less transaction (the cross-budget precedent); the
+        # aggregation must still attribute per item - only the
+        # uncategorized part counts (done criterion).
+        tx = TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 5),
+            amount=Decimal('100.00'),
+            type='expense',
+        )
+        TransactionItemFactory(
+            transaction=tx,
+            position=0,
+            name='Categorized part',
+            line_total=Decimal('70.00'),
+            category=self.groceries,
+        )
+        TransactionItemFactory(
+            transaction=tx,
+            position=1,
+            name='Uncategorized part',
+            line_total=Decimal('30.00'),
+        )
+
+        data = self._get_summary()
+        self.assertEqual(
+            data['outside_budget']['PLN'],
+            {'uncategorized_spending': '30.00', 'uncategorized_count': 1, 'income': '0.00'},
+        )
+        # The categorized part stays a budget actual; the uncategorized
+        # part is in neither the category rows nor the totals' actual.
+        self.assertEqual(self._row(data, 'Groceries')['actual'], '70.00')
+        self.assertEqual(data['totals']['PLN']['actual'], '70.00')
+
+    def test_uncategorized_count_is_transactions_not_items(self):
+        # One fully uncategorized transaction with two items counts once.
+        multi = TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 5),
+            amount=Decimal('42.00'),
+            type='expense',
+        )
+        TransactionItemFactory(transaction=multi, position=0, name='First', line_total=Decimal('30.00'))
+        TransactionItemFactory(transaction=multi, position=1, name='Second', line_total=Decimal('12.00'))
+        # A second uncategorized transaction with a single remainder item.
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 6),
+            amount=Decimal('25.00'),
+            type='expense',
+        )
+
+        data = self._get_summary()
+        outside = data['outside_budget']['PLN']
+        self.assertEqual(outside['uncategorized_spending'], '67.00')
+        self.assertEqual(outside['uncategorized_count'], 2)
+
+    def test_outside_figures_exclude_out_of_period_rows(self):
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 8, 5),  # next month
+            amount=Decimal('99.00'),
+            type='expense',
+        )
+
+        data = self._get_summary()
+        self.assertEqual(data['outside_budget'], {})
+
+    def test_outside_income_and_uncategorized_split_by_currency(self):
+        usd = CurrencyCatalogService.get_enabled(self.workspace.id, 'USD')
+        # Account-less uncategorized rows count, each under its own currency
+        # (the actuals precedent).
+        _covered_transaction(
+            account=None,
+            currency=usd,
+            workspace=self.workspace,
+            date=date(2026, 7, 8),
+            amount=Decimal('80.00'),
+            type='expense',
+        )
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 9),
+            amount=Decimal('20.00'),
+            type='expense',
+        )
+        # Item-less income rows count at whole amount (transaction-level sum).
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 10),
+            amount=Decimal('5000.00'),
+            type='income',
+        )
+        TransactionFactory(
+            account=self.dollars,
+            workspace=self.workspace,
+            date=date(2026, 7, 11),
+            amount=Decimal('100.00'),
+            type='income',
+        )
+
+        data = self._get_summary()
+        self.assertEqual(
+            data['outside_budget'],
+            {
+                'PLN': {'uncategorized_spending': '20.00', 'uncategorized_count': 1, 'income': '5000.00'},
+                'USD': {'uncategorized_spending': '80.00', 'uncategorized_count': 1, 'income': '100.00'},
+            },
+        )
+
+    def test_outside_figures_are_workspace_wide_not_budget_scoped(self):
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 5),
+            amount=Decimal('60.00'),
+            type='expense',
+        )
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 6),
+            amount=Decimal('300.00'),
+            type='income',
+        )
+        other_budget = BudgetFactory(workspace=self.workspace)
+        other_period = PeriodService.get_or_create_for_date(self.user, other_budget, date(2026, 7, 15))
+
+        here = self._get_summary()
+        other = self.get(
+            f'/api/reports/budget-summary?budget_id={other_budget.id}&period_id={other_period.id}',
+            **self.auth_headers(),
+        )
+        expected = {'PLN': {'uncategorized_spending': '60.00', 'uncategorized_count': 1, 'income': '300.00'}}
+        self.assertEqual(here['outside_budget'], expected)
+        self.assertEqual(other['outside_budget'], expected)
 
 
 class TestCurrentBalances(ReportsTestCase):
