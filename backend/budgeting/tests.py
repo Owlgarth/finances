@@ -1,22 +1,27 @@
 """Tests for the budgeting app (budgets, cadence math, lazy periods, custom periods)."""
 
 import importlib
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase
 
+from accounts.factories import AccountFactory
+from bookmarks.factories import BookmarkFactory
+from bookmarks.models import Bookmark
 from budgeting.exceptions import NoPeriodForDateError, PeriodNotEditableError, PeriodOverlapError
 from budgeting.factories import BudgetCurrencyFactory, BudgetFactory, PeriodFactory
-from budgeting.models import Budget, BudgetCurrency, Cadence, Period
+from budgeting.models import Budget, BudgetCurrency, Cadence, CategoryBudget, Period
 from budgeting.services import CategoryBudgetService, PeriodService
 from categories.factories import CategoryFactory
 from categories.models import Category
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.services import CurrencyCatalogService
-from workspaces.factories import WorkspaceFactory
+from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
+from transactions.factories import TransactionFactory, TransactionItemFactory
+from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
 from workspaces.services import WorkspaceService
 
 
@@ -321,6 +326,188 @@ class TestBudgetRolePermissions(AuthMixin, APIClientMixin, TestCase):
         BudgetFactory(workspace=self.workspace)
         self.get('/api/budgets', **self.auth_headers())
         self.assertStatus(200)
+
+
+class TestBudgetUsage(AuthMixin, APIClientMixin, TestCase):
+    """GET /budgets/{id}/usage: the numbers the delete confirmation shows (D46)."""
+
+    def setUp(self):
+        super().setUp()
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        self.account = AccountFactory(workspace=self.workspace, name='Main')
+        self.budget = BudgetFactory(workspace=self.workspace, name='Household')
+        self.category_a = CategoryFactory(budget=self.budget, workspace=self.workspace, name='Alpha')
+        self.category_b = CategoryFactory(budget=self.budget, workspace=self.workspace, name='Beta')
+
+    def _set_amount(self, period, category, amount):
+        CategoryBudgetService.set_amount(
+            self.user, self.budget.workspace_id, self.budget.id, period.id, category.id, 'PLN', amount
+        )
+
+    def _period(self, name, start):
+        return PeriodFactory(
+            budget=self.budget,
+            workspace=self.workspace,
+            name=name,
+            start_date=start,
+            end_date=start + timedelta(days=30),
+        )
+
+    def test_empty_budget_counts_zero(self):
+        """A budget with nothing attached answers the all-zero shape."""
+        empty = BudgetFactory(workspace=self.workspace, name='Empty')
+        data = self.get(f'/api/budgets/{empty.id}/usage', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(
+            data,
+            {
+                'categories': 0,
+                'periods': 0,
+                'planned_amounts': 0,
+                'transactions': 0,
+                'items': 0,
+                'planned_items': 0,
+                'recurring_rules': 0,
+                'bookmarks': 0,
+            },
+        )
+
+    def test_usage_counts_match_what_delete_removes(self):
+        """Every count names what the delete changes: delete afterwards and
+        check the database against each claim."""
+        june = self._period('June 2026', date(2026, 6, 1))
+        july = self._period('July 2026', date(2026, 7, 1))
+        self._set_amount(june, self.category_a, Decimal('10.00'))
+        self._set_amount(june, self.category_b, Decimal('20.00'))
+        self._set_amount(july, self.category_a, Decimal('30.00'))
+        self._set_amount(july, self.category_b, Decimal('40.00'))
+
+        tx_a = TransactionFactory(
+            account=self.account,
+            workspace=self.workspace,
+            date=date(2026, 6, 5),
+            description='Groceries',
+            amount=Decimal('50.00'),
+            category=self.category_a,
+        )
+        tx_b = TransactionFactory(
+            account=self.account,
+            workspace=self.workspace,
+            date=date(2026, 6, 6),
+            description='Split bill',
+            amount=Decimal('80.00'),
+            category=self.category_b,
+        )
+        item = TransactionItemFactory(transaction=tx_b, position=0, name='Drinks', category=self.category_a)
+        planned = PlannedTransactionFactory(
+            account=self.account, workspace=self.workspace, name='Internet', category=self.category_b
+        )
+        recurring = RecurringTransactionFactory(
+            account=self.account, workspace=self.workspace, name='Rent', category=self.category_a
+        )
+        member = UserFactory(full_name='Member')
+        WorkspaceMemberFactory(workspace=self.workspace, user=member, role='member')
+        bookmark_own = BookmarkFactory(
+            workspace=self.workspace, budget=self.budget, user=self.user, name='Own shortcut'
+        )
+        bookmark_member = BookmarkFactory(
+            workspace=self.workspace, budget=self.budget, user=member, name='Member shortcut'
+        )
+
+        # Controls that must NOT count: another budget's category, an
+        # uncategorized transaction carrying an inheriting (category-NULL)
+        # item, a foreign workspace's categorized transaction, and a
+        # bookmark of another budget.
+        other_budget = BudgetFactory(workspace=self.workspace, name='Side project')
+        other_category = CategoryFactory(budget=other_budget, workspace=self.workspace, name='Side cat')
+        tx_other = TransactionFactory(
+            account=self.account,
+            workspace=self.workspace,
+            date=date(2026, 6, 7),
+            description='Other budget',
+            category=other_category,
+        )
+        tx_plain = TransactionFactory(
+            account=self.account, workspace=self.workspace, date=date(2026, 6, 8), description='No category'
+        )
+        TransactionItemFactory(transaction=tx_plain, position=0, name='Inherit line')
+        foreign_workspace = WorkspaceFactory(name='Foreign')
+        foreign_budget = BudgetFactory(workspace=foreign_workspace, name='Foreign budget')
+        foreign_category = CategoryFactory(budget=foreign_budget, workspace=foreign_workspace, name='Foreign cat')
+        foreign_account = AccountFactory(workspace=foreign_workspace, name='Foreign account')
+        tx_foreign = TransactionFactory(
+            account=foreign_account,
+            workspace=foreign_workspace,
+            date=date(2026, 6, 9),
+            description='Foreign',
+            category=foreign_category,
+        )
+        bookmark_other_budget = BookmarkFactory(
+            workspace=self.workspace, budget=other_budget, user=self.user, name='Other shortcut'
+        )
+
+        data = self.get(f'/api/budgets/{self.budget.id}/usage', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(
+            data,
+            {
+                'categories': 2,
+                'periods': 2,
+                'planned_amounts': 4,
+                'transactions': 2,
+                'items': 1,
+                'planned_items': 1,
+                'recurring_rules': 1,
+                'bookmarks': 2,
+            },
+        )
+
+        # Delete for real: every count's claim must hold in the database.
+        self.delete(f'/api/budgets/{self.budget.id}', **self.auth_headers())
+        self.assertStatus(204)
+
+        self.assertFalse(Budget.objects.filter(id=self.budget.id).exists())
+        self.assertFalse(Category.objects.filter(budget_id=self.budget.id).exists())
+        self.assertFalse(Period.objects.filter(budget_id=self.budget.id).exists())
+        self.assertEqual(CategoryBudget.objects.filter(period_id__in=[june.id, july.id]).count(), 0)
+
+        tx_a.refresh_from_db()
+        self.assertIsNone(tx_a.category_id)
+        tx_b.refresh_from_db()
+        self.assertIsNone(tx_b.category_id)
+        item.refresh_from_db()
+        self.assertIsNone(item.category_id)
+        planned.refresh_from_db()
+        self.assertIsNone(planned.category_id)
+        recurring.refresh_from_db()
+        self.assertIsNone(recurring.category_id)
+        self.assertFalse(Bookmark.objects.filter(id__in=[bookmark_own.id, bookmark_member.id]).exists())
+
+        # Controls untouched: the other budget, its category and bookmark
+        # survive; the foreign workspace's link is not severed.
+        self.assertTrue(Budget.objects.filter(id=other_budget.id).exists())
+        self.assertTrue(Category.objects.filter(id=other_category.id).exists())
+        tx_other.refresh_from_db()
+        self.assertEqual(tx_other.category_id, other_category.id)
+        self.assertTrue(Bookmark.objects.filter(id=bookmark_other_budget.id).exists())
+        tx_foreign.refresh_from_db()
+        self.assertEqual(tx_foreign.category_id, foreign_category.id)
+
+    def test_usage_of_other_workspace_budget_returns_404(self):
+        other = BudgetFactory()
+        self.get(f'/api/budgets/{other.id}/usage', **self.auth_headers())
+        self.assertStatus(404)
+
+
+class TestBudgetUsageRolePermissions(AuthMixin, APIClientMixin, TestCase):
+    """The usage preview is admin-gated (AD-17): it feeds the delete confirmation."""
+
+    user_role = 'member'
+
+    def test_member_cannot_view_usage(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        self.get(f'/api/budgets/{budget.id}/usage', **self.auth_headers())
+        self.assertStatus(403)
 
 
 class TestComputeRangeMonthly(TestCase):

@@ -107,6 +107,28 @@ class BudgetOut(BaseModel):
     created_at: datetime
 
 
+class BudgetUsageOut(BaseModel):
+    """What deleting this budget would remove (D46) - each count is exactly
+    what a real delete changes."""
+
+    # The budget's own rows (CASCADE on the budget FK).
+    categories: int
+    periods: int
+    # CategoryBudget rows of those periods (CASCADE via period and category).
+    planned_amounts: int
+    # Workspace rows whose category FK points at one of the budget's
+    # categories. Every link is SET_NULL, so the delete leaves exactly these
+    # rows uncategorized; items without an explicit category inherit the
+    # transaction's and are covered by the transactions count.
+    transactions: int
+    items: int
+    planned_items: int
+    recurring_rules: int
+    # Any member's bookmarks opening the budget; Bookmark.budget is CASCADE,
+    # so the delete removes them.
+    bookmarks: int
+
+
 class PeriodCreate(BaseModel):
     """Schema for creating a custom period."""
 

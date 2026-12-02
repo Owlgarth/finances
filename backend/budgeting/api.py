@@ -10,6 +10,7 @@ from budgeting.schemas import (
     BudgetCreate,
     BudgetOut,
     BudgetUpdate,
+    BudgetUsageOut,
     CategoryBudgetOut,
     CategoryBudgetSet,
     PeriodCreate,
@@ -103,6 +104,20 @@ def delete_budget(request: HttpRequest, budget_id: int):
     require_role(request.auth, workspace_id, ADMIN_ROLES)
     BudgetService.delete(workspace_id, budget_id)
     return Status(204, None)
+
+
+@router.get(
+    '/{budget_id}/usage', response={200: BudgetUsageOut, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
+def get_budget_usage(request: HttpRequest, budget_id: int):
+    """Count what deleting this budget would remove (requires owner or admin role).
+
+    Admin-gated (AD-17): the counts, other members' bookmarks included, feed
+    the delete confirmation - BudgetService.usage documents each number."""
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, ADMIN_ROLES)
+    return BudgetService.usage(workspace_id, budget_id)
 
 
 # =============================================================================

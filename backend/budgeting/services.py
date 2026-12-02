@@ -9,6 +9,7 @@ from django.db.models import Prefetch
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from bookmarks.models import Bookmark
 from budgeting.exceptions import (
     BudgetCadenceConfigError,
     BudgetDuplicateNameError,
@@ -23,8 +24,17 @@ from budgeting.exceptions import (
     PlanCopyInvalidSourceError,
 )
 from budgeting.models import Budget, BudgetCurrency, Cadence, CategoryBudget, Period
-from budgeting.schemas import BudgetArchive, BudgetCreate, BudgetUpdate, PeriodCreate, PeriodUpdate
+from budgeting.schemas import (
+    BudgetArchive,
+    BudgetCreate,
+    BudgetUpdate,
+    BudgetUsageOut,
+    PeriodCreate,
+    PeriodUpdate,
+)
 from currencies.services import CurrencyCatalogService
+from planned_transactions.models import PlannedTransaction, RecurringTransaction
+from transactions.models import Transaction, TransactionItem
 
 
 class BudgetService:
@@ -289,6 +299,38 @@ class BudgetService:
         """
         budget = BudgetService.get(budget_id, workspace_id)
         budget.delete()
+
+    @staticmethod
+    def usage(workspace_id: int, budget_id: int) -> BudgetUsageOut:
+        """Count what deleting this budget would remove (D46).
+
+        Eight counts, one .count() query each, no rows fetched; ownership via
+        BudgetService.get (a foreign budget is 404, as everywhere). The counts
+        name exactly what the real delete changes: the budget's categories,
+        periods and planned amounts (CASCADE); the workspace rows whose
+        category FK points at one of the budget's categories - every link is
+        SET_NULL, so the delete leaves exactly those transactions, items,
+        plans and rules uncategorized; and any member's bookmarks opening the
+        budget (Bookmark.budget CASCADE). The delete itself is unchanged -
+        the danger zone consumes these numbers before calling it.
+        """
+        budget = BudgetService.get(budget_id, workspace_id)
+        return BudgetUsageOut(
+            categories=budget.categories.count(),
+            periods=budget.periods.count(),
+            planned_amounts=CategoryBudget.objects.filter(period__budget=budget).count(),
+            transactions=Transaction.objects.for_workspace(workspace_id).filter(category__budget=budget).count(),
+            # TransactionItem is not workspace-scoped itself; the budget FK is
+            # the scope (the category always belongs to this budget).
+            items=TransactionItem.objects.filter(category__budget=budget).count(),
+            planned_items=PlannedTransaction.objects.for_workspace(workspace_id)
+            .filter(category__budget=budget)
+            .count(),
+            recurring_rules=RecurringTransaction.objects.for_workspace(workspace_id)
+            .filter(category__budget=budget)
+            .count(),
+            bookmarks=Bookmark.objects.for_workspace(workspace_id).filter(budget=budget).count(),
+        )
 
 
 class PeriodService:
