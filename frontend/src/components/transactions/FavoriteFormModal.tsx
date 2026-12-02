@@ -41,6 +41,20 @@ interface FavoriteFormModalProps {
   onClose: () => void
 }
 
+/** Payload-seam guard for a favorite's account/category reference. The edit
+ *  form's Selects list active rows only, so a row archived after the favorite
+ *  was made leaves the stored id without a matching option: the trigger shows
+ *  a placeholder while the stale id would still ride the save, and the
+ *  backend rejects the whole update with a 404. Clear such an id to null -
+ *  but only once the active list has loaded; while it is loading or errored
+ *  the id is sent unchanged and the backend stays the validator, so a
+ *  cold-cache save never silently clears a valid reference. */
+function dropArchivedRef(id: number | null, loaded: boolean, activeRows: { id: number }[]): number | null {
+  if (id === null) return null
+  if (!loaded) return id
+  return activeRows.some((row) => row.id === id) ? id : null
+}
+
 /**
  * Shared save/edit form for personal favorites. Mount-per-use modal shape:
  * fields seed from the props in the useState initializers, so the caller
@@ -54,8 +68,8 @@ interface FavoriteFormModalProps {
 export default function FavoriteFormModal({ favorite, defaults, onClose }: FavoriteFormModalProps) {
   const { t } = useTranslation('transactions')
   const isEdit = !!favorite
-  const { data: accounts = [] } = useAccounts(false)
-  const { data: workspaceCategories = [] } = useWorkspaceCategories(false)
+  const { data: accounts = [], isSuccess: accountsLoaded } = useAccounts(false)
+  const { data: workspaceCategories = [], isSuccess: categoriesLoaded } = useWorkspaceCategories(false)
 
   // Prefill via lazy initializers, not open-effects (see docblock). Create
   // prefill: the record form's snapshot (the name seeds from its
@@ -89,8 +103,9 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
 
   // Sentinel-first option lists (Select cannot hold a null value; the
   // sentinel maps back to null on change). Active rows only - a favorite
-  // referencing an archived row keeps the id but shows nothing for it, and
-  // the next save clears it.
+  // referencing a row archived since it was made shows nothing for it here;
+  // the next save clears that reference once the list backing this dropdown
+  // has loaded (see dropArchivedRef).
   const accountOptions = [
     { value: NO_ACCOUNT, label: t('noAccount') },
     ...accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` })),
@@ -135,8 +150,10 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
       type,
       description: trimmedDescription,
       amount: normalizedAmount,
-      account_id: accountId,
-      category_id: categoryId,
+      // Both modes map through the seam; create mode's ids come from the
+      // /new form's active pools, so the mapping is a no-op there.
+      account_id: dropArchivedRef(accountId, accountsLoaded, accounts),
+      category_id: dropArchivedRef(categoryId, categoriesLoaded, workspaceCategories),
       note: note.trim() || null,
     }
     if (isEdit) {
