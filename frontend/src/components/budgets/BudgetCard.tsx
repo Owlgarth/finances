@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, CalendarRange, Pencil, PieChart, Plus, Star, Trash2 } from 'lucide-react'
+import { Archive, CalendarRange, PieChart, Plus, Settings, Star } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import ArchivedBadge from '../common/ArchivedBadge'
 import UndoToast from '../common/UndoToast'
@@ -61,10 +61,6 @@ interface BudgetCardProps {
   /** Shows the Main chip. The page derives the main budget (the saved
       default, or the first active budget until an admin visit saves one). */
   isMain: boolean
-  /** Opens the page-owned edit modal. */
-  onEdit: (budget: Budget) => void
-  /** Opens the page-owned delete confirmation. */
-  onDelete: (budget: Budget) => void
   /** Opens the page-owned add-period modal (custom cadence only). */
   onAddPeriod: (budget: Budget) => void
 }
@@ -76,12 +72,12 @@ interface BudgetCardProps {
  *
  * Self-contained: it translates itself, reads its own permissions, and owns
  * the actions that complete in place (make main, archive with undo,
- * unarchive). Edit, delete and add-period open page-owned surfaces, so they
- * arrive as callbacks. Figures share the detail page's query families
+ * unarchive, settings navigation). Add-period opens a page-owned surface, so
+ * it arrives as a callback. Figures share the detail page's query families
  * (current-period, budget-summary, categories), so the page's invalidations
  * refresh every card with no extra wiring.
  */
-export default function BudgetCard({ budget, isMain, onEdit, onDelete, onAddPeriod }: BudgetCardProps) {
+export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardProps) {
   const { t } = useTranslation('budgets')
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -227,12 +223,12 @@ export default function BudgetCard({ budget, isMain, onEdit, onDelete, onAddPeri
           {canManageAccounts && (
             <button
               type="button"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEdit(budget) }}
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate(`/budgets/${budget.id}/settings`) }}
               className={actionButtonClass}
-              title={t('cardActions.edit')}
-              aria-label={t('cardActions.editBudgetAria', { name: budget.name })}
+              title={t('cardActions.settings')}
+              aria-label={t('cardActions.settingsAria', { name: budget.name })}
             >
-              <Pencil size={13} />
+              <Settings size={13} />
             </button>
           )}
           {canManageAccounts && workspace != null && budget.is_active && !isMain && (
@@ -268,17 +264,6 @@ export default function BudgetCard({ budget, isMain, onEdit, onDelete, onAddPeri
               aria-label={t('cardActions.unarchiveAria', { name: budget.name })}
             >
               <Archive size={13} />
-            </button>
-          )}
-          {canManageAccounts && (
-            <button
-              type="button"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); onDelete(budget) }}
-              className={`${actionButtonClass} hover:text-negative`}
-              title={t('cardActions.delete')}
-              aria-label={t('cardActions.deleteBudgetAria', { name: budget.name })}
-            >
-              <Trash2 size={13} />
             </button>
           )}
         </span>

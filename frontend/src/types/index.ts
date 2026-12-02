@@ -66,6 +66,22 @@ export interface Period {
   is_custom: boolean;
 }
 
+/** What deleting a budget would change, one count per real effect
+    (GET /budgets/{id}/usage): the budget's own categories, periods and
+    planned amounts are removed; transactions, items, planned transactions
+    and recurring rules pointing at its categories are kept but lose the
+    category; bookmarks opening the budget are removed. */
+export interface BudgetUsage {
+  categories: number;
+  periods: number;
+  planned_amounts: number;
+  transactions: number;
+  items: number;
+  planned_items: number;
+  recurring_rules: number;
+  bookmarks: number;
+}
+
 export interface Category {
   id: number;
   budget_id: number;

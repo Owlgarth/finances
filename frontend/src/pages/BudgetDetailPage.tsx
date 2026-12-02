@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
+import { Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, Pencil, Plus, Settings, Tags, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../api/client'
 import type { Period } from '../types'
@@ -1144,6 +1144,14 @@ export default function BudgetDetailPage() {
               {canWrite && (
                 <button type="button" onClick={() => setManageCategoriesOpen(true)} className={secondaryButtonClass}>
                   <Tags size={13} className="inline mr-1" /> {t('detail.manageCategories')}
+                </button>
+              )}
+              {/* Budget settings: the admin-only write surface (name,
+                  periods, main-budget, archive and delete). Hidden from
+                  other roles with the rest of the mutation actions. */}
+              {canManageAccounts && (
+                <button type="button" onClick={() => navigate(`/budgets/${budgetId}/settings`)} className={secondaryButtonClass}>
+                  <Settings size={13} className="inline mr-1" /> {t('detail.settings')}
                 </button>
               )}
               {/* Bookmark this budget+currency view, labeled like its sibling

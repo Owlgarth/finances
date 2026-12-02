@@ -7,7 +7,8 @@ import type {
   TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
-  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget, Favorite, Tag,
+  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget,
+  BudgetUsage, Favorite, Tag,
   Cadence, Period, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
   RecurringTransaction,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
@@ -234,6 +235,8 @@ export const accountsApi = {
     shared backend/common/appearance.json), never hex values. */
 export interface BudgetInput {
   name?: string;
+  /** Free-form informational note; null clears it. */
+  description?: string | null;
   cadence?: Cadence;
   cadence_weeks?: number | null;
   cadence_anchor?: string | null;
@@ -271,6 +274,10 @@ export const budgetsApi = {
   delete: (id: number) => api.delete(`/budgets/${id}`),
   setArchive: (id: number, isActive: boolean): Promise<Budget> =>
     api.patch<Budget>(`/budgets/${id}/archive`, { is_active: isActive }).then(res => res.data),
+  /** What deleting this budget would change (the delete confirmation's
+      counts). */
+  usage: (id: number): Promise<BudgetUsage> =>
+    api.get<BudgetUsage>(`/budgets/${id}/usage`).then(res => res.data),
 
   listPeriods: (budgetId: number): Promise<Period[]> =>
     api.get<Period[]>(`/budgets/${budgetId}/periods`).then(res => res.data),
