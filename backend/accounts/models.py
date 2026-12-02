@@ -26,6 +26,12 @@ class Account(WorkspaceScopedModel):
     is_archived = models.BooleanField(default=False)
     is_default_for_currency = models.BooleanField(default=False)
     display_order = models.IntegerField(default=0)
+    # Palette swatch KEY from common/appearance.json, never a hex value.
+    color = models.CharField(max_length=20, blank=True, null=True)
+    # Lucide icon key from common/appearance.json.
+    icon = models.CharField(max_length=50, blank=True, null=True)
+    note = models.TextField(blank=True, null=True)
+    exclude_from_totals = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'accounts'

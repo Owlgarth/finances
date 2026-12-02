@@ -17,7 +17,14 @@ from budgeting.schemas import (
     PeriodUpdate,
 )
 from budgeting.services import BudgetService, CategoryBudgetService, PeriodService
-from categories.schemas import CategoryArchive, CategoryCreate, CategoryMerge, CategoryOut, CategoryUpdate
+from categories.schemas import (
+    CategoryArchive,
+    CategoryCreate,
+    CategoryMerge,
+    CategoryMove,
+    CategoryOut,
+    CategoryUpdate,
+)
 from categories.services import CategoryService
 from common.auth import WorkspaceJWTAuth
 from common.permissions import require_role
@@ -219,6 +226,19 @@ def merge_category(request: HttpRequest, budget_id: int, category_id: int, data:
     workspace_id = request.auth.current_workspace_id
     require_role(user, workspace_id, WRITE_ROLES)
     return CategoryService.merge(user, workspace_id, budget_id, category_id, data)
+
+
+@router.post(
+    '/{budget_id}/categories/{category_id}/move',
+    response={200: CategoryOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def move_category(request: HttpRequest, budget_id: int, category_id: int, data: CategoryMove):
+    """Move a category one slot up or down its budget's active ordering."""
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, WRITE_ROLES)
+    return CategoryService.move(user, workspace_id, budget_id, category_id, data.direction)
 
 
 @router.delete(

@@ -136,6 +136,41 @@ class DataExportTests(AuthMixin, TestCase):
         self.assertEqual(exported_budget['currency_codes'], ['PLN', 'USD'])
         self.assertNotIn('display_currency_code', exported_budget)
 
+    def test_export_contains_appearance_fields(self):
+        """Account color/icon/note/exclusion and category color/icon/order ride the export.
+
+        The budget's palette color and icon have exported since they existed;
+        they are pinned here next to the new keys they travel with.
+        """
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        AccountFactory(
+            workspace=self.workspace,
+            name='Decorated',
+            color='positive',
+            icon='wallet',
+            note='Travel cash',
+            exclude_from_totals=True,
+        )
+        budget = BudgetFactory(workspace=self.workspace, name='Household', color='violet', icon='home')
+        CategoryFactory(budget=budget, name='Food', color='blue', icon='utensils', display_order=2)
+
+        data = UserService.export_all_data(self.user)
+
+        exported_account = next(a for a in data['workspaces'][0]['accounts'] if a['name'] == 'Decorated')
+        self.assertEqual(exported_account['color'], 'positive')
+        self.assertEqual(exported_account['icon'], 'wallet')
+        self.assertEqual(exported_account['note'], 'Travel cash')
+        self.assertTrue(exported_account['exclude_from_totals'])
+
+        exported_budget = next(b for b in data['workspaces'][0]['budgets'] if b['name'] == 'Household')
+        self.assertEqual(exported_budget['color'], 'violet')
+        self.assertEqual(exported_budget['icon'], 'home')
+
+        exported_category = next(c for c in exported_budget['categories'] if c['name'] == 'Food')
+        self.assertEqual(exported_category['color'], 'blue')
+        self.assertEqual(exported_category['icon'], 'utensils')
+        self.assertEqual(exported_category['display_order'], 2)
+
     def test_export_contains_account_less_transaction_and_planned(self):
         """Account-less rows export account_name None plus their own currency code."""
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')

@@ -695,7 +695,14 @@ class UserService:
         budgets = []
         for budget in Budget.objects.for_workspace(ws.id).prefetch_related('currencies__currency'):
             categories = [
-                {'name': c.name, 'is_archived': c.is_archived} for c in Category.objects.filter(budget=budget)
+                {
+                    'name': c.name,
+                    'is_archived': c.is_archived,
+                    'color': c.color,
+                    'icon': c.icon,
+                    'display_order': c.display_order,
+                }
+                for c in Category.objects.filter(budget=budget)
             ]
             periods = []
             for period in budget.periods.all():
@@ -797,6 +804,10 @@ class UserService:
                     'is_archived': a.is_archived,
                     'is_default_for_currency': a.is_default_for_currency,
                     'display_order': a.display_order,
+                    'color': a.color,
+                    'icon': a.icon,
+                    'note': a.note,
+                    'exclude_from_totals': a.exclude_from_totals,
                 }
                 for a in Account.objects.for_workspace(ws.id).select_related('currency')
             ],
@@ -1083,6 +1094,11 @@ class UserService:
                     is_archived=acc_data.get('is_archived', False),
                     is_default_for_currency=acc_data.get('is_default_for_currency', False),
                     display_order=acc_data.get('display_order', 0),
+                    # v3 additive keys: older files predate them and import the defaults.
+                    color=acc_data.get('color'),
+                    icon=acc_data.get('icon'),
+                    note=acc_data.get('note'),
+                    exclude_from_totals=acc_data.get('exclude_from_totals', False),
                     created_by=user,
                     updated_by=user,
                 )
@@ -1130,6 +1146,10 @@ class UserService:
                         budget=budget,
                         name=cat_data.get('name'),
                         is_archived=cat_data.get('is_archived', False),
+                        # v3 additive keys: older files predate them and import the defaults.
+                        color=cat_data.get('color'),
+                        icon=cat_data.get('icon'),
+                        display_order=cat_data.get('display_order', 0),
                         created_by=user,
                         updated_by=user,
                     )

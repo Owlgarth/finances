@@ -1,5 +1,6 @@
 """Tests for the budgeting app (budgets, cadence math, lazy periods, custom periods)."""
 
+import importlib
 from datetime import date
 
 from django.test import TestCase
@@ -20,10 +21,12 @@ class TestBudgetsAPI(AuthMixin, APIClientMixin, TestCase):
     """Budget CRUD + scoping as owner."""
 
     def test_create_budget(self):
-        payload = {'name': 'Household', 'color': '#10B981', 'icon': '🏠'}
+        payload = {'name': 'Household', 'color': 'blue', 'icon': 'home'}
         data = self.post('/api/budgets', payload, **self.auth_headers())
         self.assertStatus(201)
         self.assertEqual(data['name'], 'Household')
+        self.assertEqual(data['color'], 'blue')
+        self.assertEqual(data['icon'], 'home')
         self.assertEqual(data['cadence'], 'monthly')
         self.assertIsNone(data['cadence_weeks'])
 
@@ -58,10 +61,18 @@ class TestBudgetsAPI(AuthMixin, APIClientMixin, TestCase):
 
     def test_update_budget(self):
         budget = BudgetFactory(workspace=self.workspace, name='Old')
-        data = self.put(f'/api/budgets/{budget.id}', {'name': 'New', 'color': '#FF5733'}, **self.auth_headers())
+        data = self.put(f'/api/budgets/{budget.id}', {'name': 'New', 'color': 'teal'}, **self.auth_headers())
         self.assertStatus(200)
         self.assertEqual(data['name'], 'New')
-        self.assertEqual(data['color'], '#FF5733')
+        self.assertEqual(data['color'], 'teal')
+
+    def test_retired_hex_color_returns_422(self):
+        self.post('/api/budgets', {'name': 'Hex', 'color': '#10B981'}, **self.auth_headers())
+        self.assertStatus(422)
+
+    def test_unknown_icon_returns_422(self):
+        self.post('/api/budgets', {'name': 'Rocket', 'icon': 'rocket'}, **self.auth_headers())
+        self.assertStatus(422)
 
     def test_update_cadence_leaves_existing_periods_untouched(self):
         budget = BudgetFactory(workspace=self.workspace)
@@ -563,3 +574,37 @@ class TestDefaultGeneralBudget(TestCase):
         self.assertEqual(len(budgets), 1)
         self.assertEqual(budgets[0].name, 'General')
         self.assertEqual(budgets[0].cadence, Cadence.MONTHLY)
+
+
+class TestAppearanceMigrations(TestCase):
+    """The 0004 data step nulls budget colors/icons outside the registries.
+
+    The test database already sits at the latest migration, so the step is
+    exercised by importing the migration module (its name starts with a
+    digit) and calling its forwards function directly. The retired formats
+    reach the database through objects.create, which bypasses schema
+    validation - exactly the rows a pre-registry deployment can hold.
+    """
+
+    def test_data_step_nulls_non_member_values_and_is_idempotent(self):
+        from django.apps import apps
+
+        migration = importlib.import_module('budgeting.migrations.0004_alter_budget_color')
+        workspace = WorkspaceFactory()
+        kept = BudgetFactory(workspace=workspace, name='Kept', color='blue', icon='home')
+        legacy = Budget.objects.create(
+            workspace=workspace,
+            name='Legacy',
+            color='#10B981',  # retired HEX format
+            icon='🏠',  # retired free-form string
+        )
+
+        migration.forwards(apps, None)
+        migration.forwards(apps, None)  # a second pass changes nothing (idempotent)
+
+        legacy.refresh_from_db()
+        kept.refresh_from_db()
+        self.assertIsNone(legacy.color)
+        self.assertIsNone(legacy.icon)
+        self.assertEqual(kept.color, 'blue')
+        self.assertEqual(kept.icon, 'home')

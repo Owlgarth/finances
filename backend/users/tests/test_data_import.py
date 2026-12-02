@@ -1881,3 +1881,101 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         self.assertEqual(result['skipped']['errors'], [])
         ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
         self.assertEqual(UserWorkspaceSettings.objects.filter(workspace=ws).count(), 0)
+
+
+class V3AppearanceImportTests(AuthMixin, TestCase):
+    """Account color/icon/note/exclusion and category appearance restore.
+
+    Older v3 files whose rows predate the keys import the defaults; a
+    hand-edited invalid color imports AS GIVEN - the import path restores
+    raw rows without re-validating through the schemas (the bookmarks
+    precedent).
+    """
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3(self, accounts=None, budgets=None):
+        ws = {
+            'workspace_name': 'Imported Workspace',
+            'enabled_currencies': [],
+            'accounts': accounts or [],
+            'budgets': budgets or [],
+        }
+        return {'export_version': '3.0', 'workspaces': [ws]}
+
+    def test_appearance_fields_round_trip(self):
+        export = self._v3(
+            accounts=[
+                {
+                    'name': 'Cash',
+                    'type': 'cash',
+                    'currency_code': 'PLN',
+                    'color': 'positive',
+                    'icon': 'wallet',
+                    'note': 'Travel cash',
+                    'exclude_from_totals': True,
+                }
+            ],
+            budgets=[
+                {
+                    'name': 'Household',
+                    'color': 'violet',
+                    'icon': 'home',
+                    'categories': [
+                        {'name': 'Food', 'color': 'blue', 'icon': 'utensils', 'display_order': 2},
+                    ],
+                }
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        account = Account.objects.get(workspace=ws, name='Cash')
+        self.assertEqual(account.color, 'positive')
+        self.assertEqual(account.icon, 'wallet')
+        self.assertEqual(account.note, 'Travel cash')
+        self.assertTrue(account.exclude_from_totals)
+        category = Category.objects.get(workspace=ws, name='Food')
+        self.assertEqual(category.color, 'blue')
+        self.assertEqual(category.icon, 'utensils')
+        self.assertEqual(category.display_order, 2)
+
+    def test_older_v3_file_imports_defaults(self):
+        """Rows without the keys restore the model defaults (the done criterion
+        "older exports import with defaults")."""
+        export = self._v3(
+            accounts=[{'name': 'Plain', 'currency_code': 'PLN'}],
+            budgets=[{'name': 'General', 'categories': [{'name': 'Food'}]}],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        account = Account.objects.get(workspace=ws, name='Plain')
+        self.assertIsNone(account.color)
+        self.assertIsNone(account.icon)
+        self.assertIsNone(account.note)
+        self.assertFalse(account.exclude_from_totals)
+        category = Category.objects.get(workspace=ws, name='Food')
+        self.assertIsNone(category.color)
+        self.assertIsNone(category.icon)
+        self.assertEqual(category.display_order, 0)
+
+    def test_invalid_color_imports_as_given(self):
+        # Import never validates through the schemas (the bookmarks precedent):
+        # a hand-edited non-member color round-trips verbatim instead of being
+        # rejected or nulled.
+        export = self._v3(accounts=[{'name': 'Odd', 'currency_code': 'PLN', 'color': 'neon'}])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        account = Account.objects.get(workspace=ws, name='Odd')
+        self.assertEqual(account.color, 'neon')
