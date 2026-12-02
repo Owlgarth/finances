@@ -36,7 +36,7 @@ Two role groups drive enforcement:
   periods, and enabled currencies.
 - **`WRITE_ROLES`** (owner, admin, member) - day-to-day records: transactions,
   transfers, categories, planned transactions, recurring rules, category budget
-  amounts, receipts.
+  amounts, receipts, and tags.
 
 ### Account Management (`ADMIN_ROLES`)
 
@@ -70,6 +70,7 @@ Two role groups drive enforcement:
 |--------|:-----:|:-----:|:------:|:------:|
 | View categories | ✓ | ✓ | ✓ | ✓ |
 | Create / edit / archive / delete / merge category | ✓ | ✓ | ✓ | ✗ |
+| Reorder categories (one slot up/down per move) | ✓ | ✓ | ✓ | ✗ |
 | Set / clear category budget amount | ✓ | ✓ | ✓ | ✗ |
 
 ### Transaction Management (`WRITE_ROLES`)
@@ -78,8 +79,34 @@ Two role groups drive enforcement:
 |--------|:-----:|:-----:|:------:|:------:|
 | View transactions | ✓ | ✓ | ✓ | ✓ |
 | Create / edit / delete transaction | ✓ | ✓ | ✓ | ✗ |
+| Attach / remove tags on a transaction | ✓ | ✓ | ✓ | ✗ |
 | Bulk-reassign account | ✓ | ✓ | ✓ | ✗ |
 | Manage line items | ✓ | ✓ | ✓ | ✗ |
+
+### Tags (`WRITE_ROLES` to write)
+
+Tags are workspace-shared: every member sees every tag.
+
+| Action | Owner | Admin | Member | Viewer |
+|--------|:-----:|:-----:|:------:|:------:|
+| View tags / filter and group by tag | ✓ | ✓ | ✓ | ✓ |
+| Create / edit / delete a tag | ✓ | ✓ | ✓ | ✗ |
+
+### Favorites (personal, no role gate)
+
+Favorites are one user's saved transaction templates (quick fills on the
+create flow) - the bookmarks rule: any role, viewers included, manages only
+its own rows.
+
+| Action | Owner | Admin | Member | Viewer |
+|--------|:-----:|:-----:|:------:|:------:|
+| View / create / edit / reorder / delete own favorites | ✓ | ✓ | ✓ | ✓ |
+
+> A favorite references an account and/or category; deleting that account or
+> category clears the reference (`SET_NULL`) instead of blocking. The create
+> form validates references against the loaded active lists, so a favorite
+> whose reference was archived since it was made saves with the reference
+> cleared instead of failing.
 
 ### Receipt Attachment & Extraction (`WRITE_ROLES`)
 
@@ -152,14 +179,14 @@ Two role groups drive enforcement:
 | Action | Owner | Admin | Member | Viewer |
 |--------|:-----:|:-----:|:------:|:------:|
 | View workspace settings | ✓ | ✓ | ✓ | ✓ |
-| Update workspace name | ✓ | ✓ | ✗ | ✗ |
+| Update workspace name, icon, color | ✓ | ✓ | ✗ | ✗ |
 | Delete workspace | ✓ | ✗ | ✗ | ✗ |
 
 ### Member Settings (Personal)
 
 | Action | Owner | Admin | Member | Viewer |
 |--------|:-----:|:-----:|:------:|:------:|
-| Member settings (personal, no role gate) | ✓ | ✓ | ✓ | ✓ |
+| Member settings (personal, no role gate): page defaults, Home layout (own section order + visibility), UI preferences | ✓ | ✓ | ✓ | ✓ |
 
 ### Workspace Management
 

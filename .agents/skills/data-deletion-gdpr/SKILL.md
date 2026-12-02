@@ -12,10 +12,15 @@ description: Model relationship map, deletion ordering (SET_NULL orphans, PROTEC
 | Workspace | WorkspaceCurrency | `workspace` | CASCADE | `enabled_currencies` |
 | Workspace | Account | `workspace` | CASCADE | `accounts` |
 | Workspace | Budget | `workspace` | CASCADE | `budgets` |
+| Workspace | Tag | `workspace` | CASCADE | `tag_set` |
+| Workspace | TransactionFavorite | `workspace` | CASCADE | `transactionfavorite_set` |
 | WorkspaceCurrency | Currency (catalog) | `currency` | PROTECT | - |
 | Account | Transaction | `account` (nullable) | **PROTECT** | `transactions` |
 | Account | Transfer (from/to) | `from_account`/`to_account` | **PROTECT** | `transfers_out`/`_in` |
 | Account | PlannedTransaction | `account` (nullable) | **PROTECT** | `planned_transactions` |
+| Account | TransactionFavorite | `account` (nullable) | SET_NULL | `favorites` |
+| Category | TransactionFavorite | `category` (nullable) | SET_NULL | `favorites` |
+| User | TransactionFavorite | `user` | CASCADE | `favorites` |
 | Currency (own, stored) | Transaction | `currency` | **PROTECT** | `transactions` |
 | Currency (own, stored) | PlannedTransaction | `currency` | **PROTECT** | `planned_transactions` |
 | Budget | Category | `budget` | CASCADE | `categories` |
@@ -23,10 +28,13 @@ description: Model relationship map, deletion ordering (SET_NULL orphans, PROTEC
 | Period | CategoryBudget | `period` | CASCADE | `category_budgets` |
 | Transaction | TransactionItem | `transaction` | CASCADE | `items` |
 | Transaction | TransactionAttachment | `transaction` | CASCADE | `attachments` |
+| Transaction | Tag (M2M) | `tags` | - (M2M, through rows CASCADE both sides) | `transactions` |
 
 Transactions and planned transactions may be account-less (nullable `account`) but always
 carry their own mandatory `currency` FK - account-less rows PROTECT nothing on the account
-side but still pin their currency row.
+side but still pin their currency row. `SET_NULL` references (the favorite's nullable
+account/category) never join the deletion ordering - they clear instead of blocking, so
+`delete_workspace_financial_records` stays untouched by them.
 
 ## PROTECT Chains Must Be Deleted in Dependency Order
 
