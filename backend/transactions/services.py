@@ -21,6 +21,8 @@ from core.schemas.pagination import DEFAULT_PAGE_SIZE, paginate_queryset
 from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
 from transactions.exceptions import (
+    TagDuplicateNameError,
+    TagNotFoundError,
     TransactionAccountArchivedError,
     TransactionAdjustmentAccountError,
     TransactionAdjustmentCategoryError,
@@ -40,9 +42,10 @@ from transactions.exceptions import (
     TransactionOriginalAccountCurrencyError,
     TransactionOriginalAccountError,
     TransactionOriginalCurrencyError,
+    TransactionTagNotFoundError,
 )
-from transactions.models import Transaction, TransactionIdempotencyKey, TransactionItem
-from transactions.schemas import TransactionCreate, TransactionImport
+from transactions.models import Tag, Transaction, TransactionIdempotencyKey, TransactionItem
+from transactions.schemas import TagCreate, TransactionCreate, TransactionImport
 
 # Effective-value read-side math for TransactionItem aggregates, shared by
 # budget actuals (reports) and totals-by-category (totals/totals_combined):
@@ -100,6 +103,23 @@ class TransactionService:
         if not category or category.is_archived:
             raise TransactionCategoryNotFoundError()
         return category
+
+    @staticmethod
+    def _validate_tags(tag_ids, workspace_id: int) -> list[int]:
+        """Resolve the transaction's tag ids (deduped, first occurrence kept).
+
+        Every id must be a tag of THIS workspace: a missing one raises
+        TransactionTagNotFoundError - user-sent collections raise on invalid
+        entries (the unknown-currency rule), and a foreign tag is
+        indistinguishable from a missing one. Duplicates store once (.set()).
+        """
+        ids = list(dict.fromkeys(tag_ids or []))
+        if not ids:
+            return []
+        found = set(Tag.objects.for_workspace(workspace_id).filter(id__in=ids).values_list('id', flat=True))
+        if len(found) != len(ids):
+            raise TransactionTagNotFoundError()
+        return ids
 
     @staticmethod
     def _validate_item_categories(workspace_id: int, tx_category: Category | None, category_ids) -> None:
@@ -219,6 +239,7 @@ class TransactionService:
         account_id: list | None = None,
         category_id: list | None = None,
         budget_id: list | None = None,
+        tag_id: list | None = None,
         transaction_type: list | None = None,
         currency_code: list | None = None,
         search: str | None = None,
@@ -236,6 +257,10 @@ class TransactionService:
         transaction arm already covers). The item join can duplicate a
         multi-item transaction, so both filters apply .distinct() - callers
         that paginate or count keep one row per transaction.
+        tag_id OR-matches: a transaction is included when it carries ANY of
+        the listed tags; the tags join can duplicate a multi-tag
+        transaction, so .distinct() keeps one row per transaction. An
+        unknown tag id matches nothing (filters are not resource lookups).
         """
         queryset = Transaction.objects.for_workspace(workspace_id)
 
@@ -245,6 +270,8 @@ class TransactionService:
             queryset = queryset.filter(date__lte=date_to)
         if account_id:
             queryset = queryset.filter(account_id__in=account_id)
+        if tag_id:
+            queryset = queryset.filter(tags__id__in=tag_id).distinct()
         if category_id:
             # D9: a transaction matches when its own category OR any item's
             # explicit category is in the list. Items with NULL categories
@@ -306,7 +333,7 @@ class TransactionService:
         """Get a transaction and verify it belongs to the workspace."""
         trans = (
             Transaction.objects.select_related('currency', 'account__currency', 'category', 'original_currency')
-            .prefetch_related('generated_adjustments')
+            .prefetch_related('generated_adjustments', 'tags')
             .for_workspace(workspace_id)
             .filter(id=transaction_id)
             .first()
@@ -323,6 +350,7 @@ class TransactionService:
         account_id: list | None = None,
         category_id: list | None = None,
         budget_id: list | None = None,
+        tag_id: list | None = None,
         transaction_type: list | None = None,
         currency_code: list | None = None,
         search: str | None = None,
@@ -340,6 +368,7 @@ class TransactionService:
             account_id=account_id,
             category_id=category_id,
             budget_id=budget_id,
+            tag_id=tag_id,
             transaction_type=transaction_type,
             currency_code=currency_code,
             search=search,
@@ -349,7 +378,7 @@ class TransactionService:
 
         queryset = queryset.select_related(
             'currency', 'account__currency', 'category', 'original_currency'
-        ).prefetch_related('generated_adjustments')
+        ).prefetch_related('generated_adjustments', 'tags')
 
         sort_order = ordering or '-date'
         queryset = queryset.order_by(sort_order, '-created_at')
@@ -371,6 +400,7 @@ class TransactionService:
         account_id: list | None = None,
         category_id: list | None = None,
         budget_id: list | None = None,
+        tag_id: list | None = None,
         transaction_type: list | None = None,
         currency_code: list | None = None,
         search: str | None = None,
@@ -378,14 +408,15 @@ class TransactionService:
         amount_lte: Decimal | None = None,
         group_by: str = 'type',
     ) -> list[dict]:
-        """Aggregated totals grouped by (type, currency) or (category, currency).
+        """Aggregated totals grouped by (type, currency), (category, currency)
+        or (tag, currency).
 
         Adjustments are excluded — they affect balances, never income/expense reporting.
         The category branch aggregates the transactions' ITEM rows by
         effective category (Coalesce(item.category, transaction.category))
         and effective total (Coalesce(line_total, quantity * unit_price, 0))
-        - see `effective_category_items`. The type branch keeps summing
-        whole transaction amounts.
+        - see `effective_category_items`. The type and tag branches keep
+        summing whole transaction amounts.
         """
         queryset = TransactionService._build_filtered_queryset(
             workspace_id=workspace_id,
@@ -394,12 +425,31 @@ class TransactionService:
             account_id=account_id,
             category_id=category_id,
             budget_id=budget_id,
+            tag_id=tag_id,
             transaction_type=transaction_type,
             currency_code=currency_code,
             search=search,
             amount_gte=amount_gte,
             amount_lte=amount_lte,
         ).exclude(type='adjustment')
+
+        if group_by == 'tag':
+            # Whole-transaction amounts per (tag name, currency). The tags
+            # join duplicates a multi-tag transaction into one row per tag,
+            # so it counts once under each of its tags. tags__isnull=False
+            # pins the join INNER so transactions without tags form no
+            # group - the annotation join alone is LEFT OUTER and would
+            # emit a NULL-named group for every untagged row. The explicit
+            # order_by pins the GROUP BY - a stray ordering column would
+            # split every row into its own group (aggregation discipline).
+            rows = (
+                queryset.filter(tags__isnull=False)
+                .annotate(tag_name=F('tags__name'), currency_code=F('currency__code'))
+                .values('tag_name', 'currency_code')
+                .annotate(total=Sum('amount'))
+                .order_by('tag_name', 'currency_code')
+            )
+            return [{'group': r['tag_name'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
 
         if group_by == 'category':
             rows = (
@@ -432,6 +482,7 @@ class TransactionService:
         account_id: list | None = None,
         category_id: list | None = None,
         budget_id: list | None = None,
+        tag_id: list | None = None,
         transaction_type: list | None = None,
         currency_code: list | None = None,
         search: str | None = None,
@@ -451,6 +502,7 @@ class TransactionService:
             account_id=account_id,
             category_id=category_id,
             budget_id=budget_id,
+            tag_id=tag_id,
             transaction_type=transaction_type,
             currency_code=currency_code,
             search=search,
@@ -758,6 +810,7 @@ class TransactionService:
         original_account = TransactionService._resolve_original_account(
             workspace_id, original_currency, data.original_account_id
         )
+        tag_ids = TransactionService._validate_tags(data.tags, workspace_id)
 
         trans = Transaction.objects.create(
             workspace_id=workspace_id,
@@ -774,6 +827,8 @@ class TransactionService:
             created_by=user,
             updated_by=user,
         )
+        if tag_ids:
+            trans.tags.set(tag_ids)
         if data.items:
             TransactionItem.objects.bulk_create(TransactionService._build_items_from_schema(trans, data.items))
         TransactionService._normalize_coverage(trans)
@@ -849,6 +904,7 @@ class TransactionService:
         original_currency = TransactionService._resolve_original_currency(
             workspace_id, currency, data.original_currency_code
         )
+        tag_ids = TransactionService._validate_tags(data.tags, workspace_id)
 
         linked = trans.generated_adjustments.first()
         original_account = None
@@ -878,6 +934,12 @@ class TransactionService:
         # writes here plus trans.save() below stay one atomic unit.
         TransactionService._normalize_coverage(trans)
         trans.save()
+        # Full-replace tags: an absent payload key resolved to [] and CLEARS
+        # the transaction's tags (the TransactionCreate contract). The write
+        # goes through the through table behind get_transaction's prefetch
+        # cache - pop it so the serialized response reads the new set.
+        trans.tags.set(tag_ids)
+        getattr(trans, '_prefetched_objects_cache', {}).pop('tags', None)
 
         if original_currency is not None and original_account is not None:
             TransactionService._upsert_auto_adjustment(user, trans, original_account, linked)
@@ -1241,3 +1303,76 @@ class TransactionService:
         for trans in new_transactions:
             TransactionService._normalize_coverage(trans)
         return len(new_transactions)
+
+
+class TagService:
+    """Workspace-shared transaction tags (D27): CRUD beside TransactionService.
+
+    Shared rows - every member sees every tag; reads are any role, writes
+    are WRITE_ROLES (enforced at the endpoints). The DB constraint is the
+    real name-uniqueness guard; the service check raises one clear domain
+    error from a single place (the categories duplicate-name shape).
+    """
+
+    @staticmethod
+    def _check_ci_duplicate(workspace_id: int, name: str, exclude_id: int | None = None) -> None:
+        queryset = Tag.objects.filter(workspace_id=workspace_id, name__iexact=name)
+        if exclude_id is not None:
+            queryset = queryset.exclude(id=exclude_id)
+        if queryset.exists():
+            raise TagDuplicateNameError()
+
+    @staticmethod
+    def get(tag_id: int, workspace_id: int) -> Tag:
+        """Get one workspace tag; a foreign or unknown id is a 404 -
+        indistinguishable from missing (workspace scoping)."""
+        tag = Tag.objects.for_workspace(workspace_id).filter(id=tag_id).first()
+        if not tag:
+            raise TagNotFoundError()
+        return tag
+
+    @staticmethod
+    def list(workspace_id: int) -> 'list[Tag]':
+        # NOTE: the annotation is quoted - `list` is shadowed by the staticmethod
+        # above inside this class body (categories/services.py precedent).
+        """All of the workspace's tags in name order."""
+        return list(Tag.objects.for_workspace(workspace_id).order_by('name'))
+
+    @staticmethod
+    @db_transaction.atomic
+    def create(user, workspace_id: int, data: TagCreate) -> Tag:
+        """Create a tag."""
+        TagService._check_ci_duplicate(workspace_id, data.name)
+        return Tag.objects.create(
+            workspace_id=workspace_id,
+            name=data.name,
+            color=data.color,
+            created_by=user,
+            updated_by=user,
+        )
+
+    @staticmethod
+    @db_transaction.atomic
+    def update(user, workspace_id: int, tag_id: int, data: TagCreate) -> Tag:
+        """Full-replace rename and recolor.
+
+        Both fields are direct assignments: an omitted key stores the schema
+        default (None clears the color) - the documented full-replace
+        behavior, pinned by test.
+        """
+        tag = TagService.get(tag_id, workspace_id)
+        if data.name.lower() != tag.name.lower():
+            TagService._check_ci_duplicate(workspace_id, data.name, exclude_id=tag_id)
+        tag.name = data.name
+        tag.color = data.color
+        tag.updated_by = user
+        tag.save()
+        return tag
+
+    @staticmethod
+    @db_transaction.atomic
+    def delete(workspace_id: int, tag_id: int) -> None:
+        """Delete a tag; the through rows go with it (the M2M cascades both
+        ways) and the transactions survive unlabeled."""
+        tag = TagService.get(tag_id, workspace_id)
+        tag.delete()

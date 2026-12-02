@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from common.models import WorkspaceScopedModel
 
@@ -91,6 +92,12 @@ class Transaction(WorkspaceScopedModel):
         db_index=False,
     )
 
+    # Workspace-shared labels (D27). The auto through table cascades both
+    # ways: deleting a tag removes it from every transaction, deleting a
+    # transaction drops its links. No budget aggregate ever reads this -
+    # only TransactionService filtering and group-by totals do.
+    tags = models.ManyToManyField('transactions.Tag', related_name='transactions', blank=True)
+
     class Meta:
         db_table = 'transactions'
         indexes = [
@@ -149,6 +156,34 @@ class Transaction(WorkspaceScopedModel):
 
     def __str__(self):
         return f'{self.date} - {self.description} ({self.amount} {self.currency.code})'
+
+
+class Tag(WorkspaceScopedModel):
+    """A workspace-shared transaction label (D27).
+
+    Tags color-group transactions without touching budgets: no report or
+    budget aggregate reads them - filtering and group-by totals live in
+    TransactionService only. Shared rows: every member sees every tag;
+    writes need a write role.
+
+    color is a palette KEY from common/appearance.json, never a hex value
+    (the account/category/budget appearance fields).
+    """
+
+    name = models.CharField(max_length=100)
+    color = models.CharField(max_length=20, null=True, blank=True)
+
+    class Meta:
+        db_table = 'tags'
+        ordering = ['name']
+        constraints = [
+            # Case-insensitive name uniqueness per workspace - the
+            # categories Lower('name') precedent.
+            models.UniqueConstraint(Lower('name'), 'workspace', name='uniq_tag_name_per_workspace_ci'),
+        ]
+
+    def __str__(self):
+        return self.name
 
 
 class TransactionAttachment(models.Model):

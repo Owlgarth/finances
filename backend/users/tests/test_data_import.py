@@ -28,8 +28,8 @@ from favorites.models import TransactionFavorite
 from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from planned_transactions.services import RecurringTransactionService
-from transactions.factories import TransactionFactory, TransactionItemFactory
-from transactions.models import Transaction
+from transactions.factories import TagFactory, TransactionFactory, TransactionItemFactory
+from transactions.models import Tag, Transaction
 from transfers.factories import TransferFactory
 from users.services import UserService
 from workspaces.factories import UserWorkspaceSettingsFactory, WorkspaceFactory, WorkspaceMemberFactory
@@ -487,6 +487,172 @@ class V3TransactionNoteImportTests(AuthMixin, TestCase):
         self.assertEqual(result['skipped']['errors'], [])
         tx = Transaction.objects.get(workspace=self._imported_workspace(), description='Noted expense')
         self.assertIsNone(tx.note)
+
+
+class V3TagImportTests(AuthMixin, TestCase):
+    """Workspace-shared tags round-trip; stale files degrade to zero tags."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _imported_workspace(self):
+        """The one workspace the import created besides AuthMixin's."""
+        return Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+
+    def _tagged_workspace(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        account = AccountFactory(workspace=self.workspace, name='Main')
+        food = TagFactory(workspace=self.workspace, name='Food', color='blue')
+        travel = TagFactory(workspace=self.workspace, name='Travel')
+        trans = TransactionFactory(
+            account=account,
+            workspace=self.workspace,
+            date=date(2026, 7, 10),
+            description='Tagged expense',
+            amount=Decimal('20.00'),
+            type='expense',
+        )
+        trans.tags.set([travel, food])
+        return trans
+
+    def test_tags_round_trip_restores_rows_and_links(self):
+        self._tagged_workspace()
+
+        export = UserService.export_all_data(self.user)
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 2)
+        self.assertEqual(result['skipped']['errors'], [])
+        imported_ws = self._imported_workspace()
+        food = Tag.objects.get(workspace=imported_ws, name='Food')
+        self.assertEqual(food.color, 'blue')
+        travel = Tag.objects.get(workspace=imported_ws, name='Travel')
+        self.assertIsNone(travel.color)
+        restored = Transaction.objects.get(workspace=imported_ws, description='Tagged expense')
+        # Links resolve through the RECREATED tags (new workspace, new ids).
+        self.assertEqual(set(restored.tags.all()), {food, travel})
+
+    def test_file_without_tags_or_tag_names_imports_zero_tags(self):
+        """A v3 export from before tags existed: no crash, no rows, no errors."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        account = AccountFactory(workspace=self.workspace, name='Main')
+        TransactionFactory(
+            account=account,
+            workspace=self.workspace,
+            date=date(2026, 7, 10),
+            description='Plain expense',
+            amount=Decimal('20.00'),
+            type='expense',
+        )
+
+        export = UserService.export_all_data(self.user)
+        ws = export['workspaces'][0]
+        ws.pop('tags', None)
+        for tx in ws['transactions']:
+            tx.pop('tag_names', None)
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 0)
+        self.assertEqual(result['skipped']['errors'], [])
+        restored = Transaction.objects.get(workspace=self._imported_workspace(), description='Plain expense')
+        self.assertEqual(list(restored.tags.all()), [])
+
+    def test_duplicate_tag_name_in_file_skips_second_row(self):
+        """The CI unique constraint would IntegrityError the whole atomic
+        import; the guard degrades to skipping the duplicate tag row, and
+        the transaction's links resolve against the created one."""
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [],
+                    'accounts': [{'name': 'Main', 'currency_code': 'PLN'}],
+                    'budgets': [],
+                    'tags': [{'name': 'Food', 'color': 'blue'}, {'name': 'food'}],
+                    'transactions': [
+                        {
+                            'date': '2026-07-10',
+                            'description': 'Tagged expense',
+                            'amount': '20.00',
+                            'type': 'expense',
+                            'account_name': 'Main',
+                            'currency_code': 'PLN',
+                            'items': [],
+                            'tag_names': ['Food'],
+                        }
+                    ],
+                }
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('duplicate name', result['skipped']['errors'][0])
+        imported_ws = self._imported_workspace()
+        restored = Transaction.objects.get(workspace=imported_ws, description='Tagged expense')
+        self.assertEqual([tag.name for tag in restored.tags.all()], ['Food'])
+
+    def test_missing_tag_name_skips_row(self):
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [],
+                    'accounts': [],
+                    'budgets': [],
+                    'tags': [{'color': 'blue'}],
+                }
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 0)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('missing name', result['skipped']['errors'][0])
+
+    def test_unknown_tag_names_entry_dropped_no_error(self):
+        """A hand-edited tag_names entry the tags section lacks is dropped;
+        the transaction imports whole with no error entry."""
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [],
+                    'accounts': [{'name': 'Main', 'currency_code': 'PLN'}],
+                    'budgets': [],
+                    'tags': [{'name': 'Food', 'color': 'blue'}],
+                    'transactions': [
+                        {
+                            'date': '2026-07-10',
+                            'description': 'Tagged expense',
+                            'amount': '20.00',
+                            'type': 'expense',
+                            'account_name': 'Main',
+                            'currency_code': 'PLN',
+                            'items': [],
+                            'tag_names': ['Food', 'Ghost'],
+                        }
+                    ],
+                }
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        imported_ws = self._imported_workspace()
+        restored = Transaction.objects.get(workspace=imported_ws, description='Tagged expense')
+        self.assertEqual([tag.name for tag in restored.tags.all()], ['Food'])
 
 
 class V3FacetAdjustmentImportTests(AuthMixin, TestCase):

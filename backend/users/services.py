@@ -695,6 +695,7 @@ class UserService:
         from budgeting.models import Budget
         from categories.models import Category
         from currencies.models import WorkspaceCurrency
+        from transactions.models import Tag
 
         ws = membership.workspace
 
@@ -807,6 +808,13 @@ class UserService:
             .order_by('position', 'id')
         ]
 
+        # v3 additive section (no export_version bump): workspace-shared
+        # tags, exported name-referenced like every other section (the
+        # transaction rows below carry tag_names; the importer rebuilds the
+        # M2M links from this section keyed by lower-cased name). Shared
+        # rows: every member's tags, never just the exporting member's.
+        tags = [{'name': tag.name, 'color': tag.color} for tag in Tag.objects.for_workspace(ws.id).order_by('name')]
+
         member_settings_row = UserWorkspaceSettings.objects.for_workspace(ws.id).filter(user=membership.user).first()
 
         return {
@@ -864,6 +872,14 @@ class UserService:
                     'original_account_name': (
                         adjustments[0].account.name if (adjustments := t.generated_adjustments.all()) else None
                     ),
+                    # v3 additive key (no version bump - same contract as
+                    # note): the transaction's tags as sorted names,
+                    # resolved against the tags section on import (ids are
+                    # not portable across instances). Older readers ignore
+                    # the key; the importer .get()s it for pre-tag exports.
+                    # all() reads the prefetch cache ('tags' is in the
+                    # prefetch list below).
+                    'tag_names': sorted(tag.name for tag in t.tags.all()),
                     'items': [
                         {
                             'name': item.name,
@@ -892,7 +908,7 @@ class UserService:
                 # standalone rows would break the round-trip.
                 .filter(source_transaction__isnull=True)
                 .select_related('account', 'currency', 'category__budget', 'original_currency')
-                .prefetch_related('items__category', 'attachments', 'generated_adjustments__account')
+                .prefetch_related('items__category', 'attachments', 'generated_adjustments__account', 'tags')
             ],
             # v3 additive section (no export_version bump): open receipts,
             # metadata plus base64 file. Saved receipts are left out - their
@@ -981,6 +997,10 @@ class UserService:
             # member's own favorites, name-referenced. Older readers ignore
             # the key; the importer .get()s it for pre-favorites exports.
             'favorites': favorites,
+            # v3 additive key (no export_version bump): the workspace's
+            # shared tags, name-referenced like favorites. Older readers
+            # ignore the key; the importer .get()s it for pre-tag exports.
+            'tags': tags,
             # v3 additive key (no export_version bump): the exporting
             # member's own per-workspace view-settings blob, as-is. Unlike
             # bookmark params there is nothing to translate - the blob's
@@ -1044,7 +1064,7 @@ class UserService:
         from budgeting.models import Budget, BudgetCurrency, CategoryBudget, Period
         from categories.models import Category
         from planned_transactions.models import PlannedTransaction, RecurringIntervalKind, RecurringTransaction
-        from transactions.models import Transaction
+        from transactions.models import Tag, Transaction
         from transactions.services import TransactionService
         from transfers.models import Transfer
         from workspaces.services import UserWorkspaceSettingsService
@@ -1074,6 +1094,7 @@ class UserService:
             'imported_recurring_transactions': 0,
             'imported_bookmarks': 0,
             'imported_favorites': 0,
+            'imported_tags': 0,
             'imported_receipts': 0,
         }
         skipped: dict[str, list[str]] = {'workspaces': [], 'errors': []}
@@ -1221,6 +1242,38 @@ class UserService:
                             updated_by=user,
                         )
 
+            # v3 additive section: workspace-shared tags, created BEFORE the
+            # transactions loop so its rows can link through tag_map. Older
+            # v3 files lack the key - the .get() default imports zero tags,
+            # no errors. Rows restore via objects.create - never the tag
+            # service's flows - mirroring the bookmarks/favorites sections.
+            tag_map: dict[str, object] = {}
+            tag_names_seen: set[str] = set()
+            for tag_data in ws_data.get('tags', []):
+                # Malformed guard BEFORE anything that writes: a missing name
+                # would import a useless row (the name column is NOT NULL).
+                name = tag_data.get('name')
+                if not name:
+                    skipped['errors'].append(_('%(name)s: tag missing name') % {'name': original_name})
+                    continue
+                # CI duplicate guard (uniq_tag_name_per_workspace_ci would
+                # IntegrityError inside this atomic block). Seen-set holds
+                # only CREATED names, so a name whose first row failed an
+                # earlier guard stays reusable.
+                if name.lower() in tag_names_seen:
+                    skipped['errors'].append(_('%(name)s: tag duplicate name') % {'name': original_name})
+                    continue
+                tag = Tag.objects.create(
+                    workspace=workspace,
+                    name=name,
+                    color=tag_data.get('color'),
+                    created_by=user,
+                    updated_by=user,
+                )
+                tag_map[name.lower()] = tag
+                tag_names_seen.add(name.lower())
+                counts['imported_tags'] += 1
+
             for tx_data in ws_data.get('transactions', []):
                 account_name = tx_data.get('account_name')
                 # Null/missing account_name = account-less row carrying its own
@@ -1261,6 +1314,19 @@ class UserService:
                     created_by=user,
                     updated_by=user,
                 )
+                # v3 additive key: the transaction's tags as sorted names,
+                # resolved through tag_map (created above). An unknown name
+                # is DROPPED with no error - the row is whole without it
+                # (a tag is a label, not a reference the row needs; only a
+                # hand-edited file can name a tag the export lacks).
+                # Duplicates collapse in .set().
+                tag_names = [
+                    tag_map[name.lower()]
+                    for name in (tx_data.get('tag_names') or [])
+                    if name and name.lower() in tag_map
+                ]
+                if tag_names:
+                    trans.tags.set(tag_names)
                 # Item categories resolve by name within the transaction's
                 # resolved budget only (D5: same budget as the tx category; a
                 # NULL tx category leaves every item NULL-inherit). Resolution

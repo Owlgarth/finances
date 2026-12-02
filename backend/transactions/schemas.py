@@ -2,12 +2,60 @@
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional
+from typing import Annotated, Optional
 
 from django.utils.translation import gettext as _
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
+from core.schemas.common import ColorKey
 from currencies.schemas import CurrencyCode
+
+
+class TagCreate(BaseModel):
+    """Schema for creating a tag (also the full-replace body for updates).
+
+    color is a palette KEY from the shared appearance.json registry, never a
+    hex value; an unknown key is a schema 422.
+    """
+
+    name: str = Field(..., max_length=100)
+    color: ColorKey | None = None
+
+    @field_validator('name')
+    @classmethod
+    def name_not_empty(cls, v):
+        if not v.strip():
+            raise ValueError(_('Name cannot be empty'))
+        return v.strip()
+
+
+class TagUpdate(TagCreate):
+    """Full-replace tag update: every field is an assignment, so an omitted
+    key stores the schema default (None clears the color)."""
+
+
+def _coerce_tag_manager(value):
+    """Accept a tags related manager (from_attributes serialization) or an
+    already-list value; the manager's .all() serves the prefetch cache when
+    one exists."""
+    if hasattr(value, 'all'):
+        return list(value.all())
+    return value
+
+
+# The transaction's tags on the wire: TagOut rows read through the M2M
+# manager, which from_attributes cannot coerce on its own.
+TagListFromManager = Annotated[list['TagOut'], BeforeValidator(_coerce_tag_manager)]
+
+
+class TagOut(BaseModel):
+    """Schema for a stored tag."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    color: str | None
 
 
 class TransactionCreate(BaseModel):
@@ -29,6 +77,10 @@ class TransactionCreate(BaseModel):
 
     note is optional free text (max 2000 chars). This is a full-replace
     schema: an absent or null note stores None, clearing any previous note.
+
+    tags is the transaction's tag-id list (at most 20) - full-replace too:
+    an absent key resolves to the empty list and clears the transaction's
+    tags.
     """
 
     date: date
@@ -43,6 +95,10 @@ class TransactionCreate(BaseModel):
     original_currency_code: Optional[str] = Field(None, pattern=r'^[A-Z]{3,8}$')
     original_account_id: Optional[int] = None
     items: list['TransactionItemIn'] = Field(default_factory=list, max_length=200)
+    # Tag ids (full-replace like every TransactionCreate field: an absent or
+    # empty list clears the transaction's tags). Resolved against the
+    # workspace in the service - an unknown id is a 400, not a 422.
+    tags: list[int] = Field(default_factory=list, max_length=20)
 
     @field_validator('description')
     @classmethod
@@ -115,6 +171,7 @@ class TransactionOut(BaseModel):
     original_currency_code: Optional[str] = None
     source_transaction_id: Optional[int] = None
     original_account_id: Optional[int] = None
+    tags: TagListFromManager = Field(default_factory=list)
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -122,7 +179,7 @@ class TransactionOut(BaseModel):
 class TransactionTotalsItem(BaseModel):
     """Schema for a single totals group."""
 
-    group: str  # "income"/"expense" (when group_by=type) or category name (when group_by=category)
+    group: str  # "income"/"expense" (type), category name (category) or tag name (tag)
     currency: str
     total: Decimal
 
@@ -131,7 +188,7 @@ class TransactionTotalsResponse(BaseModel):
     """Schema for transaction totals response.
 
     The fields are mutually exclusive depending on the group_by value:
-    - group_by='type' or 'category' → only 'totals' is populated
+    - group_by='type', 'category' or 'tag' → only 'totals' is populated
     - group_by='type,category' → only 'by_type' and 'by_category' are populated
     """
 

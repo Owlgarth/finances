@@ -17,7 +17,7 @@ from common.tests.mixins import AuthMixin
 from currencies.services import CurrencyCatalogService
 from favorites.factories import TransactionFavoriteFactory
 from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
-from transactions.factories import TransactionFactory, TransactionItemFactory
+from transactions.factories import TagFactory, TransactionFactory, TransactionItemFactory
 from users.models import UserConsent
 from users.services import UserService
 from workspaces.factories import UserWorkspaceSettingsFactory, WorkspaceMemberFactory
@@ -602,6 +602,44 @@ class FavoriteExportTests(AuthMixin, TestCase):
         self.assertIsNone(salary['budget_name'])
         self.assertIsNone(salary['category_name'])
         self.assertEqual([f['position'] for f in favorites], [0, 1])
+
+
+class TagExportTests(AuthMixin, TestCase):
+    """Tags serialize into the v3 export name-referenced; transactions carry tag_names."""
+
+    def test_export_contains_tags_section_and_transaction_tag_names(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        account = AccountFactory(workspace=self.workspace, name='Main')
+        food = TagFactory(workspace=self.workspace, name='Food', color='blue')
+        travel = TagFactory(workspace=self.workspace, name='Travel')
+        trans = TransactionFactory(
+            account=account,
+            workspace=self.workspace,
+            date=date(2026, 7, 10),
+            description='Tagged expense',
+            amount=Decimal('20.00'),
+            type='expense',
+        )
+        trans.tags.set([travel, food])
+        TransactionFactory(
+            account=account,
+            workspace=self.workspace,
+            date=date(2026, 7, 11),
+            description='Plain expense',
+            amount=Decimal('10.00'),
+            type='expense',
+        )
+
+        data = UserService.export_all_data(self.user)
+        ws = data['workspaces'][0]
+
+        # The tags section lists name and color, in name order.
+        self.assertEqual(ws['tags'], [{'name': 'Food', 'color': 'blue'}, {'name': 'Travel', 'color': None}])
+        # Each transaction row carries the sorted tag names.
+        tagged = next(t for t in ws['transactions'] if t['description'] == 'Tagged expense')
+        self.assertEqual(tagged['tag_names'], ['Food', 'Travel'])
+        plain = next(t for t in ws['transactions'] if t['description'] == 'Plain expense')
+        self.assertEqual(plain['tag_names'], [])
 
 
 class MemberSettingsExportTests(AuthMixin, TestCase):
