@@ -2,13 +2,15 @@
 
 import importlib
 from datetime import date
+from decimal import Decimal
+from unittest import mock
 
 from django.test import TestCase
 
 from budgeting.exceptions import NoPeriodForDateError, PeriodNotEditableError, PeriodOverlapError
 from budgeting.factories import BudgetCurrencyFactory, BudgetFactory, PeriodFactory
 from budgeting.models import Budget, BudgetCurrency, Cadence, Period
-from budgeting.services import PeriodService
+from budgeting.services import CategoryBudgetService, PeriodService
 from categories.factories import CategoryFactory
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
@@ -399,6 +401,48 @@ class TestGetOrCreateForDate(TestCase):
         with self.assertRaises(NoPeriodForDateError):
             PeriodService.get_or_create_for_date(self.user, budget, date(2026, 8, 1))
 
+    def test_gap_months_created_with_plan_and_copy_links(self):
+        """D42: resolving November after August first creates September and October,
+        each copying August's plan (archived categories skipped) and linked to its predecessor."""
+        CurrencyCatalogService.enable(self.user, self.budget.workspace_id, 'PLN')
+        august = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 8, 15))
+        kept = CategoryFactory(budget=self.budget, workspace=self.budget.workspace, name='Groceries')
+        archived = CategoryFactory(budget=self.budget, workspace=self.budget.workspace, name='Gifts', is_archived=True)
+        for category in (kept, archived):
+            CategoryBudgetService.set_amount(
+                self.user, self.budget.workspace_id, self.budget.id, august.id, category.id, 'PLN', Decimal('150.00')
+            )
+        self.assertIsNone(august.plan_copied_from_id)  # first period: no copy source
+
+        november = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 11, 15))
+
+        september = self.budget.periods.get(start_date=date(2026, 9, 1))
+        october = self.budget.periods.get(start_date=date(2026, 10, 1))
+        self.assertEqual((september.end_date, september.name), (date(2026, 9, 30), 'September 2026'))
+        self.assertEqual((october.end_date, october.name), (date(2026, 10, 31), 'October 2026'))
+        self.assertEqual((november.start_date, november.end_date), (date(2026, 11, 1), date(2026, 11, 30)))
+        self.assertEqual(self.budget.periods.count(), 4)
+
+        for period in (september, october, november):
+            amounts = {(cb.category_id, cb.amount) for cb in period.category_budgets.all()}
+            self.assertEqual(amounts, {(kept.id, Decimal('150.00'))})  # archived category skipped
+            # Copied forward, never edited: link set, no edit stamp.
+            self.assertIsNotNone(period.plan_copied_from_id)
+            self.assertIsNone(period.plan_edited_at)
+        self.assertEqual(september.plan_copied_from_id, august.id)
+        self.assertEqual(october.plan_copied_from_id, september.id)
+        self.assertEqual(november.plan_copied_from_id, october.id)
+
+    def test_target_before_first_period_never_backfills(self):
+        """A target predating the budget's first period creates only its own month - never the gap before it."""
+        PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 8, 15))
+
+        june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
+
+        self.assertEqual((june.start_date, june.end_date), (date(2026, 6, 1), date(2026, 6, 30)))
+        self.assertEqual(self.budget.periods.count(), 2)  # no July backfilled between them
+        self.assertIsNone(june.plan_copied_from_id)  # no predecessor existed at creation time
+
 
 class TestPeriodsAPI(AuthMixin, APIClientMixin, TestCase):
     """Period endpoints."""
@@ -487,7 +531,9 @@ class TestPeriodsAPI(AuthMixin, APIClientMixin, TestCase):
 
     def test_delete_auto_created_period_returns_400(self):
         period = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
-        self.delete(f'/api/budgets/{self.budget.id}/periods/{period.id}', **self.auth_headers())
+        with mock.patch('budgeting.services.date') as mock_date:
+            mock_date.today.return_value = date(2026, 7, 20)  # the period has already started
+            self.delete(f'/api/budgets/{self.budget.id}/periods/{period.id}', **self.auth_headers())
         self.assertStatus(400)
 
     def test_update_and_delete_custom_period(self):
@@ -511,6 +557,112 @@ class TestPeriodsAPI(AuthMixin, APIClientMixin, TestCase):
         other_budget = BudgetFactory()
         self.get(f'/api/budgets/{other_budget.id}/periods', **self.auth_headers())
         self.assertStatus(404)
+
+
+class TestPeriodPlanProvenanceAPI(AuthMixin, APIClientMixin, TestCase):
+    """PeriodOut plan provenance (D43): copied-from link and edit stamp on the wire."""
+
+    def setUp(self):
+        super().setUp()
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        self.budget = BudgetFactory(workspace=self.workspace)
+        self.category = CategoryFactory(budget=self.budget, workspace=self.workspace, name='Groceries')
+
+    def _materialize(self, month_date):
+        data = self.get(f'/api/budgets/{self.budget.id}/periods/current?date={month_date}', **self.auth_headers())
+        self.assertStatus(200)
+        return data
+
+    def _set_amount(self, period_id: int, amount: str) -> None:
+        self.put(
+            f'/api/budgets/{self.budget.id}/periods/{period_id}/category-budgets',
+            {'category_id': self.category.id, 'currency_code': 'PLN', 'amount': amount},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+
+    def _periods_by_start(self):
+        listing = self.get(f'/api/budgets/{self.budget.id}/periods', **self.auth_headers())
+        self.assertStatus(200)
+        return {p['start_date']: p for p in listing}
+
+    def test_copied_period_carries_link_until_first_edit(self):
+        self._set_amount(self._materialize('2026-07-15')['id'], '1500.00')
+        august = self._materialize('2026-08-15')
+
+        periods = self._periods_by_start()
+        self.assertEqual(periods['2026-08-01']['plan_copied_from_id'], periods['2026-07-01']['id'])
+        self.assertEqual(periods['2026-08-01']['plan_copied_from_name'], 'July 2026')
+        self.assertIsNone(periods['2026-08-01']['plan_edited_at'])  # copied, never edited
+        self.assertIsNone(periods['2026-07-01']['plan_copied_from_id'])
+        self.assertIsNotNone(periods['2026-07-01']['plan_edited_at'])  # July was edited
+
+        # The first edit of August breaks the link and stamps the time.
+        self._set_amount(august['id'], '2000.00')
+        periods = self._periods_by_start()
+        self.assertIsNone(periods['2026-08-01']['plan_copied_from_id'])
+        self.assertIsNone(periods['2026-08-01']['plan_copied_from_name'])
+        self.assertIsNotNone(periods['2026-08-01']['plan_edited_at'])
+
+
+class TestNextPeriodAPI(AuthMixin, APIClientMixin, TestCase):
+    """GET /api/budgets/{id}/periods/next: preview without creating."""
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace)
+
+    def test_previews_next_month_without_creating_it(self):
+        PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 8, 15))
+        data = self.get(f'/api/budgets/{self.budget.id}/periods/next', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(
+            (data['start_date'], data['end_date'], data['name']),
+            ('2026-09-01', '2026-09-30', 'September 2026'),
+        )
+        self.assertEqual(Period.objects.filter(budget=self.budget).count(), 1)
+
+    def test_start_clamps_after_a_shortened_newest_period(self):
+        PeriodFactory(
+            budget=self.budget,
+            name='Half August',
+            start_date=date(2026, 8, 1),
+            end_date=date(2026, 8, 15),
+            is_custom=False,
+        )
+        data = self.get(f'/api/budgets/{self.budget.id}/periods/next', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual((data['start_date'], data['end_date']), ('2026-08-16', '2026-08-31'))
+
+    def test_no_periods_returns_404(self):
+        self.get(f'/api/budgets/{self.budget.id}/periods/next', **self.auth_headers())
+        self.assertStatus(404)
+
+    def test_custom_cadence_returns_400(self):
+        custom = BudgetFactory(workspace=self.workspace, cadence=Cadence.CUSTOM)
+        PeriodFactory(
+            budget=custom, name='Trip', start_date=date(2026, 7, 10), end_date=date(2026, 7, 20), is_custom=True
+        )
+        self.get(f'/api/budgets/{custom.id}/periods/next', **self.auth_headers())
+        self.assertStatus(400)
+
+    def test_other_workspace_budget_returns_404(self):
+        other = BudgetFactory()
+        self.get(f'/api/budgets/{other.id}/periods/next', **self.auth_headers())
+        self.assertStatus(404)
+
+
+class TestNextPeriodRolePermissions(AuthMixin, APIClientMixin, TestCase):
+    """Reads are any role, like current-period."""
+
+    user_role = 'member'
+
+    def test_member_can_view_next_period(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        PeriodFactory(budget=budget, name='July 2026', start_date=date(2026, 7, 1), end_date=date(2026, 7, 31))
+        data = self.get(f'/api/budgets/{budget.id}/periods/next', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['name'], 'August 2026')
 
 
 class TestCustomPeriodServiceRules(TestCase):
@@ -558,9 +710,21 @@ class TestCustomPeriodServiceRules(TestCase):
             )
 
     def test_delete_non_custom_raises(self):
+        """An automatic period that has already started cannot be deleted."""
         period = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
-        with self.assertRaises(PeriodNotEditableError):
+        with mock.patch('budgeting.services.date') as mock_date:
+            mock_date.today.return_value = date(2026, 7, 2)  # the period started yesterday (July 1)
+            with self.assertRaises(PeriodNotEditableError):
+                PeriodService.delete(self.workspace.id, self.budget.id, period.id)
+        self.assertTrue(Period.objects.filter(id=period.id).exists())
+
+    def test_delete_future_auto_period_succeeds(self):
+        """An automatic period that has not started yet can be deleted."""
+        period = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
+        with mock.patch('budgeting.services.date') as mock_date:
+            mock_date.today.return_value = date(2026, 6, 30)  # the period starts tomorrow (July 1)
             PeriodService.delete(self.workspace.id, self.budget.id, period.id)
+        self.assertFalse(Period.objects.filter(id=period.id).exists())
 
 
 class TestDefaultGeneralBudget(TestCase):

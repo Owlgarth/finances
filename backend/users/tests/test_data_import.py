@@ -15,7 +15,7 @@ from accounts.factories import AccountFactory
 from accounts.models import Account
 from bookmarks.factories import BookmarkFactory
 from bookmarks.models import Bookmark
-from budgeting.factories import BudgetFactory
+from budgeting.factories import BudgetFactory, PeriodFactory
 from budgeting.models import Budget, BudgetCurrency, CategoryBudget, Period
 from budgeting.services import PeriodService
 from categories.factories import CategoryFactory
@@ -428,6 +428,95 @@ class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
         self.assertFalse(Account.objects.filter(workspace=ws, name='Broken Account').exists())
         self.assertEqual(CategoryBudget.objects.filter(workspace=ws).count(), 1)
         self.assertTrue(Transaction.objects.filter(workspace=ws, description='Salary').exists())
+
+
+class V3PeriodPlanCopyImportTests(AuthMixin, TestCase):
+    """plan_copied_from_start round-trip; pre-link files import null (no version bump).
+
+    Same additive contract as the note field: older readers ignore the key,
+    newer readers handle its absence via .get().
+    """
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _imported_workspace(self):
+        """The one workspace the import created besides AuthMixin's."""
+        return Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+
+    def _copied_period_workspace(self):
+        """A budget whose August period carries a copy link to July plus one planned row."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        budget = BudgetFactory(workspace=self.workspace, name='Household')
+        category = CategoryFactory(budget=budget, workspace=self.workspace, name='Groceries')
+        july = PeriodFactory(budget=budget, name='July 2026', start_date=date(2026, 7, 1), end_date=date(2026, 7, 31))
+        august = PeriodFactory(
+            budget=budget, name='August 2026', start_date=date(2026, 8, 1), end_date=date(2026, 8, 31)
+        )
+        august.plan_copied_from = july
+        august.save(update_fields=['plan_copied_from'])
+        CategoryBudget.objects.create(
+            workspace=self.workspace,
+            period=august,
+            category=category,
+            currency=CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN'),
+            amount=Decimal('1500.00'),
+        )
+        return budget
+
+    def test_plan_copy_link_round_trips(self):
+        self._copied_period_workspace()
+
+        export = UserService.export_all_data(self.user)
+        exported_periods = export['workspaces'][0]['budgets'][0]['periods']
+        august_export = next(p for p in exported_periods if p['start_date'] == '2026-08-01')
+        self.assertEqual(august_export['plan_copied_from_start'], '2026-07-01')
+        self.assertIsNone(
+            next(p for p in exported_periods if p['start_date'] == '2026-07-01')['plan_copied_from_start']
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        imported_budget = Budget.objects.get(workspace=self._imported_workspace(), name='Household')
+        august = imported_budget.periods.get(start_date=date(2026, 8, 1))
+        july = imported_budget.periods.get(start_date=date(2026, 7, 1))
+        # The link resolves to the RECREATED July, not the export's ids.
+        self.assertEqual(august.plan_copied_from_id, july.id)
+        self.assertIsNone(july.plan_copied_from_id)
+
+    def test_export_without_copy_key_imports_null(self):
+        """A pre-change export (no plan_copied_from_start keys) imports cleanly; links land null."""
+        self._copied_period_workspace()
+
+        export = UserService.export_all_data(self.user)
+        for budget in export['workspaces'][0]['budgets']:
+            for period in budget['periods']:
+                period.pop('plan_copied_from_start', None)
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        for period in Period.objects.filter(workspace=self._imported_workspace()):
+            self.assertIsNone(period.plan_copied_from_id)
+
+    def test_unresolvable_copy_start_imports_null_without_skip(self):
+        """A dangling start date degrades to a null link - no skip entry, no rollback."""
+        self._copied_period_workspace()
+
+        export = UserService.export_all_data(self.user)
+        for budget in export['workspaces'][0]['budgets']:
+            for period in budget['periods']:
+                if period.get('plan_copied_from_start') == '2026-07-01':
+                    period['plan_copied_from_start'] = '2020-01-01'  # no such period
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        august = Period.objects.get(workspace=self._imported_workspace(), start_date=date(2026, 8, 1))
+        self.assertIsNone(august.plan_copied_from_id)
 
 
 class V3TransactionNoteImportTests(AuthMixin, TestCase):

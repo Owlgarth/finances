@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from django.db import IntegrityError
 from django.db import transaction as db_transaction
 from django.db.models import Prefetch
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from budgeting.exceptions import (
@@ -195,29 +196,12 @@ class PeriodService:
         raise NoPeriodForDateError()
 
     @staticmethod
-    def get_or_create_for_date(user, budget: Budget, target_date: date) -> Period:
-        """Return the period of `budget` covering `target_date`, materializing it lazily.
+    def _clamp_range(budget: Budget, start: date, end: date, target_date: date) -> tuple[date, date]:
+        """Clamp a freshly derived range against neighbouring periods so ranges stay disjoint.
 
-        The single entry point for period resolution (transactions, reports,
-        "current period" in the UI). Concurrency-safe via the unique
-        (budget, start_date) constraint.
-
-        Any existing period covering target_date wins, and a freshly derived
-        range is clamped against neighbouring periods — cadence changes apply
-        forward only, and periods must never overlap (overlap would double-count
-        actuals in reports, which aggregate by date range).
+        target_date itself is covered by no period (checked by the caller), so
+        the clamped range always still contains it.
         """
-        period = budget.periods.filter(start_date__lte=target_date, end_date__gte=target_date).first()
-        if period:
-            return period
-        if budget.cadence == Cadence.CUSTOM:
-            raise NoPeriodForDateError()
-
-        start, end, name = PeriodService.compute_range(budget, target_date)
-
-        # Clamp against periods left over from an earlier cadence so ranges stay
-        # disjoint. target_date itself is covered by no period (checked above),
-        # so the clamped range always still contains it.
         previous_end = (
             budget.periods.filter(start_date__lte=end, end_date__lt=target_date)
             .order_by('-end_date')
@@ -234,23 +218,75 @@ class PeriodService:
         )
         if next_start is not None:
             end = next_start - timedelta(days=1)
+        return start, end
+
+    @staticmethod
+    def _create_derived_period(budget: Budget, user, target_date: date) -> Period:
+        """Compute, clamp and create the derived period covering target_date.
+
+        The single constructor for derived (non-custom) periods: clamp math,
+        plan copy and the plan_copied_from stamp stay together so the D42
+        gap-fill loop and the target creation cannot drift. Runs inside the
+        caller's atomic block.
+        """
+        start, end, name = PeriodService.compute_range(budget, target_date)
+        start, end = PeriodService._clamp_range(budget, start, end, target_date)
+        period = Period.objects.create(
+            budget=budget,
+            workspace_id=budget.workspace_id,
+            name=name,
+            start_date=start,
+            end_date=end,
+            is_custom=False,
+            created_by=user,
+            updated_by=user,
+        )
+        PeriodService.copy_forward(period)
+        return period
+
+    @staticmethod
+    def get_or_create_for_date(user, budget: Budget, target_date: date) -> Period:
+        """Return the period of `budget` covering `target_date`, materializing it lazily.
+
+        The single entry point for period resolution (transactions, reports,
+        "current period" in the UI). Concurrency-safe via the unique
+        (budget, start_date) constraint.
+
+        Any existing period covering target_date wins, and a freshly derived
+        range is clamped against neighbouring periods - cadence changes apply
+        forward only, and periods must never overlap (overlap would
+        double-count actuals in reports, which aggregate by date range).
+
+        When the derived range starts more than a day after the newest
+        existing period's end (D42), every skipped period in between is
+        created first, each copying its predecessor's plan forward. Periods
+        are never created before the budget's first one: a target predating
+        it skips the gap fill and only the clamp math applies.
+        """
+        period = budget.periods.filter(start_date__lte=target_date, end_date__gte=target_date).first()
+        if period:
+            return period
+        if budget.cadence == Cadence.CUSTOM:
+            raise NoPeriodForDateError()
+
+        start, _, _ = PeriodService.compute_range(budget, target_date)
+        newest_end = budget.periods.order_by('-end_date').values_list('end_date', flat=True).first()
 
         try:
             with db_transaction.atomic():
-                period = Period.objects.create(
-                    budget=budget,
-                    workspace_id=budget.workspace_id,
-                    name=name,
-                    start_date=start,
-                    end_date=end,
-                    is_custom=False,
-                    created_by=user,
-                    updated_by=user,
-                )
-                PeriodService.copy_forward(period)
-                return period
+                if newest_end is not None and start > newest_end + timedelta(days=1):
+                    # D42: fill the gap between the newest existing period and
+                    # the derived range, one cadence window at a time, each
+                    # period copying its predecessor's plan.
+                    walk = newest_end + timedelta(days=1)
+                    while walk < start:
+                        gap = PeriodService._create_derived_period(budget, user, walk)
+                        walk = gap.end_date + timedelta(days=1)
+                return PeriodService._create_derived_period(budget, user, target_date)
         except IntegrityError:
             # A concurrent request created it first; the unique constraint guarantees one row.
+            # The gap-fill rows roll back with this request's block; the winner
+            # created the same rows, so the re-fetch sees a consistent budget.
             return budget.periods.get(start_date=start)
 
     @staticmethod
@@ -258,11 +294,14 @@ class PeriodService:
         """Pre-fill a freshly created period's plan from the budget's most recent earlier period.
 
         Copies CategoryBudget rows (same category/currency/amount) except those
-        of archived categories. Runs inside the period-creation transaction.
+        of archived categories, and stamps plan_copied_from with that source
+        period (D43: the visible "copied from" link, cleared by the first plan
+        edit). Runs inside the period-creation transaction.
         """
         previous = period.budget.periods.filter(start_date__lt=period.start_date).order_by('-start_date').first()
-        if not previous:
-            return
+        if previous:
+            period.plan_copied_from = previous
+            period.save(update_fields=['plan_copied_from'])
 
         CategoryBudget.objects.bulk_create(
             [
@@ -278,13 +317,32 @@ class PeriodService:
                 for cb in previous.category_budgets.select_related('category').all()
                 if not cb.category.is_archived
             ]
+            if previous
+            else []
         )
 
     @staticmethod
+    def next_range(budget: Budget) -> tuple[date, date, str]:
+        """Compute the next derived period (newest end + 1) without creating it.
+
+        Same clamp math get_or_create_for_date applies, so the preview is
+        exactly the range the next resolution would materialize. Raises
+        PeriodNotFoundError when the budget has no periods yet and
+        NoPeriodForDateError for CUSTOM cadence.
+        """
+        newest_end = budget.periods.order_by('-end_date').values_list('end_date', flat=True).first()
+        if newest_end is None:
+            raise PeriodNotFoundError()
+        walk = newest_end + timedelta(days=1)
+        start, end, name = PeriodService.compute_range(budget, walk)
+        start, end = PeriodService._clamp_range(budget, start, end, walk)
+        return start, end, name
+
+    @staticmethod
     def list(workspace_id: int, budget_id: int) -> list[Period]:
-        """List all periods of a budget, newest first."""
+        """List all periods of a budget, newest first (copy link preloaded for PeriodOut)."""
         budget = BudgetService.get(budget_id, workspace_id)
-        return list(budget.periods.all())
+        return list(budget.periods.select_related('plan_copied_from').all())
 
     @staticmethod
     def _get_period(workspace_id: int, budget_id: int, period_id: int) -> Period:
@@ -300,6 +358,18 @@ class PeriodService:
             overlapping = overlapping.exclude(id=exclude_id)
         if overlapping.exists():
             raise PeriodOverlapError()
+
+    @staticmethod
+    def _mark_plan_edited(period: Period) -> None:
+        """Stamp a plan mutation on the period (D43).
+
+        Every plan mutation clears plan_copied_from (the "copied, never
+        edited" provenance breaks) and records plan_edited_at. Runs inside
+        the caller's atomic block.
+        """
+        period.plan_copied_from = None
+        period.plan_edited_at = timezone.now()
+        period.save(update_fields=['plan_copied_from', 'plan_edited_at'])
 
     @staticmethod
     @db_transaction.atomic
@@ -344,9 +414,14 @@ class PeriodService:
     @staticmethod
     @db_transaction.atomic
     def delete(workspace_id: int, budget_id: int, period_id: int) -> None:
-        """Delete a custom period. Auto-created periods cannot be deleted."""
+        """Delete a custom period, or an automatic period that has not started yet.
+
+        An automatic period whose start date is after today can be deleted
+        (an unwanted pre-materialized future month); once it has started it
+        holds live plan and actuals and can no longer be.
+        """
         period = PeriodService._get_period(workspace_id, budget_id, period_id)
-        if not period.is_custom:
+        if not period.is_custom and period.start_date <= date.today():
             raise PeriodNotEditableError()
         period.delete()
 
@@ -393,6 +468,8 @@ class CategoryBudgetService:
         if category_budget.created_by is None:
             category_budget.created_by = user
             category_budget.save(update_fields=['created_by'])
+        # The plan changed: break the copy provenance and stamp the edit (D43).
+        PeriodService._mark_plan_edited(period)
         return category_budget
 
     @staticmethod
@@ -404,3 +481,5 @@ class CategoryBudgetService:
         if not category_budget:
             raise CategoryBudgetNotFoundError()
         category_budget.delete()
+        # The plan changed: break the copy provenance and stamp the edit (D43).
+        PeriodService._mark_plan_edited(period)

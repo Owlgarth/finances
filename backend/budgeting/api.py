@@ -14,6 +14,7 @@ from budgeting.schemas import (
     CategoryBudgetSet,
     PeriodCreate,
     PeriodOut,
+    PeriodRangeOut,
     PeriodUpdate,
 )
 from budgeting.services import BudgetService, CategoryBudgetService, PeriodService
@@ -116,6 +117,19 @@ def get_current_period(request: HttpRequest, budget_id: int, date_: date | None 
     budget = BudgetService.get(budget_id, workspace_id)
     target_date = date_ or date.today()
     return PeriodService.get_or_create_for_date(request.auth, budget, target_date)
+
+
+# Flat '/periods/next' registered before the parameterized /{period_id} routes,
+# like '/periods/current' above.
+@router.get(
+    '/{budget_id}/periods/next', response={200: PeriodRangeOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
+def get_next_period(request: HttpRequest, budget_id: int):
+    """Preview the next auto-created period (newest end + 1, same clamp) without creating it."""
+    workspace_id = request.auth.current_workspace_id
+    budget = BudgetService.get(budget_id, workspace_id)
+    start, end, name = PeriodService.next_range(budget)
+    return PeriodRangeOut(start_date=start, end_date=end, name=name)
 
 
 @router.get('/{budget_id}/periods', response={200: list[PeriodOut], 404: DetailOut}, auth=WorkspaceJWTAuth())

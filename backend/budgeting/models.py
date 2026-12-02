@@ -67,6 +67,11 @@ class Period(WorkspaceScopedModel):
     """A time slice of a budget. Auto-created lazily per cadence; is_custom for manual ranges."""
 
     budget = models.ForeignKey(Budget, on_delete=models.CASCADE, related_name='periods')
+    # Plan provenance (D43): set by copy_forward when the period's plan was
+    # copied from its predecessor, cleared and stamped with plan_edited_at by
+    # the first plan edit. plan_copied_from non-null = "copied, never edited".
+    plan_copied_from = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, related_name='plan_copies')
+    plan_edited_at = models.DateTimeField(null=True)
     name = models.CharField(max_length=100)
     start_date = models.DateField()
     end_date = models.DateField()

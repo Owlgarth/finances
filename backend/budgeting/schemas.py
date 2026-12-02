@@ -129,6 +129,31 @@ class PeriodOut(BaseModel):
     start_date: date
     end_date: date
     is_custom: bool
+    # Plan provenance (D43): the copy link's source period id/name and the
+    # last plan-edit timestamp. A non-null link with a null stamp reads as
+    # "copied forward, never edited"; any plan edit clears the link and
+    # stamps the time. The name resolves through the FK like
+    # CategoryBudgetOut's currency_code.
+    plan_copied_from_id: int | None
+    plan_copied_from_name: str | None = Field(
+        None, validation_alias=AliasChoices('plan_copied_from_name', 'plan_copied_from')
+    )
+    plan_edited_at: datetime | None
+
+    @field_validator('plan_copied_from_name', mode='before')
+    @classmethod
+    def extract_period_name(cls, value: Any) -> Any:
+        if hasattr(value, 'name'):
+            return value.name
+        return value
+
+
+class PeriodRangeOut(BaseModel):
+    """Schema for a derived period range preview (nothing persisted)."""
+
+    start_date: date
+    end_date: date
+    name: str
 
 
 class CategoryBudgetSet(BaseModel):
