@@ -55,6 +55,19 @@ class DataExportTests(AuthMixin, TestCase):
         workspace_names = [ws['workspace_name'] for ws in data['workspaces']]
         self.assertIn(self.workspace.name, workspace_names)
 
+    def test_export_contains_workspace_icon_and_color(self):
+        """The workspace dict carries the appearance keys beside workspace_name."""
+        self.workspace.icon = 'wallet'
+        self.workspace.color = 'blue'
+        self.workspace.save(update_fields=['icon', 'color'])
+
+        response = self.client.get('/api/users/me/export', **self.auth_headers())
+        data = json.loads(response.content)
+
+        entry = next(ws for ws in data['workspaces'] if ws['workspace_name'] == self.workspace.name)
+        self.assertEqual(entry['icon'], 'wallet')
+        self.assertEqual(entry['color'], 'blue')
+
     def test_export_contains_consent_records(self):
         """Export should include all consent records."""
         UserConsent.objects.create(user=self.user, consent_type='terms_of_service', version='1.0')

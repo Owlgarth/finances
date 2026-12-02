@@ -34,6 +34,12 @@ class Workspace(models.Model):
     default_budget = models.ForeignKey(
         'budgeting.Budget', on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
     )
+    # Appearance keys from the shared registry (backend/common/appearance.json):
+    # icon is a Lucide icon KEY, color a palette swatch KEY - both nullable =
+    # no appearance set. Validated at the schema layer (IconKey/ColorKey),
+    # stored verbatim here.
+    icon = models.CharField(max_length=50, null=True, blank=True)
+    color = models.CharField(max_length=20, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 

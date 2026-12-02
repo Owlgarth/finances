@@ -35,6 +35,7 @@ from workspaces.exceptions import (
 )
 from workspaces.models import Role, UserWorkspaceSettings, Workspace, WorkspaceMember
 from workspaces.schemas import (
+    HomeSectionKey,
     PlannedOrdering,
     PlannedStatus,
     PlannedView,
@@ -63,6 +64,8 @@ class WorkspaceService:
         currency_code: str = 'PLN',
         create_demo: bool = False,
         currency_codes: list[str] | None = None,
+        icon: str | None = None,
+        color: str | None = None,
     ) -> Workspace:
         """
         Creates a workspace with full initial setup:
@@ -75,13 +78,15 @@ class WorkspaceService:
           + starter categories + current period
         - Opt-in sample data when ``create_demo`` is True
         - Sets user.current_workspace to the new workspace
+        - ``icon``/``color`` are registry appearance keys (schema-validated)
+          stored verbatim on the row; null = no appearance set
 
         An unknown code inside an explicit ``currency_codes`` list raises
         UnknownCurrencyError (explicit choices are respected strictly). An
         unknown DEFAULT extra is skipped silently: defaults are a convenience,
         never a precondition for workspace creation.
         """
-        workspace = Workspace.objects.create(name=name, owner=user)
+        workspace = Workspace.objects.create(name=name, owner=user, icon=icon, color=color)
         WorkspaceMember.objects.create(workspace=workspace, user=user, role=Role.OWNER)
 
         # Explicit list wins and is used verbatim (deduped, first = primary).
@@ -175,17 +180,29 @@ class WorkspaceService:
     @staticmethod
     @db_transaction.atomic
     def update(workspace_id: int, data, user_role: str) -> WorkspaceOut:
-        """Update the workspace name. Caller is responsible for role authorization.
+        """Update the workspace name and/or appearance (icon, color).
 
-        ``user_role`` is the validated role of the acting user, threaded through
-        so the response can include ``user_role`` without re-querying.
+        Caller is responsible for role authorization. ``user_role`` is the
+        validated role of the acting user, threaded through so the response
+        can include ``user_role`` without re-querying. An absent key is
+        untouched (name's partial-update semantics extended to the two
+        appearance keys); only present keys join the save's update_fields.
         """
         workspace = Workspace.objects.filter(id=workspace_id).first()
         if not workspace:
             raise WorkspaceNotFoundError()
+        update_fields = []
         if data.name is not None:
             workspace.name = data.name
-            workspace.save(update_fields=['name'])
+            update_fields.append('name')
+        if data.icon is not None:
+            workspace.icon = data.icon
+            update_fields.append('icon')
+        if data.color is not None:
+            workspace.color = data.color
+            update_fields.append('color')
+        if update_fields:
+            workspace.save(update_fields=update_fields)
         return WorkspaceService._to_response(workspace, user_role)
 
     @staticmethod
@@ -728,6 +745,23 @@ class WorkspaceMemberService:
         )
 
 
+def _v1_to_v2(blob: dict) -> dict:
+    """Upgrade a v1 member-settings blob to v2: add the home layout facet
+    with no stored preference.
+
+    Pure module-level function (the _UPGRADE_STEPS contract): no DB access,
+    never mutates the input - returns a shallow copy with the facet added
+    only when absent (a defensive setdefault: v1 blobs cannot carry it).
+    A non-dict stored value passes through unchanged: the pipeline runs
+    before the garbage-tolerant normalizer, which degrades it on read.
+    """
+    if not isinstance(blob, dict):
+        return blob
+    upgraded = dict(blob)
+    upgraded.setdefault('home', {'sections': None})
+    return upgraded
+
+
 class UserWorkspaceSettingsService:
     """Personal per-(user, workspace) page-defaults blob; no role gate.
 
@@ -739,18 +773,23 @@ class UserWorkspaceSettingsService:
     upgrades persist only through update().
     """
 
-    CURRENT_VERSION = 1
+    CURRENT_VERSION = 2
 
     # Upgrade pipeline: _UPGRADE_STEPS[source - 1] upgrades a blob from
-    # `source` to `source + 1 (pure functions, no DB access). v1 is the
-    # greenfield schema, so the table is empty and every stored version
-    # passes through unchanged - the hook is the seam a future v2 appends
-    # its step to, tested as a passthrough now.
-    _UPGRADE_STEPS: tuple[Callable[[dict], dict], ...] = ()
+    # `source` to `source + 1` (pure functions, no DB access). v1 is the
+    # greenfield schema; _v1_to_v2 adds the home layout facet, so an
+    # older blob reads as the default layout. A future v3 appends its
+    # step to the end of this tuple.
+    _UPGRADE_STEPS: tuple[Callable[[dict], dict], ...] = (_v1_to_v2,)
 
     # Read-side allowlists derived from the schema Literals (get_args) so
     # the garbage filter and the PATCH 422 gates cannot drift apart.
     _TYPE_VALUES = frozenset(get_args(TransactionsTypeValue))
+
+    # Home layout allowlist AND default order, from the schema Literal's
+    # declaration order (get_args preserves it): the garbage filter, the
+    # PATCH 422 gate and the missing-section merge all read this one tuple.
+    _HOME_SECTION_ORDER: tuple[str, ...] = get_args(HomeSectionKey)
 
     # Facet table per page: frozenset = allowed scalar literals,
     # None = the list-typed facet (transactions.type, see _types_or_none).
@@ -779,6 +818,7 @@ class UserWorkspaceSettingsService:
             'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
             'transactions': {'range': None, 'type': None, 'ordering': None},
             'transfers': {'range': None},
+            'home': {'sections': None},
         }
 
     @staticmethod
@@ -808,13 +848,60 @@ class UserWorkspaceSettingsService:
         return known or None
 
     @staticmethod
+    def _home_or_none(value: object) -> dict:
+        """home facet from a stored blob: the user's known sections in
+        stored order, then every default section MISSING from the list
+        merged in at its default place - each after its nearest
+        default-order predecessor already present in the list, or at the
+        front when none of its default predecessors is, so a section
+        added later appears where the default puts it. Unknown keys and
+        wrong shapes drop, the first occurrence of a key wins, a missing
+        ``visible`` reads True.
+
+        Absent/null/not-a-list/no-known-entry degrades to
+        ``sections: None`` (no preference - the Dashboard falls back to
+        its built-in order client-side, so any degraded facet behaves
+        exactly like a fresh no-preference row).
+        """
+        service = UserWorkspaceSettingsService
+        if not isinstance(value, dict):
+            return {'sections': None}
+        raw_sections = value.get('sections')
+        if not isinstance(raw_sections, list):
+            return {'sections': None}
+        order = service._HOME_SECTION_ORDER
+        seen: dict[str, dict] = {}
+        for entry in raw_sections:
+            if not isinstance(entry, dict):
+                continue
+            key = entry.get('key')
+            if key not in order or key in seen:
+                continue
+            seen[key] = {'key': key, 'visible': bool(entry.get('visible', True))}
+        if not seen:
+            return {'sections': None}
+        sections = list(seen.values())
+        for default_key in order:
+            if default_key in seen:
+                continue
+            positions = {section['key']: idx for idx, section in enumerate(sections)}
+            insert_at = 0
+            for predecessor in reversed(order[: order.index(default_key)]):
+                if predecessor in positions:
+                    insert_at = positions[predecessor] + 1
+                    break
+            sections.insert(insert_at, {'key': default_key, 'visible': True})
+        return {'sections': sections}
+
+    @staticmethod
     def _normalize_settings(blob: object) -> dict:
         """Garbage-tolerant view of a stored blob: unknown top-level and
         page keys dropped, unknown or wrong-typed facet values -> None,
-        the type list filtered + deduped. Returns the full three-page
-        shape even for a wholly absent or non-dict blob (all facets None -
-        null resolves to the page built-in client-side, so any degraded
-        facet behaves exactly like a fresh no-preference row).
+        the type list filtered + deduped, the home layout normalized via
+        _home_or_none. Returns the full shape (three pages plus the home
+        layout) even for a wholly absent or non-dict blob (all facets
+        None - null resolves to the page built-in client-side, so any
+        degraded facet behaves exactly like a fresh no-preference row).
         """
         blob = blob if isinstance(blob, dict) else {}
         service = UserWorkspaceSettingsService
@@ -830,6 +917,7 @@ class UserWorkspaceSettingsService:
                 else:
                     normalized_page[facet] = service._value_or_none(value, allowed)
             normalized[page] = normalized_page
+        normalized['home'] = service._home_or_none(blob.get('home'))
         return normalized
 
     @staticmethod
@@ -838,7 +926,7 @@ class UserWorkspaceSettingsService:
 
         A version below 1 (fabricated row - the version >= 1 check
         constraint normally forbids it) floors to the oldest known version
-        and walks the whole (currently empty) chain; a version above
+        and walks the whole chain; a version above
         CURRENT_VERSION (blob written by a newer server before a
         rollback - legal per the constraint) reads what it can, since the
         facet normalizer is version-blind, and is REPORTED as
@@ -846,9 +934,10 @@ class UserWorkspaceSettingsService:
         never on read.
         """
         version = max(version, 1)
-        for step in UserWorkspaceSettingsService._UPGRADE_STEPS[version - 1 :]:
+        steps = UserWorkspaceSettingsService._UPGRADE_STEPS[version - 1 :]
+        for step in steps:
             blob = step(blob)
-        return blob, min(version, UserWorkspaceSettingsService.CURRENT_VERSION)
+        return blob, min(version + len(steps), UserWorkspaceSettingsService.CURRENT_VERSION)
 
     @staticmethod
     def _get_or_create(user, workspace_id: int) -> UserWorkspaceSettings:

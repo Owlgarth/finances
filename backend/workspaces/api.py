@@ -112,6 +112,8 @@ def create_workspace_endpoint(request: HttpRequest, data: WorkspaceCreate):
         currency_code=data.currency_code,
         create_demo=False,
         currency_codes=data.currency_codes,
+        icon=data.icon,
+        color=data.color,
     )
     return Status(201, WorkspaceService._to_response(workspace, Role.OWNER))
 

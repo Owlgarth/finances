@@ -2202,7 +2202,9 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         # exclude the AuthMixin workspace instead of matching the new name.
         imported_ws = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
         row = UserWorkspaceSettings.objects.get(workspace=imported_ws, user=self.user)
-        self.assertEqual(row.settings, blob)
+        # The import stores the NORMALIZED blob: the raw stored v1 blob
+        # gains the home facet on restore (the read shape it now serves as).
+        self.assertEqual(row.settings, {**blob, 'home': {'sections': None}})
         self.assertEqual(row.version, UserWorkspaceSettingsService.CURRENT_VERSION)
         self.assertEqual(row.created_by, self.user)
 
@@ -2238,6 +2240,7 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
                 'planned': {'status': None, 'range': 'year', 'view': 'recurring', 'ordering': 'name'},
                 'transactions': {'range': None, 'type': None, 'ordering': None},
                 'transfers': {'range': None},
+                'home': {'sections': None},
             },
         )
 
@@ -2252,6 +2255,50 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         self.assertEqual(result['skipped']['errors'], [])
         ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
         self.assertEqual(UserWorkspaceSettings.objects.filter(workspace=ws).count(), 0)
+
+
+class V3WorkspaceAppearanceImportTests(AuthMixin, TestCase):
+    """Workspace icon/color round trip; pre-appearance v3 files import None.
+
+    The import path restores the keys AS GIVEN without re-validating
+    through the schemas (the bookmarks/appearance precedent).
+    """
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def test_workspace_icon_and_color_round_trip(self):
+        self.workspace.icon = 'wallet'
+        self.workspace.color = 'blue'
+        self.workspace.save(update_fields=['icon', 'color'])
+
+        export = UserService.export_all_data(self.user)
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        # Workspace ambiguity (skill rule): the imported copy is renamed
+        # (conflict_strategy='rename'), so exclude the source workspace.
+        imported_ws = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+        self.assertEqual(imported_ws.icon, 'wallet')
+        self.assertEqual(imported_ws.color, 'blue')
+
+    def test_older_v3_file_imports_null_workspace_appearance(self):
+        """A v3 file without the icon/color keys imports None for both."""
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertIsNone(ws.icon)
+        self.assertIsNone(ws.color)
 
 
 class V3AppearanceImportTests(AuthMixin, TestCase):

@@ -56,6 +56,19 @@ class TestWorkspaceServiceCreateWorkspace(TestCase):
         self.assertIsNotNone(membership)
         self.assertEqual(membership.role, 'owner')
 
+    def test_create_workspace_sets_icon_and_color(self):
+        """Appearance keys default to None; explicit registry keys land on the row."""
+        user = UserFactory()
+        plain = WorkspaceService.create_workspace(user=user, name='Plain', create_demo=False)
+        self.assertIsNone(plain.icon)
+        self.assertIsNone(plain.color)
+
+        styled = WorkspaceService.create_workspace(
+            user=user, name='Styled', icon='home', color='violet', create_demo=False
+        )
+        self.assertEqual(styled.icon, 'home')
+        self.assertEqual(styled.color, 'violet')
+
     def test_creates_default_currency_trio(self):
         user = UserFactory()
         workspace = WorkspaceService.create_workspace(user=user, name='Test Workspace', create_demo=False)

@@ -12,10 +12,11 @@ from workspaces.services import UserWorkspaceSettingsService
 # The pinned fresh shape: every facet null (no preference - architect
 # correction 2026-10-27; NOT a 'month' pre-fill on planned.range).
 FRESH_SHAPE = {
-    'version': 1,
+    'version': 2,
     'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
     'transactions': {'range': None, 'type': None, 'ordering': None},
     'transfers': {'range': None},
+    'home': {'sections': None},
 }
 
 
@@ -42,7 +43,7 @@ class TestGet(TestCase):
 
         self.assertEqual(result, FRESH_SHAPE)
         row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
-        self.assertEqual(row.version, 1)
+        self.assertEqual(row.version, 2)
         # Version lives in the column, never inside the stored blob.
         self.assertNotIn('version', row.settings)
         self.assertIsNone(row.settings['planned']['range'])
@@ -130,8 +131,8 @@ class TestUpdatePageReplace(TestCase):
             user, workspace.id, UserWorkspaceSettingsUpdate(planned={'view': 'recurring'})
         )
 
-        self.assertEqual(set(result), {'version', 'planned', 'transactions', 'transfers'})
-        self.assertEqual(result['version'], 1)
+        self.assertEqual(set(result), {'version', 'planned', 'transactions', 'transfers', 'home'})
+        self.assertEqual(result['version'], 2)
 
     def test_update_sets_updated_by(self):
         user = UserFactory()
@@ -149,15 +150,15 @@ class TestUpdatePageReplace(TestCase):
     def test_update_on_newer_version_row_writes_back(self):
         user = UserFactory()
         workspace = WorkspaceFactory()
-        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=2)
+        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=3)
 
         result = UserWorkspaceSettingsService.update(
             user, workspace.id, UserWorkspaceSettingsUpdate(transfers={'range': 'year'})
         )
 
-        self.assertEqual(result['version'], 1)
+        self.assertEqual(result['version'], 2)
         row.refresh_from_db()
-        self.assertEqual(row.version, 1)
+        self.assertEqual(row.version, 2)
         self.assertEqual(row.settings['transfers'], {'range': 'year'})
 
 
@@ -226,7 +227,7 @@ class TestGarbageDegradationOnRead(TestCase):
 
         result = UserWorkspaceSettingsService.get(user, workspace.id)
 
-        self.assertEqual(set(result), {'version', 'planned', 'transactions', 'transfers'})
+        self.assertEqual(set(result), {'version', 'planned', 'transactions', 'transfers', 'home'})
 
     def test_unknown_facet_key_dropped(self):
         user = UserFactory()
@@ -274,10 +275,11 @@ class TestGarbageDegradationOnRead(TestCase):
         self.assertEqual(
             result,
             {
-                'version': 1,
+                'version': 2,
                 'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
                 'transactions': {'range': None, 'type': None, 'ordering': None},
                 'transfers': {'range': None},
+                'home': {'sections': None},
             },
         )
 
@@ -295,35 +297,160 @@ class TestGarbageDegradationOnRead(TestCase):
         self.assertEqual(result['transactions']['type'], ['income', 'expense'])
 
 
+class TestHomeFacet(TestCase):
+    """home layout facet: read normalization, the v1 -> v2 upgrade, PATCH semantics."""
+
+    def test_normalize_blob_without_home_yields_null_sections(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'planned': {'status': 'done'}})
+        self.assertEqual(result['home'], {'sections': None})
+
+    def test_normalize_null_sections_stays_null(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'sections': None}})
+        self.assertIsNone(result['home']['sections'])
+
+    def test_normalize_non_list_sections_degrades_to_null(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'sections': 'garbage'}})
+        self.assertIsNone(result['home']['sections'])
+
+    def test_normalize_stored_list_merges_missing_defaults_at_their_default_place(self):
+        # The hand-worked merge rule: default order accounts, budget,
+        # upcoming, recent; the stored list keeps recent (hidden) and
+        # budget; the missing `accounts` has no stored predecessor so it
+        # goes to the front; the missing `upcoming` goes after `budget`,
+        # its nearest stored predecessor; a missing `visible` reads True.
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {'home': {'sections': [{'key': 'recent', 'visible': False}, {'key': 'budget'}]}}
+        )
+        self.assertEqual(
+            result['home']['sections'],
+            [
+                {'key': 'accounts', 'visible': True},
+                {'key': 'recent', 'visible': False},
+                {'key': 'budget', 'visible': True},
+                {'key': 'upcoming', 'visible': True},
+            ],
+        )
+
+    def test_normalize_unknown_key_only_yields_null(self):
+        # No known entry survives -> no ordering information -> no preference.
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'sections': [{'key': 'cashflow'}]}})
+        self.assertIsNone(result['home']['sections'])
+
+    def test_normalize_duplicate_key_keeps_first_entry(self):
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {'home': {'sections': [{'key': 'budget', 'visible': False}, {'key': 'budget', 'visible': True}]}}
+        )
+        self.assertEqual(
+            result['home']['sections'],
+            [
+                {'key': 'accounts', 'visible': True},
+                {'key': 'budget', 'visible': False},
+                {'key': 'upcoming', 'visible': True},
+                {'key': 'recent', 'visible': True},
+            ],
+        )
+
+    def test_get_on_v1_row_reads_default_layout_without_writeback(self):
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+        row = _make_row(user, workspace, settings={'planned': {'status': 'done'}}, version=1)
+
+        result = UserWorkspaceSettingsService.get(user, workspace.id)
+
+        self.assertEqual(result['version'], 2)
+        self.assertIsNone(result['home']['sections'])
+        row.refresh_from_db()
+        self.assertEqual(row.version, 1)
+        self.assertNotIn('home', row.settings)
+
+    def test_update_stores_layout_and_bumps_version(self):
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+        row = _make_row(user, workspace, settings={}, version=1)
+        sections = [{'key': key, 'visible': key != 'recent'} for key in ('accounts', 'budget', 'upcoming', 'recent')]
+
+        result = UserWorkspaceSettingsService.update(
+            user, workspace.id, UserWorkspaceSettingsUpdate(home={'sections': sections})
+        )
+
+        self.assertEqual(result['home']['sections'], sections)
+        row.refresh_from_db()
+        self.assertEqual(row.version, 2)
+        self.assertEqual(row.settings['home'], {'sections': sections})
+
+    def test_patch_other_page_leaves_home_untouched(self):
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+        sections = [{'key': key, 'visible': True} for key in ('accounts', 'budget', 'upcoming', 'recent')]
+        UserWorkspaceSettingsService.update(
+            user, workspace.id, UserWorkspaceSettingsUpdate(home={'sections': sections})
+        )
+
+        UserWorkspaceSettingsService.update(user, workspace.id, UserWorkspaceSettingsUpdate(planned={'status': 'done'}))
+
+        row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
+        self.assertEqual(row.settings['home'], {'sections': sections})
+
+    def test_patch_empty_sections_stores_null(self):
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+
+        result = UserWorkspaceSettingsService.update(
+            user, workspace.id, UserWorkspaceSettingsUpdate(home={'sections': []})
+        )
+
+        self.assertIsNone(result['home']['sections'])
+        row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
+        self.assertEqual(row.settings['home'], {'sections': None})
+
+    def test_update_schema_rejects_unknown_section_key(self):
+        # The write-side Literal: an unknown key in a PATCH is a client bug
+        # and must 422 - the read side degrades garbage, the write side
+        # rejects it (the transactions.type split).
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'sections': [{'key': 'cashflow', 'visible': True}]})
+
+    def test_update_schema_rejects_non_bool_visible(self):
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'sections': [{'key': 'recent', 'visible': 'maybe'}]})
+
+
 class TestVersionUpgradePipeline(TestCase):
-    """The (empty) v1 pipeline hook: passthrough, floor, clamp, write-back."""
+    """The v1 -> v2 pipeline: home facet added, floor, clamp, write-back."""
 
-    def test_upgrade_v1_is_identity(self):
+    def test_upgrade_v1_adds_home_and_reports_v2(self):
         blob = {'planned': {'status': 'done'}}
-        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 1), (blob, 1))
+        upgraded, version = UserWorkspaceSettingsService._upgrade(blob, 1)
+        self.assertEqual(upgraded, {'planned': {'status': 'done'}, 'home': {'sections': None}})
+        self.assertEqual(version, 2)
 
-    def test_upgrade_v0_floors_and_passes_through(self):
+    def test_upgrade_v2_blob_passes_through(self):
+        blob = {'planned': {'status': 'done'}, 'home': {'sections': [{'key': 'recent', 'visible': False}]}}
+        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 2), (blob, 2))
+
+    def test_upgrade_v0_floors_and_walks_the_chain(self):
         # A v0 row cannot exist (check constraint); the floor is exercised
-        # as a direct unit call - the documented way to test the hook
-        # while v1 is greenfield.
+        # as a direct unit call - the documented way to test the hook.
         blob = {'planned': {'status': 'done'}}
-        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 0), (blob, 1))
+        upgraded, version = UserWorkspaceSettingsService._upgrade(blob, 0)
+        self.assertEqual(upgraded, {'planned': {'status': 'done'}, 'home': {'sections': None}})
+        self.assertEqual(version, 2)
 
     def test_upgrade_future_version_clamps_report(self):
         blob = {'transfers': {'range': 'week'}}
-        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 99), (blob, 1))
+        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 99), (blob, 2))
 
     def test_get_on_newer_version_row_reports_current_without_writeback(self):
         user = UserFactory()
         workspace = WorkspaceFactory()
-        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=2)
+        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=3)
 
         result = UserWorkspaceSettingsService.get(user, workspace.id)
 
-        self.assertEqual(result['version'], 1)
+        self.assertEqual(result['version'], 2)
         self.assertEqual(result['transfers'], {'range': 'week'})
         row.refresh_from_db()
-        self.assertEqual(row.version, 2)
+        self.assertEqual(row.version, 3)
 
 
 class TestIsolation(TestCase):

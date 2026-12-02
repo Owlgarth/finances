@@ -12,10 +12,11 @@ from workspaces.models import UserWorkspaceSettings
 # 2026-10-27): every facet null = "no preference" (the page falls back
 # to its built-in).
 FRESH_SHAPE = {
-    'version': 1,
+    'version': 2,
     'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
     'transactions': {'range': None, 'type': None, 'ordering': None},
     'transfers': {'range': None},
+    'home': {'sections': None},
 }
 
 
@@ -64,7 +65,12 @@ class TestGetMemberSettings(MemberSettingsAPITestCase):
         self.get('/api/workspaces/member-settings', **self.auth_headers())
         self.assertStatus(200)
         row = UserWorkspaceSettings.objects.for_workspace(self.workspace.id).get(user=self.user)
-        self.assertEqual(row.version, 1)
+        self.assertEqual(row.version, 2)
+
+    def test_get_carries_home_with_null_sections_on_fresh_row(self):
+        data = self.get('/api/workspaces/member-settings', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['home'], {'sections': None})
 
     def test_get_twice_leaves_one_row(self):
         self.get('/api/workspaces/member-settings', **self.auth_headers())
@@ -131,6 +137,49 @@ class TestPatchMemberSettings(MemberSettingsAPITestCase):
         data = self.patch('/api/workspaces/member-settings', {}, **self.auth_headers())
         self.assertStatus(200)
         self.assertEqual(data, FRESH_SHAPE)
+
+    def test_patch_home_echoes_sections(self):
+        sections = [
+            {'key': 'recent', 'visible': False},
+            {'key': 'accounts', 'visible': True},
+            {'key': 'budget', 'visible': True},
+            {'key': 'upcoming', 'visible': True},
+        ]
+        data = self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'sections': sections}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['home'], {'sections': sections})
+
+    def test_patch_home_empty_sections_stores_null(self):
+        data = self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'sections': []}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['home'], {'sections': None})
+
+    def test_patch_home_unknown_section_key_returns_422(self):
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'sections': [{'key': 'nope', 'visible': True}]}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+        # The 422 fires at body parsing - the service (and its get_or_create) never ran.
+        self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
+
+    def test_patch_home_non_bool_visible_returns_422(self):
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'sections': [{'key': 'recent', 'visible': 'maybe'}]}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+        self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
 
 
 class TestMemberSettingsViewerRoleAPI(MemberSettingsAPITestCase):

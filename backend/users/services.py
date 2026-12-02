@@ -820,6 +820,11 @@ class UserService:
         return {
             'workspace_id': ws.id,
             'workspace_name': ws.name,
+            # Appearance keys ride beside the name (v3 additive keys, no
+            # export_version bump); `or None` normalizes a blank string to
+            # null for cleaner JSON (the nullable-string export idiom).
+            'icon': ws.icon or None,
+            'color': ws.color or None,
             'role': membership.role,
             'joined_at': membership.created_at.isoformat(),
             'enabled_currencies': [
@@ -1116,7 +1121,14 @@ class UserService:
                     renamed[original_name] = new_name
                     original_name = new_name
 
-            workspace = Workspace.objects.create(name=original_name, owner=user)
+            # .get() defaults: an older v3 file predating the icon/color
+            # keys imports None for both (the additive-key import idiom).
+            workspace = Workspace.objects.create(
+                name=original_name,
+                owner=user,
+                icon=ws_data.get('icon'),
+                color=ws_data.get('color'),
+            )
             WorkspaceMember.objects.create(workspace=workspace, user=user, role=Role.OWNER)
             counts['imported_workspaces'] += 1
 
