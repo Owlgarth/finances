@@ -39,12 +39,12 @@ frontend/
 │   │   ├── modals/budgets/   # PeriodFormModal (custom-period add/edit), ManageCategoriesModal
 │   │   ├── modals/bookmarks/ # BookmarkFormModal (create/edit bookmarks)
 │   │   ├── profile/          # Settings/profile sections
-│   │   └── settings/         # WorkspaceDefaultsSection (workspace panel "Default views" - per-page view defaults)
+│   │   └── settings/         # WorkspaceDefaultsSection (Settings "Lists" section - the per-workspace per-page view defaults)
 │   ├── contexts/
 │   │   ├── AuthContext.tsx          # Authentication + consent state
 │   │   ├── WorkspaceContext.tsx     # Current workspace and role
 │   │   ├── UserPreferencesContext.tsx
-│   │   └── ThemeContext.tsx         # Light/dark theme
+│   │   └── ThemeContext.tsx         # Theme mode (system/light/dark)
 │   ├── hooks/
 │   │   ├── useDomain.ts             # useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, useExtractionConfig, useTransaction (single-transaction detail query on the shared `['transactions','detail',id]` entry), useRecurringTransaction / usePlannedTransaction (the rule and planned-item detail queries on `['recurring','detail',id]` / `['planned','detail',id]`; the planned one polls while a paid item still waits for its transaction link)
 │   │   ├── useAttachments.ts        # Attachment list/upload/delete + cached-blob view/download (per transaction)
@@ -137,7 +137,7 @@ routes, auth/legal routes and a 404 catch-all. Every page opens with the shared
 | `/new` | NewTransactionPage | Full-page create flow for transactions and transfers (FormPage shell; the URL seeds `?type=`, `?account=`, `?copy=` (transaction copy) and `?copy_transfer=` (transfer repeat - pair + description prefilled, amounts and date cleared), read once at mount): a three-segment type control (Expense / Income / Transfer) with the amount and date rows shared across types - switching type keeps both - then description combobox (a suggestion pick prefills the untouched category/budget/account fields from its last-used values and offers the last amount as a tap-to-fill "Last: X" hint), account + category, Budget row (multi-budget workspaces) and one "More details" disclosure (note, items, other-currency, balance-adjustment switch) in the G5.1 field order; scan-receipt header action (the shared `ScanReceiptButton`, shown while extraction is configured and never in transfer mode: the photo is stored first and read in the background, and the page moves to the receipt at `/receipts/:id`, or to `/receipts` when several files were picked; the `?scan=1` app-shortcut deep link focuses it once usable, silently degrading when it never becomes usable); unsaved scalar values draft to localStorage per user + workspace (24-hour expiry; the key waits for the workspace so the first seeding pass consumes the restore) and reappear with a notice + Discard - dormant under `?copy=`/`?copy_transfer=`, line items never drafted, and logout or a workspace switch clears them; sticky footer with "Save and add another" + "Save transaction" ("Save transfer" in transfer mode); closing with unsaved changes asks to confirm; viewers are redirected to `/` |
 | `/members` | WorkspaceMembersPage | Member management |
 | `/bookmarks` | BookmarksPage | Manage personal bookmarks: chevron reorder, sidebar-visibility switch, archive (with restore), edit, delete; the header's cap select sets how many entries render in the sidebar/account menu sheet (3/5/8/All); no sidebar slot - entry via the Manage row of the sidebar bookmarks section or the account menu sheet's; creation happens on the source pages (budget detail header, Transactions/Planned filter surfaces - the phone sheet or the 640+ toolbar); the budget detail header's button edits the matching non-archived bookmark (viewed budget+currency) when one exists, offering create otherwise |
-| `/settings` | ProfilePage | Profile, preferences, data export/import; muted app-version line below the card (shown on every tab, from `VITE_APP_VERSION`) |
+| `/settings` | ProfilePage | The settings hub as six URL sections (`?section=profile\|security\|preferences\|lists\|data\|danger`; no param shows Profile on the 640px+ side list and the phone's section list; an unknown key falls back the same way): Profile (name, email), Security (password + 2FA), Preferences (language, theme, number format, first day of week, font, density, plus the browser-local "This device" rows), Lists (the per-workspace view defaults), Data (export, import, legacy import) and Danger zone (reset, delete). Every preference is an autosaving `EditableField` row - no Save button; a choice saves on pick, a "Saved" line confirms under the row once the cache serves the new value. Phones open one section at a time under a back arrow (each list row carries a one-line summary); the muted app-version line sits below the content and is hidden while a phone shows a single section (from `VITE_APP_VERSION`) |
 | `*` | NotFoundPage | 404 catch-all for unknown paths |
 
 ## Components
@@ -187,9 +187,9 @@ the mobile account menu sheet, each closing itself first so the modal is the onl
 overlay; a tap applies the switch immediately, then a fire-and-forget
 preferences PATCH persists it when authenticated), `WorkspaceSettingsPanel`
 (workspace rename/delete modal hosting the admin-gated
-`CurrenciesSettingsSection` and the personal `WorkspaceDefaultsSection`
-("Default views" - the member's per-workspace page defaults, every role);
-opened from the workspace selector's gear and the account menu sheet),
+`CurrenciesSettingsSection`; opened from the workspace selector's gear and the
+account menu sheet - the personal per-workspace page defaults it used to host
+moved to Settings > Lists as `WorkspaceDefaultsSection`),
 and `CreateWorkspaceForm` (mount-per-use create-workspace
 modal - name + ordered currency multi-select via `CurrencySetField` in compact
 mode - opened as a modal from all three call sites: the no-workspace message,
@@ -578,17 +578,17 @@ interface WorkspaceContextType {
 
 ### ThemeContext
 
-Manages light/dark theme. Mounted at the top of the provider tree (inside `<BrowserRouter>`, wrapping `<AuthProvider>`) so all routes are themed.
+Manages the theme mode. Mounted inside `<AuthProvider>` (beside `LanguageProvider`, so it can read auth state; its own `['user-preferences']` query drives it), wrapping every route so all pages are themed. The stored mode wins whenever the query has data: it applies on each CHANGE (a Settings or account-menu switch updates the page without a reload), latched by mode and cleared on sign-out so the next sign-in applies that user's mode.
 
 ```typescript
 interface ThemeContextType {
-  isDark: boolean;
-  toggleTheme: () => void;
-  setDark: (dark: boolean) => void;
+  theme: ThemeMode;   // the stored mode: 'system' | 'light' | 'dark'
+  isDark: boolean;    // the theme actually painted ('system' resolved)
+  setTheme: (theme: ThemeMode) => void;  // apply locally; the caller persists
 }
 ```
 
-The choice is persisted to `localStorage` under `owlgarth_theme` (`'light'` | `'dark'` | `null`). `null` (no stored value) means the light theme - the OS `prefers-color-scheme` is ignored; once the user toggles, the stored choice wins. An inline script in `index.html` sets the `.dark` class on `<html>` before React hydration to prevent a flash of the wrong theme (the same script also syncs `<html lang>` from the stored UI language pre-paint).
+`system` follows `matchMedia('(prefers-color-scheme: dark)')` through a change listener. The context is the single writer of the effective theme - it toggles the `.dark` class and syncs the `theme-color` metas together, and stores the EFFECTIVE theme (`'light'` | `'dark'`) under `owlgarth_theme` as the first-paint hint. An inline script in `index.html` reads that key and sets the `.dark` class on `<html>` before React hydration to prevent a flash of the wrong theme (the same script also syncs `<html lang>` from the stored UI language pre-paint); no stored hint means light, which is what a signed-out visitor sees. Pre-login the hint applies; the PATCH that persists a mode belongs to the control (the account-menu `ThemeToggleRow`, the Settings rows), never the context.
 
 ### LanguageContext
 

@@ -1,6 +1,6 @@
 ---
 name: data-deletion-gdpr
-description: Model relationship map, deletion ordering (SET_NULL orphans, PROTECT chains), GDPR delete/export rules, import versioning, and the legal document workflow for Owlgarth Finances. Use when adding or removing models, changing FKs or on_delete, touching delete_account/export_all_data/import_all_data, or editing the privacy policy or terms.
+description: Model relationship map, deletion ordering (SET_NULL orphans, PROTECT chains), GDPR delete/export rules, import versioning, and the legal document workflow for Owlgarth Finances. Use when adding or removing models or stored or exported fields, changing FKs or on_delete, touching delete_account/export_all_data/import_all_data, or editing the privacy policy or terms.
 ---
 
 # Data Deletion & GDPR Rules

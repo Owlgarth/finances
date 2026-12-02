@@ -289,7 +289,7 @@ frontend/src/
 │   ├── AuthContext.tsx         # Auth state + consent status
 │   ├── WorkspaceContext.tsx    # Current workspace + role
 │   ├── UserPreferencesContext.tsx
-│   └── ThemeContext.tsx        # Light/dark
+│   └── ThemeContext.tsx        # Theme mode (system/light/dark)
 ├── hooks/
 │   ├── useDomain.ts            # useAccounts, useBudgets, useEnabledCurrencies,
 │   │                          #   useMultiCurrency, useExtractionConfig,
