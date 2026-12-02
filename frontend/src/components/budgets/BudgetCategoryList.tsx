@@ -62,6 +62,12 @@ interface BudgetCategoryListProps {
    *  draft with. */
   scheduledOffers: Record<string, string>
   rowErrors: Record<string, string>
+  /** Enter/Escape on a draft input: save runs through the page's savePlan
+   *  guards (invalid-draft toast, changed rows only, in-flight save);
+   *  cancel mirrors the footer Cancel (a dirty draft asks first). The page
+   *  owns both behaviors - the card only forwards the keys. */
+  onSavePlan: () => void
+  onCancelEdit: () => void
   /** Elapsed share of the viewed period (elapsedShare in utils/budgetPace),
    *  or null when the period does not contain today: the cards' bars then
    *  carry no tick and no pace word. */
@@ -116,6 +122,8 @@ export default function BudgetCategoryList({
   onDraftChange,
   scheduledOffers,
   rowErrors,
+  onSavePlan,
+  onCancelEdit,
   paceElapsed,
 }: BudgetCategoryListProps) {
   const { t } = useTranslation('budgets')
@@ -231,6 +239,17 @@ export default function BudgetCategoryList({
                               inputMode="decimal"
                               value={draft}
                               onChange={(e) => onDraftChange(cellKey, e.target.value)}
+                              onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                                // Enter saves, Escape cancels - the same
+                                // keys as the desktop ledger's draft input.
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  onSavePlan()
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault()
+                                  onCancelEdit()
+                                }
+                              }}
                               className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                             />
                             {scheduledOffers[cellKey] && (

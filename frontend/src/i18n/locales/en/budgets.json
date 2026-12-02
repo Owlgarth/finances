@@ -18,8 +18,12 @@
     "addPeriodAria": "Add period to {{name}}",
     "edit": "Edit",
     "editBudgetAria": "Edit budget {{name}}",
+    "archive": "Archive",
+    "archiveAria": "Archive budget {{name}}",
     "unarchive": "Unarchive",
     "unarchiveAria": "Unarchive budget {{name}}",
+    "makeMain": "Make main",
+    "makeMainAria": "Make {{name}} the main budget",
     "delete": "Delete",
     "deleteBudgetAria": "Delete budget {{name}}"
   },
@@ -63,6 +67,10 @@
   "deleteFailed": "Failed to delete budget",
   "unarchived": "Budget unarchived",
   "unarchiveFailed": "Failed to unarchive budget",
+  "archived": "Budget archived",
+  "archiveFailed": "Failed to archive budget",
+  "makeMainFailed": "Failed to set the main budget",
+  "mainChip": "Main",
   "detail": {
     "previousPeriod": "Previous period",
     "nextPeriod": "Next period",
@@ -221,6 +229,7 @@
     "moveDown": "Move down",
     "moveUpAria": "Move {{name}} up",
     "moveDownAria": "Move {{name}} down",
+    "moreActionsAria": "More actions for {{name}}",
     "deleteDialog": {
       "title": "Delete category",
       "countingMessage": "Delete \u201c{{name}}\u201d? Counting transactions... This cannot be undone.",

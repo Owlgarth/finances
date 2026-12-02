@@ -769,6 +769,10 @@ export default function BudgetDetailPage() {
   // close their inputs, failed rows keep their draft and gain the server
   // error inline, and exactly one toast carries the failed count.
   const savePlan = async () => {
+    // Enter in a draft input reaches this like the footer button does;
+    // the keyboard path carries no disabled state, so guard the same
+    // re-entry the button's disabled prop prevents.
+    if (isSavingPlan) return
     if (hasInvalidDraft) return toast.error(tCommon('validation.amountInvalid'))
     setIsSavingPlan(true)
     const failed: { key: string; message: string }[] = []
@@ -1302,6 +1306,19 @@ export default function BudgetDetailPage() {
                             inputMode="decimal"
                             value={draft}
                             onChange={(e) => onDraftChange(cellKey, e.target.value)}
+                            onKeyDown={(e) => {
+                              // Enter saves through savePlan's own guards
+                              // (invalid-draft toast, changed rows only,
+                              // in-flight save); Escape cancels - a dirty
+                              // draft asks before being discarded.
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                void savePlan()
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault()
+                                cancelEdit()
+                              }
+                            }}
                             className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                           />
                           {scheduledOffers[cellKey] && (
@@ -1431,6 +1448,8 @@ export default function BudgetDetailPage() {
             scheduledOffers={scheduledOffers}
             rowErrors={rowErrors}
             paceElapsed={paceElapsed}
+            onSavePlan={savePlan}
+            onCancelEdit={cancelEdit}
           />
           {rows.length === 0 && (
             <div className="border border-border rounded-sm bg-surface px-4 py-6 text-center text-sm text-text-muted">

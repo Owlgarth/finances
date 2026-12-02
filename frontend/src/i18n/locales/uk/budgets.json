@@ -20,8 +20,12 @@
     "addPeriodAria": "Додати період до {{name}}",
     "edit": "Редагувати",
     "editBudgetAria": "Редагувати бюджет {{name}}",
+    "archive": "Архівувати",
+    "archiveAria": "Архівувати бюджет {{name}}",
     "unarchive": "Розархівувати",
     "unarchiveAria": "Розархівувати бюджет {{name}}",
+    "makeMain": "Зробити основним",
+    "makeMainAria": "Зробити {{name}} основним бюджетом",
     "delete": "Видалити",
     "deleteBudgetAria": "Видалити бюджет {{name}}"
   },
@@ -65,6 +69,10 @@
   "deleteFailed": "Не вдалося видалити бюджет",
   "unarchived": "Бюджет розархівовано",
   "unarchiveFailed": "Не вдалося розархівувати бюджет",
+  "archived": "Бюджет архівовано",
+  "archiveFailed": "Не вдалося архівувати бюджет",
+  "makeMainFailed": "Не вдалося призначити основний бюджет",
+  "mainChip": "Основний",
   "detail": {
     "previousPeriod": "Попередній період",
     "nextPeriod": "Наступний період",
@@ -233,6 +241,7 @@
     "moveDown": "Вниз",
     "moveUpAria": "Перемістити {{name}} вгору",
     "moveDownAria": "Перемістити {{name}} вниз",
+    "moreActionsAria": "Інші дії: {{name}}",
     "deleteDialog": {
       "title": "Видалити категорію",
       "countingMessage": "Видалити «{{name}}»? Підраховуємо транзакції... Цю дію неможливо скасувати.",

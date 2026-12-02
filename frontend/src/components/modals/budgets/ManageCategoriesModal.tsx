@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { AlertCircle, Archive, ChevronDown, ChevronUp, Merge, Pencil, Trash2 } from 'lucide-react'
+import { AlertCircle, Archive, ChevronDown, ChevronUp, Merge, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, transactionsApi } from '../../../api/client'
 import type { Category } from '../../../types'
@@ -10,7 +10,8 @@ import { getApiErrorMessage } from '../../../utils/errors'
 import { tappableProps } from '../../../utils/tappable'
 import Modal from '../../common/Modal'
 import Select from '../../common/Select'
-import ActionSheet from '../../common/ActionSheet'
+import ActionSheet, { type ActionSheetAction } from '../../common/ActionSheet'
+import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../../common/OverflowMenu'
 import ConfirmDialog from '../../common/ConfirmDialog'
 import ArchivedBadge from '../../common/ArchivedBadge'
 import IconColorPicker, { recordGlyph } from '../../common/IconColorPicker'
@@ -70,7 +71,9 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
   })
   const deleteCount = countData?.total
 
-  // Touch replacement for the hover-revealed row actions.
+  // Touch action sheet: the row's action list opens from the row tap or
+  // the row's own trigger button (fine pointers get the anchored
+  // OverflowMenu popover instead).
   const [rowAction, setRowAction] = useState<Category | null>(null)
 
   // Rename flow: the row's category. The opener seeds the draft with the
@@ -226,7 +229,7 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
     <div
       key={category.id}
       {...(isTouch ? tappableProps(() => setRowAction(category)) : {})}
-      className={`group flex items-center justify-between gap-2 px-3 ${controlHeightClass} ${
+      className={`flex items-center justify-between gap-2 px-3 ${controlHeightClass} ${
         isTouch ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
       }`}
     >
@@ -270,58 +273,63 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
         {category.is_archived && (
           <ArchivedBadge />
         )}
-        {/* Hover actions are pointer-fine only - row tap opens the sheet on
-            touch (invisible opacity-0 buttons would still intercept taps). */}
-        {!isTouch && (
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button
-              type="button"
-              onClick={() => openRename(category)}
-              title={t('manageCategories.rename')}
-              aria-label={t('manageCategories.renameAria', { name: category.name })}
-              className="text-text-muted hover:text-text p-1"
-            >
-              <Pencil size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => archiveMutation.mutate({ id: category.id, archived: !category.is_archived })}
-              title={category.is_archived ? t('manageCategories.unarchive') : t('manageCategories.archive')}
-              aria-label={category.is_archived ? t('manageCategories.unarchiveAria', { name: category.name }) : t('manageCategories.archiveAria', { name: category.name })}
-              className="text-text-muted hover:text-text p-1"
-            >
-              <Archive size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => openMerge(category)}
-              title={t('manageCategories.mergeInto')}
-              aria-label={t('manageCategories.mergeAria', { name: category.name })}
-              className="text-text-muted hover:text-text p-1"
-            >
-              <Merge size={14} />
-            </button>
-            {category.is_archived && (
-              <button
-                type="button"
-                onClick={() => setDeleting(category)}
-                title={t('manageCategories.delete')}
-                aria-label={t('manageCategories.deleteAria', { name: category.name })}
-                className="text-text-muted hover:text-negative p-1"
-              >
-                <Trash2 size={14} />
-              </button>
-            )}
-          </div>
+        {/* One visible actions trigger per row - Archive and Merge live in
+            the menu/sheet, never behind a hover reveal. Fine pointers open
+            the anchored OverflowMenu; touch opens the row's ActionSheet
+            (the whole row is tappable there too). The click seam keeps the
+            trigger press from doubling into the tappable row handler. */}
+        {isTouch ? (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setRowAction(category) }}
+            aria-label={t('manageCategories.moreActionsAria', { name: category.name })}
+            className={OVERFLOW_TRIGGER_CLASS}
+          >
+            <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+        ) : (
+          <OverflowMenu label={t('manageCategories.moreActionsAria', { name: category.name })} actions={rowActions(category)} />
         )}
       </span>
     </div>
   )
 
-  // Move-at-ends state for the sheet's move entries (the row chevrons read
-  // their map index directly). Archived rows have no order, so the moves
-  // are absent for them outright.
-  const activeIndex = rowAction && !rowAction.is_archived ? active.findIndex((c) => c.id === rowAction.id) : -1
+  // Move-at-ends state for any row's action list (the visible chevrons
+  // read their map index directly). Archived rows have no order, so the
+  // moves are absent for them outright.
+  const activeIndexOf = (category: Category) => active.findIndex((c) => c.id === category.id)
+
+  // One actions array per row feeds both surfaces: the fine-pointer
+  // OverflowMenu and the touch ActionSheet. Both close before running (an
+  // action can safely open a modal or confirm dialog).
+  const rowActions = (category: Category): ActionSheetAction[] => [
+    ...(category.is_archived
+      ? []
+      : [
+          {
+            label: t('manageCategories.moveUp'),
+            icon: ChevronUp,
+            disabled: activeIndexOf(category) === 0,
+            onSelect: () => move(category, 'up'),
+          },
+          {
+            label: t('manageCategories.moveDown'),
+            icon: ChevronDown,
+            disabled: activeIndexOf(category) === active.length - 1,
+            onSelect: () => move(category, 'down'),
+          },
+        ]),
+    { label: t('manageCategories.rename'), icon: Pencil, onSelect: () => openRename(category) },
+    {
+      label: category.is_archived ? t('manageCategories.unarchive') : t('manageCategories.archive'),
+      icon: Archive,
+      onSelect: () => archiveMutation.mutate({ id: category.id, archived: !category.is_archived }),
+    },
+    { label: t('manageCategories.mergeInto'), icon: Merge, onSelect: () => openMerge(category) },
+    ...(category.is_archived
+      ? [{ label: t('manageCategories.delete'), icon: Trash2, destructive: true, onSelect: () => setDeleting(category) }]
+      : []),
+  ]
 
   return (
     <>
@@ -457,24 +465,7 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
         open={!!rowAction}
         onClose={() => setRowAction(null)}
         title={rowAction?.name}
-        actions={rowAction ? [
-          ...(rowAction.is_archived
-            ? []
-            : [
-                { label: t('manageCategories.moveUp'), icon: ChevronUp, disabled: activeIndex === 0, onSelect: () => move(rowAction, 'up') },
-                { label: t('manageCategories.moveDown'), icon: ChevronDown, disabled: activeIndex === active.length - 1, onSelect: () => move(rowAction, 'down') },
-              ]),
-          { label: t('manageCategories.rename'), icon: Pencil, onSelect: () => openRename(rowAction) },
-          {
-            label: rowAction.is_archived ? t('manageCategories.unarchive') : t('manageCategories.archive'),
-            icon: Archive,
-            onSelect: () => archiveMutation.mutate({ id: rowAction.id, archived: !rowAction.is_archived }),
-          },
-          { label: t('manageCategories.mergeInto'), icon: Merge, onSelect: () => openMerge(rowAction) },
-          ...(rowAction.is_archived
-            ? [{ label: t('manageCategories.delete'), icon: Trash2, destructive: true, onSelect: () => setDeleting(rowAction) }]
-            : []),
-        ] : []}
+        actions={rowAction ? rowActions(rowAction) : []}
       />
     </>
   )

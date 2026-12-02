@@ -1,22 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, CalendarRange, Pencil, Plus, PieChart, Trash2 } from 'lucide-react'
+import { Archive, CalendarRange, Pencil, Plus, PieChart, Star, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import Modal from '../components/common/Modal'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import ArchivedBadge from '../components/common/ArchivedBadge'
+import UndoToast from '../components/common/UndoToast'
 import PeriodFormModal from '../components/modals/budgets/PeriodFormModal'
 import CurrencySetField from '../components/currencies/CurrencySetField'
 import WorkspaceSettingsPanel from '../components/layout/WorkspaceSettingsPanel'
 import PageHeader from '../components/layout/PageHeader'
-import { budgetsApi } from '../api/client'
+import { budgetsApi, workspacesApi } from '../api/client'
 import type { Budget, Cadence } from '../types'
 import IconColorPicker, { recordGlyph } from '../components/common/IconColorPicker'
 import { useBudgets, useEnabledCurrencies } from '../hooks/useDomain'
 import { useIsTouch } from '../hooks/useBreakpoint'
 import { usePermissions } from '../hooks/usePermissions'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { formatPeriodName } from '../utils/format'
 import { todayIsoDate, toIsoDate } from '../utils/dates'
@@ -59,6 +61,7 @@ function formatCardCurrencyCodes(codes: string[]): string {
 function CreateBudgetModal({ open, onClose, onManageCurrencies }: { open: boolean; onClose: () => void; onManageCurrencies?: () => void }) {
   const { t } = useTranslation('budgets')
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   // No autofocus on touch — don't yank the keyboard up over a fresh modal.
   const isTouch = useIsTouch()
   const [name, setName] = useState('')
@@ -144,10 +147,15 @@ function CreateBudgetModal({ open, onClose, onManageCurrencies }: { open: boolea
       }
       return budget
     },
-    onSuccess: () => {
+    onSuccess: (budget) => {
       queryClient.invalidateQueries({ queryKey: ['budgets'] })
       toast.success(t('createForm.created'))
       handleClose()
+      // Open the new budget instead of staying on the list - the next
+      // step (its first period, its categories) lives on the detail page.
+      // The invalidation above rides the query cache, so the detail page
+      // mounts on fresh data.
+      navigate(`/budgets/${budget.id}`)
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('createForm.createFailed'))),
   })
@@ -312,6 +320,7 @@ export default function BudgetsPage() {
   const { canManageAccounts, canManageCurrencies } = usePermissions()
   const [showArchived, setShowArchived] = useState(false)
   const { data: budgets = [], isLoading } = useBudgets(showArchived)
+  const { workspace } = useWorkspace()
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<Budget | null>(null)
   const [deleting, setDeleting] = useState<Budget | null>(null)
@@ -358,6 +367,64 @@ export default function BudgetsPage() {
     onError: (error) => toast.error(getApiErrorMessage(error, t('unarchiveFailed'))),
   })
 
+  // Archive is reversible while its toast is up, so no confirm - the Undo
+  // button calls the unarchive mutation and dismisses the toast (same
+  // shape as the category archive toast in ManageCategoriesModal).
+  const archiveMutation = useMutation({
+    mutationFn: (id: number) => budgetsApi.setArchive(id, false),
+    onSuccess: (_budget, id) => {
+      queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      const toastId = `budget-archived-${id}`
+      toast.success(
+        <UndoToast
+          message={t('archived')}
+          onUndo={() => {
+            toast.dismiss(toastId)
+            unarchiveMutation.mutate(id)
+          }}
+        />,
+        { duration: 5000, id: toastId },
+      )
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error, t('archiveFailed'))),
+  })
+
+  // Make main: saves the budget as the workspace's default, which the
+  // transaction form preselects. The chip moving on the cards IS the
+  // feedback - no success toast. The workspace refetch repaints every
+  // reader of default_budget_id. (mutate is destructured because it is the
+  // stable handle the auto-save effect lists in its deps.)
+  const { mutate: setMainBudget } = useMutation({
+    mutationFn: ({ workspaceId, budgetId }: { workspaceId: number; budgetId: number }) =>
+      workspacesApi.setDefaultBudget(workspaceId, budgetId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['workspace-current'] })
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error, t('makeMainFailed'))),
+  })
+
+  // The main budget: the workspace's saved default, or - until that first
+  // save happens - the first active budget, shown as main so the cards
+  // agree with what the transaction form actually preselects.
+  const effectiveMainId = workspace?.default_budget_id ?? budgets.find((b) => b.is_active)?.id ?? null
+
+  // First admin visit persists the fallback above: with budgets loaded and
+  // no saved default, the first active budget is saved as main once.
+  // Viewers never fire the write. The ref latch guards a double-fire while
+  // the workspace refetch is in flight; after success the saved default
+  // disarms the guard and the latch is moot. A failure stays quiet on this
+  // visit (the error toast already reported it, and the shown fallback is
+  // unaffected); the next admin visit retries because the guard re-arms.
+  const attemptedMainSave = useRef<number | null>(null)
+  useEffect(() => {
+    if (!canManageAccounts || workspace == null) return
+    if (workspace.default_budget_id != null) return
+    const firstActive = budgets.find((b) => b.is_active)
+    if (!firstActive || attemptedMainSave.current === firstActive.id) return
+    attemptedMainSave.current = firstActive.id
+    setMainBudget({ workspaceId: workspace.id, budgetId: firstActive.id })
+  }, [budgets, workspace, canManageAccounts, setMainBudget])
+
   return (
     <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader
@@ -388,6 +455,16 @@ export default function BudgetsPage() {
                 <span className={`text-sm font-medium truncate ${b.is_active ? 'text-text' : 'text-text-muted'}`}>{b.name}</span>
                 {!b.is_active && (
                   <ArchivedBadge />
+                )}
+                {/* Main-budget chip: marks the budget the transaction form
+                    preselects (the saved default, or the first active
+                    budget until an admin visit saves one). Same chip
+                    register as ArchivedBadge with the primary tint so the
+                    two never read as the same state. */}
+                {b.id === effectiveMainId && (
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-primary border border-primary/40 rounded-sm px-1.5 py-0.5 shrink-0">
+                    {t('mainChip')}
+                  </span>
                 )}
                 {/* Adjacent icon buttons: real padded hit areas instead of
                     the shared hit-area utility, whose expanded areas would
@@ -431,8 +508,31 @@ export default function BudgetsPage() {
                       <Pencil size={13} />
                     </button>
                   )}
-                  {/* Archived cards get the restore action; active cards
-                      deliberately offer no archive button here. */}
+                  {canManageAccounts && workspace != null && b.is_active && b.id !== effectiveMainId && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setMainBudget({ workspaceId: workspace.id, budgetId: b.id }) }}
+                      className="flex items-center justify-center p-1.5 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-3 text-text-muted hover:text-text"
+                      title={t('cardActions.makeMain')}
+                      aria-label={t('cardActions.makeMainAria', { name: b.name })}
+                    >
+                      <Star size={13} />
+                    </button>
+                  )}
+                  {/* Active cards offer archive (reversible through the
+                      toast's Undo); archived cards keep the restore
+                      action. */}
+                  {b.is_active && canManageAccounts && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); archiveMutation.mutate(b.id) }}
+                      className="flex items-center justify-center p-1.5 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-3 text-text-muted hover:text-text"
+                      title={t('cardActions.archive')}
+                      aria-label={t('cardActions.archiveAria', { name: b.name })}
+                    >
+                      <Archive size={13} />
+                    </button>
+                  )}
                   {!b.is_active && canManageAccounts && (
                     <button
                       type="button"

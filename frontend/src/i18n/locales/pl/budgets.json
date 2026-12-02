@@ -20,8 +20,12 @@
     "addPeriodAria": "Dodaj okres do {{name}}",
     "edit": "Edytuj",
     "editBudgetAria": "Edytuj budżet {{name}}",
+    "archive": "Zarchiwizuj",
+    "archiveAria": "Zarchiwizuj budżet {{name}}",
     "unarchive": "Przywróć",
     "unarchiveAria": "Przywróć budżet {{name}}",
+    "makeMain": "Ustaw jako główny",
+    "makeMainAria": "Ustaw budżet {{name}} jako główny",
     "delete": "Usuń",
     "deleteBudgetAria": "Usuń budżet {{name}}"
   },
@@ -65,6 +69,10 @@
   "deleteFailed": "Nie udało się usunąć budżetu",
   "unarchived": "Przywrócono budżet",
   "unarchiveFailed": "Nie udało się przywrócić budżetu",
+  "archived": "Budżet zarchiwizowano",
+  "archiveFailed": "Nie udało się zarchiwizować budżetu",
+  "makeMainFailed": "Nie udało się ustawić głównego budżetu",
+  "mainChip": "Główny",
   "detail": {
     "previousPeriod": "Poprzedni okres",
     "nextPeriod": "Następny okres",
@@ -233,6 +241,7 @@
     "moveDown": "W dół",
     "moveUpAria": "Przenieś {{name}} w górę",
     "moveDownAria": "Przenieś {{name}} w dół",
+    "moreActionsAria": "Inne działania: {{name}}",
     "deleteDialog": {
       "title": "Usuń kategorię",
       "countingMessage": "Usunąć „{{name}}”? Zliczanie transakcji... Tej operacji nie można cofnąć.",
