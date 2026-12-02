@@ -192,6 +192,87 @@ class TestAccountsAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertStatus(200)
         self.assertTrue(single['is_default_for_currency'])
 
+    def test_create_account_with_appearance_fields(self):
+        payload = {
+            'name': 'Decorated',
+            'currency_code': 'PLN',
+            'color': 'positive',
+            'icon': 'wallet',
+            'note': 'Travel cash',
+            'exclude_from_totals': True,
+        }
+        data = self.post('/api/accounts', payload, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['color'], 'positive')
+        self.assertEqual(data['icon'], 'wallet')
+        self.assertEqual(data['note'], 'Travel cash')
+        self.assertTrue(data['exclude_from_totals'])
+
+        single = self.get(f'/api/accounts/{data["id"]}', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(single['color'], 'positive')
+        self.assertEqual(single['icon'], 'wallet')
+        self.assertEqual(single['note'], 'Travel cash')
+        self.assertTrue(single['exclude_from_totals'])
+
+        listed = next(a for a in self.get('/api/accounts', **self.auth_headers()) if a['name'] == 'Decorated')
+        self.assertEqual(listed['color'], 'positive')
+        self.assertEqual(listed['icon'], 'wallet')
+        self.assertTrue(listed['exclude_from_totals'])
+
+    def test_create_account_defaults_are_null_and_false(self):
+        data = self.post('/api/accounts', {'name': 'Plain', 'currency_code': 'PLN'}, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertIsNone(data['color'])
+        self.assertIsNone(data['icon'])
+        self.assertIsNone(data['note'])
+        self.assertFalse(data['exclude_from_totals'])
+
+    def test_patch_exclude_from_totals_alone_leaves_other_fields(self):
+        # The detail endpoint is PUT-only; the update schema is partial
+        # (exclude_unset), so a single-field payload leaves the rest alone.
+        account = AccountFactory(
+            workspace=self.workspace,
+            name='Flagged',
+            color='blue',
+            icon='piggy-bank',
+            note='Kept note',
+        )
+        data = self.put(f'/api/accounts/{account.id}', {'exclude_from_totals': True}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertTrue(data['exclude_from_totals'])
+        self.assertEqual(data['color'], 'blue')
+        self.assertEqual(data['icon'], 'piggy-bank')
+        self.assertEqual(data['note'], 'Kept note')
+
+    def test_unknown_color_returns_422(self):
+        self.post('/api/accounts', {'name': 'X', 'currency_code': 'PLN', 'color': 'neon'}, **self.auth_headers())
+        self.assertStatus(422)
+
+    def test_unknown_icon_returns_422(self):
+        self.post('/api/accounts', {'name': 'X', 'currency_code': 'PLN', 'icon': 'rocket'}, **self.auth_headers())
+        self.assertStatus(422)
+
+    def test_hex_color_is_no_longer_a_color(self):
+        self.post('/api/accounts', {'name': 'X', 'currency_code': 'PLN', 'color': '#FF5733'}, **self.auth_headers())
+        self.assertStatus(422)
+
+    def test_note_null_clears_note(self):
+        account = AccountFactory(workspace=self.workspace, name='Noted', note='Old note')
+        data = self.put(f'/api/accounts/{account.id}', {'note': None}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertIsNone(data['note'])
+        account.refresh_from_db()
+        self.assertIsNone(account.note)
+
+    def test_note_over_max_length_returns_422(self):
+        self.post(
+            '/api/accounts',
+            {'name': 'X', 'currency_code': 'PLN', 'note': 'a' * 2001},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+
 
 class TestAccountRolePermissions(AuthMixin, APIClientMixin, TestCase):
     """Members and viewers cannot write accounts."""

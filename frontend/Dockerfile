@@ -13,13 +13,14 @@ RUN npm ci
 # Copy source code
 COPY . .
 
-# The UI imports the shared registries from backend/common/languages.json
-# and backend/common/fonts.json via relative paths that escape frontend/
-# (see vite.config.ts server.fs.allow). The named build context supplies
-# each at the exact path the relative imports resolve to from /app/src/**:
-# /backend/common/<name>.json.
+# The UI imports the shared registries from backend/common/languages.json,
+# backend/common/fonts.json and backend/common/appearance.json via relative
+# paths that escape frontend/ (see vite.config.ts server.fs.allow). The named
+# build context supplies each at the exact path the relative imports resolve
+# to from /app/src/**: /backend/common/<name>.json.
 COPY --from=backend common/languages.json /backend/common/languages.json
 COPY --from=backend common/fonts.json /backend/common/fonts.json
+COPY --from=backend common/appearance.json /backend/common/appearance.json
 
 # Public build metadata only: ARG values land in image history and public CI logs;
 # secrets never become ARGs - runtime env only.

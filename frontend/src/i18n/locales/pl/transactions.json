@@ -55,6 +55,8 @@
     "max": "Do",
     "byBudgetAria": "Filtruj według budżetu",
     "byCategoryAria": "Filtruj według kategorii",
+    "byTagAria": "Filtruj według tagu",
+    "tagLabel": "Tagi",
     "minAmountAria": "Minimalna kwota",
     "maxAmountAria": "Maksymalna kwota",
     "fromDateAria": "Data od",
@@ -107,6 +109,7 @@
     "frequentAria": "Częste opisy",
     "lastAmountLabel": "Ostatnia:",
     "noteLabel": "Notatka",
+    "tagsLabel": "Tagi",
     "moreDetails": "Więcej szczegółów",
     "accountLabel": "Konto",
     "selectAccount": "Wybierz konto",
@@ -209,6 +212,7 @@
     "facetAdd": "Dodaj",
     "facetRemove": "Usuń",
     "noNote": "Brak notatki",
+    "noTags": "Brak tagów",
     "amountInvalid": "Podaj prawidłową kwotę",
     "savesHint": "Zmiany zapisują się podczas edycji",
     "duplicate": "Zduplikuj",
@@ -220,6 +224,28 @@
     "notFound": "Nie znaleziono w tej przestrzeni roboczej",
     "backToList": "Wróć do transakcji",
     "spentOf": "Wydano {{spent}} z {{planned}}"
+  },
+  "leftOut": "Poza sumą",
+  "favorites": {
+    "chipsAria": "Szybkie wypełnianie z ulubionych",
+    "saveAsFavorite": "Zapisz jako ulubione",
+    "saveTitle": "Zapisz jako ulubione",
+    "editTitle": "Edytuj ulubione",
+    "nameLabel": "Nazwa",
+    "namePlaceholder": "Nazwa ulubionych",
+    "nameRequired": "Podaj nazwę",
+    "includeAmount": "Uwzględnij kwotę",
+    "willSave": "Zostanie zapisane: {{values}}",
+    "needDescription": "Najpierw dodaj opis do transakcji - ulubione go zapisze.",
+    "amountInvalid": "Podaj kwotę większą od zera",
+    "saved": "Ulubione zapisane",
+    "saveFailed": "Nie udało się zapisać ulubionych"
+  },
+  "tags": {
+    "createHint": "Naciśnij Enter, aby utworzyć \"{{name}}\"",
+    "empty": "Brak tagów - wpisz nazwę, aby utworzyć",
+    "createFailed": "Nie udało się utworzyć tagu",
+    "removeAria": "Usuń tag {{name}}"
   },
   "receipts": {
     "attachmentRead": {

@@ -7,6 +7,7 @@ from django.utils.translation import gettext as _
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from core.schemas.auth import ValidatedEmail
+from core.schemas.common import ColorKey, IconKey
 from currencies.schemas import CurrencyCode
 
 
@@ -14,6 +15,8 @@ class WorkspaceUpdate(BaseModel):
     """Schema for updating a workspace."""
 
     name: str | None = Field(None, max_length=100)
+    icon: IconKey | None = None
+    color: ColorKey | None = None
 
     @field_validator('name')
     @classmethod
@@ -32,6 +35,8 @@ class WorkspaceOut(BaseModel):
     name: str
     owner_id: int | None = None
     default_budget_id: int | None = None
+    icon: str | None = None
+    color: str | None = None
     created_at: datetime
     user_role: str | None = None
 
@@ -54,6 +59,8 @@ class WorkspaceCreate(BaseModel):
     name: str = Field(..., max_length=100)
     currency_code: str = Field(default='PLN', pattern=r'^[A-Z]{3,8}$')
     currency_codes: list[CurrencyCode] | None = Field(None, min_length=1, max_length=20)
+    icon: IconKey | None = None
+    color: ColorKey | None = None
 
     @field_validator('name')
     @classmethod
@@ -160,6 +167,52 @@ class TransfersSettingsOut(BaseModel):
     range: RangePreset | None
 
 
+# Home layout: the four Dashboard section keys (the Phase 7 widgets; the
+# first-run checklist and the receipts row are attention rows, not sections).
+# Declaration order IS the default display order - the service derives both
+# its read-side allowlist and the merge order from it via get_args, so each
+# key is written once.
+HomeSectionKey = Literal['accounts', 'budget', 'upcoming', 'recent']
+
+
+class HomeSectionIn(BaseModel):
+    """One Dashboard section in the saved layout: key + visibility."""
+
+    key: HomeSectionKey
+    visible: bool
+
+
+class HomeSettingsOut(BaseModel):
+    """Home layout in the GET/PATCH response: the user's section order,
+    or null for no preference (the Dashboard falls back to its built-in
+    order client-side)."""
+
+    sections: list[HomeSectionIn] | None
+
+
+class HomeSettingsUpdate(BaseModel):
+    """PATCH body for the home layout: full-replace semantics.
+
+    ``sections`` is the complete saved order (max 20 entries); an empty
+    list (and null) normalizes to null = no preference.
+    """
+
+    sections: list[HomeSectionIn] | None = Field(None, max_length=20)
+
+    @field_validator('sections', mode='before')
+    @classmethod
+    def normalize_sections(cls, v):
+        """Empty list (and null) -> null, the stored no-preference shape
+        (the transactions.type idiom). Unknown section keys are NOT dropped
+        here: an unknown key in a PATCH is a client bug and must 422 from
+        the item Literal type - silent garbage degradation is the READ
+        side's job (UserWorkspaceSettingsService._home_or_none).
+        """
+        if isinstance(v, list) and not v:
+            return None
+        return v
+
+
 class UserWorkspaceSettingsOut(BaseModel):
     """Full member-settings response shape (GET and PATCH both return it).
 
@@ -171,6 +224,7 @@ class UserWorkspaceSettingsOut(BaseModel):
     planned: PlannedSettingsOut
     transactions: TransactionsSettingsOut
     transfers: TransfersSettingsOut
+    home: HomeSettingsOut
 
 
 class PlannedSettingsUpdate(BaseModel):
@@ -235,3 +289,4 @@ class UserWorkspaceSettingsUpdate(BaseModel):
     planned: PlannedSettingsUpdate | None = None
     transactions: TransactionsSettingsUpdate | None = None
     transfers: TransfersSettingsUpdate | None = None
+    home: HomeSettingsUpdate | None = None

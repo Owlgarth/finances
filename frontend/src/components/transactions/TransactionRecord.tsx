@@ -11,6 +11,7 @@ import LinkedRow from '../common/LinkedRow'
 import Modal from '../common/Modal'
 import Select from '../common/Select'
 import BudgetBar from '../budgets/BudgetBar'
+import TagInput from '../common/TagInput'
 import TransactionAttachments from './TransactionAttachments'
 import TransactionItemsEditor from './TransactionItemsEditor'
 import { FieldEditorShell, Section } from './recordParts'
@@ -25,6 +26,7 @@ import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { normalizeAmountInput, parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
 import { currencyLabel } from '../../utils/currencies'
+import { recordGlyph } from '../common/IconColorPicker'
 import { getApiErrorMessage } from '../../utils/errors'
 import { displayPeriodName, formatAmount } from '../../utils/format'
 import { controlHeightClass, destructiveButtonClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
@@ -202,9 +204,9 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
         {isAuto && <p className="text-xs text-text-muted">{t('autoBadgeTitle')}</p>}
       </div>
 
-      {/* 2. Details: Date, Description, Amount, Note; plus a Currency row
-          only while the row is account-less (with an account, the account
-          fixes the currency). */}
+      {/* 2. Details: Date, Description, Amount, Note, Tags; plus a Currency
+          row only while the row is account-less (with an account, the
+          account fixes the currency). */}
       <Section title={t('record.detailsTitle')}>
         <EditableField<string>
           label={t('form.dateLabel')}
@@ -314,6 +316,24 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
             />
           )}
           onSave={(note) => save({ note: note.trim() === '' ? null : note })}
+        />
+        <EditableField<number[]>
+          label={t('form.tagsLabel')}
+          value={transaction.tags.map((tag) => tag.id)}
+          display={
+            transaction.tags.length > 0 ? (
+              <span className="truncate">{transaction.tags.map((tag) => tag.name).join(' · ')}</span>
+            ) : (
+              <span className="text-text-muted">{t('record.noTags')}</span>
+            )
+          }
+          disabled={rowsDisabled}
+          renderEditor={(bag) => (
+            <FieldEditorShell bag={bag} escapeOnly>
+              <TagInput value={bag.value} onChange={bag.onChange} aria-label={t('form.tagsLabel')} />
+            </FieldEditorShell>
+          )}
+          onSave={(tags) => save({ tags })}
         />
       </Section>
 
@@ -532,7 +552,7 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
               // session: the pick must belong to the new budget's list.
               bag.onChange(null)
             }}
-            options={budgets.map((b) => ({ value: b.id, label: b.name }))}
+            options={budgets.map((b) => ({ value: b.id, label: b.name, leading: recordGlyph(b) }))}
             placeholder={t('form.budgetPlaceholder')}
             aria-label={t('form.budgetLabel')}
             className="w-full"
@@ -541,7 +561,7 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
         <Select
           value={bag.value}
           onChange={bag.onChange}
-          options={categories.map((c) => ({ value: c.id, label: c.name }))}
+          options={categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
           placeholder={t('form.uncategorized')}
           aria-label={t('form.categoryAria')}
           disabled={sessionBudgetId == null}
@@ -596,7 +616,12 @@ function FacetModal({ transaction, otherCurrencyOptions, accounts, onClose, save
     { value: NO_ADJUSTMENT, label: t('form.noAdjustment') },
     ...accounts
       .filter((a) => currency != null && a.currency_code.toUpperCase() === currency.toUpperCase())
-      .map((a) => ({ value: a.id, label: a.name, secondary: balanceSecondary(balances.get(a.id), multiCurrency) })),
+      .map((a) => ({
+        value: a.id,
+        label: a.name,
+        secondary: a.exclude_from_totals ? t('leftOut') : balanceSecondary(balances.get(a.id), multiCurrency),
+        leading: recordGlyph(a),
+      })),
   ]
 
   async function persist(patch: TransactionFieldPatch) {

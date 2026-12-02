@@ -21,6 +21,7 @@ import { NO_CATEGORY } from '../utils/categorySelect'
 import { rowsToItems } from '../utils/transactionItems'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
 import { currencyLabel } from '../utils/currencies'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import type { Row } from '../components/transactions/TransactionItemsList'
 
 /**
@@ -145,6 +146,9 @@ interface SeedSnapshot {
   /** Row value tuples, id excluded (seeded rows mint fresh uuids; identity
    *  is not an edit). */
   rows: Array<[string, string, string, string, number | null]>
+  /** Tag ids in pick order (the wire re-orders by name; the compare is
+   *  draft vs seed, both local). */
+  tags: number[]
 }
 
 /** Sentinel Select value for "no auto-adjustment" - the facet stays
@@ -215,6 +219,10 @@ export function useTransactionForm({
   // mid-edit, etc. survive). Normalization to the API payload shape happens
   // once, at submit (rowsToItems, utils/transactionItems). Mirrors TransactionItemsEditor.
   const [pendingRows, setPendingRows] = useState<Row[]>([])
+  // Tag ids in pick order, seeded from the edited/copied transaction at the
+  // session boundary. Like the item rows, never drafted (they are not part
+  // of the draft-values type) and normalized to the payload shape at submit.
+  const [pendingTags, setPendingTags] = useState<number[]>([])
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
   // Session tracker for the render-adjust below: the open flip or a
   // mid-open mode swap (footer Copy: transaction -> null, copyFrom -> t;
@@ -322,8 +330,9 @@ export function useTransactionForm({
     reseedNonce !== session.reseedNonce
   if (seeding) setSession({ open, mode, source, reseedNonce })
   if (seeding && open) {
-    // Clear leftover item rows from a previous session.
+    // Clear leftover item rows and tags from a previous session.
     setPendingRows([])
+    setPendingTags([])
     setDetailTab(null)
     // Suggestion panel starts closed for every fresh open, and the
     // suggestion prefill machinery starts from a clean slate: no guarded
@@ -342,6 +351,9 @@ export function useTransactionForm({
       setAccountId(source.account_id)
       setCurrencyCode(source.currency_code)
       setCategoryId(source.category_id)
+      // Tags are workspace-shared, so copying the ids is safe in both modes
+      // (unlike archived accounts, a copied tag always resolves).
+      setPendingTags(source.tags.map((tag) => tag.id))
       setOtherCurrency(!!source.original_currency_code)
       setOriginalAmount(source.original_amount ?? '')
       setOriginalCurrencyCode(source.original_currency_code)
@@ -497,6 +509,7 @@ export function useTransactionForm({
     originalCurrencyCode,
     originalAccountId,
     rows: pendingRows.map((r) => [r.name, r.quantity, r.unit_price, r.line_total, r.categoryId ?? null]),
+    tags: [...pendingTags],
   })
 
   const sameSeedSnapshot = (a: SeedSnapshot, b: SeedSnapshot): boolean =>
@@ -514,7 +527,9 @@ export function useTransactionForm({
     a.originalCurrencyCode === b.originalCurrencyCode &&
     a.originalAccountId === b.originalAccountId &&
     a.rows.length === b.rows.length &&
-    a.rows.every((row, i) => row.every((v, j) => v === b.rows[i][j]))
+    a.rows.every((row, i) => row.every((v, j) => v === b.rows[i][j])) &&
+    a.tags.length === b.tags.length &&
+    a.tags.every((v, i) => v === b.tags[i])
 
   // Snapshot render-adjust: on the render pass AFTER a session boundary (or
   // a resetForAnother bump), the session state variable already holds the
@@ -602,6 +617,10 @@ export function useTransactionForm({
         // informational-only facet (and deletes any linked adjustment), a
         // real id auto-creates/updates the adjustment on that account.
         original_account_id: otherCurrency ? originalAccountId : null,
+        // Tag ids, full-replace like every field: the ids ride create, the
+        // edit PUT and the receipt confirm (all three share this payload),
+        // so no save path can silently clear them.
+        tags: pendingTags,
       }
       if (isEdit) {
         const trans = await transactionsApi.update(transaction.id, payload)
@@ -726,6 +745,7 @@ export function useTransactionForm({
     setCategoryId(null)
     setNote('')
     setPendingRows([])
+    setPendingTags([])
     setIdempotencyKey(crypto.randomUUID())
     setResetCount((n) => n + 1)
   }
@@ -733,10 +753,13 @@ export function useTransactionForm({
   const accountOptions = accounts.map((a) => ({
     value: a.id,
     label: `${a.name} (${a.currency_code})`,
-    secondary: balanceSecondary(balances.get(a.id), multiCurrency),
+    // An account left out of the totals shows the mark instead of its
+    // balance - the figure no longer contributes to any total line.
+    secondary: a.exclude_from_totals ? t('leftOut') : balanceSecondary(balances.get(a.id), multiCurrency),
+    leading: recordGlyph(a),
   }))
-  const budgetOptions = budgets.map((b) => ({ value: b.id, label: b.name }))
-  const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name }))
+  const budgetOptions = budgets.map((b) => ({ value: b.id, label: b.name, leading: recordGlyph(b) }))
+  const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))
   // The transaction's own picker lists "Uncategorized" as a real first
   // option. The plain list above stays sentinel-free: the items editor
   // prepends its own inherit row (value 0) to it, and the receipt check
@@ -768,7 +791,12 @@ export function useTransactionForm({
     { value: NO_ADJUSTMENT, label: t('form.noAdjustment') },
     ...accounts
       .filter((a) => originalCurrencyCode != null && a.currency_code.toUpperCase() === originalCurrencyCode.toUpperCase())
-      .map((a) => ({ value: a.id, label: a.name, secondary: balanceSecondary(balances.get(a.id), multiCurrency) })),
+      .map((a) => ({
+        value: a.id,
+        label: a.name,
+        secondary: a.exclude_from_totals ? t('leftOut') : balanceSecondary(balances.get(a.id), multiCurrency),
+        leading: recordGlyph(a),
+      })),
   ]
 
   // ---- Draft writes ----
@@ -952,6 +980,7 @@ export function useTransactionForm({
     date, description, type, amount, accountId, currencyCode, budgetId, categoryId,
     otherCurrency, originalAmount, originalCurrencyCode, originalAccountId,
     note, pendingRows, budgets,
+    pendingTags, setPendingTags,
     // Combobox + detail-tab state (detailTab is modal-only UI state that the
     // session seeding resets; /new-style hosts ignore it)
     highlighted, suggestionsOpen, detailTab,

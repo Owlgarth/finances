@@ -98,6 +98,10 @@ class AccountService:
             opening_balance=data.opening_balance,
             display_order=data.display_order,
             is_default_for_currency=data.is_default_for_currency,
+            color=data.color,
+            icon=data.icon,
+            note=data.note,
+            exclude_from_totals=data.exclude_from_totals,
             created_by=user,
             updated_by=user,
         )

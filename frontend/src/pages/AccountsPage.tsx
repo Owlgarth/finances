@@ -7,6 +7,7 @@ import { accountsApi, reportsApi, transfersApi } from '../api/client'
 import type { AccountType } from '../types'
 import { useEnabledCurrencies, useMultiCurrency } from '../hooks/useDomain'
 import { usePermissions } from '../hooks/usePermissions'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import { formatAmount } from '../utils/format'
 import ArchivedBadge from '../components/common/ArchivedBadge'
 import AccountFormModal from '../components/accounts/AccountFormModal'
@@ -120,10 +121,15 @@ export default function AccountsPage() {
                   className="block border border-border rounded-sm bg-surface p-4 transition-colors cursor-pointer hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <Icon size={16} className="text-text-muted shrink-0" />
+                    {recordGlyph(account) ?? <Icon size={16} className="text-text-muted shrink-0" />}
                     <span className="text-sm font-medium text-text truncate">{account.name}</span>
                     {account.is_archived && (
                       <ArchivedBadge />
+                    )}
+                    {/* Muted text mark, never color alone: the balance below
+                        stays out of the per-currency totals. */}
+                    {account.exclude_from_totals && (
+                      <span className="text-[11px] text-text-muted shrink-0">{t('leftOut')}</span>
                     )}
                   </div>
                   {/* Currency renders as the amount SUFFIX in multi-currency

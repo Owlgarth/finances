@@ -23,11 +23,13 @@ from categories.models import Category
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.models import WorkspaceCurrency
 from currencies.services import CurrencyCatalogService
+from favorites.factories import TransactionFavoriteFactory
+from favorites.models import TransactionFavorite
 from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from planned_transactions.services import RecurringTransactionService
-from transactions.factories import TransactionFactory, TransactionItemFactory
-from transactions.models import Transaction
+from transactions.factories import TagFactory, TransactionFactory, TransactionItemFactory
+from transactions.models import Tag, Transaction
 from transfers.factories import TransferFactory
 from users.services import UserService
 from workspaces.factories import UserWorkspaceSettingsFactory, WorkspaceFactory, WorkspaceMemberFactory
@@ -485,6 +487,172 @@ class V3TransactionNoteImportTests(AuthMixin, TestCase):
         self.assertEqual(result['skipped']['errors'], [])
         tx = Transaction.objects.get(workspace=self._imported_workspace(), description='Noted expense')
         self.assertIsNone(tx.note)
+
+
+class V3TagImportTests(AuthMixin, TestCase):
+    """Workspace-shared tags round-trip; stale files degrade to zero tags."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _imported_workspace(self):
+        """The one workspace the import created besides AuthMixin's."""
+        return Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+
+    def _tagged_workspace(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        account = AccountFactory(workspace=self.workspace, name='Main')
+        food = TagFactory(workspace=self.workspace, name='Food', color='blue')
+        travel = TagFactory(workspace=self.workspace, name='Travel')
+        trans = TransactionFactory(
+            account=account,
+            workspace=self.workspace,
+            date=date(2026, 7, 10),
+            description='Tagged expense',
+            amount=Decimal('20.00'),
+            type='expense',
+        )
+        trans.tags.set([travel, food])
+        return trans
+
+    def test_tags_round_trip_restores_rows_and_links(self):
+        self._tagged_workspace()
+
+        export = UserService.export_all_data(self.user)
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 2)
+        self.assertEqual(result['skipped']['errors'], [])
+        imported_ws = self._imported_workspace()
+        food = Tag.objects.get(workspace=imported_ws, name='Food')
+        self.assertEqual(food.color, 'blue')
+        travel = Tag.objects.get(workspace=imported_ws, name='Travel')
+        self.assertIsNone(travel.color)
+        restored = Transaction.objects.get(workspace=imported_ws, description='Tagged expense')
+        # Links resolve through the RECREATED tags (new workspace, new ids).
+        self.assertEqual(set(restored.tags.all()), {food, travel})
+
+    def test_file_without_tags_or_tag_names_imports_zero_tags(self):
+        """A v3 export from before tags existed: no crash, no rows, no errors."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        account = AccountFactory(workspace=self.workspace, name='Main')
+        TransactionFactory(
+            account=account,
+            workspace=self.workspace,
+            date=date(2026, 7, 10),
+            description='Plain expense',
+            amount=Decimal('20.00'),
+            type='expense',
+        )
+
+        export = UserService.export_all_data(self.user)
+        ws = export['workspaces'][0]
+        ws.pop('tags', None)
+        for tx in ws['transactions']:
+            tx.pop('tag_names', None)
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 0)
+        self.assertEqual(result['skipped']['errors'], [])
+        restored = Transaction.objects.get(workspace=self._imported_workspace(), description='Plain expense')
+        self.assertEqual(list(restored.tags.all()), [])
+
+    def test_duplicate_tag_name_in_file_skips_second_row(self):
+        """The CI unique constraint would IntegrityError the whole atomic
+        import; the guard degrades to skipping the duplicate tag row, and
+        the transaction's links resolve against the created one."""
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [],
+                    'accounts': [{'name': 'Main', 'currency_code': 'PLN'}],
+                    'budgets': [],
+                    'tags': [{'name': 'Food', 'color': 'blue'}, {'name': 'food'}],
+                    'transactions': [
+                        {
+                            'date': '2026-07-10',
+                            'description': 'Tagged expense',
+                            'amount': '20.00',
+                            'type': 'expense',
+                            'account_name': 'Main',
+                            'currency_code': 'PLN',
+                            'items': [],
+                            'tag_names': ['Food'],
+                        }
+                    ],
+                }
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('duplicate name', result['skipped']['errors'][0])
+        imported_ws = self._imported_workspace()
+        restored = Transaction.objects.get(workspace=imported_ws, description='Tagged expense')
+        self.assertEqual([tag.name for tag in restored.tags.all()], ['Food'])
+
+    def test_missing_tag_name_skips_row(self):
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [],
+                    'accounts': [],
+                    'budgets': [],
+                    'tags': [{'color': 'blue'}],
+                }
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 0)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('missing name', result['skipped']['errors'][0])
+
+    def test_unknown_tag_names_entry_dropped_no_error(self):
+        """A hand-edited tag_names entry the tags section lacks is dropped;
+        the transaction imports whole with no error entry."""
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [],
+                    'accounts': [{'name': 'Main', 'currency_code': 'PLN'}],
+                    'budgets': [],
+                    'tags': [{'name': 'Food', 'color': 'blue'}],
+                    'transactions': [
+                        {
+                            'date': '2026-07-10',
+                            'description': 'Tagged expense',
+                            'amount': '20.00',
+                            'type': 'expense',
+                            'account_name': 'Main',
+                            'currency_code': 'PLN',
+                            'items': [],
+                            'tag_names': ['Food', 'Ghost'],
+                        }
+                    ],
+                }
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_tags'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        imported_ws = self._imported_workspace()
+        restored = Transaction.objects.get(workspace=imported_ws, description='Tagged expense')
+        self.assertEqual([tag.name for tag in restored.tags.all()], ['Food'])
 
 
 class V3FacetAdjustmentImportTests(AuthMixin, TestCase):
@@ -1708,6 +1876,209 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertEqual(preferences.bookmark_visible_limit, 5)
 
 
+class V3FavoriteImportTests(AuthMixin, TestCase):
+    """Favorite round-trip, stale-file tolerance, hand-edited degradation."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3(self, **ws_extra):
+        ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
+        ws.update(ws_extra)
+        return {'export_version': '3.0', 'workspaces': [ws]}
+
+    def _favorite_row(self, **overrides):
+        row = {
+            'name': 'Coffee',
+            'type': 'expense',
+            'description': 'Latte',
+            'amount': '4.50',
+            'account_name': None,
+            'budget_name': None,
+            'category_name': None,
+            'note': None,
+            'position': 0,
+        }
+        row.update(overrides)
+        return row
+
+    def test_favorites_round_trip_preserves_fields_refs_and_positions(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        cash = AccountFactory(workspace=self.workspace, name='Cash')
+        budget = BudgetFactory(workspace=self.workspace, name='Household')
+        food = CategoryFactory(budget=budget, workspace=self.workspace, name='Food')
+        TransactionFavoriteFactory(
+            user=self.user,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            name='Coffee',
+            type='expense',
+            description='Latte',
+            amount=Decimal('4.50'),
+            account=cash,
+            category=food,
+            note='Oat milk',
+            position=0,
+        )
+        TransactionFavoriteFactory(
+            user=self.user,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            name='Salary',
+            type='income',
+            description='Monthly salary',
+            amount=None,
+            account=None,
+            category=None,
+            note=None,
+            position=1,
+        )
+
+        export = UserService.export_all_data(self.user)
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 2)
+        self.assertEqual(result['skipped']['errors'], [])
+        # Workspace ambiguity (skill rule): the imported copy is renamed, so
+        # exclude the AuthMixin workspace instead of matching the new name.
+        imported_ws = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+        restored = list(
+            TransactionFavorite.objects.filter(user=self.user, workspace=imported_ws).order_by('position', 'id')
+        )
+        self.assertEqual([f.name for f in restored], ['Coffee', 'Salary'])
+        self.assertEqual([f.position for f in restored], [0, 1])
+        coffee, salary = restored
+        # SAME resolved ids, derived from the RECREATED entities (names in
+        # the new workspace), not from the source workspace's ids.
+        new_cash = Account.objects.get(workspace=imported_ws, name='Cash')
+        new_food = Category.objects.get(workspace=imported_ws, name='Food')
+        self.assertEqual(coffee.type, 'expense')
+        self.assertEqual(coffee.description, 'Latte')
+        self.assertEqual(coffee.amount, Decimal('4.50'))
+        self.assertEqual(coffee.account_id, new_cash.id)
+        self.assertEqual(coffee.category_id, new_food.id)
+        self.assertEqual(coffee.budget_id, new_food.budget_id)
+        self.assertEqual(coffee.note, 'Oat milk')
+        self.assertIsNone(salary.amount)
+        self.assertIsNone(salary.account_id)
+        self.assertIsNone(salary.category_id)
+
+    def test_legacy_export_without_favorites_section_imports_clean(self):
+        """Pre-favorites v3 files lack the key - no crash, no rows, no errors."""
+        export = self._v3(accounts=[{'name': 'Main', 'currency_code': 'PLN'}])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 0)
+        self.assertEqual(result['skipped']['errors'], [])
+        self.assertEqual(
+            TransactionFavorite.objects.filter(user=self.user).exclude(workspace=self.workspace).count(), 0
+        )
+
+    def test_unresolvable_account_name_imports_null_no_error(self):
+        """A favorite is a convenience template: the row stays, the
+        unresolvable reference clears (no error - the bookmark-params
+        divergence does not apply; there is no partial utility to preserve
+        per id, the whole reference is optional)."""
+        export = self._v3(
+            accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
+            favorites=[self._favorite_row(account_name='Ghost')],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        favorite = TransactionFavorite.objects.get(workspace=ws, name='Coffee')
+        self.assertIsNone(favorite.account_id)
+        self.assertEqual(favorite.description, 'Latte')
+
+    def test_unresolvable_category_name_imports_null_no_error(self):
+        export = self._v3(favorites=[self._favorite_row(budget_name='Nope', category_name='Food')])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        favorite = TransactionFavorite.objects.get(workspace=ws, name='Coffee')
+        self.assertIsNone(favorite.category_id)
+
+    def test_resolvable_refs_rebuild_ids(self):
+        export = self._v3(
+            accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
+            budgets=[
+                {
+                    'name': 'Household',
+                    'categories': [{'name': 'Food', 'is_archived': False}],
+                }
+            ],
+            favorites=[self._favorite_row(account_name='Main', budget_name='Household', category_name='Food')],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        favorite = TransactionFavorite.objects.get(workspace=ws, name='Coffee')
+        self.assertEqual(favorite.account_id, Account.objects.get(workspace=ws, name='Main').id)
+        self.assertEqual(favorite.category_id, Category.objects.get(workspace=ws, name='Food').id)
+
+    def test_unknown_type_skips_row(self):
+        export = self._v3(favorites=[self._favorite_row(type='transfer')])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 0)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+
+    def test_missing_name_type_or_description_skips_row(self):
+        export = self._v3(
+            favorites=[
+                self._favorite_row(name=None),
+                self._favorite_row(type=None),
+                self._favorite_row(description=None),
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 0)
+        self.assertEqual(len(result['skipped']['errors']), 3)
+        for error in result['skipped']['errors']:
+            self.assertIn('missing name, type or description', error)
+
+    def test_duplicate_names_within_file_skip_second_row(self):
+        """The CI unique constraint would IntegrityError the whole atomic
+        import; the guard degrades to skipping the duplicate row."""
+        export = self._v3(favorites=[self._favorite_row(), self._favorite_row(name='coffee')])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('duplicate name', result['skipped']['errors'][0])
+
+    def test_non_numeric_amount_degrades_to_null(self):
+        """A hand-edited non-numeric amount would DataError inside the
+        atomic import; it degrades to None instead of skipping the row."""
+        export = self._v3(favorites=[self._favorite_row(amount='lots')])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_favorites'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertIsNone(TransactionFavorite.objects.get(workspace=ws, name='Coffee').amount)
+
+
 class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
     """Theme, start_page and density round-trip; stale files degrade to defaults."""
 
@@ -1831,7 +2202,9 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         # exclude the AuthMixin workspace instead of matching the new name.
         imported_ws = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
         row = UserWorkspaceSettings.objects.get(workspace=imported_ws, user=self.user)
-        self.assertEqual(row.settings, blob)
+        # The import stores the NORMALIZED blob: the raw stored v1 blob
+        # gains the home facet on restore (the read shape it now serves as).
+        self.assertEqual(row.settings, {**blob, 'home': {'sections': None}})
         self.assertEqual(row.version, UserWorkspaceSettingsService.CURRENT_VERSION)
         self.assertEqual(row.created_by, self.user)
 
@@ -1867,6 +2240,7 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
                 'planned': {'status': None, 'range': 'year', 'view': 'recurring', 'ordering': 'name'},
                 'transactions': {'range': None, 'type': None, 'ordering': None},
                 'transfers': {'range': None},
+                'home': {'sections': None},
             },
         )
 
@@ -1881,3 +2255,145 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         self.assertEqual(result['skipped']['errors'], [])
         ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
         self.assertEqual(UserWorkspaceSettings.objects.filter(workspace=ws).count(), 0)
+
+
+class V3WorkspaceAppearanceImportTests(AuthMixin, TestCase):
+    """Workspace icon/color round trip; pre-appearance v3 files import None.
+
+    The import path restores the keys AS GIVEN without re-validating
+    through the schemas (the bookmarks/appearance precedent).
+    """
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def test_workspace_icon_and_color_round_trip(self):
+        self.workspace.icon = 'wallet'
+        self.workspace.color = 'blue'
+        self.workspace.save(update_fields=['icon', 'color'])
+
+        export = UserService.export_all_data(self.user)
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        # Workspace ambiguity (skill rule): the imported copy is renamed
+        # (conflict_strategy='rename'), so exclude the source workspace.
+        imported_ws = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+        self.assertEqual(imported_ws.icon, 'wallet')
+        self.assertEqual(imported_ws.color, 'blue')
+
+    def test_older_v3_file_imports_null_workspace_appearance(self):
+        """A v3 file without the icon/color keys imports None for both."""
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertIsNone(ws.icon)
+        self.assertIsNone(ws.color)
+
+
+class V3AppearanceImportTests(AuthMixin, TestCase):
+    """Account color/icon/note/exclusion and category appearance restore.
+
+    Older v3 files whose rows predate the keys import the defaults; a
+    hand-edited invalid color imports AS GIVEN - the import path restores
+    raw rows without re-validating through the schemas (the bookmarks
+    precedent).
+    """
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3(self, accounts=None, budgets=None):
+        ws = {
+            'workspace_name': 'Imported Workspace',
+            'enabled_currencies': [],
+            'accounts': accounts or [],
+            'budgets': budgets or [],
+        }
+        return {'export_version': '3.0', 'workspaces': [ws]}
+
+    def test_appearance_fields_round_trip(self):
+        export = self._v3(
+            accounts=[
+                {
+                    'name': 'Cash',
+                    'type': 'cash',
+                    'currency_code': 'PLN',
+                    'color': 'positive',
+                    'icon': 'wallet',
+                    'note': 'Travel cash',
+                    'exclude_from_totals': True,
+                }
+            ],
+            budgets=[
+                {
+                    'name': 'Household',
+                    'color': 'violet',
+                    'icon': 'home',
+                    'categories': [
+                        {'name': 'Food', 'color': 'blue', 'icon': 'utensils', 'display_order': 2},
+                    ],
+                }
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        account = Account.objects.get(workspace=ws, name='Cash')
+        self.assertEqual(account.color, 'positive')
+        self.assertEqual(account.icon, 'wallet')
+        self.assertEqual(account.note, 'Travel cash')
+        self.assertTrue(account.exclude_from_totals)
+        category = Category.objects.get(workspace=ws, name='Food')
+        self.assertEqual(category.color, 'blue')
+        self.assertEqual(category.icon, 'utensils')
+        self.assertEqual(category.display_order, 2)
+
+    def test_older_v3_file_imports_defaults(self):
+        """Rows without the keys restore the model defaults (the done criterion
+        "older exports import with defaults")."""
+        export = self._v3(
+            accounts=[{'name': 'Plain', 'currency_code': 'PLN'}],
+            budgets=[{'name': 'General', 'categories': [{'name': 'Food'}]}],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        account = Account.objects.get(workspace=ws, name='Plain')
+        self.assertIsNone(account.color)
+        self.assertIsNone(account.icon)
+        self.assertIsNone(account.note)
+        self.assertFalse(account.exclude_from_totals)
+        category = Category.objects.get(workspace=ws, name='Food')
+        self.assertIsNone(category.color)
+        self.assertIsNone(category.icon)
+        self.assertEqual(category.display_order, 0)
+
+    def test_invalid_color_imports_as_given(self):
+        # Import never validates through the schemas (the bookmarks precedent):
+        # a hand-edited non-member color round-trips verbatim instead of being
+        # rejected or nulled.
+        export = self._v3(accounts=[{'name': 'Odd', 'currency_code': 'PLN', 'color': 'neon'}])
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        account = Account.objects.get(workspace=ws, name='Odd')
+        self.assertEqual(account.color, 'neon')

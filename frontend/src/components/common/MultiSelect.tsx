@@ -18,6 +18,8 @@ export interface MultiSelectOption<T extends string | number> {
   label: ReactNode
   /** A second value on the right of the label (a balance, a currency code). */
   secondary?: ReactNode
+  /** Glyph before the label (a record's icon); nothing renders when absent. */
+  leading?: ReactNode
 }
 
 export interface MultiSelectProps<T extends string | number> {
@@ -193,6 +195,7 @@ export default function MultiSelect<T extends string | number>({
                   key={`${String(opt.value)}-${i}`}
                   label={opt.label}
                   secondary={opt.secondary}
+                  leading={opt.leading}
                   selected={selected.has(opt.value)}
                   onClick={() => toggleIndex(i)}
                 />
@@ -223,6 +226,7 @@ export default function MultiSelect<T extends string | number>({
                 id={optionId(i)}
                 label={opt.label}
                 secondary={opt.secondary}
+                leading={opt.leading}
                 selected={selected.has(opt.value)}
                 highlighted={i === highlightedIndex}
                 onClick={() => toggleIndex(i)}

@@ -5,12 +5,13 @@ import { useTranslation } from 'react-i18next'
 import SegmentedControl from '../common/SegmentedControl'
 import Switch from '../common/Switch'
 import Select from '../common/Select'
+import TagInput from '../common/TagInput'
 import Disclosure from '../common/Disclosure'
 import DateQuickPick from '../common/DateQuickPick'
 import AmountField from './AmountField'
 import TransactionItemsList from './TransactionItemsList'
 import { listboxPanelClass } from '../common/listboxParts'
-import { controlHeightClass, inputClass, labelClass } from '../common/formStyles'
+import { controlHeightClass, inputClass, labelClass, secondaryButtonClass } from '../common/formStyles'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
 import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
@@ -108,6 +109,12 @@ interface Props {
    *  receipt queue's selected row at 1024+) passes it. True, the amount
    *  input takes the focus on mount at non-touch widths, as before. */
   focusAmountOnMount?: boolean
+  /** Opens the host's save-as-favorite prompt with the form's current
+   *  values. Absent, the button does not render - hosts that cannot save
+   *  favorites (the list page's create panel, the receipt forms) stay
+   *  unchanged. This component owns no state and never imports Modal; the
+   *  prompt lives with the host. */
+  onSaveFavorite?: () => void
 }
 
 export default function TransactionFormFields({
@@ -121,6 +128,7 @@ export default function TransactionFormFields({
   hideItems = false,
   categoryControl,
   focusAmountOnMount = true,
+  onSaveFavorite,
 }: Props) {
   const { t } = useTranslation('transactions')
   const isTouch = useIsTouch()
@@ -145,6 +153,7 @@ export default function TransactionFormFields({
   const [userClosed, setUserClosed] = useState(false)
   const hasInsideValues =
     form.note !== '' ||
+    form.pendingTags.length > 0 ||
     (!hideItems && form.pendingRows.length > 0) ||
     form.otherCurrency ||
     adjustmentOn
@@ -510,6 +519,27 @@ export default function TransactionFormFields({
               className={inputClass}
             />
           </div>
+
+          {/* Tags: type to pick or create (creation is writer-only - the
+              input itself still offers picks to viewers). */}
+          <div>
+            <label className={labelClass}>{t('form.tagsLabel')}</label>
+            <TagInput
+              value={form.pendingTags}
+              onChange={form.setPendingTags}
+              aria-label={t('form.tagsLabel')}
+            />
+          </div>
+
+          {/* Save as favorite: the record's current values (type,
+              description, account, category, note) become a personal
+              quick fill. The prompt itself is the host's - this button
+              only asks for it. Expense/income records only. */}
+          {!adjustmentOn && onSaveFavorite && (
+            <button type="button" onClick={onSaveFavorite} className={secondaryButtonClass}>
+              {t('favorites.saveAsFavorite')}
+            </button>
+          )}
 
           {/* Line items - create/copy mode only (edit has its own tab).
               Hidden for adjustments; rows stay in state, the payload gate is

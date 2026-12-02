@@ -5,6 +5,7 @@
     "title": "Konta",
     "empty": "Brak kont.",
     "emptyAction": "Dodaj konto →",
+    "leftOut": "Poza sumą",
     "total": "Łącznie"
   },
   "budget": {
@@ -57,6 +58,14 @@
     "privacyFailure": "Nie udało się załadować polityki prywatności. Spróbuj ponownie później.",
     "termsTitle": "Regulamin usług",
     "termsFailure": "Nie udało się załadować regulaminu usług. Spróbuj ponownie później."
+  },
+  "customize": {
+    "action": "Dostosuj",
+    "title": "Dostosuj stronę główną",
+    "showAria": "Pokazuj {{name}} na stronie głównej",
+    "moveUpAria": "Przenieś {{name}} w górę",
+    "moveDownAria": "Przenieś {{name}} w dół",
+    "saveFailed": "Nie udało się zapisać układu. Spróbuj ponownie."
   },
   "receipts": {
     "toCheck_one": "{{count}} paragon do sprawdzenia",

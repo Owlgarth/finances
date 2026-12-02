@@ -4,10 +4,10 @@ import { getRuntimeApiUrl } from '../runtimeConfig';
 import type {
   User, Token, LoginRequest, RegisterRequest, Workspace, WorkspaceMember, AddMemberRequest,
   AddMemberResponse, UserPreferences, UserWorkspaceSettings, PlannedPageSettings, TransactionsPageSettings,
-  TransfersPageSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
+  TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
-  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget,
+  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget, Favorite, Tag,
   Cadence, Period, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
   RecurringTransaction,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
@@ -217,9 +217,9 @@ export const accountsApi = {
     api.get<Account[]>('/accounts', { params: { include_archived: includeArchived } }).then(res => res.data),
   get: (id: number): Promise<Account> =>
     api.get<Account>(`/accounts/${id}`).then(res => res.data),
-  create: (data: { name: string; type: AccountType; currency_code: string; opening_balance?: string; display_order?: number; is_default_for_currency?: boolean }): Promise<Account> =>
+  create: (data: { name: string; type: AccountType; currency_code: string; opening_balance?: string; display_order?: number; is_default_for_currency?: boolean; icon?: string | null; color?: string | null; note?: string | null; exclude_from_totals?: boolean }): Promise<Account> =>
     api.post<Account>('/accounts', data).then(res => res.data),
-  update: (id: number, data: { name?: string; type?: AccountType; opening_balance?: string; display_order?: number; is_default_for_currency?: boolean }): Promise<Account> =>
+  update: (id: number, data: { name?: string; type?: AccountType; opening_balance?: string; display_order?: number; is_default_for_currency?: boolean; icon?: string | null; color?: string | null; note?: string | null; exclude_from_totals?: boolean }): Promise<Account> =>
     api.put<Account>(`/accounts/${id}`, data).then(res => res.data),
   delete: (id: number) => api.delete(`/accounts/${id}`),
   setArchive: (id: number, isArchived: boolean): Promise<Account> =>
@@ -229,12 +229,16 @@ export const accountsApi = {
 };
 
 // ============= Budgets & Periods API =============
-/** Writable budget fields (create/update payloads). */
+/** Writable budget fields (create/update payloads). Icon and color hold
+    appearance registry KEYS (components/common/IconColorPicker.tsx reads the
+    shared backend/common/appearance.json), never hex values. */
 export interface BudgetInput {
   name?: string;
   cadence?: Cadence;
   cadence_weeks?: number | null;
   cadence_anchor?: string | null;
+  icon?: string | null;
+  color?: string | null;
   /** Ordered set of workspace-enabled ISO codes; index 0 = shown first in the
       budget table. Empty array = automatic (data-driven) currency list. */
   currency_codes?: string[];
@@ -268,14 +272,19 @@ export const budgetsApi = {
     api.get<Category[]>('/budgets/categories', { params: { include_archived: includeArchived } }).then(res => res.data),
   listCategories: (budgetId: number, includeArchived = false): Promise<Category[]> =>
     api.get<Category[]>(`/budgets/${budgetId}/categories`, { params: { include_archived: includeArchived } }).then(res => res.data),
-  createCategory: (budgetId: number, data: { name: string }): Promise<Category> =>
+  createCategory: (budgetId: number, data: { name: string; icon?: string | null; color?: string | null }): Promise<Category> =>
     api.post<Category>(`/budgets/${budgetId}/categories`, data).then(res => res.data),
-  updateCategory: (budgetId: number, categoryId: number, data: { name: string }): Promise<Category> =>
+  updateCategory: (budgetId: number, categoryId: number, data: { name: string; icon?: string | null; color?: string | null }): Promise<Category> =>
     api.put<Category>(`/budgets/${budgetId}/categories/${categoryId}`, data).then(res => res.data),
   setCategoryArchive: (budgetId: number, categoryId: number, isArchived: boolean): Promise<Category> =>
     api.patch<Category>(`/budgets/${budgetId}/categories/${categoryId}/archive`, { is_archived: isArchived }).then(res => res.data),
   mergeCategory: (budgetId: number, categoryId: number, sourceCategoryId: number): Promise<Category> =>
     api.post<Category>(`/budgets/${budgetId}/categories/${categoryId}/merge`, { source_category_id: sourceCategoryId }).then(res => res.data),
+  /** Atomic neighbor swap over the active rows (archived neighbors are
+      skipped); returns the moved category - callers invalidate the
+      category lists. */
+  moveCategory: (budgetId: number, categoryId: number, direction: 'up' | 'down'): Promise<Category> =>
+    api.post<Category>(`/budgets/${budgetId}/categories/${categoryId}/move`, { direction }).then(res => res.data),
   deleteCategory: (budgetId: number, categoryId: number) =>
     api.delete(`/budgets/${budgetId}/categories/${categoryId}`),
 
@@ -329,6 +338,60 @@ export const bookmarksApi = {
     api.delete(`/bookmarks/${id}`).then(() => undefined),
 };
 
+// ============= Favorites API =============
+/** Full favorite payload - the create body AND the full-replace update
+    body (FavoriteUpdate is a full replace, so every key is always sent,
+    with null as the cleared value). */
+export interface FavoriteInput {
+  name: string;
+  type: 'income' | 'expense';
+  description: string;
+  amount: string | null;
+  account_id: number | null;
+  category_id: number | null;
+  note: string | null;
+}
+
+export const favoritesApi = {
+  /** All of the user's favorites in the current workspace, ordered by position. */
+  list: (): Promise<Favorite[]> =>
+    api.get<Favorite[]>('/favorites').then(res => res.data),
+  create: (data: FavoriteInput): Promise<Favorite> =>
+    api.post<Favorite>('/favorites', data).then(res => res.data),
+  /** Full-replace update - send every FavoriteInput key (null clears). */
+  update: (id: number, data: FavoriteInput): Promise<Favorite> =>
+    api.put<Favorite>(`/favorites/${id}`, data).then(res => res.data),
+  /** Atomic neighbor swap; returns the moved favorite - callers invalidate the list. */
+  move: (id: number, direction: 'up' | 'down'): Promise<Favorite> =>
+    api.post<Favorite>(`/favorites/${id}/move`, { direction }).then(res => res.data),
+  delete: (id: number): Promise<void> =>
+    api.delete(`/favorites/${id}`).then(() => undefined),
+};
+
+// ============= Tags API =============
+/** Editable tag fields (the create body AND the full-replace update body).
+    color holds a palette KEY from the shared appearance registry, never hex -
+    an unknown key is a schema 422. */
+export interface TagCreateInput {
+  name: string;
+  color?: string | null;
+}
+
+export const tagsApi = {
+  /** All of the workspace's shared tags, name-ordered. */
+  list: (): Promise<Tag[]> =>
+    api.get<Tag[]>('/transactions/tags').then(res => res.data),
+  /** Case-insensitive per-workspace name uniqueness - a duplicate is a 400. */
+  create: (data: TagCreateInput): Promise<Tag> =>
+    api.post<Tag>('/transactions/tags', data).then(res => res.data),
+  /** Full-replace of name/color - send every TagCreateInput key (null clears). */
+  update: (id: number, data: TagCreateInput): Promise<Tag> =>
+    api.put<Tag>(`/transactions/tags/${id}`, data).then(res => res.data),
+  /** Deletes the tag; the backend removes it from every transaction. */
+  delete: (id: number): Promise<void> =>
+    api.delete(`/transactions/tags/${id}`).then(() => undefined),
+};
+
 // ============= Transactions API =============
 export interface TransactionInput {
   date: string;
@@ -350,15 +413,19 @@ export interface TransactionInput {
       a valid id auto-creates/updates a linked adjustment on that account
       (must be an active account holding the facet currency). */
   original_account_id?: number | null;
+  /** Tag ids, full-replace like every TransactionCreate field: an absent or
+      empty list CLEARS the transaction's tags, so every update payload must
+      echo the current ids (verbatim from the loaded row). Max 20. */
+  tags?: number[];
   items?: TransactionItemInput[];
 }
 
 export const transactionsApi = {
-  getAll: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; ordering?: TransactionOrdering; page?: number; page_size?: number }): Promise<PaginatedResponse<Transaction>> =>
+  getAll: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; tag_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; ordering?: TransactionOrdering; page?: number; page_size?: number }): Promise<PaginatedResponse<Transaction>> =>
     api.get<PaginatedResponse<Transaction>>('/transactions', { params }).then(res => res.data),
   get: (id: number): Promise<Transaction> =>
     api.get<Transaction>(`/transactions/${id}`).then(res => res.data),
-  getTotals: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; group_by?: 'type' | 'category' | 'type,category' }): Promise<TransactionTotalsResponse> =>
+  getTotals: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; tag_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; group_by?: 'type' | 'category' | 'type,category' }): Promise<TransactionTotalsResponse> =>
     api.get<TransactionTotalsResponse>('/transactions/totals', { params }).then(res => res.data),
   /** Filtered JSON export (blob). Honors only date_from/date_to and a single
       transaction_type - the backend route accepts no other filter params. */
@@ -674,7 +741,7 @@ export const workspacesApi = {
   getCurrent: (): Promise<Workspace> =>
     api.get<Workspace>('/workspaces/current').then(res => res.data),
 
-  update: (data: { name: string }): Promise<Workspace> =>
+  update: (data: { name: string; icon?: string | null; color?: string | null }): Promise<Workspace> =>
     api.put<Workspace>('/workspaces/current', data).then(res => res.data),
 
   switch: (workspaceId: number) =>
@@ -683,7 +750,7 @@ export const workspacesApi = {
   setDefaultBudget: (workspaceId: number, budgetId: number | null): Promise<Workspace> =>
     api.put<Workspace>(`/workspaces/${workspaceId}/default-budget`, { budget_id: budgetId }).then(res => res.data),
 
-  create: (data: { name: string; currency_code?: string; currency_codes?: string[] }): Promise<Workspace> =>
+  create: (data: { name: string; currency_code?: string; currency_codes?: string[]; icon?: string | null; color?: string | null }): Promise<Workspace> =>
     api.post<Workspace>('/workspaces', data).then(res => res.data),
 
   delete: (id: number): Promise<void> =>
@@ -722,6 +789,10 @@ export interface WorkspaceSettingsPatch {
   planned?: PlannedPageSettings;
   transactions?: TransactionsPageSettings;
   transfers?: TransfersPageSettings;
+  /** Full facet replace when present: send the COMPLETE section list on
+      every change - an omitted entry is a saved section the user never
+      touched. An empty list stores null (= the default layout). */
+  home?: HomeLayoutSettings;
 }
 
 export const workspaceSettingsApi = {

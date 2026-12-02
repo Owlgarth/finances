@@ -27,3 +27,7 @@ class AccountFactory(DjangoModelFactory):
     is_archived = False
     is_default_for_currency = False
     display_order = 0
+    color = None
+    icon = None
+    note = None
+    exclude_from_totals = False

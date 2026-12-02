@@ -21,6 +21,9 @@ from transactions.schemas import (
     ExtractionConfigOut,
     ExtractionResultOut,
     FrequentDescriptionsResponse,
+    TagCreate,
+    TagOut,
+    TagUpdate,
     TransactionAttachmentOut,
     TransactionBulkAccountIn,
     TransactionBulkAccountOut,
@@ -30,7 +33,7 @@ from transactions.schemas import (
     TransactionOut,
     TransactionTotalsResponse,
 )
-from transactions.services import TransactionService
+from transactions.services import TagService, TransactionService
 from workspaces.models import WRITE_ROLES
 
 router = Router(tags=['Transactions'])
@@ -50,6 +53,7 @@ def list_transactions(
     account_id: list[int] | None = Query(None),
     category_id: list[int] | None = Query(None),
     budget_id: list[int] | None = Query(None),
+    tag_id: list[int] | None = Query(None),
     transaction_type: list[str] | None = Query(None),
     currency_code: list[str] | None = Query(None),
     search: str | None = Query(None),
@@ -69,6 +73,9 @@ def list_transactions(
     own category matches OR any item's explicit category matches (NULL item
     categories inherit the transaction's category, which the transaction arm
     already covers).
+
+    tag_id OR-matches: a transaction is included when it carries ANY of the
+    listed tags; unknown ids match nothing.
     """
     workspace_id = request.auth.current_workspace_id
     return TransactionService.list(
@@ -78,6 +85,7 @@ def list_transactions(
         account_id=account_id,
         category_id=category_id,
         budget_id=budget_id,
+        tag_id=tag_id,
         transaction_type=transaction_type,
         currency_code=currency_code,
         search=search,
@@ -97,14 +105,16 @@ def get_transaction_totals(
     account_id: list[int] | None = Query(None),
     category_id: list[int] | None = Query(None),
     budget_id: list[int] | None = Query(None),
+    tag_id: list[int] | None = Query(None),
     transaction_type: list[str] | None = Query(None),
     currency_code: list[str] | None = Query(None),
     search: str | None = Query(None),
     amount_gte: Decimal | None = Query(None),
     amount_lte: Decimal | None = Query(None),
-    group_by: str = Query('type', pattern=r'^(type|category|type,category)$'),
+    group_by: str = Query('type', pattern=r'^(type|category|tag|type,category)$'),
 ):
-    """Get aggregated transaction totals grouped by type or category (adjustments excluded).
+    """Get aggregated transaction totals grouped by type, category or tag
+    (adjustments excluded).
 
     currency_code filters by the transaction's stored own currency, never
     the original-amount facet; account-less transactions match their own
@@ -113,7 +123,11 @@ def get_transaction_totals(
     category_id and budget_id OR-match: a transaction is included when its
     own category matches OR any item's explicit category matches (NULL item
     categories inherit the transaction's category, which the transaction arm
-    already covers).
+    already covers). tag_id OR-matches over the transaction's tags.
+
+    group_by=tag sums whole transaction amounts per (tag, currency): a
+    transaction carrying several tags counts once under each of its tags,
+    and transactions without tags form no group.
     """
     workspace_id = request.auth.current_workspace_id
     common_kwargs = dict(
@@ -123,6 +137,7 @@ def get_transaction_totals(
         account_id=account_id,
         category_id=category_id,
         budget_id=budget_id,
+        tag_id=tag_id,
         transaction_type=transaction_type,
         currency_code=currency_code,
         search=search,
@@ -203,6 +218,58 @@ def bulk_set_account(request: HttpRequest, data: TransactionBulkAccountIn):
     require_role(user, workspace_id, WRITE_ROLES)
     updated = TransactionService.bulk_set_account(user, workspace_id, data.transaction_ids, data.account_id)
     return {'updated': updated}
+
+
+@router.get('/tags', response=list[TagOut], auth=WorkspaceJWTAuth())
+def list_tags(request: HttpRequest):
+    """List the workspace's tags in name order (read access - any role).
+
+    Tags are workspace-shared: every member sees every tag. This block
+    registers BEFORE the /{transaction_id} routes - registration order is
+    the only flat-vs-parameterized mechanism (the budgets precedent; the
+    int converter also keeps 'tags' from matching an id).
+    """
+    workspace_id = request.auth.current_workspace_id
+    return TagService.list(workspace_id)
+
+
+@router.post('/tags', response={201: TagOut, 400: DetailOut}, auth=WorkspaceJWTAuth())
+def create_tag(request: HttpRequest, data: TagCreate):
+    """Create a tag (requires write access).
+
+    400 covers the duplicate-name check (case-insensitive per workspace).
+    Schema violations (unknown color key, over-length name) are Django
+    Ninja 422s.
+    """
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, WRITE_ROLES)
+    return Status(201, TagService.create(user, workspace_id, data))
+
+
+@router.put('/tags/{tag_id}', response={200: TagOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
+def update_tag(request: HttpRequest, tag_id: int, data: TagUpdate):
+    """Full-replace a tag's name and color (requires write access).
+
+    400: duplicate name. 404: unknown or foreign tag.
+    """
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, WRITE_ROLES)
+    return TagService.update(user, workspace_id, tag_id, data)
+
+
+@router.delete('/tags/{tag_id}', response={204: None, 404: DetailOut}, auth=WorkspaceJWTAuth())
+def delete_tag(request: HttpRequest, tag_id: int):
+    """Delete a tag (requires write access).
+
+    The transactions survive unlabeled - the tag's through rows go with it.
+    """
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, WRITE_ROLES)
+    TagService.delete(workspace_id, tag_id)
+    return Status(204, None)
 
 
 @router.get('/{transaction_id}', response={200: TransactionOut, 404: DetailOut}, auth=WorkspaceJWTAuth())

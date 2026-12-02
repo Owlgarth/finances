@@ -77,6 +77,8 @@ interface SheetOptionRowProps {
   label: ReactNode
   /** A second value on the right of the label (a balance, a currency code). */
   secondary?: ReactNode
+  /** Glyph before the label (a record's icon); nothing renders when absent. */
+  leading?: ReactNode
   selected: boolean
   /** Select renders mobile rows in JetBrains Mono (currency codes, IDs). */
   mono?: boolean
@@ -84,7 +86,7 @@ interface SheetOptionRowProps {
 }
 
 /** 44px touch row inside the mobile BottomSheet listbox. */
-export function SheetOptionRow({ label, secondary, selected, mono = false, onClick }: SheetOptionRowProps) {
+export function SheetOptionRow({ label, secondary, leading, selected, mono = false, onClick }: SheetOptionRowProps) {
   return (
     <button
       type="button"
@@ -102,6 +104,7 @@ export function SheetOptionRow({ label, secondary, selected, mono = false, onCli
       ) : (
         <span className="w-4 shrink-0" />
       )}
+      {leading}
       <span className="truncate">{label}</span>
       {secondary != null && (
         // font-normal holds against a selected row's font-medium. The colour
@@ -120,13 +123,15 @@ interface DropdownOptionRowProps {
   label: ReactNode
   /** A second value on the right of the label (a balance, a currency code). */
   secondary?: ReactNode
+  /** Glyph before the label (a record's icon); nothing renders when absent. */
+  leading?: ReactNode
   selected: boolean
   highlighted: boolean
   onClick: () => void
 }
 
 /** Compact desktop dropdown row. */
-export function DropdownOptionRow({ id, label, secondary, selected, highlighted, onClick }: DropdownOptionRowProps) {
+export function DropdownOptionRow({ id, label, secondary, leading, selected, highlighted, onClick }: DropdownOptionRowProps) {
   return (
     <button
       type="button"
@@ -149,6 +154,7 @@ export function DropdownOptionRow({ id, label, secondary, selected, highlighted,
       ) : (
         <span className="w-3 shrink-0" />
       )}
+      {leading}
       <span className="truncate">{label}</span>
       {secondary != null && (
         <span className={optionSecondaryClass + (selected ? 'text-text' : 'text-text-muted')}>{secondary}</span>

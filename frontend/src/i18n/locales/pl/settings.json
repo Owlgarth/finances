@@ -4,12 +4,14 @@
     "security": "Bezpieczeństwo",
     "preferences": "Preferencje",
     "lists": "Listy",
+    "favorites": "Ulubione",
     "data": "Dane",
     "danger": "Strefa zagrożenia"
   },
   "summaries": {
     "security": "Hasło i uwierzytelnianie dwuskładnikowe",
     "preferences": "Język, motyw, formaty i czcionka",
+    "favorites": "Szablony szybkiego wypełniania nowych rekordów",
     "data": "Eksport i import twoich danych",
     "danger": "Reset lub usunięcie konta"
   },
@@ -342,6 +344,23 @@
     "codeExists": "Taki kod już istnieje w katalogu",
     "nameRequired": "Nazwa jest wymagana",
     "symbolRequired": "Symbol jest wymagany"
+  },
+  "favorites": {
+    "sectionTitle": "Twoje ulubione",
+    "forUser": "Osobiste dla {{name}}",
+    "emptyTitle": "Nie ma jeszcze ulubionych",
+    "emptyMessage": "Zapisz transakcję jako ulubioną z formularza nowego rekordu, aby wypełniać ją jednym dotknięciem.",
+    "noAccount": "Bez konta",
+    "uncategorized": "Bez kategorii",
+    "editAria": "Edytuj ulubione {{name}}",
+    "deleteAria": "Usuń ulubione {{name}}",
+    "moveUpAria": "Przenieś {{name}} w górę",
+    "moveDownAria": "Przenieś {{name}} w dół",
+    "moveUp": "Przenieś w górę",
+    "moveDown": "Przenieś w dół",
+    "deleted": "Ulubione usunięte",
+    "deleteRejected": "Nie udało się usunąć ulubionych",
+    "updateFailed": "Nie udało się zapisać ulubionych"
   },
   "currencySet": {
     "label": "Waluty",

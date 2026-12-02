@@ -5,7 +5,7 @@ from decimal import Decimal
 import factory
 from factory.django import DjangoModelFactory
 
-from transactions.models import ReceiptCapture, Transaction, TransactionItem
+from transactions.models import ReceiptCapture, Tag, Transaction, TransactionItem
 
 
 class TransactionFactory(DjangoModelFactory):
@@ -61,3 +61,14 @@ class ReceiptCaptureFactory(DjangoModelFactory):
     filename = 'receipt.jpg'
     content_type = 'image/jpeg'
     size = 1024
+
+
+class TagFactory(DjangoModelFactory):
+    class Meta:
+        model = Tag
+
+    workspace = factory.SubFactory('workspaces.factories.WorkspaceFactory')
+    name = factory.Sequence(lambda n: f'Tag {n}')
+    color = None
+    created_by = factory.SubFactory('common.tests.factories.UserFactory')
+    updated_by = factory.SubFactory('common.tests.factories.UserFactory')

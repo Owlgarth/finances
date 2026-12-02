@@ -5,7 +5,7 @@ from django.utils.html import format_html
 
 from common.storage import StorageService
 from transactions.attachments import DOWNLOAD_URL_EXPIRY_SECONDS, AttachmentService
-from transactions.models import ReceiptCapture, Transaction, TransactionAttachment
+from transactions.models import ReceiptCapture, Tag, Transaction, TransactionAttachment
 
 
 @admin.register(Transaction)
@@ -17,6 +17,16 @@ class TransactionAdmin(admin.ModelAdmin):
     search_fields = ('description', 'category__name', 'account__name')
     readonly_fields = ('created_at', 'updated_at')
     date_hierarchy = 'date'
+
+
+@admin.register(Tag)
+class TagAdmin(admin.ModelAdmin):
+    """Admin interface for Tag model (the Transaction admin's list style)."""
+
+    list_display = ('name', 'color', 'workspace', 'created_at')
+    list_filter = ('color', 'created_at')
+    search_fields = ('name',)
+    readonly_fields = ('created_at', 'updated_at')
 
 
 @admin.register(TransactionAttachment)

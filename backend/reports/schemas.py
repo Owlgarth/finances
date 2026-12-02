@@ -93,6 +93,7 @@ class AccountBalanceRow(BaseModel):
     account_name: str
     currency_code: str
     is_archived: bool
+    exclude_from_totals: bool
     balance: Decimal
 
 
@@ -101,3 +102,6 @@ class CurrentBalancesResponse(BaseModel):
 
     accounts: list[AccountBalanceRow]
     totals: dict[str, Decimal]
+    # Per-currency sums over accounts flagged exclude_from_totals; they stay
+    # out of `totals`. Empty when no account is flagged.
+    excluded_totals: dict[str, Decimal]

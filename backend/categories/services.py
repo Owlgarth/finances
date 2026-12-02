@@ -1,13 +1,20 @@
 """Business logic for the categories app (budget-scoped, persistent categories)."""
 
 from django.db import transaction as db_transaction
+from django.db.models import Max
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from budgeting.models import Budget, CategoryBudget
 from budgeting.services import BudgetService
-from categories.exceptions import CategoryDuplicateNameError, CategoryMergeSelfError, CategoryNotFoundError
+from categories.exceptions import (
+    CategoryDuplicateNameError,
+    CategoryMergeSelfError,
+    CategoryNotFoundError,
+)
 from categories.models import Category
 from categories.schemas import CategoryArchive, CategoryCreate, CategoryMerge, CategoryUpdate
+from common.exceptions import ValidationError
 from planned_transactions.models import PlannedTransaction
 from transactions.models import Transaction, TransactionItem
 
@@ -49,10 +56,25 @@ class CategoryService:
         # NOTE: the annotation is quoted — `list` is shadowed by the staticmethod above
         # inside this class body.
         """List categories across all budgets of a workspace (for cross-budget filters)."""
-        queryset = Category.objects.for_workspace(workspace_id).order_by('budget_id', 'name')
+        queryset = Category.objects.for_workspace(workspace_id).order_by('budget_id', 'display_order', 'name')
         if not include_archived:
             queryset = queryset.filter(is_archived=False)
         return list(queryset)
+
+    @staticmethod
+    def _next_display_order(budget_id: int) -> int:
+        """Append position for a new category: max + 1 once an order exists, else 0.
+
+        Rows created before the first move all share the default 0 and list
+        alphabetically; after any move the active rows are dense, so new rows
+        append after the current maximum.
+        """
+        active_max = Category.objects.filter(budget_id=budget_id, is_archived=False).aggregate(
+            max_order=Max('display_order')
+        )['max_order']
+        if active_max is not None and active_max > 0:
+            return active_max + 1
+        return 0
 
     @staticmethod
     @db_transaction.atomic
@@ -65,6 +87,9 @@ class CategoryService:
             budget_id=budget_id,
             workspace_id=workspace_id,
             name=data.name,
+            color=data.color,
+            icon=data.icon,
+            display_order=CategoryService._next_display_order(budget_id),
             created_by=user,
             updated_by=user,
         )
@@ -72,7 +97,7 @@ class CategoryService:
     @staticmethod
     @db_transaction.atomic
     def update(user, workspace_id: int, budget_id: int, category_id: int, data: CategoryUpdate) -> Category:
-        """Rename a category (case-insensitive duplicate check)."""
+        """Rename a category (case-insensitive duplicate check) or change its appearance."""
         category = CategoryService.get(category_id, workspace_id)
         if category.budget_id != budget_id:
             raise CategoryNotFoundError()
@@ -81,6 +106,10 @@ class CategoryService:
             CategoryService._check_ci_duplicate(budget_id, data.name, exclude_id=category_id)
         if data.name is not None:
             category.name = data.name
+        if data.color is not None:
+            category.color = data.color
+        if data.icon is not None:
+            category.icon = data.icon
 
         category.updated_by = user
         category.save()
@@ -150,6 +179,54 @@ class CategoryService:
         target.updated_by = user
         target.save(update_fields=['updated_by', 'updated_at'])
         return target
+
+    @staticmethod
+    @db_transaction.atomic
+    def move(user, workspace_id: int, budget_id: int, category_id: int, direction: str) -> Category:
+        """Swap the category with its neighbor in the (display_order, name) ordering.
+
+        That ordering is the budget's ACTIVE categories - archived rows are
+        skipped by the neighbor search and keep their stored order while
+        active rows reorder around them. Moving past either end is a
+        documented no-op returning the category unchanged. Every active row
+        is renumbered densely 0..k-1 in the new order, so a later create
+        appends after the maximum.
+
+        The budget's active rows are locked in ascending id order (categories
+        merge precedent) so concurrent moves can never deadlock; a row that
+        vanished (or was archived) while we waited on the lock surfaces as a
+        domain 404 instead of a 500.
+        """
+        if direction not in ('up', 'down'):
+            raise ValidationError(_('direction must be one of: up, down'))
+
+        category = CategoryService.get(category_id, workspace_id)
+        if category.budget_id != budget_id:
+            raise CategoryNotFoundError()
+
+        locked = list(
+            Category.objects.select_for_update().filter(budget_id=budget_id, is_archived=False).order_by('id')
+        )
+        locked_by_id = {row.id: row for row in locked}
+        if category_id not in locked_by_id:
+            raise CategoryNotFoundError()
+
+        ordered = sorted(locked, key=lambda row: (row.display_order, row.name))
+        index = next(i for i, row in enumerate(ordered) if row.id == category_id)
+        neighbor_index = index - 1 if direction == 'up' else index + 1
+        if neighbor_index < 0 or neighbor_index >= len(ordered):
+            return locked_by_id[category_id]
+
+        ordered[index], ordered[neighbor_index] = ordered[neighbor_index], ordered[index]
+
+        # bulk_update bypasses save(), so auto_now does not fire - stamp it here.
+        now = timezone.now()
+        for position, row in enumerate(ordered):
+            row.display_order = position
+            row.updated_by = user
+            row.updated_at = now
+        Category.objects.bulk_update(ordered, ['display_order', 'updated_by', 'updated_at'])
+        return locked_by_id[category_id]
 
     @staticmethod
     @db_transaction.atomic

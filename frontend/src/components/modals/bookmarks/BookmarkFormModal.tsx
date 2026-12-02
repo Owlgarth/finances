@@ -1,8 +1,9 @@
-import { useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { AlertCircle, Bookmark as BookmarkIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import Modal from '../../common/Modal'
+import { radioGroupKeyDown } from '../../common/IconColorPicker'
 import { useCreateBookmark, useUpdateBookmark } from '../../../hooks/useBookmarks'
 import {
   BOOKMARK_COLOR_KEYS,
@@ -30,35 +31,6 @@ interface BookmarkFormModalProps {
  *  line (mono code only - never an amount). */
 const chipClass =
   'inline-flex items-center px-2 py-0.5 border border-border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider bg-surface text-text select-none'
-
-/**
- * Roving radiogroup navigation (WAI-ARIA radio pattern, simplified to the
- * currency-strip idiom in BudgetDetailPage): arrows select the next/previous
- * cell AND move focus to it (wrapping), Home/End jump to the ends. The
- * keydown lives on the radiogroup container; the cells are plain buttons
- * whose native click, Enter and Space keep working. Focus and selection
- * never diverge - the arrows set both, and the only other selection path is
- * a cell's own click (which focuses that cell natively) - so deriving the
- * index from the selected value is always correct.
- */
-function radioGroupKeyDown(
-  e: KeyboardEvent<HTMLDivElement>,
-  keys: readonly string[],
-  value: string,
-  onSelect: (key: string) => void,
-  cellRefs: RefObject<(HTMLButtonElement | null)[]>,
-): void {
-  const len = keys.length
-  let next: number
-  if (e.key === 'Home') next = 0
-  else if (e.key === 'End') next = len - 1
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (keys.indexOf(value) - 1 + len) % len
-  else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (keys.indexOf(value) + 1) % len
-  else return
-  e.preventDefault()
-  onSelect(keys[next])
-  cellRefs.current[next]?.focus()
-}
 
 /**
  * Shared create/edit form for personal bookmarks. Mount-per-use modal shape:

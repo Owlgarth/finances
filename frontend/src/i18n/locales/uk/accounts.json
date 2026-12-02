@@ -46,6 +46,8 @@
     "currencyPlaceholder": "Виберіть валюту",
     "currencyAria": "Валюта рахунку",
     "openingBalance": "Початковий баланс",
+    "note": "Примітка",
+    "excludeFromTotals": "Не враховувати у підсумках",
     "defaultFor": "Зробити стандартною для {{code}}"
   },
   "manageCurrencies": "Керувати валютами...",
@@ -72,6 +74,7 @@
     "alreadyThisAmount": "Баланс уже дорівнює цій сумі",
     "adjustFailed": "Не вдалося змінити баланс"
   },
+  "leftOut": "Поза підсумком",
   "accountPage": {
     "title": "Рахунок",
     "notFound": "Цього рахунку немає в цьому робочому просторі.",

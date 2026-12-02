@@ -17,7 +17,9 @@ class Budget(WorkspaceScopedModel):
 
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, null=True)
-    color = models.CharField(max_length=7, blank=True, null=True)
+    # Palette swatch KEY from common/appearance.json, never a hex value.
+    color = models.CharField(max_length=20, blank=True, null=True)
+    # Lucide icon key from common/appearance.json.
     icon = models.CharField(max_length=50, blank=True, null=True)
     is_active = models.BooleanField(default=True)
     display_order = models.IntegerField(default=0)

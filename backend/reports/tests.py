@@ -679,6 +679,62 @@ class TestCurrentBalances(ReportsTestCase):
         # income moves nothing. Totals come from accounts only.
         self.assertEqual(data['totals'], {'PLN': '1000.00', 'USD': '0.00'})
 
+    def test_exclude_from_totals_splits_flagged_account_out_of_totals(self):
+        self.dollars.exclude_from_totals = True
+        self.dollars.save()
+
+        data = self.get('/api/reports/current-balances', **self.auth_headers())
+        self.assertStatus(200)
+
+        # Both rows stay in `accounts` with their balances; the flagged row is
+        # marked and its zero balance moves to excluded_totals, not totals.
+        by_account = {row['account_name']: row for row in data['accounts']}
+        self.assertIn('Dollars', by_account)
+        self.assertTrue(by_account['Dollars']['exclude_from_totals'])
+        self.assertFalse(by_account['Checking']['exclude_from_totals'])
+        self.assertNotIn('USD', data['totals'])
+        self.assertEqual(data['excluded_totals']['USD'], '0.00')
+
+    def test_flagged_account_balance_is_summed_into_excluded_totals(self):
+        AccountFactory(
+            workspace=self.workspace,
+            name='Hidden',
+            opening_balance=Decimal('500.00'),
+            exclude_from_totals=True,
+        )
+
+        data = self.get('/api/reports/current-balances', **self.auth_headers())
+        self.assertStatus(200)
+
+        # Two PLN accounts: the flagged 500.00 sits in excluded_totals only.
+        self.assertEqual(data['totals']['PLN'], '1000.00')
+        self.assertEqual(data['excluded_totals']['PLN'], '500.00')
+        self.assertNotIn('USD', data['excluded_totals'])
+        by_account = {row['account_name']: row for row in data['accounts']}
+        self.assertTrue(by_account['Hidden']['exclude_from_totals'])
+        self.assertEqual(by_account['Hidden']['balance'], '500.00')
+
+    def test_no_flagged_accounts_means_empty_excluded_totals(self):
+        data = self.get('/api/reports/current-balances', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['excluded_totals'], {})
+
+    def test_flagged_archived_account_gated_by_include_archived(self):
+        self.checking.exclude_from_totals = True
+        self.checking.is_archived = True
+        self.checking.save()
+
+        data = self.get('/api/reports/current-balances', **self.auth_headers())
+        names = [row['account_name'] for row in data['accounts']]
+        self.assertNotIn('Checking', names)
+        self.assertNotIn('PLN', data['excluded_totals'])
+
+        data = self.get('/api/reports/current-balances?include_archived=true', **self.auth_headers())
+        names = [row['account_name'] for row in data['accounts']]
+        self.assertIn('Checking', names)
+        self.assertEqual(data['excluded_totals']['PLN'], '1000.00')
+        self.assertNotIn('PLN', data['totals'])
+
 
 class TestBudgetHistory(ReportsTestCase):
     def setUp(self):

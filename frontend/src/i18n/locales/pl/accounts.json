@@ -46,6 +46,8 @@
     "currencyPlaceholder": "Wybierz walutę",
     "currencyAria": "Waluta konta",
     "openingBalance": "Saldo początkowe",
+    "note": "Notatka",
+    "excludeFromTotals": "Nie wliczaj do sum",
     "defaultFor": "Ustaw jako domyślną dla {{code}}"
   },
   "manageCurrencies": "Zarządzaj walutami...",
@@ -72,6 +74,7 @@
     "alreadyThisAmount": "Saldo już ma tę wartość",
     "adjustFailed": "Nie udało się zmienić salda"
   },
+  "leftOut": "Poza sumą",
   "accountPage": {
     "title": "Konto",
     "notFound": "To konto nie znajduje się w tej przestrzeni.",

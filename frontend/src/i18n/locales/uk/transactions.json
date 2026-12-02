@@ -55,6 +55,8 @@
     "max": "Макс",
     "byBudgetAria": "Фільтрувати за бюджетом",
     "byCategoryAria": "Фільтрувати за категорією",
+    "byTagAria": "Фільтрувати за тегом",
+    "tagLabel": "Теги",
     "minAmountAria": "Мінімальна сума",
     "maxAmountAria": "Максимальна сума",
     "fromDateAria": "Дата від",
@@ -107,6 +109,7 @@
     "frequentAria": "Часті описи",
     "lastAmountLabel": "Остання:",
     "noteLabel": "Нотатка",
+    "tagsLabel": "Теги",
     "moreDetails": "Додатково",
     "accountLabel": "Рахунок",
     "selectAccount": "Оберіть рахунок",
@@ -209,6 +212,7 @@
     "facetAdd": "Додати",
     "facetRemove": "Прибрати",
     "noNote": "Немає нотатки",
+    "noTags": "Немає тегів",
     "amountInvalid": "Вкажіть коректну суму",
     "savesHint": "Зміни зберігаються під час редагування",
     "duplicate": "Дублювати",
@@ -220,6 +224,28 @@
     "notFound": "Не знайдено в цьому робочому просторі",
     "backToList": "Назад до транзакцій",
     "spentOf": "Витрачено {{spent}} із {{planned}}"
+  },
+  "leftOut": "Поза підсумком",
+  "favorites": {
+    "chipsAria": "Швидке заповнення з обраного",
+    "saveAsFavorite": "Зберегти як обране",
+    "saveTitle": "Зберегти як обране",
+    "editTitle": "Редагувати обране",
+    "nameLabel": "Назва",
+    "namePlaceholder": "Назва обраного",
+    "nameRequired": "Вкажіть назву",
+    "includeAmount": "Включити суму",
+    "willSave": "Буде збережено: {{values}}",
+    "needDescription": "Спочатку додайте опис до транзакції - обране зберігає його.",
+    "amountInvalid": "Введіть суму, більшу за нуль",
+    "saved": "Обране збережено",
+    "saveFailed": "Не вдалося зберегти обране"
+  },
+  "tags": {
+    "createHint": "Натисніть Enter, щоб створити \"{{name}}\"",
+    "empty": "Тегів ще немає - введіть назву, щоб створити",
+    "createFailed": "Не вдалося створити тег",
+    "removeAria": "Прибрати тег {{name}}"
   },
   "receipts": {
     "attachmentRead": {

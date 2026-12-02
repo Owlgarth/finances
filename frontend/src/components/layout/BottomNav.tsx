@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FileText, Landmark, LayoutDashboard, Plus, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -5,7 +6,11 @@ import { useTranslation } from 'react-i18next'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useReceiptEntryPoints } from '../../hooks/useReceipts'
+import { useFavorites } from '../../hooks/useFavorites'
+import { useIsTouch } from '../../hooks/useBreakpoint'
+import ActionSheet from '../common/ActionSheet'
 import { intListParam } from '../../utils/params'
+import { formatAmount } from '../../utils/format'
 
 interface TabProps {
   to: string
@@ -54,6 +59,10 @@ export default function BottomNav() {
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const isTouch = useIsTouch()
+  // The long-press menu's rows: the first five favorites by position.
+  const { data: quickFavorites = [] } = useFavorites(workspace != null)
+  const [quickSheetOpen, setQuickSheetOpen] = useState(false)
 
   // The add button navigates to /new - no action sheet. Carry rules follow
   // ActivityTabs' carrySearch: the account filter travels only when the URL
@@ -68,6 +77,60 @@ export default function BottomNav() {
     // Plain push, never replace: Back returns to the list the user left.
     navigate(`/new${search ? `?${search}` : ''}`)
   }
+
+  // Long-press shortcut (touch only): a press held 500 ms without moving
+  // more than 10 px opens the favorites sheet; the release after a fired
+  // long press must NOT navigate, so the click consumes the flag. Gesture
+  // state lives in one ref (the pending timer, the down point, the fired
+  // flag); React state only at the phase boundary (the sheet opening).
+  // Every path cancels the timer: release, pointercancel, a move past the
+  // slop, or the pointer leaving the button.
+  const pressRef = useRef<{ timer: number; startX: number; startY: number; fired: boolean } | null>(null)
+  const cancelPress = () => {
+    if (pressRef.current === null) return
+    window.clearTimeout(pressRef.current.timer)
+    pressRef.current = null
+  }
+  const handlePressStart = (e: React.PointerEvent<HTMLButtonElement>) => {
+    cancelPress()
+    // Nothing to open with no favorites - a plain tap then always navigates.
+    if (!isTouch || quickFavorites.length === 0) return
+    const startX = e.clientX
+    const startY = e.clientY
+    const timer = window.setTimeout(() => {
+      if (pressRef.current === null) return
+      pressRef.current.fired = true
+      setQuickSheetOpen(true)
+    }, 500)
+    pressRef.current = { timer, startX, startY, fired: false }
+  }
+  const handlePressMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const press = pressRef.current
+    if (press === null || press.fired) return
+    if (Math.hypot(e.clientX - press.startX, e.clientY - press.startY) > 10) cancelPress()
+  }
+  const handlePressEnd = () => {
+    const press = pressRef.current
+    // A fired long press keeps its flag for the click that follows.
+    if (press !== null && !press.fired) cancelPress()
+  }
+  const handlePressCancel = () => cancelPress()
+  const handlePressLeave = () => {
+    const press = pressRef.current
+    if (press !== null && !press.fired) cancelPress()
+  }
+  const handleQuickAddClick = () => {
+    const fired = pressRef.current?.fired ?? false
+    cancelPress()
+    if (fired) return
+    handleQuickAdd()
+  }
+
+  const quickFavoriteActions = quickFavorites.slice(0, 5).map((favorite) => ({
+    label:
+      favorite.amount !== null ? `${favorite.name} (${formatAmount(favorite.amount)})` : favorite.name,
+    onSelect: () => navigate(`/new?favorite=${favorite.id}`),
+  }))
 
   // Mounted at every width, hidden from sm up - the single-tree layout's
   // CSS gate (PageHeader account-actions precedent).
@@ -88,7 +151,12 @@ export default function BottomNav() {
         {workspace && canWrite && location.pathname !== '/new' && (
           <button
             type="button"
-            onClick={handleQuickAdd}
+            onClick={handleQuickAddClick}
+            onPointerDown={handlePressStart}
+            onPointerMove={handlePressMove}
+            onPointerUp={handlePressEnd}
+            onPointerCancel={handlePressCancel}
+            onPointerLeave={handlePressLeave}
             aria-label={t('addRecord')}
             className="-mt-5 relative w-12 h-12 bg-primary border border-border rounded-sm flex items-center justify-center text-background hover:bg-primary-hover active:scale-95 transition-all"
           >
@@ -105,6 +173,16 @@ export default function BottomNav() {
 
       <Tab to="/accounts" label={t('accounts')} icon={Landmark} />
       <Tab to="/budgets" label={t('budgets')} icon={Wallet} />
+
+      {/* Long-press favorites menu (touch shortcut; the chips row on /new is
+          its visible equivalent). Lives inside the nav so it hides with the
+          phone-only bar. */}
+      <ActionSheet
+        open={quickSheetOpen}
+        onClose={() => setQuickSheetOpen(false)}
+        title={t('favoritesTitle')}
+        actions={quickFavoriteActions}
+      />
     </nav>
   )
 }

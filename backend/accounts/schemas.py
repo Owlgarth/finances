@@ -7,6 +7,8 @@ from typing import Any
 from django.utils.translation import gettext as _
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
+from core.schemas.common import ColorKey, IconKey
+
 
 class AccountCreate(BaseModel):
     """Schema for creating an account."""
@@ -17,6 +19,10 @@ class AccountCreate(BaseModel):
     opening_balance: Decimal = Field(default=Decimal('0'))
     display_order: int = 0
     is_default_for_currency: bool = False
+    color: ColorKey | None = None
+    icon: IconKey | None = None
+    note: str | None = Field(None, max_length=2000)
+    exclude_from_totals: bool = False
 
     @field_validator('name')
     @classmethod
@@ -35,6 +41,10 @@ class AccountUpdate(BaseModel):
     opening_balance: Decimal | None = None
     display_order: int | None = None
     is_default_for_currency: bool = False
+    color: ColorKey | None = None
+    icon: IconKey | None = None
+    note: str | None = Field(None, max_length=2000)
+    exclude_from_totals: bool = False
 
     @field_validator('name')
     @classmethod
@@ -65,6 +75,10 @@ class AccountOut(BaseModel):
     is_archived: bool
     is_default_for_currency: bool
     display_order: int
+    color: str | None
+    icon: str | None
+    note: str | None
+    exclude_from_totals: bool
     created_at: datetime
 
     @field_validator('currency_code', mode='before')

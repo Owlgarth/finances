@@ -23,12 +23,12 @@
 // Worked examples (the frontend has no test runner; docblock examples are
 // the contract - execute them against this module before landing):
 //   buildTransactionsFilters(lookups).map((d) => d.id)
-//     === ['date', 'search', 'account', 'type', 'currency', 'budget', 'category', 'amount']
+//     === ['date', 'search', 'account', 'type', 'currency', 'budget', 'category', 'tag', 'amount']
 //   buildPlannedFilters(lookups).map((d) => d.id)
 //     === ['date', 'search', 'account', 'currency', 'budget', 'category', 'amount']
 //   Object.keys(clearAllFilters(buildTransactionsFilters(lookups))).sort()
 //     === ['account', 'amount_max', 'amount_min', 'budget', 'category',
-//           'currency', 'from', 'search', 'to', 'type']
+//           'currency', 'from', 'search', 'tag', 'to', 'type']
 //   Object.keys(clearAllFilters(buildPlannedFilters(lookups))).length === 9
 //   Object.keys(clearAllFilters(buildTransfersFilters(lookups))).sort()
 //     === ['account', 'from', 'to']
@@ -39,9 +39,9 @@
 
 import { formatPeriodRange, formatQuickPickDate } from './format'
 import type { ParamPatch } from './params'
-import type { Account, Budget, Category } from '../types'
+import type { Account, Budget, Category, Tag } from '../types'
 
-export type FilterDefId = 'date' | 'search' | 'account' | 'type' | 'currency' | 'budget' | 'category' | 'amount'
+export type FilterDefId = 'date' | 'search' | 'account' | 'type' | 'currency' | 'budget' | 'category' | 'tag' | 'amount'
 
 /** Editor body kind (the container-agnostic editor bodies shared with the
  *  later filter surfaces). 'single' is the one-active row editor (the
@@ -95,6 +95,7 @@ export interface TransactionsFilterValues {
   currency: string[]
   budget: number[]
   category: number[]
+  tag: number[]
   amountMin: string
   amountMax: string
   dateFrom: string
@@ -139,9 +140,12 @@ export interface FilterLookups {
 }
 
 /** Transactions adds the resolved type labels (TYPE_OPTIONS through the
- *  transactions-ns t()). */
+ *  transactions-ns t()) and the workspace tag list (the tag facet is
+ *  transactions-only - Planned and Transfers carry no tag def, so the
+ *  field lives here and their lookups stay untouched). */
 export interface TransactionsFilterLookups extends FilterLookups {
   typeLabels: Record<string, string>
+  tags: Tag[]
 }
 
 /** Transfers has one facet list and no multi facets. */
@@ -312,6 +316,16 @@ export function buildTransactionsFilters(
       summarize: (v, l) => summarizeMulti(v.category, (id) => l.categories.find((c) => c.id === id)?.name, l.selectedCount),
       clear: () => ({ category: null }),
     },
+    {
+      id: 'tag',
+      paramKeys: ['tag'],
+      labelKey: 'listFilters.tagLabel',
+      editor: 'multi',
+      available: lookups.tags.length > 0,
+      isActive: (v) => v.tag.length > 0,
+      summarize: (v, l) => summarizeMulti(v.tag, (id) => l.tags.find((t) => t.id === id)?.name, l.selectedCount),
+      clear: () => ({ tag: null }),
+    },
     amountFilterDef<TransactionsFilterValues, TransactionsFilterLookups>('listFilters.amount'),
   ]
 }
@@ -403,7 +417,7 @@ export function activeFilterCount<V, L>(filters: FilterDef<V, L>[], values: V, l
 }
 
 /** Union of every def's clear patch - key-for-key today's hand-written
- *  per-page clear patches (Transactions 10 keys, Planned 9, Transfers 3).
+ *  per-page clear patches (Transactions 11 keys, Planned 9, Transfers 3).
  *  All-null values mean createUpdateParams only deletes keys, so union
  *  order cannot affect the resulting URL. */
 export function clearAllFilters<V, L>(filters: FilterDef<V, L>[]): ParamPatch {

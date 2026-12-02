@@ -15,8 +15,9 @@ from categories.factories import CategoryFactory
 from common.tests.factories import UserFactory
 from common.tests.mixins import AuthMixin
 from currencies.services import CurrencyCatalogService
+from favorites.factories import TransactionFavoriteFactory
 from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
-from transactions.factories import TransactionFactory, TransactionItemFactory
+from transactions.factories import TagFactory, TransactionFactory, TransactionItemFactory
 from users.models import UserConsent
 from users.services import UserService
 from workspaces.factories import UserWorkspaceSettingsFactory, WorkspaceMemberFactory
@@ -53,6 +54,19 @@ class DataExportTests(AuthMixin, TestCase):
         self.assertIn('workspaces', data)
         workspace_names = [ws['workspace_name'] for ws in data['workspaces']]
         self.assertIn(self.workspace.name, workspace_names)
+
+    def test_export_contains_workspace_icon_and_color(self):
+        """The workspace dict carries the appearance keys beside workspace_name."""
+        self.workspace.icon = 'wallet'
+        self.workspace.color = 'blue'
+        self.workspace.save(update_fields=['icon', 'color'])
+
+        response = self.client.get('/api/users/me/export', **self.auth_headers())
+        data = json.loads(response.content)
+
+        entry = next(ws for ws in data['workspaces'] if ws['workspace_name'] == self.workspace.name)
+        self.assertEqual(entry['icon'], 'wallet')
+        self.assertEqual(entry['color'], 'blue')
 
     def test_export_contains_consent_records(self):
         """Export should include all consent records."""
@@ -135,6 +149,41 @@ class DataExportTests(AuthMixin, TestCase):
         exported_budget = next(b for b in data['workspaces'][0]['budgets'] if b['name'] == 'Household')
         self.assertEqual(exported_budget['currency_codes'], ['PLN', 'USD'])
         self.assertNotIn('display_currency_code', exported_budget)
+
+    def test_export_contains_appearance_fields(self):
+        """Account color/icon/note/exclusion and category color/icon/order ride the export.
+
+        The budget's palette color and icon have exported since they existed;
+        they are pinned here next to the new keys they travel with.
+        """
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        AccountFactory(
+            workspace=self.workspace,
+            name='Decorated',
+            color='positive',
+            icon='wallet',
+            note='Travel cash',
+            exclude_from_totals=True,
+        )
+        budget = BudgetFactory(workspace=self.workspace, name='Household', color='violet', icon='home')
+        CategoryFactory(budget=budget, name='Food', color='blue', icon='utensils', display_order=2)
+
+        data = UserService.export_all_data(self.user)
+
+        exported_account = next(a for a in data['workspaces'][0]['accounts'] if a['name'] == 'Decorated')
+        self.assertEqual(exported_account['color'], 'positive')
+        self.assertEqual(exported_account['icon'], 'wallet')
+        self.assertEqual(exported_account['note'], 'Travel cash')
+        self.assertTrue(exported_account['exclude_from_totals'])
+
+        exported_budget = next(b for b in data['workspaces'][0]['budgets'] if b['name'] == 'Household')
+        self.assertEqual(exported_budget['color'], 'violet')
+        self.assertEqual(exported_budget['icon'], 'home')
+
+        exported_category = next(c for c in exported_budget['categories'] if c['name'] == 'Food')
+        self.assertEqual(exported_category['color'], 'blue')
+        self.assertEqual(exported_category['icon'], 'utensils')
+        self.assertEqual(exported_category['display_order'], 2)
 
     def test_export_contains_account_less_transaction_and_planned(self):
         """Account-less rows export account_name None plus their own currency code."""
@@ -498,6 +547,112 @@ class BookmarkExportTests(AuthMixin, TestCase):
         self.assertFalse(tx_bm['is_active'])
         self.assertTrue(planned_bm['is_archived'])
         self.assertEqual([b['position'] for b in bookmarks], [0, 1, 2])
+
+
+class FavoriteExportTests(AuthMixin, TestCase):
+    """Favorites serialize into the v3 export name-referenced, personal rows only."""
+
+    def test_export_contains_favorites_with_names(self):
+        account = AccountFactory(workspace=self.workspace, name='Cash')
+        budget = BudgetFactory(workspace=self.workspace, name='Household')
+        food = CategoryFactory(budget=budget, workspace=self.workspace, name='Food')
+        TransactionFavoriteFactory(
+            user=self.user,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            name='Coffee',
+            type='expense',
+            description='Latte',
+            amount=Decimal('4.50'),
+            account=account,
+            category=food,
+            note='Oat milk',
+            position=0,
+        )
+        TransactionFavoriteFactory(
+            user=self.user,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            name='Salary',
+            type='income',
+            description='Monthly salary',
+            amount=None,
+            account=None,
+            category=None,
+            note=None,
+            position=1,
+        )
+        # Personal rows only: another member's favorite in the same workspace
+        # must stay out of this user's export.
+        other_user = UserFactory(email='other@test.com')
+        WorkspaceMemberFactory(workspace=self.workspace, user=other_user)
+        TransactionFavoriteFactory(
+            user=other_user,
+            workspace=self.workspace,
+            created_by=other_user,
+            updated_by=other_user,
+            name='Theirs',
+            description='Theirs',
+            position=0,
+        )
+
+        data = UserService.export_all_data(self.user)
+
+        favorites = data['workspaces'][0]['favorites']
+        self.assertEqual([f['name'] for f in favorites], ['Coffee', 'Salary'])
+        coffee, salary = favorites
+        self.assertEqual(coffee['type'], 'expense')
+        self.assertEqual(coffee['description'], 'Latte')
+        self.assertEqual(coffee['amount'], Decimal('4.50'))
+        self.assertEqual(coffee['account_name'], 'Cash')
+        self.assertEqual(coffee['budget_name'], 'Household')
+        self.assertEqual(coffee['category_name'], 'Food')
+        self.assertEqual(coffee['note'], 'Oat milk')
+        self.assertIsNone(salary['amount'])
+        self.assertIsNone(salary['account_name'])
+        self.assertIsNone(salary['budget_name'])
+        self.assertIsNone(salary['category_name'])
+        self.assertEqual([f['position'] for f in favorites], [0, 1])
+
+
+class TagExportTests(AuthMixin, TestCase):
+    """Tags serialize into the v3 export name-referenced; transactions carry tag_names."""
+
+    def test_export_contains_tags_section_and_transaction_tag_names(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        account = AccountFactory(workspace=self.workspace, name='Main')
+        food = TagFactory(workspace=self.workspace, name='Food', color='blue')
+        travel = TagFactory(workspace=self.workspace, name='Travel')
+        trans = TransactionFactory(
+            account=account,
+            workspace=self.workspace,
+            date=date(2026, 7, 10),
+            description='Tagged expense',
+            amount=Decimal('20.00'),
+            type='expense',
+        )
+        trans.tags.set([travel, food])
+        TransactionFactory(
+            account=account,
+            workspace=self.workspace,
+            date=date(2026, 7, 11),
+            description='Plain expense',
+            amount=Decimal('10.00'),
+            type='expense',
+        )
+
+        data = UserService.export_all_data(self.user)
+        ws = data['workspaces'][0]
+
+        # The tags section lists name and color, in name order.
+        self.assertEqual(ws['tags'], [{'name': 'Food', 'color': 'blue'}, {'name': 'Travel', 'color': None}])
+        # Each transaction row carries the sorted tag names.
+        tagged = next(t for t in ws['transactions'] if t['description'] == 'Tagged expense')
+        self.assertEqual(tagged['tag_names'], ['Food', 'Travel'])
+        plain = next(t for t in ws['transactions'] if t['description'] == 'Plain expense')
+        self.assertEqual(plain['tag_names'], [])
 
 
 class MemberSettingsExportTests(AuthMixin, TestCase):

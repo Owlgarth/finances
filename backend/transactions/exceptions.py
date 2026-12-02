@@ -15,6 +15,21 @@ class TransactionCategoryNotFoundError(ValidationError):
     default_code = 'category_not_found'
 
 
+class TransactionTagNotFoundError(ValidationError):
+    default_message = gettext_lazy('Tag not found in this workspace')
+    default_code = 'tag_not_found'
+
+
+class TagNotFoundError(NotFoundError):
+    default_message = gettext_lazy('Tag not found')
+    default_code = 'not_found'
+
+
+class TagDuplicateNameError(ValidationError):
+    default_message = gettext_lazy('A tag with this name already exists')
+    default_code = 'duplicate_name'
+
+
 class TransactionItemCategoryWithoutTransactionError(ValidationError):
     default_message = gettext_lazy('Items can only carry categories when the transaction has a category')
     default_code = 'item_category_without_transaction'

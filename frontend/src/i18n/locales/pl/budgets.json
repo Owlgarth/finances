@@ -229,6 +229,10 @@
     "renameSaving": "Zapisywanie…",
     "renamed": "Zmieniono nazwę kategorii",
     "renameFailed": "Nie udało się zmienić nazwy kategorii",
+    "moveUp": "W górę",
+    "moveDown": "W dół",
+    "moveUpAria": "Przenieś {{name}} w górę",
+    "moveDownAria": "Przenieś {{name}} w dół",
     "deleteDialog": {
       "title": "Usuń kategorię",
       "countingMessage": "Usunąć „{{name}}”? Zliczanie transakcji... Tej operacji nie można cofnąć.",

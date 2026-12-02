@@ -33,5 +33,7 @@
   "viewAllAccounts": "Zobacz wszystkie konta",
   "viewAllBudgets": "Zobacz wszystkie budżety",
   "receipts": "Paragony",
+  "leftOut": "Poza sumą",
+  "favoritesTitle": "Ulubione",
   "receiptsWithCount": "Paragony (gotowe do sprawdzenia: {{count}})"
 }

@@ -18,6 +18,8 @@ export interface SelectOption<T extends string | number> {
   label: ReactNode
   /** A second value on the right of the label (a balance, a currency code). */
   secondary?: ReactNode
+  /** Glyph before the label (a record's icon); nothing renders when absent. */
+  leading?: ReactNode
 }
 
 export interface SelectProps<T extends string | number> {
@@ -197,6 +199,7 @@ export default function Select<T extends string | number>({
                   key={`${String(opt.value)}-${i}`}
                   label={opt.label}
                   secondary={opt.secondary}
+                  leading={opt.leading}
                   selected={opt.value === value}
                   mono={mono}
                   onClick={() => selectIndex(i)}
@@ -228,6 +231,7 @@ export default function Select<T extends string | number>({
                 id={optionId(i)}
                 label={opt.label}
                 secondary={opt.secondary}
+                leading={opt.leading}
                 selected={opt.value === value}
                 highlighted={i === highlightedIndex}
                 onClick={() => selectIndex(i)}

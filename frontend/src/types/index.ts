@@ -12,6 +12,13 @@ export interface Account {
   is_archived: boolean;
   is_default_for_currency: boolean;
   display_order: number;
+  /** Appearance registry key (backend/common/appearance.json) or null. */
+  color: string | null;
+  icon: string | null;
+  /** Free-form note, capped at 2000 chars by the backend. */
+  note: string | null;
+  /** True when the account's balance stays out of the workspace totals. */
+  exclude_from_totals: boolean;
   created_at: string;
 }
 
@@ -61,6 +68,11 @@ export interface Category {
   id: number;
   budget_id: number;
   name: string;
+  /** Appearance registry key (backend/common/appearance.json) or null. */
+  color: string | null;
+  icon: string | null;
+  /** Manual sort position; lists order by (display_order, name). */
+  display_order: number;
   is_archived: boolean;
   created_at: string;
 }
@@ -75,6 +87,14 @@ export interface CategoryBudget {
 
 export type TransactionType = 'income' | 'expense' | 'adjustment';
 
+/** A workspace-shared transaction tag. color holds a palette KEY from the
+ *  shared appearance registry (backend/common/appearance.json) or null. */
+export interface Tag {
+  id: number;
+  name: string;
+  color: string | null;
+}
+
 export interface Transaction {
   id: number;
   workspace_id: number;
@@ -86,6 +106,9 @@ export interface Transaction {
   description: string;
   /** Free-form informational note, never read by aggregates (like description). */
   note: string | null;
+  /** Workspace-shared tags, name-ordered by the backend regardless of the
+   *  order the ids were sent in. */
+  tags: Tag[];
   category_id: number | null;
   category_name: string | null;
   category_budget_id: number | null;
@@ -351,6 +374,27 @@ export interface Bookmark {
   params: Record<string, string>;
 }
 
+/**
+ * Personal quick-fill favorite (one user's rows per workspace): a named
+ * snapshot of a record's fields that the new-record form fills in one tap.
+ * amount is a backend Decimal as a string; null = the favorite fills no
+ * amount. budget_id is derived server-side from the category.
+ */
+export interface Favorite {
+  id: number;
+  name: string;
+  type: 'income' | 'expense';
+  description: string;
+  amount: string | null;
+  account_id: number | null;
+  account_name: string | null;
+  category_id: number | null;
+  category_name: string | null;
+  budget_id: number | null;
+  note: string | null;
+  position: number;
+}
+
 // ============= Reports =============
 
 export interface BudgetSummaryItem {
@@ -407,12 +451,17 @@ export interface AccountBalanceRow {
   account_name: string;
   currency_code: string;
   is_archived: boolean;
+  /** True when the balance stays out of the `totals` sums (it is reported
+   *  under `excluded_totals` instead). */
+  exclude_from_totals: boolean;
   balance: string;
 }
 
 export interface CurrentBalancesResponse {
   accounts: AccountBalanceRow[];
   totals: Record<string, string>;
+  /** Per-currency sums over accounts flagged exclude_from_totals. */
+  excluded_totals: Record<string, string>;
 }
 
 // ============= Auth Types =============
@@ -442,6 +491,10 @@ export type Role = 'owner' | 'admin' | 'member' | 'viewer';
 export interface Workspace {
   id: number;
   name: string;
+  /** Appearance registry key (backend/common/appearance.json) or null.
+   *  The update wire is assign-when-non-null: no clear-to-null path. */
+  icon: string | null;
+  color: string | null;
   owner_id?: number;
   default_budget_id?: number | null;
   created_at: string;
@@ -585,6 +638,22 @@ export interface TransfersPageSettings {
   range: RangePreset | null;
 }
 
+/** Home layout section keys - the four Dashboard widgets. Backend
+    workspaces/schemas.py HomeSectionKey is the wire source of truth;
+    utils/pageDefaults.ts HOME_SECTIONS mirrors it with the default order. */
+export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent';
+
+export interface HomeSection {
+  key: HomeSectionKey;
+  visible: boolean;
+}
+
+/** The home facet of the member-settings blob: the saved section order,
+    null = no preference (the default order, all visible). */
+export interface HomeLayoutSettings {
+  sections: HomeSection[] | null;
+}
+
 /** The member-settings blob: GET response, PATCH response. The axios
     generic asserts this shape without validating it - utils/pageDefaults.ts
     re-checks every facet against its enum before use. */
@@ -593,6 +662,7 @@ export interface UserWorkspaceSettings {
   planned: PlannedPageSettings;
   transactions: TransactionsPageSettings;
   transfers: TransfersPageSettings;
+  home: HomeLayoutSettings;
 }
 
 // ============= Pagination Types =============

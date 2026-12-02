@@ -170,11 +170,16 @@ class ReportService:
 
     @staticmethod
     def get_current_balances(workspace_id: int, include_archived: bool = False) -> dict:
-        """Computed balance per account plus per-currency totals."""
+        """Computed balance per account plus per-currency totals.
+
+        Accounts flagged exclude_from_totals stay in `accounts` with their
+        balance but are summed into `excluded_totals` instead of `totals`.
+        """
         accounts = AccountService.list(workspace_id, include_archived=include_archived)
 
         account_rows = []
         totals: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
+        excluded_totals: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
         for account in accounts:
             balance = AccountService.balance(account)
             account_rows.append(
@@ -183,9 +188,13 @@ class ReportService:
                     'account_name': account.name,
                     'currency_code': account.currency.code,
                     'is_archived': account.is_archived,
+                    'exclude_from_totals': account.exclude_from_totals,
                     'balance': balance,
                 }
             )
-            totals[account.currency.code] += balance
+            if account.exclude_from_totals:
+                excluded_totals[account.currency.code] += balance
+            else:
+                totals[account.currency.code] += balance
 
-        return {'accounts': account_rows, 'totals': dict(totals)}
+        return {'accounts': account_rows, 'totals': dict(totals), 'excluded_totals': dict(excluded_totals)}

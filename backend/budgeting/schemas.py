@@ -1,6 +1,5 @@
 """Pydantic schemas for the budgeting API."""
 
-import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -8,6 +7,7 @@ from typing import Any
 from django.utils.translation import gettext as _
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from core.schemas.common import ColorKey, IconKey
 from currencies.schemas import CurrencyCode
 
 
@@ -16,8 +16,8 @@ class BudgetCreate(BaseModel):
 
     name: str = Field(..., max_length=100)
     description: str | None = None
-    color: str | None = Field(None, max_length=7)
-    icon: str | None = Field(None, max_length=50)
+    color: ColorKey | None = None
+    icon: IconKey | None = None
     is_active: bool = True
     display_order: int = 0
     currency_codes: list[CurrencyCode] = Field(default_factory=list, max_length=10)
@@ -32,21 +32,14 @@ class BudgetCreate(BaseModel):
             raise ValueError(_('Name cannot be empty'))
         return v.strip()
 
-    @field_validator('color')
-    @classmethod
-    def color_hex_format(cls, v):
-        if v is not None and not re.match(r'^#[0-9A-Fa-f]{6}$', v):
-            raise ValueError(_('Color must be a valid hex color code (e.g. #FF5733)'))
-        return v
-
 
 class BudgetUpdate(BaseModel):
     """Schema for updating a budget."""
 
     name: str | None = Field(None, max_length=100)
     description: str | None = None
-    color: str | None = Field(None, max_length=7)
-    icon: str | None = Field(None, max_length=50)
+    color: ColorKey | None = None
+    icon: IconKey | None = None
     is_active: bool | None = None
     display_order: int | None = None
     currency_codes: list[CurrencyCode] | None = Field(None, max_length=10)
@@ -60,13 +53,6 @@ class BudgetUpdate(BaseModel):
         if v is not None and not v.strip():
             raise ValueError(_('Name cannot be empty'))
         return v.strip() if v is not None else v
-
-    @field_validator('color')
-    @classmethod
-    def color_hex_format(cls, v):
-        if v is not None and not re.match(r'^#[0-9A-Fa-f]{6}$', v):
-            raise ValueError(_('Color must be a valid hex color code (e.g. #FF5733)'))
-        return v
 
 
 class BudgetArchive(BaseModel):

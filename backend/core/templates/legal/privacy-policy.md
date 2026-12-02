@@ -1,5 +1,5 @@
 ---
-version: "2.6"
+version: "2.7"
 effective_date: "2026-12-02"
 ---
 
@@ -23,6 +23,10 @@ By registering for Owlgarth Finances, you agree to the collection and use of inf
 - Transactions (income, expense, and balance adjustments) and their line items
 - Transfers between your accounts
 - Budgets, categories, planned transactions, and recurring transaction rules
+- Account notes, icons and colors, and which accounts you leave out of totals
+- Category icons, colors and their order
+- Budget and workspace icons and colors
+- Tags you add to transactions
 
 **Receipt attachments:**
 
@@ -41,6 +45,8 @@ By registering for Owlgarth Finances, you agree to the collection and use of inf
 - Bookmarks you create (names, icons, colors, and saved view filters)
 - Per-workspace default view preferences
 - Display preferences (theme, start page and density)
+- Favorites (saved starting points for new transactions)
+- Your Home layout (which sections are shown and in what order)
 
 **Security data:**
 

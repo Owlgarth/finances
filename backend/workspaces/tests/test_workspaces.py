@@ -182,6 +182,27 @@ class TestUpdateCurrentWorkspace(WorkspaceTestCase):
         self.put('/api/workspaces/current', payload)
         self.assertStatus(401)
 
+    def test_update_workspace_icon_and_color(self):
+        """PUT /current accepts registry icon/color keys; the response and a
+        following GET carry them."""
+        payload = {'name': 'Styled Workspace', 'icon': 'wallet', 'color': 'blue'}
+        data = self.put('/api/workspaces/current', payload, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['icon'], 'wallet')
+        self.assertEqual(data['color'], 'blue')
+
+        data = self.get('/api/workspaces/current', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['icon'], 'wallet')
+        self.assertEqual(data['color'], 'blue')
+
+    def test_update_workspace_non_member_appearance_keys_return_422(self):
+        """A non-registry icon key and a hex color are rejected by the schema
+        (the 422 detail names the field)."""
+        payload = {'icon': 'rocket', 'color': '#FF5733'}
+        self.put('/api/workspaces/current', payload, **self.auth_headers())
+        self.assertStatus(422)
+
 
 # =============================================================================
 # Switch Workspace Tests
@@ -912,6 +933,15 @@ class TestCreateWorkspace(APIClientMixin, TestCase):
         payload = {'name': ''}
         self.post('/api/workspaces', payload, **self.auth_headers())
         self.assertStatus(422)
+
+    def test_create_workspace_with_icon_and_color(self):
+        """POST /api/workspaces accepts registry icon/color keys; the 201
+        response carries them."""
+        payload = {'name': 'Styled Workspace', 'icon': 'home', 'color': 'violet'}
+        data = self.post('/api/workspaces', payload, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['icon'], 'home')
+        self.assertEqual(data['color'], 'violet')
 
 
 # =============================================================================

@@ -7,8 +7,10 @@ import BudgetBar from '../budgets/BudgetBar'
 import { budgetsApi, reportsApi } from '../../api/client'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { recordGlyph } from '../common/IconColorPicker'
 import { displayPeriodName, formatAmount, subtractAmounts } from '../../utils/format'
 import { parseAmountNumber } from '../../utils/amountInput'
+import { sortByCategoryOrder } from '../../utils/categorySelect'
 import { elapsedShare } from '../../utils/budgetPace'
 
 /** Display-only ratio rows: parseAmountNumber, never a raw float coercion
@@ -52,12 +54,27 @@ export default function BudgetWidget() {
     placeholderData: (prev) => prev,
   })
 
+  // The budget's active categories in display order - the input for the
+  // item re-sort below. Same family key as the detail page's list, so the
+  // manager's move invalidation refetches this query too.
+  const { data: categories = [] } = useQuery({
+    queryKey: ['categories', budgetId],
+    queryFn: () => budgetsApi.listCategories(budgetId),
+    enabled: budgetId != null,
+  })
+
   // First-load pendings gate on data presence, not isLoading: the summary
   // stays `enabled: false` (no currentPeriod yet) while its prerequisite
   // resolves, and an isLoading gate would flash the empty branch meanwhile.
   const pending = budgetsLoading || (!!budgetId && !summary && budget?.cadence !== 'custom')
 
-  const attention = useMemo(() => attentionRows(summary?.items ?? []), [summary])
+  // Summary items arrive name-ordered; re-sort them to the category display
+  // order first so same-rank rows (the stable attention sort's ties) surface
+  // in the order the pickers and the manager show.
+  const attention = useMemo(
+    () => attentionRows(sortByCategoryOrder(summary?.items ?? [], categories)),
+    [summary, categories],
+  )
   const totals = Object.entries(summary?.totals ?? {})
 
   // A period has a plan only when some category carries a planned amount
@@ -72,7 +89,8 @@ export default function BudgetWidget() {
     <div className="border border-border rounded-sm bg-surface p-4">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-medium text-text flex items-center gap-2">
-          <PieChart size={14} strokeWidth={1.5} /> {budget ? budget.name : t('budget.title')}
+          {recordGlyph(budget ?? { icon: null, color: null }) ?? <PieChart size={14} strokeWidth={1.5} />}
+          {budget ? budget.name : t('budget.title')}
         </h3>
         {budgetId != null && (
           <Link to={`/budgets/${budgetId}/periods`} className="text-xs text-primary hover:text-primary-hover touch-hit">

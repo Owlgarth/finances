@@ -33,12 +33,20 @@ export function UserPreferencesProvider({ children }: { children: ReactNode }) {
   const calendarStartDay = preferences?.calendar_start_day ?? 7
   const fontFamily = preferences?.font_family ?? fontsRegistry.defaultFont
   const bookmarkVisibleLimit = preferences?.bookmark_visible_limit ?? 5
+  const density = preferences?.density ?? 'comfortable'
 
   useEffect(() => {
     const fontStack = FONT_STACKS[fontFamily] || FONT_STACKS[fontsRegistry.defaultFont]
     document.documentElement.style.setProperty('--font-family', fontStack)
     document.body.style.fontFamily = fontStack
   }, [fontFamily])
+
+  // Ledger-row density: index.css's density-compact variant keys on this
+  // attribute, so compact collapses the ledger rows on every pointer while
+  // the control floors (pointer-coarse) stay untouched.
+  useEffect(() => {
+    document.documentElement.dataset.density = density
+  }, [density])
 
   return (
     <UserPreferencesContext.Provider

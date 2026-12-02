@@ -35,6 +35,44 @@ class TestCategoriesAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(data['budget_id'], self.budget.id)
         self.assertFalse(data['is_archived'])
 
+    def test_create_category_with_color_and_icon(self):
+        data = self.post(
+            f'/api/budgets/{self.budget.id}/categories',
+            {'name': 'Food', 'color': 'blue', 'icon': 'utensils'},
+            **self.auth_headers(),
+        )
+        self.assertStatus(201)
+        self.assertEqual(data['name'], 'Food')
+        self.assertEqual(data['color'], 'blue')
+        self.assertEqual(data['icon'], 'utensils')
+        self.assertEqual(data['display_order'], 0)
+
+    def test_update_category_color_and_icon(self):
+        category = CategoryFactory(budget=self.budget, name='Food', color='blue', icon='utensils')
+        data = self.put(
+            f'/api/budgets/{self.budget.id}/categories/{category.id}',
+            {'color': 'violet', 'icon': 'shopping-bag'},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['name'], 'Food')
+        self.assertEqual(data['color'], 'violet')
+        self.assertEqual(data['icon'], 'shopping-bag')
+
+    def test_unknown_category_color_returns_422(self):
+        self.post(
+            f'/api/budgets/{self.budget.id}/categories',
+            {'name': 'Food', 'color': 'neon'},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+
+    def test_display_order_defaults_to_zero_and_list_stays_alphabetical(self):
+        self.post(f'/api/budgets/{self.budget.id}/categories', {'name': 'B'}, **self.auth_headers())
+        self.post(f'/api/budgets/{self.budget.id}/categories', {'name': 'A'}, **self.auth_headers())
+        names = [c['name'] for c in self.get(f'/api/budgets/{self.budget.id}/categories', **self.auth_headers())]
+        self.assertEqual(names, ['A', 'B'])
+
     def test_create_duplicate_name_case_insensitive_returns_400(self):
         CategoryFactory(budget=self.budget, name='Food')
         data = self.post(f'/api/budgets/{self.budget.id}/categories', {'name': 'food'}, **self.auth_headers())
@@ -115,6 +153,133 @@ class TestCategoriesAPI(AuthMixin, APIClientMixin, TestCase):
 
         self.assertEqual(Category.objects.filter(budget=self.budget).count(), 1)
         self.assertTrue(Category.objects.filter(id=category.id).exists())
+
+
+class TestCategoryMoveAPI(AuthMixin, APIClientMixin, TestCase):
+    """Moving a category one slot up or down its budget's active ordering.
+
+    The move swaps the category with its neighbor in the (display_order,
+    name) ordering of the budget's ACTIVE categories and renumbers every
+    active row densely; past either end it is a no-op returning the row.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace)
+        self.a = CategoryFactory(budget=self.budget, name='A')
+        self.b = CategoryFactory(budget=self.budget, name='B')
+        self.c = CategoryFactory(budget=self.budget, name='C')
+
+    def _move(self, category_id, direction):
+        return self.post(
+            f'/api/budgets/{self.budget.id}/categories/{category_id}/move',
+            {'direction': direction},
+            **self.auth_headers(),
+        )
+
+    def _list_rows(self):
+        return self.get(f'/api/budgets/{self.budget.id}/categories', **self.auth_headers())
+
+    def test_move_up_swaps_with_previous_and_renumbers(self):
+        data = self._move(self.c.id, 'up')
+        self.assertStatus(200)
+        self.assertEqual(data['id'], self.c.id)
+
+        rows = self._list_rows()
+        self.assertEqual([row['name'] for row in rows], ['A', 'C', 'B'])
+        self.assertEqual([row['display_order'] for row in rows], [0, 1, 2])
+
+    def test_move_down_swaps_with_next(self):
+        self._move(self.a.id, 'down')
+        self.assertStatus(200)
+        rows = self._list_rows()
+        self.assertEqual([row['name'] for row in rows], ['B', 'A', 'C'])
+        self.assertEqual([row['display_order'] for row in rows], [0, 1, 2])
+
+    def test_move_up_at_first_boundary_is_noop(self):
+        data = self._move(self.a.id, 'up')
+        self.assertStatus(200)
+        self.assertEqual(data['id'], self.a.id)
+        self.assertEqual([row['name'] for row in self._list_rows()], ['A', 'B', 'C'])
+
+    def test_move_down_at_last_boundary_is_noop(self):
+        data = self._move(self.c.id, 'down')
+        self.assertStatus(200)
+        self.assertEqual(data['id'], self.c.id)
+        self.assertEqual([row['name'] for row in self._list_rows()], ['A', 'B', 'C'])
+
+    def test_category_created_after_move_appends_last(self):
+        self._move(self.c.id, 'up')  # the active rows are dense 0..2 from here on
+        data = self.post(f'/api/budgets/{self.budget.id}/categories', {'name': 'D'}, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['display_order'], 3)
+        self.assertEqual([row['name'] for row in self._list_rows()], ['A', 'C', 'B', 'D'])
+
+    def test_move_skips_archived_neighbor_and_keeps_its_order(self):
+        self.b.is_archived = True
+        self.b.save()
+
+        self._move(self.c.id, 'up')
+        self.assertStatus(200)
+        # C's neighbor search runs over the active rows only: it swaps with A,
+        # skipping the archived B sitting between them.
+        self.assertEqual([row['name'] for row in self._list_rows()], ['C', 'A'])
+        self.b.refresh_from_db()
+        self.assertEqual(self.b.display_order, 0)
+
+    def test_move_from_other_budget_returns_404(self):
+        other_budget = BudgetFactory(workspace=self.workspace)
+        foreign = CategoryFactory(budget=other_budget, name='Foreign')
+        self._move(foreign.id, 'up')
+        self.assertStatus(404)
+
+    def test_move_does_not_change_name_color_or_icon(self):
+        self.c.color = 'violet'
+        self.c.icon = 'gift'
+        self.c.save()
+
+        data = self._move(self.c.id, 'up')
+        self.assertStatus(200)
+        self.assertEqual(data['name'], 'C')
+        self.assertEqual(data['color'], 'violet')
+        self.assertEqual(data['icon'], 'gift')
+
+    def test_invalid_direction_returns_422(self):
+        self._move(self.a.id, 'sideways')
+        self.assertStatus(422)
+
+
+class TestCategoryMoveAsMember(AuthMixin, APIClientMixin, TestCase):
+    """Members are WRITE_ROLES for categories: a member can move."""
+
+    user_role = 'member'
+
+    def test_member_can_move(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        category = CategoryFactory(budget=budget, name='Food')
+        data = self.post(
+            f'/api/budgets/{budget.id}/categories/{category.id}/move',
+            {'direction': 'up'},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['id'], category.id)
+
+
+class TestCategoryMoveAsViewer(AuthMixin, APIClientMixin, TestCase):
+    """Viewers sit outside WRITE_ROLES: moving returns 403."""
+
+    user_role = 'viewer'
+
+    def test_viewer_cannot_move(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        category = CategoryFactory(budget=budget, name='Food')
+        self.post(
+            f'/api/budgets/{budget.id}/categories/{category.id}/move',
+            {'direction': 'up'},
+            **self.auth_headers(),
+        )
+        self.assertStatus(403)
 
 
 @unittest.skipUnless(shutil.which('msgfmt'), 'gettext not installed')
@@ -353,6 +518,33 @@ class TestWorkspaceCategoriesAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(
             {(c['name'], c['budget_id']) for c in data},
             {('Food', self.budget_a.id), ('Travel', self.budget_b.id)},
+        )
+
+    def test_workspace_list_follows_display_order_within_each_budget(self):
+        CategoryFactory(budget=self.budget_a, name='Alpha')
+        food = CategoryFactory(budget=self.budget_a, name='Food')
+        # Move Food above Alpha within budget_a: name order would put Alpha
+        # first, so the list proves it follows display_order.
+        self.post(
+            f'/api/budgets/{self.budget_a.id}/categories/{food.id}/move',
+            {'direction': 'up'},
+            **self.auth_headers(),
+        )
+        CategoryFactory(budget=self.budget_b, name='Travel')
+
+        data = self.get('/api/budgets/categories', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(
+            [(c['budget_id'], c['name']) for c in data],
+            [
+                (self.budget_a.id, 'Food'),
+                (self.budget_a.id, 'Alpha'),
+                (self.budget_b.id, 'Travel'),
+            ],
+        )
+        self.assertEqual(
+            [(c['name'], c['display_order']) for c in data if c['budget_id'] == self.budget_a.id],
+            [('Food', 0), ('Alpha', 1)],
         )
 
     def test_excludes_archived_by_default(self):

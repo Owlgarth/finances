@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import Modal from '../common/Modal'
 import Select from '../common/Select'
 import Switch from '../common/Switch'
+import IconColorPicker from '../common/IconColorPicker'
 import { accountsApi } from '../../api/client'
 import type { Account, AccountType } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
@@ -45,6 +46,10 @@ export default function AccountFormModal({ open, onClose, account, onManageCurre
   const [currencyCode, setCurrencyCode] = useState<string | null>(account?.currency_code ?? null)
   const [openingBalance, setOpeningBalance] = useState(account?.opening_balance ?? '0')
   const [isDefault, setIsDefault] = useState(account?.is_default_for_currency ?? false)
+  const [icon, setIcon] = useState<string | null>(account?.icon ?? null)
+  const [color, setColor] = useState<string | null>(account?.color ?? null)
+  const [note, setNote] = useState(account?.note ?? '')
+  const [excludeFromTotals, setExcludeFromTotals] = useState(account?.exclude_from_totals ?? false)
 
   // Session tracker for the render-adjust below: the open flip, or a
   // mid-open account swap, starts a new seeding session. The sentinel
@@ -73,12 +78,25 @@ export default function AccountFormModal({ open, onClose, account, onManageCurre
     setCurrencyCode(account?.currency_code ?? null)
     setOpeningBalance(account?.opening_balance ?? '0')
     setIsDefault(account?.is_default_for_currency ?? false)
+    setIcon(account?.icon ?? null)
+    setColor(account?.color ?? null)
+    setNote(account?.note ?? '')
+    setExcludeFromTotals(account?.exclude_from_totals ?? false)
   }
 
   const mutation = useMutation({
     mutationFn: (normOpeningBalance: string) => {
       if (isEdit) {
-        return accountsApi.update(account.id, { name: name.trim(), type, opening_balance: normOpeningBalance, is_default_for_currency: isDefault })
+        return accountsApi.update(account.id, {
+          name: name.trim(),
+          type,
+          opening_balance: normOpeningBalance,
+          is_default_for_currency: isDefault,
+          icon,
+          color,
+          note: note.trim() || null,
+          exclude_from_totals: excludeFromTotals,
+        })
       }
       return accountsApi.create({
         name: name.trim(),
@@ -86,6 +104,10 @@ export default function AccountFormModal({ open, onClose, account, onManageCurre
         currency_code: currencyCode!,
         opening_balance: normOpeningBalance,
         is_default_for_currency: isDefault,
+        icon,
+        color,
+        note: note.trim() || null,
+        exclude_from_totals: excludeFromTotals,
       })
     },
     onSuccess: () => {
@@ -111,11 +133,31 @@ export default function AccountFormModal({ open, onClose, account, onManageCurre
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
 
   return (
-    <Modal open={open} onClose={onClose} className="p-6" title={isEdit ? t('modal.titleEdit') : t('modal.titleCreate')}>
+    <Modal open={open} onClose={onClose} className="p-6 max-h-[90vh] overflow-y-auto" title={isEdit ? t('modal.titleEdit') : t('modal.titleCreate')}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="acc-name" className={labelClass}>{t('fields.name')}</label>
           <input id="acc-name" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} autoFocus={!isTouch} />
+        </div>
+
+        <IconColorPicker
+          icon={icon}
+          color={color}
+          name={name}
+          onChange={(next) => { setIcon(next.icon); setColor(next.color) }}
+        />
+
+        {/* maxLength mirrors the backend's 2000-char cap on the note. */}
+        <div>
+          <label htmlFor="acc-note" className={labelClass}>{t('fields.note')}</label>
+          <textarea
+            id="acc-note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={2000}
+            rows={3}
+            className={inputClass}
+          />
         </div>
 
         <div>
@@ -181,6 +223,15 @@ export default function AccountFormModal({ open, onClose, account, onManageCurre
             {t('fields.defaultFor', { code: isEdit ? account!.currency_code : currencyCode })}
           </label>
         )}
+
+        <label className="inline-flex items-center gap-3 text-xs text-text cursor-pointer">
+          <Switch
+            checked={excludeFromTotals}
+            onChange={setExcludeFromTotals}
+            aria-label={t('fields.excludeFromTotals')}
+          />
+          {t('fields.excludeFromTotals')}
+        </label>
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>{t('formActions.cancel')}</button>

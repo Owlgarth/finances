@@ -9,7 +9,8 @@ import type { Transaction } from '../types'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useAuth } from '../contexts/AuthContext'
 import { usePermissions } from '../hooks/usePermissions'
-import { useExtractionConfig } from '../hooks/useDomain'
+import { useAccounts, useExtractionConfig, useWorkspaceCategories } from '../hooks/useDomain'
+import { useFavorites } from '../hooks/useFavorites'
 import { useIsTouch } from '../hooks/useBreakpoint'
 import { useTransactionForm } from '../hooks/useTransactionForm'
 import { useTransferForm } from '../hooks/useTransferForm'
@@ -21,11 +22,14 @@ import FormPage from '../components/layout/FormPage'
 import TransactionFormFields from '../components/transactions/TransactionFormFields'
 import TransferFormFields from '../components/transactions/TransferFormFields'
 import AmountField from '../components/transactions/AmountField'
+import FavoriteChips from '../components/transactions/FavoriteChips'
+import FavoriteFormModal, { type FavoriteDefaults } from '../components/transactions/FavoriteFormModal'
 import SegmentedControl from '../components/common/SegmentedControl'
 import DateQuickPick from '../components/common/DateQuickPick'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import ScanReceiptButton from '../components/receipts/ScanReceiptButton'
 import { labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
+import type { Favorite } from '../types'
 
 // Which footer action is in flight (drives the clicked button's spinner;
 // both buttons disable on it, closing the click-to-mutation-start gap).
@@ -66,7 +70,29 @@ export default function NewTransactionPage() {
     typeParam === 'income' || typeParam === 'transfer' ? typeParam : 'expense',
   )
   const [copyId] = useState(() => intParam(searchParams, 'copy'))
+  // ?favorite= (the BottomNav long-press pick): read once at mount like
+  // every seed param; applied below once the form's option lists have
+  // loaded, and consumed by a latch so a re-render never re-applies.
+  const [favoriteSeedId] = useState(() => intParam(searchParams, 'favorite'))
+  // Prompt state for Save-as-favorite (mount-per-use: the modal renders
+  // while defaults are set). Null = closed.
+  const [favoriteDefaults, setFavoriteDefaults] = useState<FavoriteDefaults | null>(null)
   const isTransfer = sharedType === 'transfer'
+
+  // Favorites and the reference pools the favorite fill validates against:
+  // an account/category the loaded active lists no longer offer (archived
+  // or deleted) is skipped by the fill. The accounts query is the same
+  // cache entry the form hook observes; the workspace-category pool spans
+  // every budget, because a favorite's category may belong to another
+  // budget than the form currently shows.
+  const { data: favorites = [], isSuccess: favoritesLoaded } = useFavorites(workspace !== null)
+  const { data: accounts = [], isSuccess: accountsLoaded } = useAccounts(false)
+  const { data: workspaceCategories = [], isSuccess: workspaceCategoriesLoaded } = useWorkspaceCategories(false)
+  // Consumed seed latch (id) and the deferred amount-focus request (the
+  // apply runs during render, so its amount focus lands one commit later).
+  const [seededFavoriteId, setSeededFavoriteId] = useState<number | null>(null)
+  const [seedFocusAmount, setSeedFocusAmount] = useState(false)
+  const seedFocusDoneRef = useRef(false)
 
   // Copy-mode source. Keyed INSIDE the ['transactions'] family prefix so the
   // family's existing invalidation calls (create/edit/delete in the form hook
@@ -98,11 +124,11 @@ export default function NewTransactionPage() {
   const copyTransferSource = copyTransferQuery.data ?? null
 
   // ---- /new draft persistence ----
-  // Dormant under ?copy=/?copy_transfer=: no restore, no write, no delete -
-  // a copy draft would fight the copy-source seed, and copy-mode edits must
-  // not clobber a stored draft either. Query params win over the draft
-  // everywhere.
-  const draftDormant = copyId !== null || copyTransferId !== null
+  // Dormant under ?copy=/?copy_transfer=/?favorite=: no restore, no write,
+  // no delete - a copy or favorite seed would fight the stored draft, and
+  // seed-mode edits must not clobber a stored draft either. Query params
+  // win over the draft everywhere.
+  const draftDormant = copyId !== null || copyTransferId !== null || favoriteSeedId !== null
   const activeDraftKey = !draftDormant && user && workspace ? formDraftKey(user.id, workspace.id) : null
   // Read ONCE per key (pure read; a useMemo re-runs only if user/workspace
   // resolve or change). On a cold mount the key exists only once the
@@ -200,6 +226,60 @@ export default function NewTransactionPage() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [savingAction, setSavingAction] = useState<SaveAction>(null)
 
+  // Fill the form from a favorite (a chip tap or the ?favorite= seed).
+  // Every write goes through the hook's returned draft-writing setters, so
+  // the draft captures the applied values like any edit - except the
+  // lifted amount, whose draft write the page owns, so setAmount's upward
+  // report is echoed into the controller here. A favorite whose account or
+  // category the loaded active lists no longer offer (archived or deleted)
+  // skips that field; the budget rides along from the favorite (the
+  // category select re-queries per budget) and the note fills verbatim.
+  // Setters only - no DOM, so the render-adjust below can call it.
+  const applyFavoriteFields = (favorite: Favorite) => {
+    txForm.setType(favorite.type)
+    txForm.setDescription(favorite.description)
+    if (favorite.account_id !== null && accounts.some((a) => a.id === favorite.account_id)) {
+      txForm.handleAccountChange(favorite.account_id)
+    }
+    if (favorite.budget_id !== null) txForm.setBudgetId(favorite.budget_id)
+    if (favorite.category_id !== null && workspaceCategories.some((c) => c.id === favorite.category_id)) {
+      txForm.setCategoryId(favorite.category_id)
+    }
+    txForm.setNote(favorite.note ?? '')
+    if (favorite.amount !== null) {
+      txForm.setAmount(favorite.amount)
+      draftController?.update({ amount: favorite.amount })
+    }
+  }
+
+  // Chip-tap apply: the field fill plus the follow-up focus - the first
+  // empty required field (description if empty, else the amount) through
+  // the page's existing focus machinery. Event context, so the DOM focus
+  // is direct.
+  const applyFavorite = (favorite: Favorite) => {
+    applyFavoriteFields(favorite)
+    if (favorite.description === '') setFocusTick((n) => n + 1)
+    else amountRef.current?.focus()
+  }
+
+  // Save-as-favorite prompt: snapshot the form's current values. The name
+  // seeds from the description (the prompt's editable field).
+  const openFavoritePrompt = () => {
+    const account = txForm.accountId !== null ? accounts.find((a) => a.id === txForm.accountId) : undefined
+    const category = txForm.categoryId !== null ? workspaceCategories.find((c) => c.id === txForm.categoryId) : undefined
+    setFavoriteDefaults({
+      name: txForm.description,
+      type: txForm.type === 'income' ? 'income' : 'expense',
+      description: txForm.description,
+      amount: txForm.amount !== '' ? txForm.amount : null,
+      account_id: txForm.accountId,
+      account_name: account?.name ?? null,
+      category_id: txForm.categoryId,
+      category_name: category?.name ?? null,
+      note: txForm.note,
+    })
+  }
+
   // ?scan=1 (an app-shortcut deep link) seeds the header scan action: focus
   // plus a static highlight ring once the button is actually usable. Read
   // once at mount like every seed param (exact value - garbage reads as
@@ -234,6 +314,16 @@ export default function NewTransactionPage() {
   }, [scanSeed, scanEnabled])
 
   const clearScanHint = () => setScanInteracted(true)
+
+  // Seed-apply amount focus, one commit after the apply: the favorite fill
+  // runs during render (the adjust below), so it cannot touch the DOM
+  // there. Fires once; only when the description arm did not take the
+  // focus (the adjust bumps the fields chain's tick for that arm).
+  useEffect(() => {
+    if (!seedFocusAmount || seedFocusDoneRef.current) return
+    seedFocusDoneRef.current = true
+    amountRef.current?.focus()
+  }, [seedFocusAmount])
 
   // Viewers (and, defense-in-depth, workspace-less mounts - MainLayout already
   // swaps children for its no-workspace message) never see this form. Held
@@ -387,6 +477,24 @@ export default function NewTransactionPage() {
     if (typeParam === null && dv.type !== undefined) setSharedType(dv.type)
   }
 
+  // ?favorite= seed apply (render-adjust, the sanctioned shape - the fill
+  // is a batch of setters, not an effect's): waits for the favorites list
+  // AND the account/category pools to succeed, so a favorite whose
+  // references are still valid is never dropped by an unloaded list. The
+  // latch consumes the seed whether or not it applied (a garbage or deleted
+  // id degrades to plain create, the ?copy= contract, and a later segment
+  // switch must not re-run it). Transfer mode skips the fill itself - a
+  // favorite fills an expense/income record - but stays consumed.
+  if (favoriteSeedId !== null && seededFavoriteId !== favoriteSeedId && favoritesLoaded && accountsLoaded && workspaceCategoriesLoaded) {
+    setSeededFavoriteId(favoriteSeedId)
+    const seeded = favorites.find((f) => f.id === favoriteSeedId)
+    if (seeded !== undefined && !isTransfer) {
+      applyFavoriteFields(seeded)
+      if (seeded.description === '') setFocusTick((n) => n + 1)
+      else setSeedFocusAmount(true)
+    }
+  }
+
   // Hoisted labels and errors (aliased-t calls must not render inline).
   const amountSentLabel = tTransfers('fields.amountSent', { code: transferForm.fromAccount?.currency_code ?? '' })
   const transferAmountLabel = tTransfers('fields.amount')
@@ -484,6 +592,11 @@ export default function NewTransactionPage() {
               </button>
             </div>
           )}
+          {/* Favorite quick fills: tap fills the form (the amount only when
+              the favorite carries one). Never in transfer mode; the
+              component itself renders nothing while the list is empty or
+              still loading. */}
+          {!isTransfer && <FavoriteChips favorites={favorites} onApply={applyFavorite} />}
           <div>
             <label className={labelClass}>{t('form.typeLabel')}</label>
             <SegmentedControl
@@ -582,6 +695,7 @@ export default function NewTransactionPage() {
               sharedFields
               showAllErrors={showAllErrors}
               focusInvalidTick={focusTick}
+              onSaveFavorite={openFavoritePrompt}
             />
           </div>
           <div className={!isTransfer ? 'hidden' : ''}>
@@ -609,6 +723,12 @@ export default function NewTransactionPage() {
         }}
         onCancel={() => setConfirmOpen(false)}
       />
+
+      {/* Save-as-favorite prompt: mount-per-use, the snapshot state IS the
+          open state; the null gap between opens unmounts and re-seeds. */}
+      {favoriteDefaults !== null && (
+        <FavoriteFormModal defaults={favoriteDefaults} onClose={() => setFavoriteDefaults(null)} />
+      )}
     </>
   )
 }
