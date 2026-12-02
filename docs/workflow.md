@@ -171,7 +171,7 @@ transfer. Transfers replace the old currency-exchange records.
 - Fresh visits open on the member's saved view defaults for the page (personal,
   per workspace; explicit URL params always win): **Save as default**, beside
   the bookmark action in the list controls, captures the current view, and the
-  workspace settings panel's **Default views** section edits every facet. The
+  Settings page's **Lists** section edits every facet. The
   Planned and Transfers pages work the same way. With none saved, the date range
   opens on the current calendar month on all three lists (the range rule is
   described under Planned Transactions).
@@ -227,8 +227,8 @@ shares the Transactions search/filters pattern, including the own-currency filte
 (URL-synced).
 
 Entering the planned view opens on the member's saved view defaults (personal,
-per workspace - set from the page's **Save as default** button or the workspace
-settings panel's **Default views** section); with none saved, the date range
+per workspace - set from the page's **Save as default** button or the Settings
+page's **Lists** section); with none saved, the date range
 defaults to the current calendar month: the default is materialized into the
 URL as `from`/`to` (replace, no history entry) so the focused view is
 shareable, and a month stepper above the status control hops to adjacent

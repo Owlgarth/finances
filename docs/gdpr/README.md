@@ -30,7 +30,7 @@ This directory contains documentation for Owlgarth Finances' GDPR compliance imp
 - **Endpoints:**
   - `GET /api/users/me/deletion-check` - pre-deletion impact summary
   - `DELETE /api/users/me` - permanently delete account (requires password)
-- **Frontend:** Delete Account section in Profile Settings → Account tab
+- **Frontend:** Delete Account section in Settings → Danger zone
 - **Cascade behavior:**
   - Solo-owned workspaces: fully deleted with all budget data
   - Shared workspace memberships: membership removed, workspace data preserved
@@ -42,7 +42,7 @@ This directory contains documentation for Owlgarth Finances' GDPR compliance imp
 - **Service:** `UserService.export_all_data` in `backend/users/services.py`
 - **Endpoint:** `GET /api/users/me/export` - downloads JSON file with all personal data
 - **Rate limit:** 3 exports per hour
-- **Frontend:** Export button in Profile Settings → Account tab
+- **Frontend:** Export button in Settings → Data section
 - **Includes:** Profile, preferences, consents, all workspace/budget/transaction data
 
 ### Data Import (Portability)
@@ -51,7 +51,7 @@ Users can restore data from a previously exported JSON file:
 
 - **Service:** `UserService.import_all_data` in `backend/users/services.py`
 - **Endpoint:** `POST /api/users/me/import` - imports all data from JSON export file
-- **Frontend:** Import Data button in Profile Settings → Account tab
+- **Frontend:** Import Data button in Settings → Data section
 - **Version support:** v3.0 exports only (same-system restore). Pre-redesign
   (v1/v2) data must use the legacy endpoint instead: `POST /api/users/import-legacy`
   ([Legacy Import](../../backend/README.md#legacy-import-pre-redesign-data)),
