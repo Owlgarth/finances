@@ -44,8 +44,10 @@ export default function UserMenu({ collapsed = false }: UserMenuProps) {
             className="fixed inset-0 z-10"
             onClick={() => setIsOpen(false)}
           />
+          {/* 288px: wide enough for the theme row's label, mode name and 36px switch in
+              every catalog language. It may overhang the 240px sidebar. */}
           <div 
-            className="absolute bottom-full left-0 mb-2 w-48 bg-surface rounded-sm border border-border py-1 z-20"
+            className="absolute bottom-full left-0 mb-2 w-72 bg-surface rounded-sm border border-border py-1 z-20"
           >
             {/* Reload — mirrors the mobile More sheet (PWA-friendly refresh). */}
             <button
@@ -60,7 +62,7 @@ export default function UserMenu({ collapsed = false }: UserMenuProps) {
                 the modal is the only overlay layer (one Escape press, one
                 dismissal). The active language's native name is registry
                 data, shown truncated so a long name cannot break the
-                w-48 dropdown. */}
+                w-72 dropdown. */}
             <button
               type="button"
               onClick={() => {

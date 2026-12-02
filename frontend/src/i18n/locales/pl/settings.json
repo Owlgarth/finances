@@ -1,10 +1,17 @@
 {
-  "tabs": {
+  "sections": {
     "profile": "Profil",
-    "password": "Hasło",
     "security": "Bezpieczeństwo",
     "preferences": "Preferencje",
-    "account": "Konto"
+    "lists": "Listy",
+    "data": "Dane",
+    "danger": "Strefa zagrożenia"
+  },
+  "summaries": {
+    "security": "Hasło i uwierzytelnianie dwuskładnikowe",
+    "preferences": "Język, motyw, formaty i czcionka",
+    "data": "Eksport i import twoich danych",
+    "danger": "Reset lub usunięcie konta"
   },
   "profilePage": {
     "title": "Ustawienia profilu",
@@ -16,10 +23,6 @@
     "importToast_few": "Pomyślnie zaimportowano {{count}} obszary robocze!",
     "importToast_many": "Pomyślnie zaimportowano {{count}} obszarów roboczych!",
     "importToast_other": "Pomyślnie zaimportowano {{count}} obszarów roboczych!",
-    "profileUpdated": "Profil zaktualizowano pomyślnie!",
-    "profileUpdateFailed": "Nie udało się zaktualizować profilu",
-    "prefsUpdated": "Preferencje zapisano pomyślnie!",
-    "prefsUpdateFailed": "Nie udało się zapisać preferencji",
     "version": "Wersja {{version}}"
   },
   "importSection": {
@@ -132,8 +135,6 @@
     "confirming": "Wysyłanie...",
     "confirm": "Potwierdź",
     "cancel": "Anuluj",
-    "saving": "Zapisywanie...",
-    "save": "Zapisz zmiany",
     "emailSent": "Wiadomość z potwierdzeniem została wysłana na nowy adres e-mail",
     "emailFailed": "Nie udało się zmienić adresu e-mail"
   },
@@ -204,8 +205,16 @@
     "numberFormatLabel": "Format liczb",
     "numberFormatAria": "Format liczb",
     "numberFormatHelper": "Sposób wyświetlania kwot i dat.",
-    "saving": "Zapisywanie...",
-    "save": "Zapisz preferencje"
+    "saved": "Zapisano",
+    "themeLabel": "Motyw",
+    "themeAria": "Motyw",
+    "themeSystem": "Systemowy",
+    "themeLight": "Jasny",
+    "themeDark": "Ciemny",
+    "densityLabel": "Gęstość",
+    "densityAria": "Gęstość",
+    "densityComfortable": "Standardowa",
+    "densityCompact": "Kompaktowa"
   },
   "weekdays": {
     "monday": "Poniedziałek",
@@ -276,8 +285,7 @@
       "rangeYear": "Rok",
       "rangeAll": "Cały czas",
       "defaultOption": "Domyślne ({{builtIn}})",
-      "savedToast": "Zapisano widoki domyślne",
-      "saveFailed": "Nie udało się zapisać widoków domyślnych"
+      "forWorkspace": "Dla {{workspace}}"
     },
     "deleteFailed": "Nie udało się usunąć obszaru roboczego"
   },

@@ -1,10 +1,17 @@
 {
-  "tabs": {
+  "sections": {
     "profile": "Профіль",
-    "password": "Пароль",
     "security": "Безпека",
     "preferences": "Налаштування",
-    "account": "Обліковий запис"
+    "lists": "Списки",
+    "data": "Дані",
+    "danger": "Небезпечна зона"
+  },
+  "summaries": {
+    "security": "Пароль і двофакторна автентифікація",
+    "preferences": "Мова, тема, формати та шрифт",
+    "data": "Експорт та імпорт ваших даних",
+    "danger": "Скидання або видалення облікового запису"
   },
   "profilePage": {
     "title": "Налаштування профілю",
@@ -16,10 +23,6 @@
     "importToast_few": "Успішно імпортовано {{count}} робочі простори!",
     "importToast_many": "Успішно імпортовано {{count}} робочих просторів!",
     "importToast_other": "Успішно імпортовано {{count}} робочих просторів!",
-    "profileUpdated": "Профіль успішно оновлено!",
-    "profileUpdateFailed": "Не вдалося оновити профіль",
-    "prefsUpdated": "Налаштування успішно збережено!",
-    "prefsUpdateFailed": "Не вдалося зберегти налаштування",
     "version": "Версія {{version}}"
   },
   "importSection": {
@@ -132,8 +135,6 @@
     "confirming": "Надсилання...",
     "confirm": "Підтвердити",
     "cancel": "Скасувати",
-    "saving": "Збереження...",
-    "save": "Зберегти зміни",
     "emailSent": "Лист для підтвердження надіслано на нову адресу",
     "emailFailed": "Не вдалося запитати зміну адреси електронної пошти"
   },
@@ -204,8 +205,16 @@
     "numberFormatLabel": "Формат чисел",
     "numberFormatAria": "Формат чисел",
     "numberFormatHelper": "Як форматуються суми та дати.",
-    "saving": "Збереження...",
-    "save": "Зберегти налаштування"
+    "saved": "Збережено",
+    "themeLabel": "Тема",
+    "themeAria": "Тема",
+    "themeSystem": "Системна",
+    "themeLight": "Світла",
+    "themeDark": "Темна",
+    "densityLabel": "Щільність",
+    "densityAria": "Щільність",
+    "densityComfortable": "Звичайна",
+    "densityCompact": "Компактна"
   },
   "weekdays": {
     "monday": "Понеділок",
@@ -276,8 +285,7 @@
       "rangeYear": "Рік",
       "rangeAll": "Весь час",
       "defaultOption": "Типове ({{builtIn}})",
-      "savedToast": "Типові подання збережено",
-      "saveFailed": "Не вдалося зберегти типові подання"
+      "forWorkspace": "Для {{workspace}}"
     },
     "deleteFailed": "Не вдалося видалити робочий простір"
   },

@@ -30,15 +30,19 @@ class UserPreferencesOut(BaseModel):
     language: str
     number_format: str
     bookmark_visible_limit: int
+    theme: str
+    start_page: str
+    density: str
 
 
 class UserPreferencesUpdate(BaseModel):
     """User preferences update schema.
 
     Plain optional fields: semantic validation (registry membership, weekday
-    range, bookmark cap allowlist) lives in UserService.update_preferences
-    and raises a translated 400; Pydantic still rejects wrong-typed payloads
-    with 422. None means "unchanged" for every field.
+    range, bookmark cap allowlist, and the theme/start_page/density choice
+    sets) lives in UserService.update_preferences and raises a translated
+    400; Pydantic still rejects wrong-typed payloads with 422. None means
+    "unchanged" for every field.
     """
 
     calendar_start_day: int | None = None
@@ -46,3 +50,6 @@ class UserPreferencesUpdate(BaseModel):
     language: str | None = None
     number_format: str | None = None
     bookmark_visible_limit: int | None = None
+    theme: str | None = None
+    start_page: str | None = None
+    density: str | None = None

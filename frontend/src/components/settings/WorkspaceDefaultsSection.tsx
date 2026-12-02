@@ -1,12 +1,11 @@
-import { useId, useState } from 'react'
-import toast from 'react-hot-toast'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import MultiSelect from '../common/MultiSelect'
-import Select from '../common/Select'
 import type { SelectOption } from '../common/Select'
-import { labelClass, primaryButtonClass } from '../common/formStyles'
-import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../../hooks/useWorkspaceSettings'
-import { getApiErrorMessage } from '../../utils/errors'
+import { labelClass } from '../common/formStyles'
+import { useUpdateWorkspaceSettings, useWorkspaceSettings, workspaceSettingsKey } from '../../hooks/useWorkspaceSettings'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import {
   normalizePlannedPage,
   normalizeTransactionsPage,
@@ -23,6 +22,8 @@ import type {
   TransactionsOrderingValue,
   UserWorkspaceSettings,
 } from '../../types'
+import PreferenceRow, { choiceEditor } from '../profile/PreferenceRow'
+import { FieldEditorShell } from '../transactions/recordParts'
 
 // Sentinel for "no preference - the page uses its built-in default" in the
 // single-selects. Select cannot hold null (a null value renders the muted
@@ -85,46 +86,10 @@ const RANGE_KEYS = [
   { value: 'all', labelKey: 'workspaceSettings.defaults.rangeAll' },
 ] as const
 
-// Dropdown state: every single-select facet is its wire union widened with
-// the NO_DEFAULT sentinel (the draft KEEPS the sentinel; only serialization
-// maps it to null). The type facet is a plain list - the empty selection IS
-// the "no preference" state, because a fake "__default" option inside a
-// MultiSelect would be selectable alongside real values.
-interface DefaultsDraft {
-  plannedStatus: PlannedStatusValue | typeof NO_DEFAULT
-  plannedRange: RangePreset | typeof NO_DEFAULT
-  plannedView: PlannedViewValue | typeof NO_DEFAULT
-  plannedOrdering: PlannedOrderingValue | typeof NO_DEFAULT
-  txRange: RangePreset | typeof NO_DEFAULT
-  txType: TransactionType[]
-  txOrdering: TransactionsOrderingValue | typeof NO_DEFAULT
-  transfersRange: RangePreset | typeof NO_DEFAULT
-}
-
-// Draft -> PATCH shape. The sentinel maps back to null and an empty type
-// list serializes as null; every page sub-object is always present (this UI
-// owns all facets, and a present page key is a full replace on the wire).
-function draftToPatch(draft: DefaultsDraft): WorkspaceSettingsPatch {
-  return {
-    planned: {
-      status: draft.plannedStatus === NO_DEFAULT ? null : draft.plannedStatus,
-      range: draft.plannedRange === NO_DEFAULT ? null : draft.plannedRange,
-      view: draft.plannedView === NO_DEFAULT ? null : draft.plannedView,
-      ordering: draft.plannedOrdering === NO_DEFAULT ? null : draft.plannedOrdering,
-    },
-    transactions: {
-      range: draft.txRange === NO_DEFAULT ? null : draft.txRange,
-      type: draft.txType.length === 0 ? null : draft.txType,
-      ordering: draft.txOrdering === NO_DEFAULT ? null : draft.txOrdering,
-    },
-    transfers: { range: draft.transfersRange === NO_DEFAULT ? null : draft.transfersRange },
-  }
-}
-
-// The saved side of the dirty check, through the same normalize functions
-// the pages apply to the stored blob. Undefined data (query cold or
-// errored) normalizes to all-null - which equals the all-sentinel seed, so
-// a cold panel starts clean, not dirty.
+// The saved side of every row value: the stored blob through the same
+// normalize functions the pages apply. Undefined data (query cold or
+// errored) normalizes to all-null - the rows stay disabled until real data
+// has arrived, so the nulls never reach a save.
 function settingsToPatch(settings: UserWorkspaceSettings | undefined): WorkspaceSettingsPatch {
   return {
     planned: normalizePlannedPage(settings?.planned),
@@ -133,57 +98,14 @@ function settingsToPatch(settings: UserWorkspaceSettings | undefined): Workspace
   }
 }
 
-// Seed from (possibly undefined) settings: a null facet lands on the
-// sentinel, a null type list on the empty selection.
-function seedDraft(settings: UserWorkspaceSettings | undefined): DefaultsDraft {
-  const planned = normalizePlannedPage(settings?.planned)
-  const tx = normalizeTransactionsPage(settings?.transactions)
-  const transfers = normalizeTransfersPage(settings?.transfers)
-  return {
-    plannedStatus: planned.status ?? NO_DEFAULT,
-    plannedRange: planned.range ?? NO_DEFAULT,
-    plannedView: planned.view ?? NO_DEFAULT,
-    plannedOrdering: planned.ordering ?? NO_DEFAULT,
-    txRange: tx.range ?? NO_DEFAULT,
-    txType: tx.type ?? [],
-    txOrdering: tx.ordering ?? NO_DEFAULT,
-    transfersRange: transfers.range ?? NO_DEFAULT,
-  }
-}
-
-// Dirty check with normalization on both sides: null and [] are the same
-// "no type preference" (a stored explicit-empty must not read as dirty).
-// Both patch shapes always carry all three sub-objects (see draftToPatch /
-// settingsToPatch), so the optionality never materializes.
-function typesEqual(a: TransactionType[] | null, b: TransactionType[] | null): boolean {
-  const la = a ?? []
-  const lb = b ?? []
-  return la.length === lb.length && la.every((v, i) => v === lb[i])
-}
-
-function patchesEqual(a: WorkspaceSettingsPatch, b: WorkspaceSettingsPatch): boolean {
-  const pa = a.planned!
-  const pb = b.planned!
-  const ta = a.transactions!
-  const tb = b.transactions!
-  return (
-    pa.status === pb.status &&
-    pa.range === pb.range &&
-    pa.view === pb.view &&
-    pa.ordering === pb.ordering &&
-    ta.range === tb.range &&
-    typesEqual(ta.type, tb.type) &&
-    ta.ordering === tb.ordering &&
-    a.transfers!.range === b.transfers!.range
-  )
-}
-
 // Label key of one option value, looked up in the same key array that
 // feeds the select - the "Default (...)" sentinel interpolates the
 // built-in's translated name from HERE, never a re-typed copy (a second
 // translation of the same name would drift under translation). The caller
 // resolves the key through its own namespaced t(): the as-const labelKeys
 // flow into t() as literal unions, the pages' own option-lookup shape.
+// Keep in sync with labelKeyFor in components/profile/PreferencesForm.tsx
+// (byte-equivalent copy; the third consumer is the extraction trigger).
 function labelKeyFor<T extends string, K extends string>(
   keys: ReadonlyArray<{ readonly value: T; readonly labelKey: K }>,
   value: T,
@@ -193,46 +115,44 @@ function labelKeyFor<T extends string, K extends string>(
   return keys.find((o) => o.value === value)!.labelKey
 }
 
-/** Per-workspace default views for the settings panel: one Select per page
- *  facet (a MultiSelect for the transactions type filter), a shared Save
- *  button, and a PATCH that always sends all three page sub-objects.
- *  Renders for every role - these defaults are personal, not
- *  administrative, so there is no permission gate and no note. */
+// Label node of one value from an options array (the sentinel included).
+function optionLabel<T extends string | number>(options: SelectOption<T>[], value: T): ReactNode {
+  return options.find((o) => o.value === value)?.label
+}
+
+// "Nothing changed" for the type facet. The committed value is a fresh array
+// on every render (normalizeTransactionsPage rebuilds it in the wire enum's
+// order) and the draft keeps the toggle order, so reference identity cannot
+// answer it: two selections are the same setting when they hold the same
+// members. Both sides hold unique values (the multi-select toggles membership;
+// the normalize keeps one entry per wire value).
+function sameTypes(next: TransactionType[], value: TransactionType[]): boolean {
+  return next.length === value.length && next.every((type) => value.includes(type))
+}
+
+/** The Lists section body: the personal per-workspace page defaults, one
+ *  autosaving row per facet. Each save PATCHes the full blob shape (all
+ *  three page sub-objects) with only its own facet replaced; the other
+ *  facets read from the current server data, so two rows never overwrite
+ *  each other's last save with a stale local draft. Renders for every role -
+ *  these defaults are personal, not administrative, so there is no
+ *  permission gate and no note. */
 export default function WorkspaceDefaultsSection() {
   const { t } = useTranslation('settings')
   const { t: tPlanned } = useTranslation('planned')
   const { t: tTx } = useTranslation('transactions')
+  const { t: tCommon } = useTranslation('common')
+  const { workspace } = useWorkspace()
   const { data } = useWorkspaceSettings()
   const updateSettings = useUpdateWorkspaceSettings()
-  const idBase = useId()
+  const queryClient = useQueryClient()
 
-  // The section mounts with the panel body (Modal unmounts its children
-  // when closed), so the lazy initializer IS the per-open seed. Unresolved
-  // settings seed every facet to "Default"; the arrival adjust below fills
-  // late-resolving settings. No open effect at all.
-  const [draft, setDraft] = useState<DefaultsDraft>(() => seedDraft(data))
-  const [seededFromData, setSeededFromData] = useState(data !== undefined)
-
-  // Settings-data arrival: the query can resolve after the panel opened
-  // (cold cache; staleTime makes this rare). Keyed on data presence, never
-  // data identity - a refetch of already-arrived data re-seeds nothing -
-  // and every facet is guarded by a still-at-seed check so in-progress
-  // edits survive the fill. Setting the latch disproves the guard on the
-  // immediate re-render, so the adjust terminates by construction.
-  if (data !== undefined && !seededFromData) {
-    setSeededFromData(true)
-    const next = seedDraft(data)
-    setDraft((prev) => ({
-      ...prev,
-      plannedStatus: prev.plannedStatus === NO_DEFAULT && next.plannedStatus !== NO_DEFAULT ? next.plannedStatus : prev.plannedStatus,
-      plannedRange: prev.plannedRange === NO_DEFAULT && next.plannedRange !== NO_DEFAULT ? next.plannedRange : prev.plannedRange,
-      plannedView: prev.plannedView === NO_DEFAULT && next.plannedView !== NO_DEFAULT ? next.plannedView : prev.plannedView,
-      plannedOrdering: prev.plannedOrdering === NO_DEFAULT && next.plannedOrdering !== NO_DEFAULT ? next.plannedOrdering : prev.plannedOrdering,
-      txRange: prev.txRange === NO_DEFAULT && next.txRange !== NO_DEFAULT ? next.txRange : prev.txRange,
-      txType: prev.txType.length === 0 && next.txType.length > 0 ? next.txType : prev.txType,
-      txOrdering: prev.txOrdering === NO_DEFAULT && next.txOrdering !== NO_DEFAULT ? next.txOrdering : prev.txOrdering,
-      transfersRange: prev.transfersRange === NO_DEFAULT && next.transfersRange !== NO_DEFAULT ? next.transfersRange : prev.transfersRange,
-    }))
+  // A row resolves only after the ['workspace-settings'] refetch has run to
+  // completion, so every observer (the pages reading their defaults) sees
+  // the new blob before the row's save settles.
+  const saveSettings = async (patch: WorkspaceSettingsPatch) => {
+    await updateSettings.mutateAsync(patch)
+    await queryClient.invalidateQueries({ queryKey: workspaceSettingsKey })
   }
 
   // The "Default (...)" option label: one key per label shape, the built-in
@@ -279,148 +199,167 @@ export default function WorkspaceDefaultsSection() {
   // page's type filter uses).
   const txTypePlaceholder = defaultOptionLabel(tTx('filters.allTypes'))
 
-  const dirty = !patchesEqual(draftToPatch(draft), settingsToPatch(data))
+  // Rows stay disabled until the blob has arrived: every save reads the
+  // other facets from it, so a cold-cache save must not write nulls over
+  // facets whose values were never loaded.
+  const loaded = data !== undefined
 
-  const handleSave = () => {
-    // Full-blob PATCH (all three page sub-objects): this UI owns every
-    // facet, and page-level replace semantics make the complete shape the
-    // predictable payload. Success keeps the panel OPEN (only the toast
-    // answers); the hook's invalidation refetches the blob, which turns
-    // the dirty check false.
-    updateSettings.mutate(draftToPatch(draft), {
-      onSuccess: () => toast.success(t('workspaceSettings.defaults.savedToast')),
-      onError: (error) => toast.error(getApiErrorMessage(error, t('workspaceSettings.defaults.saveFailed'))),
-    })
-  }
+  const current = settingsToPatch(data)
+  const txTypeValue = current.transactions!.type ?? []
+  const txTypeDisplay =
+    txTypeValue.length === 0
+      ? txTypePlaceholder
+      : txTypeValue.length === 1
+        ? (optionLabel(txTypeOptions, txTypeValue[0]) ?? txTypePlaceholder)
+        : tCommon('multiSelect.selectedCount', { count: txTypeValue.length })
 
   return (
-    <div className="border-t border-border pt-6">
-      <h4 className="text-sm font-medium text-text mb-2">{t('workspaceSettings.defaults.title')}</h4>
-      <div className="space-y-4">
-        <div>
-          <p className={labelClass}>{t('workspaceSettings.defaults.plannedGroup')}</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor={`${idBase}-planned-status`} className={labelClass}>
-                {t('workspaceSettings.defaults.plannedStatus')}
-              </label>
-              <Select
-                id={`${idBase}-planned-status`}
-                value={draft.plannedStatus}
-                onChange={(v) => setDraft((prev) => ({ ...prev, plannedStatus: v }))}
-                options={plannedStatusOptions}
-                className="w-full"
-              />
-            </div>
-            <div>
-              <label htmlFor={`${idBase}-planned-range`} className={labelClass}>
-                {t('workspaceSettings.defaults.plannedRange')}
-              </label>
-              <Select
-                id={`${idBase}-planned-range`}
-                value={draft.plannedRange}
-                onChange={(v) => setDraft((prev) => ({ ...prev, plannedRange: v }))}
-                options={plannedRangeOptions}
-                className="w-full"
-              />
-            </div>
-            <div>
-              <label htmlFor={`${idBase}-planned-view`} className={labelClass}>
-                {t('workspaceSettings.defaults.plannedView')}
-              </label>
-              <Select
-                id={`${idBase}-planned-view`}
-                value={draft.plannedView}
-                onChange={(v) => setDraft((prev) => ({ ...prev, plannedView: v }))}
-                options={plannedViewOptions}
-                className="w-full"
-              />
-            </div>
-            <div>
-              <label htmlFor={`${idBase}-planned-ordering`} className={labelClass}>
-                {t('workspaceSettings.defaults.plannedOrdering')}
-              </label>
-              <Select
-                id={`${idBase}-planned-ordering`}
-                value={draft.plannedOrdering}
-                onChange={(v) => setDraft((prev) => ({ ...prev, plannedOrdering: v }))}
-                options={plannedOrderingOptions}
-                className="w-full"
-              />
-            </div>
-          </div>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <h4 className="text-sm font-medium text-text mb-1">{t('workspaceSettings.defaults.title')}</h4>
+        <p className="text-sm text-text-muted min-w-0 break-words">
+          {t('workspaceSettings.defaults.forWorkspace', {
+            workspace: workspace?.name ?? t('workspaceSelector.noWorkspace'),
+          })}
+        </p>
+      </div>
 
-        <div>
-          <p className={labelClass}>{t('workspaceSettings.defaults.transactionsGroup')}</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor={`${idBase}-tx-range`} className={labelClass}>
-                {t('workspaceSettings.defaults.txRange')}
-              </label>
-              <Select
-                id={`${idBase}-tx-range`}
-                value={draft.txRange}
-                onChange={(v) => setDraft((prev) => ({ ...prev, txRange: v }))}
-                options={txRangeOptions}
-                className="w-full"
-              />
-            </div>
-            <div>
-              <label htmlFor={`${idBase}-tx-type`} className={labelClass}>
-                {t('workspaceSettings.defaults.txType')}
-              </label>
-              <MultiSelect
-                id={`${idBase}-tx-type`}
-                values={draft.txType}
-                onChange={(v) => setDraft((prev) => ({ ...prev, txType: v }))}
-                options={txTypeOptions}
-                placeholder={txTypePlaceholder}
-                className="w-full"
-              />
-            </div>
-            <div>
-              <label htmlFor={`${idBase}-tx-ordering`} className={labelClass}>
-                {t('workspaceSettings.defaults.txOrdering')}
-              </label>
-              <Select
-                id={`${idBase}-tx-ordering`}
-                value={draft.txOrdering}
-                onChange={(v) => setDraft((prev) => ({ ...prev, txOrdering: v }))}
-                options={txOrderingOptions}
-                className="w-full"
-              />
-            </div>
-          </div>
+      <div>
+        <p className={labelClass}>{t('workspaceSettings.defaults.plannedGroup')}</p>
+        <div className="divide-y divide-border">
+          <PreferenceRow<PlannedStatusValue | typeof NO_DEFAULT>
+            value={current.planned!.status ?? NO_DEFAULT}
+            label={t('workspaceSettings.defaults.plannedStatus')}
+            display={<span className="truncate">{optionLabel(plannedStatusOptions, current.planned!.status ?? NO_DEFAULT)}</span>}
+            renderEditor={choiceEditor(plannedStatusOptions, t('workspaceSettings.defaults.plannedStatus'))}
+            onSave={(status) =>
+              saveSettings({
+                ...current,
+                planned: { ...current.planned!, status: status === NO_DEFAULT ? null : status },
+              })
+            }
+            disabled={!loaded}
+          />
+          <PreferenceRow<RangePreset | typeof NO_DEFAULT>
+            value={current.planned!.range ?? NO_DEFAULT}
+            label={t('workspaceSettings.defaults.plannedRange')}
+            display={<span className="truncate">{optionLabel(plannedRangeOptions, current.planned!.range ?? NO_DEFAULT)}</span>}
+            renderEditor={choiceEditor(plannedRangeOptions, t('workspaceSettings.defaults.plannedRange'))}
+            onSave={(range) =>
+              saveSettings({
+                ...current,
+                planned: { ...current.planned!, range: range === NO_DEFAULT ? null : range },
+              })
+            }
+            disabled={!loaded}
+          />
+          <PreferenceRow<PlannedViewValue | typeof NO_DEFAULT>
+            value={current.planned!.view ?? NO_DEFAULT}
+            label={t('workspaceSettings.defaults.plannedView')}
+            display={<span className="truncate">{optionLabel(plannedViewOptions, current.planned!.view ?? NO_DEFAULT)}</span>}
+            renderEditor={choiceEditor(plannedViewOptions, t('workspaceSettings.defaults.plannedView'))}
+            onSave={(view) =>
+              saveSettings({
+                ...current,
+                planned: { ...current.planned!, view: view === NO_DEFAULT ? null : view },
+              })
+            }
+            disabled={!loaded}
+          />
+          <PreferenceRow<PlannedOrderingValue | typeof NO_DEFAULT>
+            value={current.planned!.ordering ?? NO_DEFAULT}
+            label={t('workspaceSettings.defaults.plannedOrdering')}
+            display={<span className="truncate">{optionLabel(plannedOrderingOptions, current.planned!.ordering ?? NO_DEFAULT)}</span>}
+            renderEditor={choiceEditor(plannedOrderingOptions, t('workspaceSettings.defaults.plannedOrdering'))}
+            onSave={(ordering) =>
+              saveSettings({
+                ...current,
+                planned: { ...current.planned!, ordering: ordering === NO_DEFAULT ? null : ordering },
+              })
+            }
+            disabled={!loaded}
+          />
         </div>
+      </div>
 
-        <div>
-          <p className={labelClass}>{t('workspaceSettings.defaults.transfersGroup')}</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor={`${idBase}-transfers-range`} className={labelClass}>
-                {t('workspaceSettings.defaults.transfersRange')}
-              </label>
-              <Select
-                id={`${idBase}-transfers-range`}
-                value={draft.transfersRange}
-                onChange={(v) => setDraft((prev) => ({ ...prev, transfersRange: v }))}
-                options={transfersRangeOptions}
-                className="w-full"
-              />
-            </div>
-          </div>
+      <div>
+        <p className={labelClass}>{t('workspaceSettings.defaults.transactionsGroup')}</p>
+        <div className="divide-y divide-border">
+          <PreferenceRow<RangePreset | typeof NO_DEFAULT>
+            value={current.transactions!.range ?? NO_DEFAULT}
+            label={t('workspaceSettings.defaults.txRange')}
+            display={<span className="truncate">{optionLabel(txRangeOptions, current.transactions!.range ?? NO_DEFAULT)}</span>}
+            renderEditor={choiceEditor(txRangeOptions, t('workspaceSettings.defaults.txRange'))}
+            onSave={(range) =>
+              saveSettings({
+                ...current,
+                transactions: { ...current.transactions!, range: range === NO_DEFAULT ? null : range },
+              })
+            }
+            disabled={!loaded}
+          />
+          {/* The type facet commits when its editor closes (a fine-pointer
+              blur, the sheet's Save button on phones): a multi-select's
+              toggles only update the draft, and EditableField closes its
+              editor after a commit, so committing per toggle is not
+              representable. */}
+          <PreferenceRow<TransactionType[]>
+            value={txTypeValue}
+            label={t('workspaceSettings.defaults.txType')}
+            display={<span className="truncate">{txTypeDisplay}</span>}
+            renderEditor={(bag) => (
+              <FieldEditorShell bag={bag} escapeOnly>
+                <MultiSelect
+                  values={bag.value}
+                  onChange={(values) => bag.onChange(values)}
+                  options={txTypeOptions}
+                  aria-label={t('workspaceSettings.defaults.txType')}
+                  placeholder={txTypePlaceholder}
+                  className="w-full"
+                />
+              </FieldEditorShell>
+            )}
+            onSave={(types) =>
+              saveSettings({
+                ...current,
+                transactions: { ...current.transactions!, type: types.length === 0 ? null : types },
+              })
+            }
+            disabled={!loaded}
+            isUnchanged={sameTypes}
+          />
+          <PreferenceRow<TransactionsOrderingValue | typeof NO_DEFAULT>
+            value={current.transactions!.ordering ?? NO_DEFAULT}
+            label={t('workspaceSettings.defaults.txOrdering')}
+            display={<span className="truncate">{optionLabel(txOrderingOptions, current.transactions!.ordering ?? NO_DEFAULT)}</span>}
+            renderEditor={choiceEditor(txOrderingOptions, t('workspaceSettings.defaults.txOrdering'))}
+            onSave={(ordering) =>
+              saveSettings({
+                ...current,
+                transactions: { ...current.transactions!, ordering: ordering === NO_DEFAULT ? null : ordering },
+              })
+            }
+            disabled={!loaded}
+          />
         </div>
+      </div>
 
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!dirty || updateSettings.isPending}
-            className={primaryButtonClass}
-          >
-            {updateSettings.isPending ? t('workspaceSettings.saving') : t('workspaceSettings.save')}
-          </button>
+      <div>
+        <p className={labelClass}>{t('workspaceSettings.defaults.transfersGroup')}</p>
+        <div className="divide-y divide-border">
+          <PreferenceRow<RangePreset | typeof NO_DEFAULT>
+            value={current.transfers!.range ?? NO_DEFAULT}
+            label={t('workspaceSettings.defaults.transfersRange')}
+            display={<span className="truncate">{optionLabel(transfersRangeOptions, current.transfers!.range ?? NO_DEFAULT)}</span>}
+            renderEditor={choiceEditor(transfersRangeOptions, t('workspaceSettings.defaults.transfersRange'))}
+            onSave={(range) =>
+              saveSettings({
+                ...current,
+                transfers: { ...current.transfers!, range: range === NO_DEFAULT ? null : range },
+              })
+            }
+            disabled={!loaded}
+          />
         </div>
       </div>
     </div>

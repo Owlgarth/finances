@@ -121,11 +121,22 @@ export function useListboxPanel<T extends string | number>({
   const filteredOptions =
     searchable && searchQuery ? options.filter((opt) => matchesQuery(opt, searchQuery)) : options
 
-  // Close on outside pointer-down while open.
+  // Close on outside pointer-down while open. Focus goes back to the trigger
+  // BEFORE the panel is torn down. After an option click, or a click into the
+  // panel's search input, focus sits inside the panel, and removing a focused
+  // element fires no blur: a host that commits on blur (the record and the
+  // settings row editors) never learns that the user left, and its editor
+  // stays open with nothing focused. With focus on the trigger the panel
+  // unmounts nothing focused, and the pointer-down's own default focus change
+  // then fires the blur the host needs. A focus call made during a mousedown
+  // only lasts until that default action, which is exactly what is wanted
+  // here; on a trigger that already holds focus the call changes nothing.
+  // preventScroll: the hand-off is about events, not the viewport.
   useEffect(() => {
     if (!open) return
     function handlePointerDown(e: MouseEvent) {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        triggerRef.current?.focus({ preventScroll: true })
         setOpen(false)
       }
     }

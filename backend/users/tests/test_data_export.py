@@ -105,6 +105,20 @@ class DataExportTests(AuthMixin, TestCase):
 
         self.assertIsNone(data['preferences'])
 
+    def test_export_contains_display_preferences(self):
+        """Theme, start_page and density ride the preferences dict as v3 additive keys."""
+        preferences = UserService.get_or_create_preferences(self.user)
+        preferences.theme = 'dark'
+        preferences.start_page = 'budget'
+        preferences.density = 'compact'
+        preferences.save(update_fields=['theme', 'start_page', 'density'])
+
+        data = UserService.export_all_data(self.user)
+
+        self.assertEqual(data['preferences']['theme'], 'dark')
+        self.assertEqual(data['preferences']['start_page'], 'budget')
+        self.assertEqual(data['preferences']['density'], 'compact')
+
     def test_export_contains_budget_currency_codes(self):
         """Budget currency sets export as ordered currency_codes lists."""
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')

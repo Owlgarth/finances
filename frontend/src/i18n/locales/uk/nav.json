@@ -21,6 +21,7 @@
   "darkMode": "Темний режим",
   "language": "Мова",
   "languageSaveFailed": "Не вдалося зберегти налаштування мови",
+  "themeSaveFailed": "Не вдалося зберегти налаштування теми",
   "workspace": "Робочий простір",
   "createWorkspace": "Створити робочий простір",
   "workspaceSettings": "Налаштування робочого простору",

@@ -84,6 +84,9 @@ def get_preferences(request):
             'language': preferences.language,
             'number_format': preferences.number_format,
             'bookmark_visible_limit': preferences.bookmark_visible_limit,
+            'theme': preferences.theme,
+            'start_page': preferences.start_page,
+            'density': preferences.density,
         },
     )
 
@@ -105,6 +108,9 @@ def update_preferences(request, data: UserPreferencesUpdate):
             'language': preferences.language,
             'number_format': preferences.number_format,
             'bookmark_visible_limit': preferences.bookmark_visible_limit,
+            'theme': preferences.theme,
+            'start_page': preferences.start_page,
+            'density': preferences.density,
         },
     )
 
