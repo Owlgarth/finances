@@ -11,6 +11,7 @@ import LinkedRow from '../common/LinkedRow'
 import Modal from '../common/Modal'
 import Select from '../common/Select'
 import BudgetBar from '../budgets/BudgetBar'
+import TagInput from '../common/TagInput'
 import TransactionAttachments from './TransactionAttachments'
 import TransactionItemsEditor from './TransactionItemsEditor'
 import { FieldEditorShell, Section } from './recordParts'
@@ -203,9 +204,9 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
         {isAuto && <p className="text-xs text-text-muted">{t('autoBadgeTitle')}</p>}
       </div>
 
-      {/* 2. Details: Date, Description, Amount, Note; plus a Currency row
-          only while the row is account-less (with an account, the account
-          fixes the currency). */}
+      {/* 2. Details: Date, Description, Amount, Note, Tags; plus a Currency
+          row only while the row is account-less (with an account, the
+          account fixes the currency). */}
       <Section title={t('record.detailsTitle')}>
         <EditableField<string>
           label={t('form.dateLabel')}
@@ -315,6 +316,24 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
             />
           )}
           onSave={(note) => save({ note: note.trim() === '' ? null : note })}
+        />
+        <EditableField<number[]>
+          label={t('form.tagsLabel')}
+          value={transaction.tags.map((tag) => tag.id)}
+          display={
+            transaction.tags.length > 0 ? (
+              <span className="truncate">{transaction.tags.map((tag) => tag.name).join(' · ')}</span>
+            ) : (
+              <span className="text-text-muted">{t('record.noTags')}</span>
+            )
+          }
+          disabled={rowsDisabled}
+          renderEditor={(bag) => (
+            <FieldEditorShell bag={bag} escapeOnly>
+              <TagInput value={bag.value} onChange={bag.onChange} aria-label={t('form.tagsLabel')} />
+            </FieldEditorShell>
+          )}
+          onSave={(tags) => save({ tags })}
         />
       </Section>
 

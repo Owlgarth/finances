@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import SegmentedControl from '../common/SegmentedControl'
 import Switch from '../common/Switch'
 import Select from '../common/Select'
+import TagInput from '../common/TagInput'
 import Disclosure from '../common/Disclosure'
 import DateQuickPick from '../common/DateQuickPick'
 import AmountField from './AmountField'
@@ -152,6 +153,7 @@ export default function TransactionFormFields({
   const [userClosed, setUserClosed] = useState(false)
   const hasInsideValues =
     form.note !== '' ||
+    form.pendingTags.length > 0 ||
     (!hideItems && form.pendingRows.length > 0) ||
     form.otherCurrency ||
     adjustmentOn
@@ -515,6 +517,17 @@ export default function TransactionFormFields({
               value={form.note}
               onChange={(e) => form.setNote(e.target.value)}
               className={inputClass}
+            />
+          </div>
+
+          {/* Tags: type to pick or create (creation is writer-only - the
+              input itself still offers picks to viewers). */}
+          <div>
+            <label className={labelClass}>{t('form.tagsLabel')}</label>
+            <TagInput
+              value={form.pendingTags}
+              onChange={form.setPendingTags}
+              aria-label={t('form.tagsLabel')}
             />
           </div>
 

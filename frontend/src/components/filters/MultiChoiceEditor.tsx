@@ -6,6 +6,10 @@ import { controlHeightClass } from '../common/formStyles'
 export interface ChoiceOption<T extends string | number> {
   value: T
   label: ReactNode
+  /** Glyph before the label (a tag's palette dot); nothing renders when
+   *  absent. Must stay out of `label`: the search box reads the label as a
+   *  string, and a non-string label falls back to matching the raw value. */
+  leading?: ReactNode
 }
 
 // Search field appears above this many options, the same count Select and
@@ -90,6 +94,7 @@ export default function MultiChoiceEditor<T extends string | number>({
             ) : (
               <span className="w-3 shrink-0" />
             )}
+            {opt.leading}
             <span className="truncate">{opt.label}</span>
           </button>
         ))

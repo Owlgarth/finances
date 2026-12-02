@@ -53,6 +53,8 @@
     "max": "Max",
     "byBudgetAria": "Filter by budget",
     "byCategoryAria": "Filter by category",
+    "byTagAria": "Filter by tag",
+    "tagLabel": "Tags",
     "minAmountAria": "Minimum amount",
     "maxAmountAria": "Maximum amount",
     "fromDateAria": "From date",
@@ -103,6 +105,7 @@
     "frequentAria": "Frequent descriptions",
     "lastAmountLabel": "Last:",
     "noteLabel": "Note",
+    "tagsLabel": "Tags",
     "moreDetails": "More details",
     "accountLabel": "Account",
     "selectAccount": "Select account",
@@ -205,6 +208,7 @@
     "facetAdd": "Add",
     "facetRemove": "Remove",
     "noNote": "No note",
+    "noTags": "No tags",
     "amountInvalid": "Enter a valid amount",
     "savesHint": "Changes save as you edit",
     "duplicate": "Duplicate",
@@ -232,6 +236,12 @@
     "amountInvalid": "Enter an amount greater than zero",
     "saved": "Favorite saved",
     "saveFailed": "Could not save favorite"
+  },
+  "tags": {
+    "createHint": "Press Enter to create \"{{name}}\"",
+    "empty": "No tags yet - type one to create it",
+    "createFailed": "Could not create the tag",
+    "removeAria": "Remove tag {{name}}"
   },
   "receipts": {
     "attachmentRead": {

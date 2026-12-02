@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { transactionsApi, type TransactionOrdering } from '../api/client'
 import type { Transaction, UserWorkspaceSettings } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, useTransaction, useWorkspaceCategories } from '../hooks/useDomain'
+import { useTags } from '../hooks/useTags'
+import { bookmarkColorVar } from '../components/bookmarks/bookmarkMeta'
 import { usePermissions } from '../hooks/usePermissions'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
@@ -103,6 +105,7 @@ interface RecordFilterFacets {
   currencyFilter: string[]
   budgetFilter: number[]
   categoryFilter: number[]
+  tagFilter: number[]
   amountMin: string
   amountMax: string
   dateFrom: string
@@ -161,6 +164,9 @@ function recordStillMatches(tx: Transaction, f: RecordFilterFacets): boolean {
   if (maxCents !== null && amountCents(tx.amount) > maxCents) return false
   if (f.categoryFilter.length && (tx.category_id == null || !f.categoryFilter.includes(tx.category_id))) return false
   if (f.budgetFilter.length && (tx.category_budget_id == null || !f.budgetFilter.includes(tx.category_budget_id))) return false
+  // Tags ARE in the list payload, so this facet evaluates exactly (OR over
+  // the row's tags, the server's tag_id rule).
+  if (f.tagFilter.length && !f.tagFilter.some((id) => tx.tags.some((tag) => tag.id === id))) return false
   return true
 }
 
@@ -360,6 +366,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // fetch per stale window with the toolbar closed.
   const { data: budgets = [] } = useBudgets(false)
   const { data: categories = [] } = useWorkspaceCategories(false)
+  const { data: tags = [] } = useTags()
 
   // Filter state lives in the URL: shareable, bookmarkable, back-button friendly.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -394,6 +401,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const accountFilter = intListParam(searchParams, 'account')
   const budgetFilter = intListParam(searchParams, 'budget')
   const categoryFilter = intListParam(searchParams, 'category')
+  const tagFilter = intListParam(searchParams, 'tag')
   // Filters by the transaction's stored own currency (account-less rows match
   // their own), never the informational original-amount facet.
   const enabledCodes = new Set(currencies.map((c) => c.code))
@@ -522,6 +530,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
     multiCurrency,
     selectedCount: (count: number) => tCommon('multiSelect.selectedCount', { count }),
     typeLabels: Object.fromEntries(TYPE_OPTIONS.map((o) => [o.value, t(o.labelKey)])),
+    tags,
   }
   const filterDefs = buildTransactionsFilters(filterLookups)
   const filterValues = {
@@ -531,6 +540,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
     currency: currencyFilter,
     budget: budgetFilter,
     category: categoryFilter,
+    tag: tagFilter,
     amountMin,
     amountMax,
     dateFrom,
@@ -635,7 +645,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const [pageBookmarkOpen, setPageBookmarkOpen] = useState(false)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
     queryFn: () =>
       transactionsApi.getAll({
         page,
@@ -646,6 +656,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         currency_code: currencyFilter.length ? currencyFilter : undefined,
         budget_id: budgetFilter.length ? budgetFilter : undefined,
         category_id: categoryFilter.length ? categoryFilter : undefined,
+        tag_id: tagFilter.length ? tagFilter : undefined,
         amount_gte: amountParam(amountMin),
         amount_lte: amountParam(amountMax),
         date_from: dateFrom || undefined,
@@ -666,7 +677,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // Same dependency values as the list query minus page/pageSize/ordering -
   // totals do not depend on pagination or sort.
   const { data: totalsData, isLoading: totalsIsLoading } = useQuery({
-    queryKey: ['transactions', 'totals', search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: ['transactions', 'totals', search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
     queryFn: () =>
       transactionsApi.getTotals({
         search: search || undefined,
@@ -675,6 +686,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         currency_code: currencyFilter.length ? currencyFilter : undefined,
         budget_id: budgetFilter.length ? budgetFilter : undefined,
         category_id: categoryFilter.length ? categoryFilter : undefined,
+        tag_id: tagFilter.length ? tagFilter : undefined,
         amount_gte: amountParam(amountMin),
         amount_lte: amountParam(amountMax),
         date_from: dateFrom || undefined,
@@ -760,7 +772,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   }
 
   // Filter facets only - ordering/page/pageSize do not change membership.
-  const filterKey = [search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo].join('|')
+  const filterKey = [search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo].join('|')
   // Keep-or-close reconcile for the open panel: when a filter change (or a
   // record error - deleted, foreign) proves the record no longer matches
   // the query, close the panel; a still-matching record stays open even
@@ -773,7 +785,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
     // must not navigate away from the open create panel.
     if (createOpen) return
     if (recordLoading) return
-    if (recordError || !record || !recordStillMatches(record, { search, accountFilter, typeFilter, currencyFilter, budgetFilter, categoryFilter, amountMin, amountMax, dateFrom, dateTo })) {
+    if (recordError || !record || !recordStillMatches(record, { search, accountFilter, typeFilter, currencyFilter, budgetFilter, categoryFilter, tagFilter, amountMin, amountMax, dateFrom, dateTo })) {
       navigate({ pathname: '/transactions', search: searchParams.toString() }, { replace: true })
     }
     // The effect reads the CURRENT filter values by design; filterKey is
@@ -807,6 +819,19 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
       label: showBudgetSuffix ? `${c.name} · ${budgetNames.get(c.budget_id) ?? ''}` : c.name,
       leading: recordGlyph(c),
     }))
+  // A tag's color rides the leading slot as a swatch dot (a dot, never a
+  // fill); an uncolored tag renders no dot, like a record with no icon.
+  const tagOptions = tags.map((tag) => ({
+    value: tag.id,
+    label: tag.name,
+    leading:
+      tag.color !== null ? (
+        <span
+          className="h-2 w-2 rounded-full shrink-0"
+          style={{ backgroundColor: bookmarkColorVar(tag.color) }}
+        />
+      ) : undefined,
+  }))
 
   // Editor bodies for every filter-editor host (the phone sheet's editor
   // level and the toolbar's popovers): each def wired with the options and
@@ -870,6 +895,16 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
             options={categoryOptions}
             searchable
             aria-label={t('listFilters.byCategoryAria')}
+          />
+        )
+      case 'tag':
+        return (
+          <MultiChoiceEditor
+            value={tagFilter}
+            onChange={(v) => updateParams({ tag: v })}
+            options={tagOptions}
+            searchable
+            aria-label={t('listFilters.byTagAria')}
           />
         )
       case 'amount':
@@ -1040,9 +1075,11 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                       )}
                     </div>
                     {/* Single truncating string — a flex row here would wrap on long
-                        category/account names and grow the row past spec height. */}
+                        category/account names and grow the row past spec height.
+                        Tag names ride after the other segments; an empty list
+                        adds nothing. */}
                     <div className="text-[10px] font-mono text-text-muted truncate">
-                      {[tx.date, tx.category_name, showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null]
+                      {[tx.date, tx.category_name, showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null, ...tx.tags.map((tag) => tag.name)]
                         .filter(Boolean)
                         .join(' · ')}
                     </div>

@@ -14,9 +14,9 @@ export type TransactionFieldPatch = Omit<Partial<TransactionInput>, 'items'>
  * PUT, so each save re-sends the COMPLETE TransactionInput: every field
  * forwarded unchanged from the loaded transaction with the patch applied
  * on top - a one-field edit can therefore never clear another field.
- * `note` and the original_* facet keys are always sent, even as null,
- * mirroring the transaction form's edit payload (an absent key would clear
- * the note / delete the linked adjustment).
+ * `note`, the original_* facet keys and `tags` are always sent, even as
+ * null/empty, mirroring the transaction form's edit payload (an absent key
+ * would clear the note / delete the linked adjustment / clear the tags).
  *
  * Editors own value normalization before calling `save` (description/note
  * trimmed, an emptied note sent as null, amounts dot-decimal): the hook
@@ -59,6 +59,8 @@ export function useTransactionFieldSave(transaction: Transaction): {
         original_amount: transaction.original_amount,
         original_currency_code: transaction.original_currency_code,
         original_account_id: transaction.original_account_id,
+        // Full-replace echo: absent would clear the row's tags.
+        tags: transaction.tags.map((tag) => tag.id),
         ...patch,
       }
       // Coupled rule: this hook owns account -> currency. Switching the

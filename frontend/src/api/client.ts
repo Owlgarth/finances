@@ -7,7 +7,7 @@ import type {
   TransfersPageSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
-  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget, Favorite,
+  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget, Favorite, Tag,
   Cadence, Period, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
   RecurringTransaction,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
@@ -368,6 +368,30 @@ export const favoritesApi = {
     api.delete(`/favorites/${id}`).then(() => undefined),
 };
 
+// ============= Tags API =============
+/** Editable tag fields (the create body AND the full-replace update body).
+    color holds a palette KEY from the shared appearance registry, never hex -
+    an unknown key is a schema 422. */
+export interface TagCreateInput {
+  name: string;
+  color?: string | null;
+}
+
+export const tagsApi = {
+  /** All of the workspace's shared tags, name-ordered. */
+  list: (): Promise<Tag[]> =>
+    api.get<Tag[]>('/transactions/tags').then(res => res.data),
+  /** Case-insensitive per-workspace name uniqueness - a duplicate is a 400. */
+  create: (data: TagCreateInput): Promise<Tag> =>
+    api.post<Tag>('/transactions/tags', data).then(res => res.data),
+  /** Full-replace of name/color - send every TagCreateInput key (null clears). */
+  update: (id: number, data: TagCreateInput): Promise<Tag> =>
+    api.put<Tag>(`/transactions/tags/${id}`, data).then(res => res.data),
+  /** Deletes the tag; the backend removes it from every transaction. */
+  delete: (id: number): Promise<void> =>
+    api.delete(`/transactions/tags/${id}`).then(() => undefined),
+};
+
 // ============= Transactions API =============
 export interface TransactionInput {
   date: string;
@@ -389,15 +413,19 @@ export interface TransactionInput {
       a valid id auto-creates/updates a linked adjustment on that account
       (must be an active account holding the facet currency). */
   original_account_id?: number | null;
+  /** Tag ids, full-replace like every TransactionCreate field: an absent or
+      empty list CLEARS the transaction's tags, so every update payload must
+      echo the current ids (verbatim from the loaded row). Max 20. */
+  tags?: number[];
   items?: TransactionItemInput[];
 }
 
 export const transactionsApi = {
-  getAll: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; ordering?: TransactionOrdering; page?: number; page_size?: number }): Promise<PaginatedResponse<Transaction>> =>
+  getAll: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; tag_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; ordering?: TransactionOrdering; page?: number; page_size?: number }): Promise<PaginatedResponse<Transaction>> =>
     api.get<PaginatedResponse<Transaction>>('/transactions', { params }).then(res => res.data),
   get: (id: number): Promise<Transaction> =>
     api.get<Transaction>(`/transactions/${id}`).then(res => res.data),
-  getTotals: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; group_by?: 'type' | 'category' | 'type,category' }): Promise<TransactionTotalsResponse> =>
+  getTotals: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; tag_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; group_by?: 'type' | 'category' | 'type,category' }): Promise<TransactionTotalsResponse> =>
     api.get<TransactionTotalsResponse>('/transactions/totals', { params }).then(res => res.data),
   /** Filtered JSON export (blob). Honors only date_from/date_to and a single
       transaction_type - the backend route accepts no other filter params. */

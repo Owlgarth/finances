@@ -205,6 +205,16 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                     {accountSegment != null && <span>{accountSegment}</span>}
                     {accountSegment != null && tx.category_name != null && <span className="@min-[560px]:hidden">{' · '}</span>}
                     {tx.category_name != null && <span className="@min-[560px]:hidden">{tx.category_name}</span>}
+                    {/* Tag names close the line (they have no column of
+                        their own, so they keep the account's visibility:
+                        until the line dies at 760). The separator before
+                        them hides at 560 only when the category is what
+                        precedes them - there it must leave with the
+                        category so the tags never read as "· tags". */}
+                    {tx.tags.length > 0 && (accountSegment != null || tx.category_name != null) && (
+                      <span className={accountSegment == null ? '@min-[560px]:hidden' : undefined}>{' · '}</span>
+                    )}
+                    {tx.tags.length > 0 && <span>{tx.tags.map((tag) => tag.name).join(' · ')}</span>}
                   </div>
                 </td>
                 <td className="px-3 py-1 text-[13px] text-text truncate hidden @min-[760px]:table-cell">

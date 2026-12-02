@@ -55,6 +55,8 @@
     "max": "Do",
     "byBudgetAria": "Filtruj według budżetu",
     "byCategoryAria": "Filtruj według kategorii",
+    "byTagAria": "Filtruj według tagu",
+    "tagLabel": "Tagi",
     "minAmountAria": "Minimalna kwota",
     "maxAmountAria": "Maksymalna kwota",
     "fromDateAria": "Data od",
@@ -107,6 +109,7 @@
     "frequentAria": "Częste opisy",
     "lastAmountLabel": "Ostatnia:",
     "noteLabel": "Notatka",
+    "tagsLabel": "Tagi",
     "moreDetails": "Więcej szczegółów",
     "accountLabel": "Konto",
     "selectAccount": "Wybierz konto",
@@ -209,6 +212,7 @@
     "facetAdd": "Dodaj",
     "facetRemove": "Usuń",
     "noNote": "Brak notatki",
+    "noTags": "Brak tagów",
     "amountInvalid": "Podaj prawidłową kwotę",
     "savesHint": "Zmiany zapisują się podczas edycji",
     "duplicate": "Zduplikuj",
@@ -236,6 +240,12 @@
     "amountInvalid": "Podaj kwotę większą od zera",
     "saved": "Ulubione zapisane",
     "saveFailed": "Nie udało się zapisać ulubionych"
+  },
+  "tags": {
+    "createHint": "Naciśnij Enter, aby utworzyć \"{{name}}\"",
+    "empty": "Brak tagów - wpisz nazwę, aby utworzyć",
+    "createFailed": "Nie udało się utworzyć tagu",
+    "removeAria": "Usuń tag {{name}}"
   },
   "receipts": {
     "attachmentRead": {

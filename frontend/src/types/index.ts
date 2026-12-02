@@ -87,6 +87,14 @@ export interface CategoryBudget {
 
 export type TransactionType = 'income' | 'expense' | 'adjustment';
 
+/** A workspace-shared transaction tag. color holds a palette KEY from the
+ *  shared appearance registry (backend/common/appearance.json) or null. */
+export interface Tag {
+  id: number;
+  name: string;
+  color: string | null;
+}
+
 export interface Transaction {
   id: number;
   workspace_id: number;
@@ -98,6 +106,9 @@ export interface Transaction {
   description: string;
   /** Free-form informational note, never read by aggregates (like description). */
   note: string | null;
+  /** Workspace-shared tags, name-ordered by the backend regardless of the
+   *  order the ids were sent in. */
+  tags: Tag[];
   category_id: number | null;
   category_name: string | null;
   category_budget_id: number | null;
