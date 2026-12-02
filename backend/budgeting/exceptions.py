@@ -20,6 +20,11 @@ class BudgetCadenceConfigError(ValidationError):
     default_code = 'budget_cadence_config'
 
 
+class BudgetMonthStartDayError(ValidationError):
+    default_message = gettext_lazy('Month start day must be between 1 and 28')
+    default_code = 'budget_month_start_day'
+
+
 class PeriodNotFoundError(NotFoundError):
     default_message = gettext_lazy('Period not found')
     default_code = 'period_not_found'

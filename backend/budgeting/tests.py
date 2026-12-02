@@ -52,6 +52,44 @@ class TestBudgetsAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertIsNone(data['cadence_weeks'])
         self.assertIsNone(data['cadence_anchor'])
 
+    def test_create_monthly_default_start_day_is_1(self):
+        data = self.post('/api/budgets', {'name': 'Plain'}, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['month_start_day'], 1)
+
+    def test_create_monthly_with_start_day(self):
+        data = self.post('/api/budgets', {'name': 'Anchored', 'month_start_day': 10}, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['month_start_day'], 10)
+
+    def test_create_monthly_start_day_boundaries_accepted(self):
+        """The bound is 1-28 (D45): both edges are valid start days."""
+        data = self.post('/api/budgets', {'name': 'First', 'month_start_day': 1}, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['month_start_day'], 1)
+        data = self.post('/api/budgets', {'name': 'Last', 'month_start_day': 28}, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['month_start_day'], 28)
+
+    def test_create_monthly_out_of_range_start_day_returns_400(self):
+        for bad in (0, 29):
+            data = self.post('/api/budgets', {'name': f'Bad {bad}', 'month_start_day': bad}, **self.auth_headers())
+            self.assertStatus(400)
+            self.assertEqual(data['code'], 'budget_month_start_day')
+
+    def test_create_weeks_cadence_ignores_start_day(self):
+        """A non-monthly cadence normalizes month_start_day to the default (1)."""
+        payload = {
+            'name': 'Fortnight',
+            'cadence': 'weeks',
+            'cadence_weeks': 2,
+            'cadence_anchor': '2026-01-05',
+            'month_start_day': 15,
+        }
+        data = self.post('/api/budgets', payload, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['month_start_day'], 1)
+
     def test_duplicate_name_returns_400(self):
         BudgetFactory(workspace=self.workspace, name='Household')
         self.post('/api/budgets', {'name': 'Household'}, **self.auth_headers())
@@ -92,6 +130,51 @@ class TestBudgetsAPI(AuthMixin, APIClientMixin, TestCase):
         rows_after = list(Period.objects.filter(budget=budget).values('id', 'start_date', 'end_date', 'name'))
         self.assertEqual(rows_before, rows_after)
         self.assertTrue(Period.objects.filter(id=period.id).exists())
+
+    def test_update_month_start_day_out_of_range_returns_400_and_leaves_field(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        data = self.put(f'/api/budgets/{budget.id}', {'month_start_day': 0}, **self.auth_headers())
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'budget_month_start_day')
+        budget.refresh_from_db()
+        self.assertEqual(budget.month_start_day, 1)  # untouched
+
+    def test_update_weeks_budget_start_day_normalizes_to_default(self):
+        budget = BudgetFactory(
+            workspace=self.workspace, cadence=Cadence.WEEKS, cadence_weeks=2, cadence_anchor=date(2026, 1, 5)
+        )
+        data = self.put(f'/api/budgets/{budget.id}', {'month_start_day': 20}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['month_start_day'], 1)  # weeks cadence ignores it
+
+    def test_update_month_start_day_leaves_periods_and_applies_forward(self):
+        """Done criterion 2: changing the start day never changes an existing
+        period; the next created period continues from the newest end under
+        the new rule."""
+        budget = BudgetFactory(workspace=self.workspace)
+        period = PeriodService.get_or_create_for_date(self.user, budget, date(2026, 7, 15))
+        rows_before = list(Period.objects.filter(budget=budget).values('id', 'start_date', 'end_date', 'name'))
+
+        data = self.put(f'/api/budgets/{budget.id}', {'month_start_day': 10}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['month_start_day'], 10)
+        budget.refresh_from_db()  # the PUT ran in the request's own instance
+
+        rows_after = list(Period.objects.filter(budget=budget).values('id', 'start_date', 'end_date', 'name'))
+        self.assertEqual(rows_before, rows_after)  # every existing period byte-identical
+        self.assertTrue(Period.objects.filter(id=period.id).exists())
+
+        # Resolving August 20 fills the gap with the Aug 1-9 tail of the
+        # July-start window (named for the month it derives from, AD-16),
+        # then the anchored Aug 10 - Sep 9 window.
+        anchored = PeriodService.get_or_create_for_date(self.user, budget, date(2026, 8, 20))
+        self.assertEqual(
+            (anchored.start_date, anchored.end_date, anchored.name),
+            (date(2026, 8, 10), date(2026, 9, 9), 'August 2026'),
+        )
+        # The gap-filled tail starts the day after the newest period ends (Jul 31).
+        tail = budget.periods.get(start_date=date(2026, 8, 1))
+        self.assertEqual((tail.end_date, tail.name), (date(2026, 8, 9), 'July 2026'))
 
     def test_archive_budget(self):
         budget = BudgetFactory(workspace=self.workspace, name='Archive Me')
@@ -265,6 +348,62 @@ class TestComputeRangeMonthly(TestCase):
     def test_december_name(self):
         _, _, name = PeriodService.compute_range(self.budget, date(2026, 12, 25))
         self.assertEqual(name, 'December 2026')
+
+
+class TestComputeRangeAnchoredMonthly(TestCase):
+    """compute_range for MONTHLY cadence with a non-default month start day (D45)."""
+
+    def setUp(self):
+        self.budget = BudgetFactory(month_start_day=10)
+
+    def test_probe_after_start_day(self):
+        """Done criterion 1: start day 10 probed mid-November gives 10 Nov to 9 Dec."""
+        start, end, name = PeriodService.compute_range(self.budget, date(2026, 11, 20))
+        self.assertEqual((start, end, name), (date(2026, 11, 10), date(2026, 12, 9), 'November 2026'))
+
+    def test_probe_before_start_day_rolls_back_a_month(self):
+        """A probe before the start day belongs to the window the previous month started."""
+        start, end, name = PeriodService.compute_range(self.budget, date(2026, 11, 5))
+        self.assertEqual((start, end, name), (date(2026, 10, 10), date(2026, 11, 9), 'October 2026'))
+
+    def test_probe_on_start_day_itself(self):
+        start, end, _ = PeriodService.compute_range(self.budget, date(2026, 11, 10))
+        self.assertEqual((start, end), (date(2026, 11, 10), date(2026, 12, 9)))
+
+    def test_february_window(self):
+        """10 Feb 2026 (not a leap year) still runs to 9 Mar."""
+        start, end, name = PeriodService.compute_range(self.budget, date(2026, 2, 10))
+        self.assertEqual((start, end, name), (date(2026, 2, 10), date(2026, 3, 9), 'February 2026'))
+
+    def test_february_window_leap_year(self):
+        """Brief done criterion: 10 Feb to 9 Mar in a leap year."""
+        start, end, name = PeriodService.compute_range(self.budget, date(2028, 2, 10))
+        self.assertEqual((start, end, name), (date(2028, 2, 10), date(2028, 3, 9), 'February 2028'))
+
+    def test_rollback_window_into_leap_february_ends_feb_9(self):
+        """The window a leap-year January started ends 9 Feb (29-day month)."""
+        start, end, _ = PeriodService.compute_range(self.budget, date(2028, 2, 5))
+        self.assertEqual((start, end), (date(2028, 1, 10), date(2028, 2, 9)))
+
+    def test_december_window_rolls_into_next_year(self):
+        start, end, name = PeriodService.compute_range(self.budget, date(2026, 12, 25))
+        self.assertEqual((start, end, name), (date(2026, 12, 10), date(2027, 1, 9), 'December 2026'))
+
+    def test_january_probe_before_start_day_rolls_back_a_year(self):
+        start, end, name = PeriodService.compute_range(self.budget, date(2026, 1, 5))
+        self.assertEqual((start, end, name), (date(2025, 12, 10), date(2026, 1, 9), 'December 2025'))
+
+    def test_max_start_day_28(self):
+        """The 1-28 bound exists so every month holds the start day - day 28 works in February."""
+        budget = BudgetFactory(month_start_day=28)
+        start, end, _ = PeriodService.compute_range(budget, date(2028, 2, 28))
+        self.assertEqual((start, end), (date(2028, 2, 28), date(2028, 3, 27)))
+
+    def test_default_start_day_1_matches_calendar_month(self):
+        """Start day 1 is byte-identical to the old calendar-month behavior."""
+        budget = BudgetFactory(month_start_day=1)
+        start, end, name = PeriodService.compute_range(budget, date(2026, 7, 15))
+        self.assertEqual((start, end, name), (date(2026, 7, 1), date(2026, 7, 31), 'July 2026'))
 
 
 class TestComputeRangeWeeks(TestCase):
@@ -634,6 +773,18 @@ class TestNextPeriodAPI(AuthMixin, APIClientMixin, TestCase):
         data = self.get(f'/api/budgets/{self.budget.id}/periods/next', **self.auth_headers())
         self.assertStatus(200)
         self.assertEqual((data['start_date'], data['end_date']), ('2026-08-16', '2026-08-31'))
+
+    def test_next_preview_respects_month_start_day(self):
+        """The preview derives the next anchored window (Dec 10 - Jan 9) from the newest end."""
+        budget = BudgetFactory(workspace=self.workspace, month_start_day=10)
+        PeriodService.get_or_create_for_date(self.user, budget, date(2026, 11, 20))  # Nov 10 - Dec 9
+        data = self.get(f'/api/budgets/{budget.id}/periods/next', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(
+            (data['start_date'], data['end_date'], data['name']),
+            ('2026-12-10', '2027-01-09', 'December 2026'),
+        )
+        self.assertEqual(Period.objects.filter(budget=budget).count(), 1)
 
     def test_no_periods_returns_404(self):
         self.get(f'/api/budgets/{self.budget.id}/periods/next', **self.auth_headers())

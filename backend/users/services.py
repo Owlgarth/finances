@@ -749,6 +749,7 @@ class UserService:
                     'cadence': budget.cadence,
                     'cadence_weeks': budget.cadence_weeks,
                     'cadence_anchor': budget.cadence_anchor.isoformat() if budget.cadence_anchor else None,
+                    'month_start_day': budget.month_start_day,
                     'categories': categories,
                     'periods': periods,
                 }
@@ -1194,6 +1195,11 @@ class UserService:
                     cadence=budget_data.get('cadence', 'monthly'),
                     cadence_weeks=budget_data.get('cadence_weeks'),
                     cadence_anchor=UserService._parse_import_date(budget_data.get('cadence_anchor')),
+                    # v3 additive key (no export_version bump): older files
+                    # predate it and import the default. The coercion keeps a
+                    # hand-edited out-of-range value from firing the check
+                    # constraint and rolling back the whole import.
+                    month_start_day=UserService._coerce_import_month_start_day(budget_data.get('month_start_day')),
                     created_by=user,
                     updated_by=user,
                 )
@@ -1869,6 +1875,21 @@ class UserService:
             return datetime.strptime(value, '%Y-%m-%d').date()
         except (ValueError, TypeError):
             raise ValidationError(_('Invalid date in import data: %(value)r (expected YYYY-MM-DD)') % {'value': value})
+
+    @staticmethod
+    def _coerce_import_month_start_day(value):
+        """Coerce an imported budget month_start_day into the 1-28 model range.
+
+        Well-formed exports always carry a stored (constraint-valid) value, so
+        out-of-range data only appears in hand-edited files: degrade to the
+        nearest valid value instead of skipping the row or firing the check
+        constraint inside the import's atomic block (the materialize_all
+        degradation precedent).
+        """
+        try:
+            return max(1, min(28, int(value)))
+        except (TypeError, ValueError):
+            return 1
 
     @staticmethod
     def _resolve_import_currency(workspace, code: str, *, name=None, symbol=None, decimals=2):

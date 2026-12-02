@@ -194,6 +194,81 @@ class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
         self.assertEqual(list(budget.currencies.values_list('position', 'currency__code')), [(0, 'PLN'), (2, 'USD')])
 
 
+class V3BudgetMonthStartDayImportTests(AuthMixin, TestCase):
+    """month_start_day (D45): round-trip, pre-change default, hand-edit degradation."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3_with_budget(self, **budget_fields):
+        budget = {'name': 'Household'}
+        budget.update(budget_fields)
+        return {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [],
+                    'accounts': [],
+                    'budgets': [budget],
+                }
+            ],
+        }
+
+    def _imported_budget(self):
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        return Budget.objects.get(workspace=ws, name='Household')
+
+    def test_round_trips_stored_value(self):
+        """A stored non-default start day exports and imports unchanged."""
+        BudgetFactory(workspace=self.workspace, name='Household', month_start_day=10)
+
+        export = UserService.export_all_data(self.user)
+        exported_budget = export['workspaces'][0]['budgets'][0]
+        self.assertEqual(exported_budget['month_start_day'], 10)
+        # A real export carries the source workspace's name and the importing
+        # user is its member, so the default conflict_strategy='rename' would
+        # land the restore under a renamed copy - rewrite to a fresh name so
+        # the lookup stays deterministic.
+        export['workspaces'][0]['workspace_name'] = 'Restored Workspace'
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Restored Workspace')
+        self.assertEqual(Budget.objects.get(workspace=ws, name='Household').month_start_day, 10)
+
+    def test_pre_change_file_without_key_imports_default(self):
+        """Older v3 files predate the key: the budget imports with the default 1."""
+        export = self._v3_with_budget()
+        export['workspaces'][0]['budgets'][0] = {'name': 'Household'}  # no month_start_day key
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_budgets'], 1)
+        self.assertEqual(self._imported_budget().month_start_day, 1)
+
+    def test_hand_edited_out_of_range_value_clamps_into_range(self):
+        """A hand-edited 99 would fire the check constraint and roll back the
+        whole import; it clamps to the nearest valid value instead (no skip
+        entry). Non-numeric garbage degrades to the default."""
+        export = self._v3_with_budget(month_start_day=99)
+        export['workspaces'][0]['budgets'].append({'name': 'Clamped Low', 'month_start_day': 0})
+        export['workspaces'][0]['budgets'].append({'name': 'Garbled', 'month_start_day': 'late'})
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_budgets'], 3)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        budgets = {b.name: b for b in Budget.objects.filter(workspace=ws)}
+        self.assertEqual(budgets['Household'].month_start_day, 28)  # 99 clamps down
+        self.assertEqual(budgets['Clamped Low'].month_start_day, 1)  # 0 clamps up
+        self.assertEqual(budgets['Garbled'].month_start_day, 1)  # non-numeric -> default
+
+
 class V3AccountLessImportTests(AuthMixin, TestCase):
     """Null/missing account_name imports: account-less rows with their own currency."""
 

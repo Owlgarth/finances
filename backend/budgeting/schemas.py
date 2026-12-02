@@ -24,6 +24,9 @@ class BudgetCreate(BaseModel):
     cadence: str = Field(default='monthly', pattern=r'^(monthly|weeks|custom)$')
     cadence_weeks: int | None = Field(None, ge=1, le=52)
     cadence_anchor: date | None = None
+    # D45: the day a MONTHLY period runs from. The 1-28 range is validated in
+    # the service (house 400, cadence-dependent); other cadences ignore it.
+    month_start_day: int | None = None
     # Starting point (create page): create the budget from another workspace
     # budget's active categories and newest period plan.
     copy_from_budget_id: int | None = None
@@ -64,6 +67,9 @@ class BudgetUpdate(BaseModel):
     cadence: str | None = Field(None, pattern=r'^(monthly|weeks|custom)$')
     cadence_weeks: int | None = Field(None, ge=1, le=52)
     cadence_anchor: date | None = None
+    # D45: the day a MONTHLY period runs from; 1-28 validated in the service
+    # (house 400, cadence-dependent), other cadences ignore it.
+    month_start_day: int | None = None
 
     @field_validator('name')
     @classmethod
@@ -97,6 +103,7 @@ class BudgetOut(BaseModel):
     cadence: str
     cadence_weeks: int | None
     cadence_anchor: date | None
+    month_start_day: int
     created_at: datetime
 
 

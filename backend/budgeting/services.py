@@ -1,6 +1,5 @@
 """Business logic for the budgeting app (budgets, periods, cadence math)."""
 
-import calendar
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -13,6 +12,7 @@ from django.utils.translation import gettext as _
 from budgeting.exceptions import (
     BudgetCadenceConfigError,
     BudgetDuplicateNameError,
+    BudgetMonthStartDayError,
     BudgetNotFoundError,
     CategoryBudgetInvalidCategoryError,
     CategoryBudgetNotFoundError,
@@ -38,6 +38,22 @@ class BudgetService:
                 raise BudgetCadenceConfigError()
             return weeks, anchor
         return None, None
+
+    @staticmethod
+    def _validated_month_start_day(cadence: str, month_start_day: int | None) -> int:
+        """Validate the monthly start day; normalize to the default for non-monthly cadences.
+
+        MONTHLY periods run from this day (1-28, D45 - the bound keeps the
+        anchored end-date math valid in every month). WEEKS/CUSTOM budgets
+        ignore the field: any sent value normalizes to the model default (1),
+        mirroring _validated_cadence_fields. The named check constraint on
+        Budget is the real guard; this raises the one clear domain error.
+        """
+        if cadence != Cadence.MONTHLY or month_start_day is None:
+            return 1
+        if not 1 <= month_start_day <= 28:
+            raise BudgetMonthStartDayError()
+        return month_start_day
 
     @staticmethod
     def _set_currencies(workspace_id: int, budget: Budget, codes: list[str]) -> None:
@@ -188,6 +204,7 @@ class BudgetService:
             raise BudgetDuplicateNameError()
 
         weeks, anchor = BudgetService._validated_cadence_fields(data.cadence, data.cadence_weeks, data.cadence_anchor)
+        month_start_day = BudgetService._validated_month_start_day(data.cadence, data.month_start_day)
 
         budget = Budget.objects.create(
             workspace_id=workspace_id,
@@ -200,6 +217,7 @@ class BudgetService:
             cadence=data.cadence,
             cadence_weeks=weeks,
             cadence_anchor=anchor,
+            month_start_day=month_start_day,
             created_by=user,
             updated_by=user,
         )
@@ -212,7 +230,8 @@ class BudgetService:
     @staticmethod
     @db_transaction.atomic
     def update(user, workspace_id: int, budget_id: int, data: BudgetUpdate) -> Budget:
-        """Update a budget. Cadence changes apply forward only — existing periods stay as they are."""
+        """Update a budget. Cadence and month start day changes apply forward
+        only - existing periods stay exactly as they are."""
         budget = BudgetService.get(budget_id, workspace_id)
 
         if (
@@ -230,15 +249,18 @@ class BudgetService:
             codes = update_data.pop('currency_codes')
             BudgetService._set_currencies(workspace_id, budget, codes)
 
-        cadence_touched = {'cadence', 'cadence_weeks', 'cadence_anchor'} & update_data.keys()
+        cadence_touched = {'cadence', 'cadence_weeks', 'cadence_anchor', 'month_start_day'} & update_data.keys()
         if cadence_touched:
             cadence = update_data.pop('cadence', budget.cadence)
             weeks = update_data.pop('cadence_weeks', budget.cadence_weeks)
             anchor = update_data.pop('cadence_anchor', budget.cadence_anchor)
+            month_start_day = update_data.pop('month_start_day', budget.month_start_day)
             weeks, anchor = BudgetService._validated_cadence_fields(cadence, weeks, anchor)
+            month_start_day = BudgetService._validated_month_start_day(cadence, month_start_day)
             budget.cadence = cadence
             budget.cadence_weeks = weeks
             budget.cadence_anchor = anchor
+            budget.month_start_day = month_start_day
 
         for field, value in update_data.items():
             setattr(budget, field, value)
@@ -277,10 +299,25 @@ class PeriodService:
         Raises NoPeriodForDateError for CUSTOM cadence — custom ranges are never derived.
         """
         if budget.cadence == Cadence.MONTHLY:
-            start = target_date.replace(day=1)
-            last_day = calendar.monthrange(target_date.year, target_date.month)[1]
-            end = target_date.replace(day=last_day)
-            return start, end, target_date.strftime('%B %Y')
+            start_day = budget.month_start_day
+            # Anchored-month math (D45): a probe before the start day belongs
+            # to the window the previous month started (January rolls back a
+            # year). The default start day 1 reproduces the calendar month.
+            if target_date.day < start_day:
+                start_year, start_month = (
+                    (target_date.year - 1, 12) if target_date.month == 1 else (target_date.year, target_date.month - 1)
+                )
+            else:
+                start_year, start_month = target_date.year, target_date.month
+            start = date(start_year, start_month, start_day)
+            # End = the day before the same day next month. start_day <= 28
+            # exists in every month, so the next-month date is always valid.
+            end_year, end_month = (start.year + 1, 1) if start.month == 12 else (start.year, start.month + 1)
+            end = date(end_year, end_month, start_day) - timedelta(days=1)
+            # Stored name (D20, AD-16): the month the window STARTS in, so
+            # every probe inside a window derives the same name. Byte-identical
+            # to the old calendar-month name for the default start day 1.
+            return start, end, start.strftime('%B %Y')
 
         if budget.cadence == Cadence.WEEKS:
             span = budget.cadence_weeks * 7

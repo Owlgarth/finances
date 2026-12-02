@@ -27,11 +27,22 @@ class Budget(WorkspaceScopedModel):
     # cadence_weeks/cadence_anchor are required iff cadence == WEEKS, null otherwise.
     cadence_weeks = models.PositiveSmallIntegerField(null=True, blank=True)
     cadence_anchor = models.DateField(null=True, blank=True)
+    # D45: the day a MONTHLY period runs from. The 1-28 bound (not 31) exists
+    # so the anchored end-date math stays valid in every month. WEEKS/CUSTOM
+    # budgets ignore the field; the service normalizes it to the default (1)
+    # on those cadences, so the stored value always satisfies the constraint.
+    month_start_day = models.PositiveSmallIntegerField(default=1)
 
     class Meta:
         db_table = 'budgets'
         unique_together = [['workspace', 'name']]
         ordering = ['display_order', 'name']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(month_start_day__gte=1, month_start_day__lte=28),
+                name='budget_month_start_day_1_to_28',
+            ),
+        ]
 
     def __str__(self):
         return self.name
