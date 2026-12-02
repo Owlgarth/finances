@@ -1,6 +1,6 @@
 ---
-version: "2.5"
-effective_date: "2026-11-26"
+version: "2.6"
+effective_date: "2026-12-02"
 ---
 
 ## 1. Introduction
@@ -40,6 +40,7 @@ By registering for Owlgarth Finances, you agree to the collection and use of inf
 - Calendar start day preference
 - Bookmarks you create (names, icons, colors, and saved view filters)
 - Per-workspace default view preferences
+- Display preferences (theme, start page and density)
 
 **Security data:**
 
