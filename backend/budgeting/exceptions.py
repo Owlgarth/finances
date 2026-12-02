@@ -48,3 +48,8 @@ class CategoryBudgetNotFoundError(NotFoundError):
 class CategoryBudgetInvalidCategoryError(ValidationError):
     default_message = gettext_lazy('Category does not belong to this budget')
     default_code = 'category_budget_invalid_category'
+
+
+class PlanCopyInvalidSourceError(ValidationError):
+    default_message = gettext_lazy('The source period must be a period of the same budget')
+    default_code = 'plan_copy_invalid_source'

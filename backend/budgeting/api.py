@@ -16,6 +16,8 @@ from budgeting.schemas import (
     PeriodOut,
     PeriodRangeOut,
     PeriodUpdate,
+    PlanApplyForwardIn,
+    PlanCopyIn,
 )
 from budgeting.services import BudgetService, CategoryBudgetService, PeriodService
 from categories.schemas import (
@@ -176,6 +178,47 @@ def delete_custom_period(request: HttpRequest, budget_id: int, period_id: int):
     require_role(request.auth, workspace_id, ADMIN_ROLES)
     PeriodService.delete(workspace_id, budget_id, period_id)
     return Status(204, None)
+
+
+# Plan operations (D44): bulk plan mutations are admin-gated, like the
+# budget write/archive/delete routes above.
+@router.post(
+    '/{budget_id}/periods/{period_id}/plan/clear',
+    response={200: PeriodOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def clear_period_plan(request: HttpRequest, budget_id: int, period_id: int):
+    """Set every planned amount of the period to zero, keeping the rows (requires owner or admin role)."""
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, ADMIN_ROLES)
+    return CategoryBudgetService.clear_plan(user, workspace_id, budget_id, period_id)
+
+
+@router.post(
+    '/{budget_id}/periods/{period_id}/plan/copy',
+    response={200: PeriodOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def copy_period_plan(request: HttpRequest, budget_id: int, period_id: int, data: PlanCopyIn):
+    """Replace the period's plan with another period's plan of this budget (requires owner or admin role)."""
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, ADMIN_ROLES)
+    return CategoryBudgetService.copy_plan(user, workspace_id, budget_id, period_id, data.from_period_id)
+
+
+@router.post(
+    '/{budget_id}/periods/{period_id}/plan/apply-forward',
+    response={200: PeriodOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def apply_period_plan_forward(request: HttpRequest, budget_id: int, period_id: int, data: PlanApplyForwardIn):
+    """Copy the listed categories' amounts from this period to every later period (requires owner or admin role)."""
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, ADMIN_ROLES)
+    return CategoryBudgetService.apply_forward(user, workspace_id, budget_id, period_id, data.category_ids)
 
 
 # =============================================================================

@@ -24,6 +24,11 @@ class BudgetCreate(BaseModel):
     cadence: str = Field(default='monthly', pattern=r'^(monthly|weeks|custom)$')
     cadence_weeks: int | None = Field(None, ge=1, le=52)
     cadence_anchor: date | None = None
+    # Starting point (create page): create the budget from another workspace
+    # budget's active categories and newest period plan.
+    copy_from_budget_id: int | None = None
+    # Starter categories created by name; stripped, max 100 chars each (AD-7).
+    category_names: list[str] = Field(default_factory=list, max_length=30)
 
     @field_validator('name')
     @classmethod
@@ -31,6 +36,19 @@ class BudgetCreate(BaseModel):
         if not v.strip():
             raise ValueError(_('Name cannot be empty'))
         return v.strip()
+
+    @field_validator('category_names')
+    @classmethod
+    def clean_category_names(cls, v):
+        cleaned = []
+        for name in v:
+            stripped = name.strip()
+            if not stripped:
+                raise ValueError(_('Category name cannot be empty'))
+            if len(stripped) > 100:
+                raise ValueError(_('Category name cannot exceed 100 characters'))
+            cleaned.append(stripped)
+        return cleaned
 
 
 class BudgetUpdate(BaseModel):
@@ -162,6 +180,18 @@ class CategoryBudgetSet(BaseModel):
     category_id: int
     currency_code: CurrencyCode
     amount: Decimal = Field(..., ge=0)
+
+
+class PlanCopyIn(BaseModel):
+    """Schema for replacing a period's plan with another period's plan."""
+
+    from_period_id: int
+
+
+class PlanApplyForwardIn(BaseModel):
+    """Schema for applying a period's plan forward for the listed categories."""
+
+    category_ids: list[int] = Field(..., max_length=100)
 
 
 class CategoryBudgetOut(BaseModel):

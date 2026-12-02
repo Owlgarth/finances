@@ -2,6 +2,7 @@
 
 import calendar
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.db import IntegrityError
 from django.db import transaction as db_transaction
@@ -19,6 +20,7 @@ from budgeting.exceptions import (
     PeriodNotEditableError,
     PeriodNotFoundError,
     PeriodOverlapError,
+    PlanCopyInvalidSourceError,
 )
 from budgeting.models import Budget, BudgetCurrency, Cadence, CategoryBudget, Period
 from budgeting.schemas import BudgetArchive, BudgetCreate, BudgetUpdate, PeriodCreate, PeriodUpdate
@@ -54,6 +56,98 @@ class BudgetService:
         # Drop any prefetched currency rows from earlier reads - the currency_codes
         # property (and response serialization) would otherwise serve the stale set.
         getattr(budget, '_prefetched_objects_cache', {}).pop('currencies', None)
+
+    @staticmethod
+    def _create_starter_categories(user, workspace_id: int, budget: Budget, names: list[str]) -> None:
+        """Create the budget's starter categories by name (AD-7).
+
+        Each name is checked case-insensitively against the categories the
+        budget already has (the CategoryDuplicateNameError shape), so a
+        duplicate inside the payload is refused and the caller's atomic
+        block rolls the whole create back. The single-source duplicate
+        check and display-order helper live on CategoryService; the local
+        imports avoid the circular import (categories.services imports
+        BudgetService).
+        """
+        from categories.models import Category
+        from categories.services import CategoryService
+
+        for name in names:
+            CategoryService._check_ci_duplicate(budget.id, name)
+            Category.objects.create(
+                budget=budget,
+                workspace_id=workspace_id,
+                name=name,
+                display_order=CategoryService._next_display_order(budget.id),
+                created_by=user,
+                updated_by=user,
+            )
+
+    @staticmethod
+    def _copy_starting_point_from_budget(user, workspace_id: int, budget: Budget, source_budget_id: int) -> None:
+        """Copy a workspace budget's active categories and newest plan (create page 22.7).
+
+        The source budget must belong to the workspace (else 404, a foreign
+        budget is indistinguishable from a missing one). Categories append
+        by name: a case-insensitive name the new budget already has (starter
+        names included) skips the copy and maps the source's plan rows onto
+        the existing category. The source's newest existing period plan is
+        copied into a first period derived from the new budget's cadence at
+        the source period's start (CUSTOM cadence cannot derive a range and
+        raises NoPeriodForDateError, rolling the whole create back). Rows of
+        archived source categories are skipped, like copy_forward. Runs
+        inside the caller's atomic block.
+        """
+        from categories.models import Category
+        from categories.services import CategoryService
+
+        source = Budget.objects.for_workspace(workspace_id).filter(id=source_budget_id).first()
+        if not source:
+            raise BudgetNotFoundError()
+
+        categories_by_lower_name = {category.name.lower(): category for category in budget.categories.all()}
+        for source_category in source.categories.filter(is_archived=False).order_by('display_order', 'name', 'id'):
+            if source_category.name.lower() in categories_by_lower_name:
+                continue
+            category = Category.objects.create(
+                budget=budget,
+                workspace_id=workspace_id,
+                name=source_category.name,
+                color=source_category.color,
+                icon=source_category.icon,
+                display_order=CategoryService._next_display_order(budget.id),
+                created_by=user,
+                updated_by=user,
+            )
+            categories_by_lower_name[category.name.lower()] = category
+
+        source_period = source.periods.order_by('-start_date').first()
+        if not source_period:
+            return
+        start, end, name = PeriodService.compute_range(budget, source_period.start_date)
+        period = Period.objects.create(
+            budget=budget,
+            workspace_id=workspace_id,
+            name=name,
+            start_date=start,
+            end_date=end,
+            is_custom=False,
+            created_by=user,
+            updated_by=user,
+        )
+        CategoryBudget.objects.bulk_create(
+            CategoryBudget(
+                period=period,
+                workspace_id=workspace_id,
+                category_id=categories_by_lower_name[row.category.name.lower()].id,
+                currency_id=row.currency_id,
+                amount=row.amount,
+                created_by=user,
+                updated_by=user,
+            )
+            for row in source_period.category_budgets.select_related('category').all()
+            if not row.category.is_archived and row.category.name.lower() in categories_by_lower_name
+        )
 
     @staticmethod
     def list(workspace_id: int, include_inactive: bool = False) -> list[Budget]:
@@ -110,6 +204,9 @@ class BudgetService:
             updated_by=user,
         )
         BudgetService._set_currencies(workspace_id, budget, data.currency_codes)
+        BudgetService._create_starter_categories(user, workspace_id, budget, data.category_names)
+        if data.copy_from_budget_id is not None:
+            BudgetService._copy_starting_point_from_budget(user, workspace_id, budget, data.copy_from_budget_id)
         return budget
 
     @staticmethod
@@ -483,3 +580,112 @@ class CategoryBudgetService:
         category_budget.delete()
         # The plan changed: break the copy provenance and stamp the edit (D43).
         PeriodService._mark_plan_edited(period)
+
+    @staticmethod
+    @db_transaction.atomic
+    def clear_plan(user, workspace_id: int, budget_id: int, period_id: int) -> Period:
+        """Set every planned amount of the period to zero, keeping the rows (D44).
+
+        The rows survive with amount zero so the plan layout (categories and
+        currencies) stays in place for the user to refill. Bulk update
+        bypasses save(), so updated_at is stamped explicitly. The plan
+        changed: the copy provenance breaks and the edit stamp is set (D43).
+        """
+        period = PeriodService._get_period(workspace_id, budget_id, period_id)
+        period.category_budgets.update(amount=Decimal('0.00'), updated_by=user, updated_at=timezone.now())
+        PeriodService._mark_plan_edited(period)
+        return period
+
+    @staticmethod
+    @db_transaction.atomic
+    def copy_plan(user, workspace_id: int, budget_id: int, period_id: int, from_period_id: int) -> Period:
+        """Replace the period's plan with another period's plan of the SAME budget (D44).
+
+        The source must be a period of this budget (a period of another
+        budget, of the same workspace or not, raises the 400 the done
+        criterion pins). Replace = delete the period's rows, then
+        bulk-create the source's, skipping archived categories (the
+        copy_forward precedent). The source rows are materialized before
+        the delete so copying a period onto itself is safe. The copy link
+        points at the source (the latest copy IS the provenance) and the
+        edit stamp is set: a copy is a plan mutation (D43).
+        """
+        period = PeriodService._get_period(workspace_id, budget_id, period_id)
+        source = Period.objects.for_workspace(workspace_id).filter(id=from_period_id, budget_id=budget_id).first()
+        if not source:
+            raise PlanCopyInvalidSourceError()
+
+        source_rows = list(source.category_budgets.select_related('category').all())
+        period.category_budgets.all().delete()
+        CategoryBudget.objects.bulk_create(
+            CategoryBudget(
+                period=period,
+                workspace_id=workspace_id,
+                category_id=row.category_id,
+                currency_id=row.currency_id,
+                amount=row.amount,
+                created_by=user,
+                updated_by=user,
+            )
+            for row in source_rows
+            if not row.category.is_archived
+        )
+        period.plan_copied_from = source
+        period.plan_edited_at = timezone.now()
+        period.save(update_fields=['plan_copied_from', 'plan_edited_at'])
+        return period
+
+    @staticmethod
+    @db_transaction.atomic
+    def apply_forward(user, workspace_id: int, budget_id: int, period_id: int, category_ids: list[int]) -> Period:
+        """Copy the listed categories' amounts from this period to every later period (D44).
+
+        Every listed category must belong to this budget (the validation
+        runs before any write, so a bad payload leaves every period
+        untouched). Per category and later period the amount is
+        delete-then-copy, mirroring plan/copy per category: only the listed
+        categories and only later periods (start_date after this period's)
+        are touched. Each changed target period has its copy link cleared
+        and its edit stamp set (AD-4); the source period's own plan and
+        flags are unchanged, so it is not stamped.
+        """
+        from categories.models import Category
+
+        period = PeriodService._get_period(workspace_id, budget_id, period_id)
+        unique_ids = list(dict.fromkeys(category_ids))
+        if unique_ids:
+            found_ids = set(
+                Category.objects.filter(id__in=unique_ids, budget_id=budget_id).values_list('id', flat=True)
+            )
+            if any(category_id not in found_ids for category_id in unique_ids):
+                raise CategoryBudgetInvalidCategoryError()
+
+        source_rows: dict[int, list[CategoryBudget]] = {}
+        for row in period.category_budgets.filter(category_id__in=unique_ids):
+            source_rows.setdefault(row.category_id, []).append(row)
+
+        targets = list(
+            Period.objects.filter(budget_id=period.budget_id, start_date__gt=period.start_date).order_by('start_date')
+        )
+        for target in targets:
+            changed = False
+            for category_id in unique_ids:
+                _, deleted = target.category_budgets.filter(category_id=category_id).delete()
+                rows = source_rows.get(category_id, [])
+                CategoryBudget.objects.bulk_create(
+                    CategoryBudget(
+                        period=target,
+                        workspace_id=workspace_id,
+                        category_id=category_id,
+                        currency_id=row.currency_id,
+                        amount=row.amount,
+                        created_by=user,
+                        updated_by=user,
+                    )
+                    for row in rows
+                )
+                if deleted or rows:
+                    changed = True
+            if changed:
+                PeriodService._mark_plan_edited(target)
+        return period
