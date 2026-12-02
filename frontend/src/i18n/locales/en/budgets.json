@@ -217,6 +217,10 @@
     "renameSaving": "Saving\u2026",
     "renamed": "Category renamed",
     "renameFailed": "Failed to rename the category",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveUpAria": "Move {{name}} up",
+    "moveDownAria": "Move {{name}} down",
     "deleteDialog": {
       "title": "Delete category",
       "countingMessage": "Delete \u201c{{name}}\u201d? Counting transactions... This cannot be undone.",

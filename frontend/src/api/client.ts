@@ -280,6 +280,11 @@ export const budgetsApi = {
     api.patch<Category>(`/budgets/${budgetId}/categories/${categoryId}/archive`, { is_archived: isArchived }).then(res => res.data),
   mergeCategory: (budgetId: number, categoryId: number, sourceCategoryId: number): Promise<Category> =>
     api.post<Category>(`/budgets/${budgetId}/categories/${categoryId}/merge`, { source_category_id: sourceCategoryId }).then(res => res.data),
+  /** Atomic neighbor swap over the active rows (archived neighbors are
+      skipped); returns the moved category - callers invalidate the
+      category lists. */
+  moveCategory: (budgetId: number, categoryId: number, direction: 'up' | 'down'): Promise<Category> =>
+    api.post<Category>(`/budgets/${budgetId}/categories/${categoryId}/move`, { direction }).then(res => res.data),
   deleteCategory: (budgetId: number, categoryId: number) =>
     api.delete(`/budgets/${budgetId}/categories/${categoryId}`),
 

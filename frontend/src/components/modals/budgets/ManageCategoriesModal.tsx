@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { AlertCircle, Archive, Merge, Pencil, Trash2 } from 'lucide-react'
+import { AlertCircle, Archive, ChevronDown, ChevronUp, Merge, Pencil, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, transactionsApi } from '../../../api/client'
 import type { Category } from '../../../types'
@@ -22,12 +22,22 @@ interface Props {
   onClose: () => void
 }
 
+// Adjacent icon buttons: pointer-coarse 44px floors with a negative vertical
+// margin so the row height stays put while the neighbors stay flush (the
+// bookmarks page's reorder idiom). NOT .touch-hit - its expanded absolute
+// hit area would overlap the neighboring chevron button.
+const chevronButtonClass =
+  'flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 ' +
+  'text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+
 /**
- * Rename / archive / merge / delete manager for a budget's categories (archive-first:
- * delete is offered only on already-archived rows). Mount-per-use: the
- * caller renders this component ONLY while it is open - the conditional
- * render IS the open/close mechanism, and the remount resets every
- * per-session state (merge target, pending dialogs) with zero open-effects.
+ * Rename / reorder / archive / merge / delete manager for a budget's
+ * categories (archive-first: delete is offered only on already-archived
+ * rows). Mount-per-use: the caller renders this component ONLY while it is
+ * open - the conditional render IS the open/close mechanism, and the
+ * remount resets every per-session state (merge target, pending dialogs)
+ * with zero open-effects.
  */
 export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
   const { t } = useTranslation('budgets')
@@ -151,6 +161,17 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
     },
   })
 
+  // Reordering is quiet on success - the refetched list IS the feedback.
+  const moveMutation = useMutation({
+    mutationFn: ({ id, direction }: { id: number; direction: 'up' | 'down' }) =>
+      budgetsApi.moveCategory(budgetId, id, direction),
+    onSuccess: () => invalidateCategories(),
+    onError: (error) => toast.error(getApiErrorMessage(error, t('manageCategories.updateFailed'))),
+  })
+
+  const move = (category: Category, direction: 'up' | 'down') =>
+    moveMutation.mutate({ id: category.id, direction })
+
   const active = categories.filter((c) => !c.is_archived)
   const archived = categories.filter((c) => c.is_archived)
 
@@ -201,7 +222,7 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
 
   const sectionHeaderClass = 'text-[9px] font-mono uppercase tracking-widest text-text-muted mb-2'
 
-  const renderRow = (category: Category) => (
+  const renderRow = (category: Category, index: number) => (
     <div
       key={category.id}
       {...(isTouch ? tappableProps(() => setRowAction(category)) : {})}
@@ -218,6 +239,34 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
         </span>
       </span>
       <span className="flex items-center gap-2 shrink-0">
+        {/* Reordering belongs to ACTIVE rows only (archived rows have no
+            order). Chevron pair shows on fine pointers without a hover
+            gate - nothing about reordering should depend on hover; on
+            touch the row's action sheet carries the same moves instead. */}
+        {!isTouch && !category.is_archived && (
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => move(category, 'up')}
+              disabled={index === 0}
+              title={t('manageCategories.moveUpAria', { name: category.name })}
+              aria-label={t('manageCategories.moveUpAria', { name: category.name })}
+              className={chevronButtonClass}
+            >
+              <ChevronUp size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => move(category, 'down')}
+              disabled={index === active.length - 1}
+              title={t('manageCategories.moveDownAria', { name: category.name })}
+              aria-label={t('manageCategories.moveDownAria', { name: category.name })}
+              className={chevronButtonClass}
+            >
+              <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {category.is_archived && (
           <ArchivedBadge />
         )}
@@ -268,6 +317,11 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
       </span>
     </div>
   )
+
+  // Move-at-ends state for the sheet's move entries (the row chevrons read
+  // their map index directly). Archived rows have no order, so the moves
+  // are absent for them outright.
+  const activeIndex = rowAction && !rowAction.is_archived ? active.findIndex((c) => c.id === rowAction.id) : -1
 
   return (
     <>
@@ -404,6 +458,12 @@ export default function ManageCategoriesModal({ budgetId, onClose }: Props) {
         onClose={() => setRowAction(null)}
         title={rowAction?.name}
         actions={rowAction ? [
+          ...(rowAction.is_archived
+            ? []
+            : [
+                { label: t('manageCategories.moveUp'), icon: ChevronUp, disabled: activeIndex === 0, onSelect: () => move(rowAction, 'up') },
+                { label: t('manageCategories.moveDown'), icon: ChevronDown, disabled: activeIndex === active.length - 1, onSelect: () => move(rowAction, 'down') },
+              ]),
           { label: t('manageCategories.rename'), icon: Pencil, onSelect: () => openRename(rowAction) },
           {
             label: rowAction.is_archived ? t('manageCategories.unarchive') : t('manageCategories.archive'),

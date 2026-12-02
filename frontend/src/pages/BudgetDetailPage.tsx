@@ -14,6 +14,7 @@ import { useHorizontalStepDrag } from '../hooks/useHorizontalStepDrag'
 import { usePermissions } from '../hooks/usePermissions'
 import { displayPeriodName, formatAmount, subtractAmounts, sumAmounts } from '../utils/format'
 import { activeCurrencyCodes } from '../utils/currencies'
+import { sortByCategoryOrder } from '../utils/categorySelect'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput, parseAmountNumber } from '../utils/amountInput'
 import { intParam } from '../utils/params'
@@ -437,7 +438,11 @@ export default function BudgetDetailPage() {
   // derivation (same unsaved-changes guard); isPlanningNext state stays
   // here - the chevrons' disabled logic below reads it.
 
-  const items = useMemo(() => summary?.items ?? [], [summary])
+  // The summary endpoint returns items name-ordered; the category display
+  // order (the move controls in Manage categories) is applied at this one
+  // derivation so every consumer of `items` sees the same order the
+  // category pickers and the manager show.
+  const items = useMemo(() => sortByCategoryOrder(summary?.items ?? [], categories), [summary, categories])
 
   // Currency carousel: one currency's Planned/Actual/Remaining at a time.
   // Tracked by code, not index, so the view survives a period change; when the
