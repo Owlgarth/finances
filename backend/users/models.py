@@ -18,6 +18,23 @@ class WeekdayChoices(IntegerChoices):
     SUNDAY = 7, 'Sunday'
 
 
+class ThemeChoices(models.TextChoices):
+    SYSTEM = 'system', 'System'
+    LIGHT = 'light', 'Light'
+    DARK = 'dark', 'Dark'
+
+
+class StartPageChoices(models.TextChoices):
+    HOME = 'home', 'Home'
+    ACTIVITY = 'activity', 'Activity'
+    BUDGET = 'budget', 'Budget'
+
+
+class DensityChoices(models.TextChoices):
+    COMFORTABLE = 'comfortable', 'Comfortable'
+    COMPACT = 'compact', 'Compact'
+
+
 class UserManager(BaseUserManager):
     """Custom user manager for email-based authentication."""
 
@@ -111,6 +128,24 @@ class UserPreferences(models.Model):
     bookmark_visible_limit = models.PositiveSmallIntegerField(
         default=5,
         help_text='How many bookmarks render in the sidebar and More menu (0 = all)',
+    )
+    theme = models.CharField(
+        max_length=20,
+        choices=ThemeChoices,
+        default=ThemeChoices.SYSTEM,
+        help_text='UI color theme (system follows the device setting)',
+    )
+    start_page = models.CharField(
+        max_length=20,
+        choices=StartPageChoices,
+        default=StartPageChoices.HOME,
+        help_text='Page the app opens on after sign-in',
+    )
+    density = models.CharField(
+        max_length=20,
+        choices=DensityChoices,
+        default=DensityChoices.COMFORTABLE,
+        help_text='UI density for lists and tables',
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

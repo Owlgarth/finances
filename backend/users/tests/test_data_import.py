@@ -1708,6 +1708,94 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertEqual(preferences.bookmark_visible_limit, 5)
 
 
+class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
+    """Theme, start_page and density round-trip; stale files degrade to defaults."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3(self, **ws_extra):
+        ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
+        ws.update(ws_extra)
+        return {'export_version': '3.0', 'workspaces': [ws]}
+
+    def _set_display_preferences(self, theme, start_page, density):
+        preferences = UserService.get_or_create_preferences(self.user)
+        preferences.theme = theme
+        preferences.start_page = start_page
+        preferences.density = density
+        preferences.save(update_fields=['theme', 'start_page', 'density'])
+        return preferences
+
+    def test_display_preferences_round_trip(self):
+        """The exported values restore, replacing the account's current ones."""
+        preferences = self._set_display_preferences('dark', 'budget', 'compact')
+
+        export = UserService.export_all_data(self.user)
+        # Change the stored values so the import must carry the EXPORTED ones.
+        self._set_display_preferences('light', 'activity', 'comfortable')
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        preferences.refresh_from_db()
+        self.assertEqual(preferences.theme, 'dark')
+        self.assertEqual(preferences.start_page, 'budget')
+        self.assertEqual(preferences.density, 'compact')
+
+    def test_file_without_display_keys_leaves_account_values_untouched(self):
+        """An older file whose preferences carry only the bookmark key leaves
+        the three display choices alone (and still restores the key it has)."""
+        preferences = self._set_display_preferences('dark', 'budget', 'compact')
+
+        export = self._v3()
+        export['preferences'] = {'bookmark_visible_limit': 3}
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        preferences.refresh_from_db()
+        self.assertEqual(preferences.theme, 'dark')
+        self.assertEqual(preferences.start_page, 'budget')
+        self.assertEqual(preferences.density, 'compact')
+        self.assertEqual(preferences.bookmark_visible_limit, 3)
+
+    def test_display_preferences_degrade_on_invalid_values(self):
+        """A bool, a number and an unknown word each restore the model default."""
+        export = self._v3()
+        export['preferences'] = {'theme': 'neon', 'start_page': 7, 'density': True}
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        preferences = UserService.get_or_create_preferences(self.user)
+        self.assertEqual(preferences.theme, 'system')
+        self.assertEqual(preferences.start_page, 'home')
+        self.assertEqual(preferences.density, 'comfortable')
+
+    def test_language_font_and_number_format_stay_unimported(self):
+        """The UX preferences that never round-tripped still do not, even when
+        the file carries other values for them."""
+        preferences = UserService.get_or_create_preferences(self.user)
+        preferences.language = 'pl'
+        preferences.font_family = 'jetbrains-mono'
+        preferences.number_format = 'eu'
+        preferences.save(update_fields=['language', 'font_family', 'number_format'])
+
+        export = self._v3()
+        export['preferences'] = {'language': 'uk', 'font_family': 'geist', 'number_format': 'en'}
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        preferences.refresh_from_db()
+        self.assertEqual(preferences.language, 'pl')
+        self.assertEqual(preferences.font_family, 'jetbrains-mono')
+        self.assertEqual(preferences.number_format, 'eu')
+
+
 class V3MemberSettingsImportTests(AuthMixin, TestCase):
     """Member view-settings round-trip, stale-file tolerance, hand-edited degradation."""
 

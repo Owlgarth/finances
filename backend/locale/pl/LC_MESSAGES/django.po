@@ -215,6 +215,21 @@ msgstr "language musi mieć jedną z wartości: %(codes)s"
 msgid "number_format must be one of: %(codes)s"
 msgstr "number_format musi mieć jedną z wartości: %(codes)s"
 
+#: users/services.py:108
+#, python-format
+msgid "theme must be one of: %(values)s"
+msgstr "theme musi mieć jedną z wartości: %(values)s"
+
+#: users/services.py:111
+#, python-format
+msgid "start_page must be one of: %(values)s"
+msgstr "start_page musi mieć jedną z wartości: %(values)s"
+
+#: users/services.py:115
+#, python-format
+msgid "density must be one of: %(values)s"
+msgstr "density musi mieć jedną z wartości: %(values)s"
+
 #: currencies/exceptions.py:12
 #, python-format
 msgid "Currency %(code)s not found in the catalog"

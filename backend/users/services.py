@@ -44,7 +44,17 @@ from users.exceptions import (
     UserInvalidVerificationTokenError,
     UserSameEmailError,
 )
-from users.models import ConsentType, User, UserConsent, UserPreferences, UserTwoFactor, WeekdayChoices
+from users.models import (
+    ConsentType,
+    DensityChoices,
+    StartPageChoices,
+    ThemeChoices,
+    User,
+    UserConsent,
+    UserPreferences,
+    UserTwoFactor,
+    WeekdayChoices,
+)
 from workspaces.models import Role, UserWorkspaceSettings, Workspace, WorkspaceMember
 
 # Sidebar/More-menu bookmark cap allowlist (0 = show all). Mirrored on the
@@ -74,9 +84,9 @@ class UserService:
     def update_preferences(user: User, data: UserPreferencesUpdate) -> UserPreferences:
         """Update user preferences with validation.
 
-        Semantic validation lives here (not in the Pydantic schema) so all
-        four checks raise the same translated 400; wrong-typed payloads are
-        still rejected by the schema layer with 422. Validation runs BEFORE
+        Semantic validation lives here (not in the Pydantic schema) so every
+        check raises the same translated 400; wrong-typed payloads are still
+        rejected by the schema layer with 422. Validation runs BEFORE
         get_or_create so a rejected request never creates a row.
         """
         if data.calendar_start_day is not None and data.calendar_start_day not in WeekdayChoices.values:
@@ -93,6 +103,16 @@ class UserService:
             raise ValidationError(
                 _('bookmark_visible_limit must be one of: %(limits)s')
                 % {'limits': ', '.join(str(limit) for limit in BOOKMARK_VISIBLE_LIMITS)}
+            )
+        if data.theme is not None and data.theme not in ThemeChoices.values:
+            raise ValidationError(_('theme must be one of: %(values)s') % {'values': ', '.join(ThemeChoices.values)})
+        if data.start_page is not None and data.start_page not in StartPageChoices.values:
+            raise ValidationError(
+                _('start_page must be one of: %(values)s') % {'values': ', '.join(StartPageChoices.values)}
+            )
+        if data.density is not None and data.density not in DensityChoices.values:
+            raise ValidationError(
+                _('density must be one of: %(values)s') % {'values': ', '.join(DensityChoices.values)}
             )
 
         preferences = UserService.get_or_create_preferences(user)
@@ -111,6 +131,15 @@ class UserService:
 
         if data.bookmark_visible_limit is not None:
             preferences.bookmark_visible_limit = data.bookmark_visible_limit
+
+        if data.theme is not None:
+            preferences.theme = data.theme
+
+        if data.start_page is not None:
+            preferences.start_page = data.start_page
+
+        if data.density is not None:
+            preferences.density = data.density
 
         preferences.save()
         return preferences
@@ -608,6 +637,12 @@ class UserService:
                 # bookmark cap. Restored by import_all_data; older readers
                 # ignore the key and older files .get() the model default.
                 'bookmark_visible_limit': prefs.bookmark_visible_limit,
+                # v3 additive keys (no version bump): theme, start page and
+                # density. Restored by import_all_data; older readers ignore
+                # them and older files .get() the model defaults.
+                'theme': prefs.theme,
+                'start_page': prefs.start_page,
+                'density': prefs.density,
                 'created_at': prefs.created_at.isoformat(),
                 'updated_at': prefs.updated_at.isoformat(),
             }
@@ -1543,14 +1578,19 @@ class UserService:
 
             # Preferences restore is deliberately minimal: the v3 import never
             # overwrote the importing account's UX preferences (language, font,
-            # calendar) and that does not change here - those describe the
-            # account being imported into. bookmark_visible_limit is the
-            # exception: it is bookmarks data that happens to live on the
-            # preferences row, so it round-trips with the bookmark section.
-            # Additive .get() semantics: an older file without the key leaves
+            # calendar, number format) and that does not change here - those
+            # describe the account being imported into. Four keys round-trip:
+            # bookmark_visible_limit is bookmarks data that happens to live on
+            # the preferences row, and theme, start_page and density are the
+            # account-level display choices the settings redesign persists.
+            # Additive .get() semantics: an older file without a key leaves
             # the existing value untouched.
             prefs_data = export_data.get('preferences') or {}
-            bookmark_visible_limit = prefs_data.get('bookmark_visible_limit') if isinstance(prefs_data, dict) else None
+            if not isinstance(prefs_data, dict):
+                prefs_data = {}
+            restore_fields = {}
+
+            bookmark_visible_limit = prefs_data.get('bookmark_visible_limit')
             if bookmark_visible_limit is not None:
                 # Degradation, not skip (constraint-coercion precedent): the
                 # model domain is any non-negative int (the allowlist guards the
@@ -1561,9 +1601,27 @@ class UserService:
                     bookmark_visible_limit = 5
                 if bookmark_visible_limit < 0:
                     bookmark_visible_limit = 5
+                restore_fields['bookmark_visible_limit'] = bookmark_visible_limit
+
+            for field, choices in (
+                ('theme', ThemeChoices),
+                ('start_page', StartPageChoices),
+                ('density', DensityChoices),
+            ):
+                value = prefs_data.get(field)
+                if value is None:
+                    continue
+                # Degradation, not skip (the bookmark_visible_limit
+                # precedent): a bool, a number or an unknown word restores
+                # the model default (the first choice) instead of failing
+                # the atomic import.
+                restore_fields[field] = value if value in choices.values else choices.values[0]
+
+            if restore_fields:
                 preferences = UserService.get_or_create_preferences(user)
-                preferences.bookmark_visible_limit = bookmark_visible_limit
-                preferences.save(update_fields=['bookmark_visible_limit'])
+                for field, value in restore_fields.items():
+                    setattr(preferences, field, value)
+                preferences.save(update_fields=list(restore_fields))
 
         if counts['imported_workspaces'] > 0:
             user.current_workspace = Workspace.objects.filter(owner=user).order_by('-id').first()

@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 
 from core.tests.base import AuthTestCase
-from users.models import UserPreferences
+from users.models import DensityChoices, StartPageChoices, ThemeChoices, UserPreferences
 
 
 class TestUserUpdate(AuthTestCase):
@@ -137,6 +137,9 @@ class TestPreferences(AuthTestCase):
         self.assertEqual(data['font_family'], 'geist')
         self.assertEqual(data['language'], 'en')
         self.assertEqual(data['number_format'], 'en')
+        self.assertEqual(data['theme'], 'system')
+        self.assertEqual(data['start_page'], 'home')
+        self.assertEqual(data['density'], 'comfortable')
 
     def test_update_language_and_number_format(self):
         """Valid registry codes are accepted and persisted."""
@@ -273,6 +276,70 @@ class TestPreferences(AuthTestCase):
 
         self.patch('/api/users/me/preferences', {'bookmark_visible_limit': 'abc'}, **self.auth_headers(token))
         self.assertStatus(422)
+
+    def test_update_theme_start_page_and_density(self):
+        """Every valid value of the three display sets round-trips and reads back."""
+        token = self.register_and_login('prefs_display@example.com', 'password123', 'Prefs Test')
+
+        for field, values in (
+            ('theme', ThemeChoices.values),
+            ('start_page', StartPageChoices.values),
+            ('density', DensityChoices.values),
+        ):
+            for value in values:
+                data = self.patch('/api/users/me/preferences', {field: value}, **self.auth_headers(token))
+                self.assertStatus(200)
+                self.assertEqual(data[field], value)
+
+                data = self.get('/api/users/me/preferences', **self.auth_headers(token))
+                self.assertStatus(200)
+                self.assertEqual(data[field], value)
+
+    def test_update_invalid_theme_rejected(self):
+        """Themes outside the choice set are rejected with a 400 from the service."""
+        token = self.register_and_login('prefs_bad_theme@example.com', 'password123', 'Prefs Test')
+
+        data = self.patch('/api/users/me/preferences', {'theme': 'neon'}, **self.auth_headers(token))
+        self.assertStatus(400)
+        self.assertEqual(data['detail'], 'theme must be one of: system, light, dark')
+
+    def test_update_invalid_start_page_rejected(self):
+        """Start pages outside the choice set are rejected with a 400 from the service."""
+        token = self.register_and_login('prefs_bad_page@example.com', 'password123', 'Prefs Test')
+
+        data = self.patch('/api/users/me/preferences', {'start_page': 'dashboard'}, **self.auth_headers(token))
+        self.assertStatus(400)
+        self.assertEqual(data['detail'], 'start_page must be one of: home, activity, budget')
+
+    def test_update_invalid_density_rejected(self):
+        """Densities outside the choice set are rejected with a 400 from the service."""
+        token = self.register_and_login('prefs_bad_density@example.com', 'password123', 'Prefs Test')
+
+        data = self.patch('/api/users/me/preferences', {'density': 'cozy'}, **self.auth_headers(token))
+        self.assertStatus(400)
+        self.assertEqual(data['detail'], 'density must be one of: comfortable, compact')
+
+    def test_update_theme_wrong_type_still_422(self):
+        """Wrong-typed payloads remain a Pydantic 422 (semantic-vs-structural split)."""
+        token = self.register_and_login('prefs_theme_type@example.com', 'password123', 'Prefs Test')
+
+        self.patch('/api/users/me/preferences', {'theme': 1}, **self.auth_headers(token))
+        self.assertStatus(422)
+
+    def test_patch_one_display_field_leaves_others_untouched(self):
+        """A one-field PATCH leaves every other field (old and new) unchanged."""
+        token = self.register_and_login('prefs_partial@example.com', 'password123', 'Prefs Test')
+
+        data = self.patch('/api/users/me/preferences', {'theme': 'dark'}, **self.auth_headers(token))
+        self.assertStatus(200)
+        self.assertEqual(data['theme'], 'dark')
+        self.assertEqual(data['start_page'], 'home')
+        self.assertEqual(data['density'], 'comfortable')
+        self.assertEqual(data['calendar_start_day'], 1)
+        self.assertEqual(data['font_family'], 'geist')
+        self.assertEqual(data['language'], 'en')
+        self.assertEqual(data['number_format'], 'en')
+        self.assertEqual(data['bookmark_visible_limit'], 5)
 
 
 @unittest.skipUnless(shutil.which('msgfmt'), 'gettext not installed')
