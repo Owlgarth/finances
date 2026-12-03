@@ -2,6 +2,25 @@
 
 All notable changes to Owlgarth Finances will be documented in this file.
 
+## [0.6.3] - 2026-12-03
+
+### Features
+
+- Budgets made clear - main budget, continuous periods, month start day, settings page, category-first forms (#57)
+- Category management - complete and reversible merges, previews, undo, delete, archived rows (#59)
+
+
+
+### Documentation
+
+- Post-merge follow-up for budgets-clarity (#58)
+- Post-merge follow-up for category-management (#60)
+
+
+### Miscellaneous
+
+- Compose-digest refresh (postgres 17-alpine, redis 8-alpine) ahead of v0.6.3 cut
+
 ## [0.6.2] - 2026-12-02
 
 ### Features
