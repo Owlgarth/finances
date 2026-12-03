@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, ArrowLeftRight, ChevronRight, Coins, Landmark, MoreHorizontal, Pencil, Plus, Trash2, Wallet } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowLeftRight, ChevronRight, Coins, MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountsApi, plannedTransactionsApi, reportsApi, transactionsApi, transfersApi } from '../api/client'
-import type { AccountType } from '../types'
 import { useMultiCurrency } from '../hooks/useDomain'
 import { usePermissions } from '../hooks/usePermissions'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
@@ -15,15 +14,13 @@ import { getApiErrorMessage } from '../utils/errors'
 import { monthRange, toIsoDate } from '../utils/dates'
 import ActionSheet, { type ActionSheetAction } from '../components/common/ActionSheet'
 import ArchivedBadge from '../components/common/ArchivedBadge'
-import ConfirmDialog from '../components/common/ConfirmDialog'
 import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/OverflowMenu'
-import UndoToast from '../components/common/UndoToast'
 import { secondaryButtonClass } from '../components/common/formStyles'
 import PageHeader from '../components/layout/PageHeader'
 import AccountFormModal from '../components/accounts/AccountFormModal'
+import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
 import SetBalanceModal from '../components/accounts/SetBalanceModal'
-
-const TYPE_ICON: Record<AccountType, typeof Wallet> = { cash: Coins, bank: Landmark, other: Wallet }
+import { ACCOUNT_KINDS } from '../components/accounts/accountKinds'
 
 // Trailing-chevron section-header link (the LinkedRow arrow-cell register
 // without the border-l): the link affordance is the chevron cell, never
@@ -34,10 +31,11 @@ const SECTION_LINK_CLASS =
   'pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]'
 
 /** Full-page destination for a single account at every width: summary card
- *  (name, currency, balance, money in/out this month), upcoming planned
+ * (name, currency, balance, money in/out this month), upcoming planned
  *  items, recent transactions and transfers with per-section links into the
  *  Activity tabs, and the account actions (Add / Transfer / Set balance plus
- *  an Edit / Archive / Delete overflow menu). Archived accounts render
+ *  an Edit / Remove overflow menu - archived rows keep Unarchive + Remove).
+ *  Archived accounts render
  *  read-only with the archived badge. No side-panel host exists for accounts,
  *  so the page hosts itself on every tier. */
 export default function AccountPage() {
@@ -129,54 +127,20 @@ export default function AccountPage() {
 
   const [formOpen, setFormOpen] = useState(false)
   const [setBalanceOpen, setSetBalanceOpen] = useState(false)
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [removeOpen, setRemoveOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false) // touch overflow sheet only
 
-  // Same mutations as the Accounts list plus the success notice; delete
-  // returns to the list (replace keeps the dead URL out of Back's path -
-  // TransactionRecordPage precedent).
-  const archiveMutation = useMutation({
-    mutationFn: ({ id, archived }: { id: number; archived: boolean; undo?: boolean }) => accountsApi.setArchive(id, archived),
-    onSuccess: (_data, { id, archived, undo }) => {
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      if (archived) {
-        // The archive is already stored, so Undo sends the reverse request
-        // instead of cancelling one. The toast is dismissed at the tap: the
-        // button cannot fire twice, and a failed request then leaves only
-        // its error toast. Five seconds is the delete window's length
-        // (hooks/useDeferredDelete.tsx); past it the toast is gone and the
-        // archive stands. The toast id derives from the row (the idiom of
-        // components/receipts/ReceiptReadyNotice.tsx): the compiler lint
-        // rejects a closure that reads the const it is born inside.
-        const toastId = `account-archived-${id}`
-        toast.success(
-          <UndoToast
-            message={t('accountPage.toast.archived')}
-            onUndo={() => {
-              toast.dismiss(toastId)
-              archiveMutation.mutate({ id, archived: false, undo: true })
-            }}
-          />,
-          { duration: 5000, id: toastId },
-        )
-        return
-      }
-      // After an Undo the record returning is feedback enough; an Unarchive
-      // from the menu still says so.
-      if (!undo) toast.success(t('accountPage.toast.unarchived'))
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('toast.archiveFailed'))),
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: number) => accountsApi.delete(id),
+  // Archive and delete (with the archive notice and its Undo) live inside
+  // the remove sheet; the page keeps only the direct Unarchive entry for
+  // archived rows.
+  const unarchiveMutation = useMutation({
+    mutationFn: (id: number) => accountsApi.setArchive(id, false),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      toast.success(t('toast.deleted'))
-      navigate('/accounts', { replace: true })
+      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
+      toast.success(t('accountPage.toast.unarchived'))
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('toast.deleteFailed'))),
+    onError: (error) => toast.error(getApiErrorMessage(error, t('toast.archiveFailed'))),
   })
 
   if (!validId || accountQuery.isError) {
@@ -207,23 +171,21 @@ export default function AccountPage() {
     )
   }
 
-  // Overflow menu entries: Edit, Archive/Unarchive, Delete (archived
-  // only). An archived account keeps Unarchive + Delete ONLY - read-only.
+  // Overflow menu entries: active accounts get Edit + Remove (the sheet
+  // decides archive vs delete from the account's usage); archived rows are
+  // read-only apart from Unarchive + Remove.
   const menuActions: ActionSheetAction[] = [
     ...(!account.is_archived
       ? [{ label: t('accountCard.edit'), icon: Pencil, onSelect: () => setFormOpen(true) }]
-      : []),
+      : [{ label: t('accountCard.unarchive'), icon: ArchiveRestore, onSelect: () => unarchiveMutation.mutate(account.id) }]),
     {
-      label: account.is_archived ? t('accountCard.unarchive') : t('accountCard.archive'),
+      label: t('accountCard.remove'),
       icon: Archive,
-      onSelect: () => archiveMutation.mutate({ id: account.id, archived: !account.is_archived }),
+      onSelect: () => setRemoveOpen(true),
     },
-    ...(account.is_archived
-      ? [{ label: t('accountCard.delete'), icon: Trash2, destructive: true, onSelect: () => setConfirmOpen(true) }]
-      : []),
   ]
 
-  const Icon = TYPE_ICON[account.type]
+  const Icon = ACCOUNT_KINDS[account.type].icon
   // Fallback to the opening balance while the shared balances entry is
   // still in flight (the Accounts list card does the same); derived here
   // so account's post-guard narrowing applies.
@@ -393,14 +355,16 @@ export default function AccountPage() {
       <AccountFormModal open={formOpen} onClose={() => setFormOpen(false)} account={account} />
       {/* Mount-per-use (the Accounts list's set-balance wiring). */}
       {setBalanceOpen && <SetBalanceModal open onClose={() => setSetBalanceOpen(false)} account={account} />}
-      <ConfirmDialog
-        isOpen={confirmOpen}
-        title={t('confirmDelete.title')}
-        message={t('confirmDelete.message', { name: account.name })}
-        isPending={deleteMutation.isPending}
-        onConfirm={() => deleteMutation.mutate(account.id)}
-        onCancel={() => setConfirmOpen(false)}
-      />
+      {/* Remove - the same sheet the accounts list uses. Mount-per-use;
+          the delete's aftermath here is the trip back to the list
+          (replace keeps the dead URL out of Back's path). */}
+      {removeOpen && (
+        <AccountRemoveSheet
+          account={account}
+          onClose={() => setRemoveOpen(false)}
+          onDeleted={() => navigate('/accounts', { replace: true })}
+        />
+      )}
       {/* Touch overflow sheet - the fine-pointer popover lives inside
           OverflowMenu. */}
       {isTouch && (

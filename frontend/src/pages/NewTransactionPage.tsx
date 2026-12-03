@@ -508,7 +508,6 @@ export default function NewTransactionPage() {
   const activeAmountError = isTransfer ? transferForm.errors.fromAmount : txForm.errors.amount
   const amountError =
     activeAmountError !== undefined && (amountTouched || showAllErrors) ? activeAmountError : undefined
-  const currencyError = showAllErrors ? txForm.errors.currencyCode : undefined
   // The chosen suggestion's last amount as a muted text button. Fills the
   // amount ONLY on tap - never automatic. Byte-equivalent copy of the one
   // in components/transactions/TransactionFormFields.tsx (two consumers;
@@ -640,20 +639,6 @@ export default function NewTransactionPage() {
               draftController?.update({ amount: v })
             }}
             signPrefix={isTransfer ? '' : txForm.type === 'income' ? '+' : txForm.type === 'adjustment' ? '' : '-'}
-            currency={
-              isTransfer
-                ? undefined
-                : {
-                    label: t('form.currencyLabel'),
-                    code: txForm.currencyCode,
-                    options: txForm.currencyOptions,
-                    onChange: txForm.setCurrencyCode,
-                    placeholder: t('form.currencyPlaceholder'),
-                    locked: txForm.accountId !== null,
-                    ariaLabel: t('form.currencyAria'),
-                    error: currencyError,
-                  }
-            }
             error={amountError}
             hint={txLastAmountHint}
             inputRef={amountRef}

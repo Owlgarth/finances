@@ -4,14 +4,14 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { recurringTransactionsApi, type RecurringInput } from '../api/client'
 import type { PlannedTransaction, RecurringTransaction } from '../types'
-import { useAccounts, useCurrentBalances, useEnabledCurrencies, useMultiCurrency } from './useDomain'
+import { useAccounts, useEnabledCurrencies } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
-import { balanceSecondary } from '../utils/accountBalance'
-import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
+import { resolveAccountId } from '../utils/accountSelect'
 import { recurrenceSummary, type RecurrenceSummary } from '../utils/recurrenceSummary'
 import { currencyLabel } from '../utils/currencies'
+import { useAccountOptions } from '../components/accounts/accountOptions'
 
 // Wire enums never translate; labels resolve through t() in the hook
 // (the STATUS_OPTIONS pattern in Planned.tsx). Static labelKeys so key:find
@@ -77,8 +77,6 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const queryClient = useQueryClient()
   const { data: accounts = [] } = useAccounts(false)
   const { data: currencies = [] } = useEnabledCurrencies()
-  const balances = useCurrentBalances()
-  const multiCurrency = useMultiCurrency()
 
   const isEdit = mode === 'edit' && rule != null
 
@@ -275,31 +273,32 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
 
   const intervalKindOptions = INTERVAL_KIND_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
 
-  // Account and currency options: keep in sync with usePlannedFieldOptions,
-  // the planned form's option helper (two consumers; extract a shared helper
-  // at the third). The category options live in CategoryPicker, which reads
-  // the workspace's own cross-budget category query and adds a stored
-  // category back itself. The stored account side is this form's own: only
-  // the rule form edits a stored row whose account may have been archived
-  // since, so the active list no longer holds it - a Select shows its
-  // placeholder for such a value, which would read as an empty field while
-  // the stored id is still what the form submits. Create and from-planned
-  // have no stored side.
+  // Account options come from the shared account hook (components/accounts/
+  // accountOptions, the same builder the planned form's helper uses): kind
+  // icon leading, plain name, balance secondary with the currency code only
+  // in multi-currency workspaces, the form currency's default account
+  // first, and the no-account sentinel last. The stored account side is
+  // this form's own: only the rule form edits a stored row whose account
+  // may have been archived since, so the active list no longer holds it -
+  // a Select shows its placeholder for such a value, which would read as
+  // an empty field while the stored id is still what the form submits.
+  // That stored entry heads the list when present. Create and from-planned
+  // have no stored side. The category options live in CategoryPicker,
+  // which reads the workspace's own cross-budget category query and adds a
+  // stored category back itself.
+  const { options: hookAccountOptions } = useAccountOptions({
+    currency: currencyCode ?? undefined,
+    includeNone: true,
+    noneLabel: t('noAccount'),
+    noneHint: t('noAccountHint'),
+  })
   const storedRule = isEdit ? rule : null
   const storedAccount =
     storedRule && storedRule.account_id !== null && !accounts.some((a) => a.id === storedRule.account_id)
       ? { value: storedRule.account_id, label: `${storedRule.account_name ?? ''} (${storedRule.currency_code})` }
       : null
   const storedCategory = storedRule?.category ?? null
-  const accountOptions = [
-    { value: NO_ACCOUNT, label: t('noAccount') },
-    ...(storedAccount ? [storedAccount] : []),
-    ...accounts.map((a) => ({
-      value: a.id,
-      label: `${a.name} (${a.currency_code})`,
-      secondary: balanceSecondary(balances.get(a.id), multiCurrency),
-    })),
-  ]
+  const accountOptions = [...(storedAccount ? [storedAccount] : []), ...hookAccountOptions]
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
 
   // Picking an account locks the rule's currency to the account's (the

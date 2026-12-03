@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import Modal from '../common/Modal'
 import { accountsApi, transactionsApi } from '../../api/client'
 import type { Account } from '../../types'
@@ -46,7 +46,7 @@ export default function SetBalanceModal({ open, onClose, account }: Props) {
     mutationFn: () =>
       transactionsApi.create({
         date: todayIsoDate(),
-        description: 'Balance adjustment',
+        description: t('setBalance.adjustmentDescription'),
         type: 'adjustment',
         amount: delta!,
         account_id: account.id,
@@ -93,10 +93,21 @@ export default function SetBalanceModal({ open, onClose, account }: Props) {
         </div>
         {delta !== null && delta !== '0.00' && (
           <p className="text-sm text-text-muted">
-            {t('setBalance.adjustmentLabel')} {' '}
-            <span className={`font-mono ${delta.startsWith('-') ? 'text-negative' : 'text-positive-text'}`}>
-              {delta.startsWith('-') ? '' : '+'}{formatAmount(delta)} {account.currency_code}
-            </span>
+            {/* <amount> in the catalog value wraps the signed delta in the
+                mono span below - styling inside a translated sentence. */}
+            <Trans
+              i18nKey="setBalance.explanation"
+              t={t}
+              values={{
+                delta: `${delta.startsWith('-') ? '' : '+'}${formatAmount(delta)}`,
+                code: account.currency_code,
+              }}
+              components={{
+                amount: (
+                  <span className={`font-mono ${delta.startsWith('-') ? 'text-negative' : 'text-positive-text'}`} />
+                ),
+              }}
+            />
           </p>
         )}
         <div className="flex justify-end gap-2 pt-2">

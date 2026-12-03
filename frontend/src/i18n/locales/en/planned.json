@@ -47,6 +47,7 @@
     "showAll": "Show all dates"
   },
   "noAccount": "No account",
+  "noAccountHint": "Recorded without changing any balance",
   "rowActions": {
     "markPaid": "Mark as paid",
     "markPaidIncome": "Mark as received",

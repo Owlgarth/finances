@@ -21,5 +21,12 @@ class AccountCurrencyImmutableError(ValidationError):
 
 
 class AccountInUseError(ValidationError):
-    default_message = gettext_lazy('Account has records and cannot be deleted. Archive it instead.')
+    default_message = gettext_lazy(
+        'This account has transactions, transfers, planned items or recurring rules. Archive it instead.'
+    )
     default_code = 'account_in_use'
+
+
+class AccountOrderMismatchError(ValidationError):
+    default_message = gettext_lazy("The submitted order must contain exactly the workspace's active accounts")
+    default_code = 'account_order_mismatch'

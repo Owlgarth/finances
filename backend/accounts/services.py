@@ -3,15 +3,17 @@
 from decimal import Decimal
 
 from django.db import transaction as db_transaction
+from django.db.models import ProtectedError
 
 from accounts.exceptions import (
     AccountCurrencyImmutableError,
     AccountDuplicateNameError,
     AccountInUseError,
     AccountNotFoundError,
+    AccountOrderMismatchError,
 )
 from accounts.models import Account
-from accounts.schemas import AccountArchive, AccountCreate, AccountUpdate
+from accounts.schemas import AccountArchive, AccountCreate, AccountOrderIn, AccountUpdate
 from currencies.services import CurrencyCatalogService
 
 
@@ -22,6 +24,7 @@ class AccountService:
         return (
             account.transactions.count()
             + account.planned_transactions.count()
+            + account.recurring_transactions.count()
             + account.transfers_in.count()
             + account.transfers_out.count()
         )
@@ -85,7 +88,14 @@ class AccountService:
         # Enforce the one-default-per-(workspace, currency) rule at the service
         # level so a well-behaved client never hits the partial unique
         # constraint (one_default_account_per_currency). No id yet → clear all.
-        if data.is_default_for_currency:
+        # Automatic default (D57): the FIRST account in a currency becomes its
+        # default even when the client did not ask; with an existing default
+        # holder, only an explicit ask takes the flag over.
+        currency_has_default = (
+            Account.objects.for_workspace(workspace_id).filter(currency=currency, is_default_for_currency=True).exists()
+        )
+        becomes_default = data.is_default_for_currency or not currency_has_default
+        if becomes_default:
             Account.objects.for_workspace(workspace_id).filter(currency=currency, is_default_for_currency=True).update(
                 is_default_for_currency=False
             )
@@ -97,7 +107,7 @@ class AccountService:
             currency=currency,
             opening_balance=data.opening_balance,
             display_order=data.display_order,
-            is_default_for_currency=data.is_default_for_currency,
+            is_default_for_currency=becomes_default,
             color=data.color,
             icon=data.icon,
             note=data.note,
@@ -145,16 +155,42 @@ class AccountService:
     @staticmethod
     @db_transaction.atomic
     def set_archive_status(user, workspace_id: int, account_id: int, data: AccountArchive) -> Account:
-        """Archive or unarchive an account. Archived accounts keep all history."""
+        """Archive or unarchive an account. Archived accounts keep all history.
+
+        Archiving the currency's default hands the flag to the first remaining
+        ACTIVE account in the currency ordered by (display_order, name); the
+        handover target rides back as the transient ``new_default_account_id``
+        attribute on the returned instance (serialized by AccountArchiveOut,
+        None when nothing was handed over). Unarchiving never auto-promotes
+        to default.
+        """
         account = AccountService.get(account_id, workspace_id)
         account.is_archived = data.is_archived
-        # An archived account must not remain the default for its currency —
-        # otherwise it would block a new active default under the partial unique
-        # constraint. Unarchiving never auto-promotes to default.
+        new_default_account_id = None
         if data.is_archived and account.is_default_for_currency:
             account.is_default_for_currency = False
-        account.updated_by = user
-        account.save()
+            # Persist the clear BEFORE promoting the successor so the partial
+            # unique constraint (one_default_account_per_currency) never sees
+            # two True rows inside this atomic block. updated_at rides
+            # update_fields: auto_now stamps only the listed fields.
+            account.updated_by = user
+            account.save(update_fields=['is_archived', 'is_default_for_currency', 'updated_by', 'updated_at'])
+            successor = (
+                Account.objects.for_workspace(workspace_id)
+                .filter(currency=account.currency, is_archived=False)
+                .exclude(id=account.id)
+                .order_by('display_order', 'name')
+                .first()
+            )
+            if successor:
+                # Same queryset-update discipline as every flag write in this
+                # service (the create/update pre-clears): no audit stamp.
+                Account.objects.for_workspace(workspace_id).filter(id=successor.id).update(is_default_for_currency=True)
+                new_default_account_id = successor.id
+        else:
+            account.updated_by = user
+            account.save()
+        account.new_default_account_id = new_default_account_id
         return account
 
     @staticmethod
@@ -164,7 +200,55 @@ class AccountService:
         account = AccountService.get(account_id, workspace_id)
         if AccountService._record_count(account) > 0:
             raise AccountInUseError()
-        account.delete()
+        try:
+            account.delete()
+        except ProtectedError:
+            # Safety net: a PROTECT relation the count missed (a future FK, or
+            # a row created between the count and the delete) must surface as
+            # the same domain 400, never as a server error.
+            raise AccountInUseError()
+
+    @staticmethod
+    @db_transaction.atomic
+    def reorder(user, workspace_id: int, data: AccountOrderIn) -> list[Account]:
+        """Rewrite display_order for all ACTIVE accounts in the submitted order.
+
+        The submitted ids must be a permutation of exactly the workspace's
+        active accounts - anything else (missing, extra, foreign, duplicate)
+        raises AccountOrderMismatchError before any row is touched. Empty
+        submissions 422 at the schema; the duplicate check below keeps the
+        same guard for direct service callers.
+        """
+        submitted = data.account_ids
+        if len(submitted) != len(set(submitted)):
+            raise AccountOrderMismatchError()
+
+        # Lock every active row up front (id order, the house lock order),
+        # then re-check the permutation against the locked set so a row
+        # archived or deleted while we waited surfaces as the domain 400.
+        active = list(
+            Account.objects.for_workspace(workspace_id)
+            .select_related('currency')
+            .filter(is_archived=False)
+            .order_by('id')
+            .select_for_update()
+        )
+        if set(submitted) != {account.id for account in active}:
+            raise AccountOrderMismatchError()
+
+        position_by_id = {account_id: position for position, account_id in enumerate(submitted)}
+        by_id = {account.id: account for account in active}
+        moved = []
+        for account in active:
+            position = position_by_id[account.id]
+            if account.display_order != position:
+                account.display_order = position
+                account.updated_by = user
+                moved.append(account)
+        if moved:
+            # Same-set reorder: bulk_update, no row recreation.
+            Account.objects.bulk_update(moved, ['display_order', 'updated_by'])
+        return [by_id[account_id] for account_id in submitted]
 
     @staticmethod
     def net_delta(account: Account) -> Decimal:
@@ -175,3 +259,25 @@ class AccountService:
     def balance(account: Account) -> Decimal:
         """Computed balance: opening balance plus the net effect of all records."""
         return account.opening_balance + AccountService.net_delta(account)
+
+    @staticmethod
+    def usage(account_id: int, workspace_id: int) -> dict:
+        """Usage census for one account: per-type record counts plus balance.
+
+        ``can_delete`` derives from the same five-count sum the delete guard
+        enforces (_record_count), so the preview can never disagree with the
+        actual delete. The balance is NOT part of it - an account holding
+        money is archived, not undeletable.
+        """
+        account = AccountService.get(account_id, workspace_id)
+        return {
+            'account_id': account.id,
+            'transaction_count': account.transactions.count(),
+            'transfer_in_count': account.transfers_in.count(),
+            'transfer_out_count': account.transfers_out.count(),
+            'planned_count': account.planned_transactions.count(),
+            'recurring_count': account.recurring_transactions.count(),
+            'currency_code': account.currency.code,
+            'balance': AccountService.balance(account),
+            'can_delete': AccountService._record_count(account) == 0,
+        }

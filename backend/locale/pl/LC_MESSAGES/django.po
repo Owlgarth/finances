@@ -31,8 +31,12 @@ msgid "Account currency cannot be changed after creation"
 msgstr "Waluty rachunku nie można zmienić po utworzeniu"
 
 #: accounts/exceptions.py:24
-msgid "Account has records and cannot be deleted. Archive it instead."
-msgstr "Rachunek zawiera dane i nie może zostać usunięty. Zarchiwizuj go zamiast tego."
+msgid "This account has transactions, transfers, planned items or recurring rules. Archive it instead."
+msgstr "Ten rachunek zawiera transakcje, transfery, zaplanowane pozycje lub reguły cykliczne. Zarchiwizuj go zamiast tego."
+
+#: accounts/exceptions.py:31
+msgid "The submitted order must contain exactly the workspace's active accounts"
+msgstr "Przesłana kolejność musi zawierać dokładnie wszystkie aktywne rachunki przestrzeni roboczej"
 
 #: accounts/schemas.py:25 accounts/schemas.py:43 budgeting/schemas.py:32
 #: budgeting/schemas.py:61 budgeting/schemas.py:110 budgeting/schemas.py:131

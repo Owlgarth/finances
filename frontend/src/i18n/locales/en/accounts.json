@@ -4,7 +4,8 @@
     "transfer": "Transfer",
     "newAccount": "New account"
   },
-  "emptyState": "No accounts yet.",
+  "explainer": "An account is a place your money is kept: a bank account, a card, cash in your wallet or savings. It has one currency, and its balance is worked out from the balance you start with plus its transactions and transfers.",
+  "emptyAddFirst": "Add your first account",
   "showArchivedLabel": "Show archived accounts",
   "totals": { "label": "Total" },
   "accountCard": {
@@ -12,14 +13,39 @@
     "edit": "Edit",
     "archive": "Archive",
     "unarchive": "Unarchive",
+    "remove": "Remove\u2026",
     "delete": "Delete"
+  },
+  "card": {
+    "kindAndCurrency": "{{kind}}, {{code}}",
+    "defaultChip": "Default"
   },
   "recentTransfers": {
     "viewAll": "View all transfers"
   },
+  "reorder": {
+    "start": "Reorder",
+    "done": "Done",
+    "moveUpAria": "Move {{name}} up",
+    "moveDownAria": "Move {{name}} down"
+  },
   "confirmDelete": {
     "title": "Delete account",
     "message": "Delete \u201c{{name}}\u201d? This cannot be undone."
+  },
+  "removeSheet": {
+    "title": "Remove {{name}}",
+    "noRecords": "No transactions, transfers, planned items or recurring rules use this account yet.",
+    "countTransactions_one": "{{count}} transaction",
+    "countTransactions_other": "{{count}} transactions",
+    "countTransfers_one": "{{count}} transfer",
+    "countTransfers_other": "{{count}} transfers",
+    "countPlanned_one": "{{count}} planned item",
+    "countPlanned_other": "{{count}} planned items",
+    "countRecurring_one": "{{count}} recurring rule",
+    "countRecurring_other": "{{count}} recurring rules",
+    "leftOutOfTotals": "{{amount}} will be left out of the totals",
+    "defaultMoved": "{{name}} is now the default for {{code}}"
   },
   "toast": {
     "archiveFailed": "Failed to archive account",
@@ -27,28 +53,46 @@
     "deleteFailed": "Failed to delete account",
     "updated": "Account updated",
     "created": "Account created",
+    "reorderFailed": "Failed to save the new order",
     "saveFailed": "Failed to save account"
   },
   "modal": {
     "titleEdit": "Edit account",
     "titleCreate": "New account"
   },
-  "typeOptions": {
-    "bank": "Bank",
+  "kindLabels": {
+    "bank": "Bank account",
+    "savings": "Savings",
     "cash": "Cash",
+    "card": "Credit card",
     "other": "Other"
+  },
+  "kindHints": {
+    "bank": "current account or debit card",
+    "savings": "money set aside",
+    "cash": "wallet or cash at home",
+    "card": "money you owe, usually below zero",
+    "other": "e-wallet, loan, anything else"
+  },
+  "kinds": {
+    "iconOnlyNote": "The kind sets the icon only; every kind counts money the same way."
   },
   "fields": {
     "name": "Name",
-    "type": "Type",
-    "typeAria": "Account type",
+    "kind": "Kind",
     "currency": "Currency",
     "currencyPlaceholder": "Select currency",
     "currencyAria": "Account currency",
-    "openingBalance": "Opening balance",
+    "balanceToday": "Balance today",
+    "balanceTodayHint": "Use a minus for money you owe",
+    "changeStartingBalance": "Change starting balance",
+    "startingBalanceWarning": "This changes the balance on every date",
     "note": "Note",
     "excludeFromTotals": "Leave out of totals",
-    "defaultFor": "Set as default for {{code}}"
+    "useFirstFor": "Use first for new {{code}} transactions",
+    "defaultHint": "Each currency has one default; the first account in a currency becomes it on its own",
+    "willBeDefault": "This will be the default for {{code}}",
+    "hintAria": "About {{field}}"
   },
   "manageCurrencies": "Manage currencies...",
   "formActions": {
@@ -65,13 +109,14 @@
     "title": "Set balance \u2014 {{name}}",
     "currentLabel": "Current balance:",
     "newLabel": "New balance",
-    "adjustmentLabel": "Adjustment:",
     "loading": "Loading\u2026",
     "submit": "Set balance",
     "updated": "Balance updated",
     "stillLoading": "Current balance is still loading",
     "enterTarget": "Enter a target balance",
     "alreadyThisAmount": "Balance is already this amount",
+    "adjustmentDescription": "Balance adjustment",
+    "explanation": "Adds an adjustment of <amount>{{delta}} {{code}}</amount> dated today. Adjustments change the balance but never count as income or spending.",
     "adjustFailed": "Failed to adjust balance"
   },
   "leftOut": "Left out",

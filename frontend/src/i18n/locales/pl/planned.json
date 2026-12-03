@@ -51,6 +51,7 @@
     "showAll": "Pokaż wszystkie daty"
   },
   "noAccount": "Bez konta",
+  "noAccountHint": "Zapis bez zmiany salda",
   "rowActions": {
     "markPaid": "Oznacz jako opłaconą",
     "markPaidIncome": "Oznacz jako otrzymaną",

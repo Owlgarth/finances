@@ -88,6 +88,7 @@
   "autoBadge": "auto",
   "autoBadgeTitle": "Managed by its source transaction",
   "noAccount": "No account",
+  "noAccountHint": "Recorded without changing any balance",
   "rowActions": {
     "edit": "Edit",
     "copy": "Copy",
@@ -114,6 +115,7 @@
     "currencyLabel": "Currency",
     "currencyPlaceholder": "Currency",
     "currencyAria": "Currency",
+    "currencyFromAccount": "{{code}}, from {{account}}",
     "budgetLabel": "Budget",
     "budgetPlaceholder": "Budget",
     "budgetAria": "Budget",

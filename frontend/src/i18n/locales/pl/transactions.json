@@ -92,6 +92,7 @@
   "autoBadge": "auto",
   "autoBadgeTitle": "Zarządzane przez transakcję źródłową",
   "noAccount": "Bez konta",
+  "noAccountHint": "Zapis bez zmiany salda",
   "rowActions": {
     "edit": "Edytuj",
     "copy": "Kopiuj",
@@ -118,6 +119,7 @@
     "currencyLabel": "Waluta",
     "currencyPlaceholder": "Waluta",
     "currencyAria": "Waluta",
+    "currencyFromAccount": "{{code}}, z konta {{account}}",
     "budgetLabel": "Budżet",
     "budgetPlaceholder": "Budżet",
     "budgetAria": "Budżet",
