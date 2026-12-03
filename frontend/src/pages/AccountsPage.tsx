@@ -1,21 +1,19 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Plus, ArrowLeftRight, ChevronRight, Wallet, Landmark, Coins } from 'lucide-react'
+import { Plus, ArrowLeftRight, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountsApi, reportsApi, transfersApi } from '../api/client'
-import type { AccountType } from '../types'
 import { useEnabledCurrencies, useMultiCurrency } from '../hooks/useDomain'
 import { usePermissions } from '../hooks/usePermissions'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import { formatAmount } from '../utils/format'
 import ArchivedBadge from '../components/common/ArchivedBadge'
 import AccountFormModal from '../components/accounts/AccountFormModal'
+import { ACCOUNT_KINDS } from '../components/accounts/accountKinds'
 import PageHeader from '../components/layout/PageHeader'
 import WorkspaceSettingsPanel from '../components/layout/WorkspaceSettingsPanel'
 import { primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
-
-const TYPE_ICON: Record<AccountType, typeof Wallet> = { cash: Coins, bank: Landmark, other: Wallet }
 
 export default function AccountsPage() {
   const { t } = useTranslation('accounts')
@@ -86,12 +84,31 @@ export default function AccountsPage() {
         showAccountActions
       />
 
+      {/* The one-sentence account explainer, page-top placement; the empty
+          state repeats it for the no-accounts view. */}
+      {!isLoading && accounts.length > 0 && (
+        <p className="mb-4 max-w-xl text-sm text-text-muted">{t('explainer')}</p>
+      )}
+
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {[0, 1].map((i) => <div key={i} className="h-24 bg-surface-muted rounded-sm animate-pulse" />)}
         </div>
       ) : accounts.length === 0 ? (
-        <p className="text-sm text-text-muted">{t('emptyState')}</p>
+        <div className="max-w-md text-sm text-text-muted">
+          <p>{t('explainer')}</p>
+          {/* The create entry as a text-styled action line, not a second
+              copy of the header button. */}
+          {canManageAccounts && (
+            <button
+              type="button"
+              onClick={openNew}
+              className="mt-2 inline-flex items-center gap-1 rounded-sm text-sm font-medium text-primary transition-colors hover:text-primary-hover touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+            >
+              <Plus size={14} aria-hidden="true" /> {t('emptyAddFirst')}
+            </button>
+          )}
+        </div>
       ) : (
         <>
           {/* Per-currency totals above the grid: one line per enabled
@@ -112,7 +129,7 @@ export default function AccountsPage() {
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {sortedAccounts.map((account) => {
-              const Icon = TYPE_ICON[account.type]
+              const Icon = ACCOUNT_KINDS[account.type].icon
               const balance = balanceByAccount.get(account.id) ?? account.opening_balance
               return (
                 <Link

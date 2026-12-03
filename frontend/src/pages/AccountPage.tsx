@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, ArrowLeftRight, ChevronRight, Coins, Landmark, MoreHorizontal, Pencil, Plus, Trash2, Wallet } from 'lucide-react'
+import { Archive, ArrowLeftRight, ChevronRight, Coins, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountsApi, plannedTransactionsApi, reportsApi, transactionsApi, transfersApi } from '../api/client'
-import type { AccountType } from '../types'
 import { useMultiCurrency } from '../hooks/useDomain'
 import { usePermissions } from '../hooks/usePermissions'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
@@ -22,8 +21,7 @@ import { secondaryButtonClass } from '../components/common/formStyles'
 import PageHeader from '../components/layout/PageHeader'
 import AccountFormModal from '../components/accounts/AccountFormModal'
 import SetBalanceModal from '../components/accounts/SetBalanceModal'
-
-const TYPE_ICON: Record<AccountType, typeof Wallet> = { cash: Coins, bank: Landmark, other: Wallet }
+import { ACCOUNT_KINDS } from '../components/accounts/accountKinds'
 
 // Trailing-chevron section-header link (the LinkedRow arrow-cell register
 // without the border-l): the link affordance is the chevron cell, never
@@ -223,7 +221,7 @@ export default function AccountPage() {
       : []),
   ]
 
-  const Icon = TYPE_ICON[account.type]
+  const Icon = ACCOUNT_KINDS[account.type].icon
   // Fallback to the opening balance while the shared balances entry is
   // still in flight (the Accounts list card does the same); derived here
   // so account's post-guard narrowing applies.

@@ -4,7 +4,8 @@
     "transfer": "Przelew",
     "newAccount": "Nowe konto"
   },
-  "emptyState": "Nie masz jeszcze kont.",
+  "explainer": "Konto to miejsce, gdzie trzymasz pieniądze: konto bankowe, karta, gotówka w portfelu lub oszczędności. Ma jedną walutę, a jego saldo wynika z salda początkowego plus transakcje i przelewy.",
+  "emptyAddFirst": "Dodaj pierwsze konto",
   "showArchivedLabel": "Pokaż zarchiwizowane konta",
   "totals": { "label": "Ogółem" },
   "accountCard": {
@@ -33,22 +34,39 @@
     "titleEdit": "Edytuj konto",
     "titleCreate": "Nowe konto"
   },
-  "typeOptions": {
-    "bank": "Bankowe",
-    "cash": "Gotówkowe",
+  "kindLabels": {
+    "bank": "Konto bankowe",
+    "savings": "Oszczędności",
+    "cash": "Gotówka",
+    "card": "Karta kredytowa",
     "other": "Inne"
+  },
+  "kindHints": {
+    "bank": "konto bieżące lub karta debetowa",
+    "savings": "odłożone pieniądze",
+    "cash": "portfel lub gotówka w domu",
+    "card": "pieniądze, które trzeba oddać, zwykle poniżej zera",
+    "other": "portfel elektroniczny, pożyczka, cokolwiek innego"
+  },
+  "kinds": {
+    "iconOnlyNote": "Rodzaj określa tylko ikonę; pieniądze każdy rodzaj liczy tak samo."
   },
   "fields": {
     "name": "Nazwa",
-    "type": "Typ",
-    "typeAria": "Typ konta",
+    "kind": "Rodzaj",
     "currency": "Waluta",
     "currencyPlaceholder": "Wybierz walutę",
     "currencyAria": "Waluta konta",
-    "openingBalance": "Saldo początkowe",
+    "balanceToday": "Saldo na dziś",
+    "balanceTodayHint": "Długi zapisuj z minusem",
+    "changeStartingBalance": "Zmień saldo początkowe",
+    "startingBalanceWarning": "To zmienia saldo na każdą datę",
     "note": "Notatka",
     "excludeFromTotals": "Nie wliczaj do sum",
-    "defaultFor": "Ustaw jako domyślną dla {{code}}"
+    "useFirstFor": "Ustaw jako domyślne dla nowych transakcji w {{code}}",
+    "defaultHint": "Każda waluta ma jedno konto domyślne; pierwsze konto w walucie staje się nim automatycznie",
+    "willBeDefault": "To konto będzie domyślne dla {{code}}",
+    "hintAria": "O {{field}}"
   },
   "manageCurrencies": "Zarządzaj walutami...",
   "formActions": {

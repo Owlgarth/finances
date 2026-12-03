@@ -1,6 +1,6 @@
 // ============= Domain (account-based model) =============
 
-export type AccountType = 'cash' | 'bank' | 'other';
+export type AccountType = 'cash' | 'bank' | 'savings' | 'card' | 'other';
 
 export interface Account {
   id: number;
