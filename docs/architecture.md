@@ -96,7 +96,7 @@ Workspace (top-level container)
 | **Account balance** | Computed: `opening_balance + Σ(transactions) ± Σ(transfers)`. Never stored. |
 | **Currency** | A global ISO 4217 catalog; each workspace enables a subset, ordered by a user-reorderable position (first = primary). A transaction stores its own currency - it equals the account's currency whenever an account is set, and account-less rows carry their own (cash exchanged while traveling; a closed account's history). A budget picks an ordered currency set from the enabled subset (`BudgetCurrency`, first = default view). |
 | **Default account** | An account may be flagged the default for its currency - at most one per `(workspace, currency)`, enforced by a partial-unique constraint (`one_default_account_per_currency`). It drives the account a ready receipt suggests for its parsed currency: the flagged active account, else the workspace's only active one; with several accounts and no flag, no suggestion (`ReceiptService._suggest_account`). |
-| **Periods** | Derived from a budget's cadence (monthly / every-N-weeks) and materialized on demand - not a table of pre-created rows. Custom-cadence budgets skip derivation: their periods are explicit, non-overlapping, user-defined ranges (admin-managed). |
+| **Periods** | Derived from a budget's cadence (monthly / every-N-weeks) and materialized on demand - not a table of pre-created rows. Monthly windows run from the budget's month start day (1-28, default 1; weeks/custom budgets ignore the field). Custom-cadence budgets skip derivation: their periods are explicit, non-overlapping, user-defined ranges (admin-managed). |
 | **Transfers** | Replace the old currency-exchange records. Cross-currency transfers carry both amounts + an implied rate. |
 | **Category attribution** | Items carry category spending: each `TransactionItem` may carry a category, and a NULL item category inherits the transaction's (the effective category, resolved at read time), so category aggregates read items, not the transaction row. Explicit item categories must belong to the transaction category's budget. A system-managed `is_remainder` row absorbs `amount` minus the sum of user items, so every non-adjustment transaction's items sum to its amount (the coverage invariant); adjustments never carry coverage (no remainder row). The transaction's `amount` stays the stored truth for balances, which never read items; budget actuals and totals-by-category aggregate items by effective category, and the transaction list's category/budget filters match the transaction's own category or any item's explicit category. |
 | **Original-amount facet** | A transaction may record what was actually paid in another currency (converted card payments); it must differ from the transaction's own currency, and the facet amount itself is informational and excluded from aggregates. When an original-currency account is selected, an auto-created linked adjustment records the movement on that account; the managed adjustment row is editable only via its source transaction. |
@@ -272,7 +272,10 @@ frontend/src/
 │   ├── bookmarks/          # bookmarkMeta (bookmark icon + color registry)
 │   ├── currencies/         # CurrencySetField (ordered set picker), CurrenciesSettingsSection
 │   ├── budgets/            # PeriodPicker (period listbox), PeriodCard (periods page),
+│   │                       #   BudgetCard (list-page card) + BudgetOutsideLines (the
+│   │                       #   under-ledger uncategorized/income lines),
 │   │                       #   BudgetSummaryCard + BudgetCategoryList (phone budget detail)
+│   ├── categories/         # CategoryPicker (category select grouped by budget)
 │   ├── dashboard/          # Home widgets (Accounts, Budget, Upcoming, RecentActivity),
 │   │                       #   CustomizeHomeSheet (reorder + show/hide the Home sections),
 │   │                       #   SetupChecklist (first-run checklist card),
@@ -296,7 +299,7 @@ frontend/src/
 │   │                       #   ReceiptImageViewer, AttachmentReadResult,
 │   │                       #   DropUploadZone, ScanReceiptButton,
 │   │                       #   ReceiptReadyNotice, ReceiptPaneGuardContext
-│   ├── modals/budgets/     # PeriodFormModal (custom-period add/edit), ManageCategoriesModal
+│   ├── modals/budgets/     # PeriodFormModal (custom-period add/edit)
 │   └── modals/bookmarks/   # BookmarkFormModal (create/edit bookmarks)
 ├── contexts/
 │   ├── AuthContext.tsx         # Auth state + consent status

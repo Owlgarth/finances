@@ -67,16 +67,28 @@ transfer. Transfers replace the old currency-exchange records.
 
 - A **Budget** has a cadence (monthly / every-N-weeks / custom). **Periods** are
   derived from the cadence and materialized on demand - the current period is created
-  the first time it's needed. **Custom** budgets opt out of derivation: their periods
+  the first time it's needed. Monthly periods run from the budget's **month start
+  day** (1-28, default 1), so a budget anchored on the 25th gets e.g. a
+  July 25 - August 24 window; every-N-weeks and custom budgets ignore the field.
+  **Custom** budgets opt out of derivation: their periods
   are explicit, non-overlapping date ranges the user creates and manages.
+- Budgets are created on the **/budgets/new** page (admin+): name, cadence,
+  icon and color, a starting point (empty, or copying an active source
+  budget's planned amounts onto the first period) and an **ordered currency
+  set** (max 10, from the workspace's enabled currencies; first = default
+  view). An untouched empty selection submits the workspace's primary;
+  currencies the budget's data carries but the set omits stay visible after
+  the configured ones.
 - Creating a custom-cadence budget asks for the first period's start/end dates
   (defaulting to today through today + 29 days) and prefills a period name from
   the range ("04 Sep - 03 Oct 2026") that keeps re-deriving until edited; saving
-  chains the budget create with the first period create.
-- The budget create/edit modal also carries an **ordered currency set** (max 10,
-  from the workspace's enabled currencies; first = default view). An untouched
-  empty selection submits the workspace's primary; currencies the budget's data
-  carries but the set omits stay visible after the configured ones.
+  chains the budget create with the first period create. Editing a budget
+  happens on its settings page (`/budgets/:id/settings`, admin+): per-section
+  saves for name/description/icon/color and the currency set, the cadence
+  fields, the main-budget handoff, and delete - a confirm listing what the
+  delete removes (categories and periods deleted, transactions and items
+  losing their category) that requires typing the budget's name when the
+  delete would strip categories off transactions or items.
 - The **Budget detail** page shows a category table of **planned vs actual vs
   remaining vs scheduled** for the selected period, with a period switcher capped at seven rows
   centered on the viewed period plus a "View all periods" row that opens the
@@ -93,7 +105,8 @@ transfer. Transfers replace the old currency-exchange records.
   its scheduled total as a draft; a toast reports the count) beside Save plan /
   Cancel with a changed-row count, Save sequentially PUTs only the changed rows
   (failed rows keep their drafts and show their server error inline), and
-  discarding dirty drafts - via Cancel or a period/currency switch - asks to
+  discarding dirty drafts - via Cancel, Escape in a dirty draft or a
+  period/currency switch - asks to
   confirm. Past periods render as read-only snapshots. The table
   totals its four money columns exactly (a footer row on desktop, a
   swatch-labeled summary card on mobile), summing the visible, non-archived

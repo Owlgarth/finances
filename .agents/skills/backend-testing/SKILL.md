@@ -73,6 +73,8 @@ class TestTransactions(AuthMixin, APIClientMixin, TestCase):
 
 **`self.delete` returns `None`:** unlike `post`/`get`, the `delete` helper never parses the response body - asserting an error body after a DELETE reads `self.response.json()['detail']` (the helper sets `self.response`), not a return value.
 
+**An in-test API mutation runs in its own instance:** after `self.put`/`self.post`, call `refresh_from_db()` on any local instance the test keeps driving assertions with - the request mutated a separate row, and the stale local object silently pins the old field value, failing far from the cause. (The dispatch variant - refresh after a synchronous Celery task - is under Testing Celery Tasks.)
+
 **Workspace ambiguity:** When tests create additional workspaces for the same user (e.g., via `import_all_data`), filtering by `owner=self.user` alone may return the AuthMixin workspace instead of the new one. Filter by both `owner` and `name`:
 
 ```python
