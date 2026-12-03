@@ -175,6 +175,7 @@
     "notPlanned": "Не заплановано",
     "groupNeedsAttention": "Потребує уваги",
     "groupOnTrack": "У межах плану",
+    "groupArchived": "Архівовані",
     "statusOver": "Перевищено",
     "statusNearLimit": "Біля межі",
     "amountLeft": "залишилось {{amount}}",

@@ -158,6 +158,13 @@ function isAboveZero(amount: string): boolean {
   return !diff.startsWith('-') && diff !== '0.00'
 }
 
+/** Exact non-zero test on a money string: subtractAmounts against zero,
+ *  false only at exact '0.00' - any sign counts. Decides whether an
+ *  archived category still holds money in the viewed period. */
+function isNonZero(amount: string): boolean {
+  return subtractAmounts(amount, '0') !== '0.00'
+}
+
 /** Status of a budget category row: over = spent more than planned, near =
  *  75% or more of plan without going over, else on track. Structural twin
  *  of BudgetCategoryCardRow['status'] - no cross-file type import. */
@@ -952,12 +959,24 @@ export default function BudgetDetailPage() {
     addCategory.mutate()
   }
 
-  // Rows: one per active category, with planned/actual/remaining plus the
-  // scheduled figures for the currency currently shown (total, unpaid
-  // part, item count, earliest pending item and latest paid date - the
-  // phone cards' scheduled line reads the last three). Sits above the
-  // switch handlers and the edit-plan derivation, both of which read it.
-  const rows = activeCategories
+  // An archived category joins the ledger rows when the viewed period
+  // still holds its money: the summary item for the viewed currency
+  // carries a non-zero figure in any column (plan, spending or
+  // scheduled). With nothing there it stays hidden - the collapsed
+  // archived group below the ledger keeps listing every archived
+  // category regardless.
+  const archivedRowVisible = (c: Category): boolean => {
+    const item = items.find((i) => i.category_id === c.id && i.currency_code === activeCurrency)
+    return item != null && (isNonZero(item.planned) || isNonZero(item.actual) || isNonZero(item.scheduled))
+  }
+
+  // Rows: one per active category, plus every archived one the predicate
+  // above admits, with planned/actual/remaining plus the scheduled
+  // figures for the currency currently shown (total, unpaid part, item
+  // count, earliest pending item and latest paid date - the phone cards'
+  // scheduled line reads the last three). Sits above the switch handlers
+  // and the edit-plan derivation, both of which read it.
+  const rows = [...activeCategories, ...archivedCategories.filter(archivedRowVisible)]
     .map((c) => {
       const item = items.find((i) => i.category_id === c.id && i.currency_code === activeCurrency)
       return {
@@ -982,18 +1001,28 @@ export default function BudgetDetailPage() {
   // id, not by row position. Plain derivation, not a memo - rows is a
   // fresh array every render, so a memo dep on it would trip the
   // dependencies-change-every-render lint for nothing.
+  // Archived-with-money rows trail in BOTH orders: they are not part of
+  // the period's plan - they surface only because money from before the
+  // archive still sits in it - and they render muted without attention
+  // chips, so interleaving them among over/near rows would muddle both
+  // the plan's shape and the muted read (the phone list mirrors this
+  // with its trailing archived group).
+  const archivedLast = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    a.category.is_archived === b.category.is_archived ? 0 : a.category.is_archived ? 1 : -1
   const orderedRows =
     rowOrder === 'attention'
       ? rows
           .map((row) => ({ row, attention: attentionOf(row.planned, row.actual) }))
           .sort((a, b) => {
+            const archived = archivedLast(a.row, b.row)
+            if (archived !== 0) return archived
             const ra = ATTENTION_RANK[a.attention.status]
             const rb = ATTENTION_RANK[b.attention.status]
             if (ra !== rb) return ra - rb
             return ra === ATTENTION_RANK.ok ? 0 : b.attention.pct - a.attention.pct
           })
           .map((entry) => entry.row)
-      : rows
+      : [...rows].sort(archivedLast)
 
   // Rows whose draft differs from the loaded planned value (normalized
   // compare; an invalid draft counts as changed). Order follows rows, so
@@ -1043,9 +1072,17 @@ export default function BudgetDetailPage() {
   // Entry is an event handler (the header button), never an effect: the
   // drafts snapshot the planned values as loaded at click time. Rows added
   // mid-session have no draft and stay read-only until the next entry -
-  // the inputs render only for keys present in the map.
+  // the inputs render only for keys present in the map. Archived rows
+  // never get one: their figures are read-only here (restoring is the way
+  // back into the plan), so seeding them would only dead-key the map.
   const enterEditMode = () => {
-    setPlanDrafts(Object.fromEntries(rows.map(({ category, planned }) => [planKey(category.id, activeCurrency), planned])))
+    setPlanDrafts(
+      Object.fromEntries(
+        rows
+          .filter(({ category }) => !category.is_archived)
+          .map(({ category, planned }) => [planKey(category.id, activeCurrency), planned]),
+      ),
+    )
     setRowErrors({})
     setEditOpen(true)
   }
@@ -1401,8 +1438,11 @@ export default function BudgetDetailPage() {
   )
 
   // Exact column totals for the currency shown, summed straight off the
-  // rows the table renders - NOT summary.totals, whose API values include
-  // archived categories' money this table hides. BigInt cents, never float.
+  // rows the table renders. The rows carry every category whose summary
+  // item holds money in the period - archived ones included - the same
+  // set summary.totals sums, so these figures equal the currency chip's
+  // values for every period and currency by construction. BigInt cents,
+  // never float.
   const totalPlanned = sumAmounts(rows.map((r) => r.planned))
   const totalActual = sumAmounts(rows.map((r) => r.actual))
   const totalRemaining = sumAmounts(rows.map((r) => r.remaining))
@@ -1466,7 +1506,15 @@ export default function BudgetDetailPage() {
     // line, since an overspent category with nothing scheduled must
     // not claim "Over by" its whole deficit).
     const scheduledOverDiff = subtractAmounts(row.scheduled_pending, row.remaining)
-    const scheduledOverBy = isAboveZero(row.scheduled_pending) && !scheduledOverDiff.startsWith('-') && scheduledOverDiff !== '0.00' ? scheduledOverDiff : null
+    // Archived cards never warn: the over-by claim is an attention status,
+    // and the muted card carries figures only.
+    const scheduledOverBy =
+      !row.category.is_archived &&
+      isAboveZero(row.scheduled_pending) &&
+      !scheduledOverDiff.startsWith('-') &&
+      scheduledOverDiff !== '0.00'
+        ? scheduledOverDiff
+        : null
     return {
       ...row,
       status,
@@ -1488,17 +1536,23 @@ export default function BudgetDetailPage() {
   })
   // Needs attention first: over-budget rows, then near-limit, percent
   // descending inside each; On track keeps natural category order - the
-  // worst rows surface without scrolling.
+  // worst rows surface without scrolling. Archived-with-money cards trail
+  // as their own muted group - never an attention member, no bar, no
+  // status word: they hold money from before the archive, not a plan.
   const byPctDesc = (a: (typeof phoneCards)[number], b: (typeof phoneCards)[number]) => b.pct - a.pct
   const phoneGroups = [
     {
       key: 'attention' as const,
       rows: [
-        ...phoneCards.filter((r) => r.status === 'over').sort(byPctDesc),
-        ...phoneCards.filter((r) => r.status === 'near').sort(byPctDesc),
+        ...phoneCards.filter((r) => !r.category.is_archived && r.status === 'over').sort(byPctDesc),
+        ...phoneCards.filter((r) => !r.category.is_archived && r.status === 'near').sort(byPctDesc),
       ],
     },
-    { key: 'onTrack' as const, rows: phoneCards.filter((r) => r.status === 'onTrack') },
+    {
+      key: 'onTrack' as const,
+      rows: phoneCards.filter((r) => !r.category.is_archived && r.status === 'onTrack'),
+    },
+    { key: 'archived' as const, rows: phoneCards.filter((r) => r.category.is_archived) },
   ]
 
   // Resolved in the body, not inside the JSX: the literal-string lint only
@@ -1785,6 +1839,11 @@ export default function BudgetDetailPage() {
                 const cellKey = `${category.id}:${activeCurrency}`
                 const draft = planDrafts[cellKey]
                 const attention = attentionOf(planned, actual)
+                // Archived rows render muted with the badge instead of the
+                // attention chips: they hold money from before the archive,
+                // not a plan to track - no status chips, no over-by
+                // warning. The figures and the menu (with Restore) stay.
+                const archivedRow = category.is_archived
                 // "Scheduled to pay exceeds remaining" is a status claim, so
                 // it compares in exact cents: a float compare can flip a row
                 // at exact equality. The claim also needs pending money above
@@ -1807,7 +1866,7 @@ export default function BudgetDetailPage() {
                         so it can never be ellipsized away. The cell's
                         overflow-hidden clip is why the trigger's menu opens
                         in floating mode (the panel would be cut off). */}
-                    <td className="px-4 py-2 text-text whitespace-nowrap sticky left-0 z-10 max-w-[16rem] overflow-hidden bg-surface">
+                    <td className={`px-4 py-2 ${archivedRow ? 'text-text-muted' : 'text-text'} whitespace-nowrap sticky left-0 z-10 max-w-[16rem] overflow-hidden bg-surface`}>
                       <span className="flex items-center gap-2">
                         <Link
                           to={`/transactions?category=${category.id}${activityPeriodSearch}`}
@@ -1816,16 +1875,17 @@ export default function BudgetDetailPage() {
                           <span className="truncate">{category.name}</span>
                           <ChevronRight size={12} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-text-muted" />
                         </Link>
-                        {attention.status === 'over' && (
+                        {archivedRow && <ArchivedBadge />}
+                        {!archivedRow && attention.status === 'over' && (
                           <span className={statusOverChipClass}>{t('detail.statusOver')}</span>
                         )}
-                        {attention.status === 'near' && (
+                        {!archivedRow && attention.status === 'near' && (
                           <span className={statusNearChipClass}>{t('detail.statusNearLimit')}</span>
                         )}
                         {canWrite && rowMenuControls(category, true)}
                       </span>
                     </td>
-                    <td className="px-4 py-2 text-right font-mono text-planned">
+                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-planned'}`}>
                       {draft !== undefined ? (
                         <span className="inline-flex flex-col items-end">
                           {/* text (not number): comma-decimal typing must reach JS as text;
@@ -1889,8 +1949,8 @@ export default function BudgetDetailPage() {
                         the cell's title repeats its sentence for pointer
                         and screen-reader users alike. */}
                     <td
-                      className="px-4 py-2 text-right font-mono text-text"
-                      title={scheduledOverLabel}
+                      className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-text'}`}
+                      title={archivedRow ? undefined : scheduledOverLabel}
                     >
                       {isAboveZero(scheduled) ? (
                         <Link
@@ -1903,14 +1963,14 @@ export default function BudgetDetailPage() {
                               {t('detail.toPay', { amount: formatAmount(scheduled_pending) })}
                             </span>
                           )}
-                          {scheduledOverLabel && <span className={statusNearChipClass}>{scheduledOverLabel}</span>}
+                          {!archivedRow && scheduledOverLabel && <span className={statusNearChipClass}>{scheduledOverLabel}</span>}
                         </Link>
                       ) : (
                         formatAmount(scheduled)
                       )}
                     </td>
-                    <td className="px-4 py-2 text-right font-mono text-actual">{formatAmount(actual)}</td>
-                    <td className={`px-4 py-2 text-right font-mono ${(parseAmountNumber(remaining) ?? 0) < 0 ? 'text-negative' : 'text-remaining'}`}>
+                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-actual'}`}>{formatAmount(actual)}</td>
+                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : (parseAmountNumber(remaining) ?? 0) < 0 ? 'text-negative' : 'text-remaining'}`}>
                       {formatAmount(remaining)}
                     </td>
                   </tr>

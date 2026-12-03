@@ -175,6 +175,7 @@
     "notPlanned": "Niezaplanowane",
     "groupNeedsAttention": "Wymaga uwagi",
     "groupOnTrack": "W planie",
+    "groupArchived": "Zarchiwizowane",
     "statusOver": "Ponad plan",
     "statusNearLimit": "Blisko limitu",
     "amountLeft": "pozostało {{amount}}",
