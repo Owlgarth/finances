@@ -64,7 +64,10 @@ export default function CategoryMergeSheet({ budgetId, source, targets, onMerged
   })
 
   const merge = useMutation({
-    mutationFn: (id: number) => budgetsApi.mergeCategory(budgetId, source.id, id),
+    // Argument order matters: the first id is the target that keeps
+    // everything (the URL's category), the second is the source going away
+    // (the request body) - the same direction the preview above describes.
+    mutationFn: (id: number) => budgetsApi.mergeCategory(budgetId, id, source.id),
     onSuccess: (result) => onMerged(result, source),
     onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeFailed'))),
   })
