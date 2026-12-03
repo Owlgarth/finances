@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from django.db import transaction as db_transaction
+from django.db.models import ProtectedError
 
 from accounts.exceptions import (
     AccountCurrencyImmutableError,
@@ -22,6 +23,7 @@ class AccountService:
         return (
             account.transactions.count()
             + account.planned_transactions.count()
+            + account.recurring_transactions.count()
             + account.transfers_in.count()
             + account.transfers_out.count()
         )
@@ -164,7 +166,13 @@ class AccountService:
         account = AccountService.get(account_id, workspace_id)
         if AccountService._record_count(account) > 0:
             raise AccountInUseError()
-        account.delete()
+        try:
+            account.delete()
+        except ProtectedError:
+            # Safety net: a PROTECT relation the count missed (a future FK, or
+            # a row created between the count and the delete) must surface as
+            # the same domain 400, never as a server error.
+            raise AccountInUseError()
 
     @staticmethod
     def net_delta(account: Account) -> Decimal:

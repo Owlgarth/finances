@@ -1,8 +1,11 @@
 """Tests for the accounts app (CRUD, balances, archive, workspace scoping)."""
 
+import shutil
+import unittest
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.core.management import call_command
 from django.test import TestCase
 
 from accounts.exceptions import AccountInUseError
@@ -13,8 +16,15 @@ from accounts.services import AccountService
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.services import CurrencyCatalogService
+from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
+from transactions.factories import TransactionFactory
+from transfers.factories import TransferFactory
 from workspaces.factories import WorkspaceFactory
 from workspaces.services import WorkspaceService
+
+# English source message of the account delete guard, asserted verbatim on
+# the no-Accept-Language fallback path.
+IN_USE_MESSAGE = 'This account has transactions, transfers, planned items or recurring rules. Archive it instead.'
 
 
 class TestAccountsAPI(AuthMixin, APIClientMixin, TestCase):
@@ -112,9 +122,14 @@ class TestAccountsAPI(AuthMixin, APIClientMixin, TestCase):
 
     def test_delete_account_with_records_returns_400(self):
         account = AccountFactory(workspace=self.workspace)
-        with patch.object(AccountService, '_record_count', return_value=1):
-            self.delete(f'/api/accounts/{account.id}', **self.auth_headers())
+        TransactionFactory(account=account)
+        self.delete(f'/api/accounts/{account.id}', **self.auth_headers())
         self.assertStatus(400)
+        # The global handler returns {'detail': ..., 'code': ...}; with no
+        # Accept-Language header the detail is the English source message.
+        body = self.response.json()
+        self.assertEqual(body['code'], 'account_in_use')
+        self.assertEqual(body['detail'], IN_USE_MESSAGE)
         self.assertTrue(Account.objects.filter(id=account.id).exists())
 
     def test_balance_endpoint_returns_opening_balance(self):
@@ -274,6 +289,79 @@ class TestAccountsAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertStatus(422)
 
 
+class TestDeleteBlockedPerRecordType(AuthMixin, APIClientMixin, TestCase):
+    """Each record type alone blocks the delete with 400 account_in_use."""
+
+    def _assert_delete_blocked(self, account):
+        self.delete(f'/api/accounts/{account.id}', **self.auth_headers())
+        self.assertStatus(400)
+        self.assertEqual(self.response.json()['code'], 'account_in_use')
+        self.assertTrue(Account.objects.filter(id=account.id).exists())
+
+    def test_transaction_blocks_delete(self):
+        account = AccountFactory(workspace=self.workspace)
+        TransactionFactory(account=account)
+        self._assert_delete_blocked(account)
+
+    def test_transfer_in_blocks_delete(self):
+        account = AccountFactory(workspace=self.workspace)
+        other = AccountFactory(workspace=self.workspace)
+        TransferFactory(from_account=other, to_account=account)
+        self._assert_delete_blocked(account)
+
+    def test_transfer_out_blocks_delete(self):
+        account = AccountFactory(workspace=self.workspace)
+        other = AccountFactory(workspace=self.workspace)
+        TransferFactory(from_account=account, to_account=other)
+        self._assert_delete_blocked(account)
+
+    def test_planned_transaction_blocks_delete(self):
+        account = AccountFactory(workspace=self.workspace)
+        PlannedTransactionFactory(account=account)
+        self._assert_delete_blocked(account)
+
+    def test_recurring_rule_blocks_delete(self):
+        """A recurring rule alone is the case that used to escape as a 500."""
+        account = AccountFactory(workspace=self.workspace)
+        RecurringTransactionFactory(account=account)
+        self._assert_delete_blocked(account)
+
+
+@unittest.skipUnless(shutil.which('msgfmt'), 'gettext not installed')
+class TestAccountInUseMessageLocalization(AuthMixin, APIClientMixin, TestCase):
+    """Accept-Language selection for the account delete guard message.
+
+    Requires compiled catalogs: setUpClass compiles them via
+    ``manage.py compilemessages`` (msgfmt must be on PATH - the Docker image
+    ships gettext and its entrypoint compiles). Without .mo files the
+    translated assertions fail by design, hence the skip guard.
+    """
+
+    POLISH_DETAIL = 'Ten rachunek zawiera transakcje, transfery, zaplanowane pozycje lub reguły cykliczne. Zarchiwizuj go zamiast tego.'
+    UKRAINIAN_DETAIL = 'Цей рахунок містить транзакції, перекази, заплановані операції або правила повторення. Заархівуйте його натомість.'
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        call_command('compilemessages', verbosity=0)
+
+    def _delete_blocked_detail(self, accept_language: str) -> str:
+        account = AccountFactory(workspace=self.workspace)
+        RecurringTransactionFactory(account=account)
+        kwargs = {'HTTP_ACCEPT_LANGUAGE': accept_language}
+        self.delete(f'/api/accounts/{account.id}', **self.auth_headers(), **kwargs)
+        self.assertStatus(400)
+        return str(self.response.json()['detail'])
+
+    def test_message_polish(self):
+        """The guard message renders in Polish under Accept-Language: pl."""
+        self.assertEqual(self._delete_blocked_detail('pl'), self.POLISH_DETAIL)
+
+    def test_message_ukrainian(self):
+        """The guard message renders in Ukrainian under Accept-Language: uk."""
+        self.assertEqual(self._delete_blocked_detail('uk'), self.UKRAINIAN_DETAIL)
+
+
 class TestAccountRolePermissions(AuthMixin, APIClientMixin, TestCase):
     """Members and viewers cannot write accounts."""
 
@@ -314,9 +402,24 @@ class TestAccountService(TestCase):
 
     def test_delete_with_records_raises(self):
         account = AccountFactory(workspace=self.workspace)
-        with patch.object(AccountService, '_record_count', return_value=2):
+        TransactionFactory(account=account)
+        with self.assertRaises(AccountInUseError) as ctx:
+            AccountService.delete(self.workspace.id, account.id)
+        # Locale-independent: the wire code is a class attribute, never translated.
+        self.assertEqual(ctx.exception.code, 'account_in_use')
+        self.assertTrue(Account.objects.filter(id=account.id).exists())
+
+    def test_protect_relation_missed_by_count_maps_to_domain_error(self):
+        """The ProtectedError net answers with the domain 400, not a server error."""
+        account = AccountFactory(workspace=self.workspace)
+        RecurringTransactionFactory(account=account)
+        # Simulate a future PROTECT relation the count guard does not know
+        # about: force the count to zero, so only the net around
+        # account.delete() can catch the blocked delete.
+        with patch.object(AccountService, '_record_count', return_value=0):
             with self.assertRaises(AccountInUseError):
                 AccountService.delete(self.workspace.id, account.id)
+        self.assertTrue(Account.objects.filter(id=account.id).exists())
 
     def test_balance_is_opening_balance_plus_deltas(self):
         account = AccountFactory(workspace=self.workspace, opening_balance=Decimal('100.00'))

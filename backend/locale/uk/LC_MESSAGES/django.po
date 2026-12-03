@@ -31,8 +31,8 @@ msgid "Account currency cannot be changed after creation"
 msgstr "Валюту рахунку не можна змінити після створення"
 
 #: accounts/exceptions.py:24
-msgid "Account has records and cannot be deleted. Archive it instead."
-msgstr "Рахунок містить записи і не може бути видалений. Заархівуйте його натомість."
+msgid "This account has transactions, transfers, planned items or recurring rules. Archive it instead."
+msgstr "Цей рахунок містить транзакції, перекази, заплановані операції або правила повторення. Заархівуйте його натомість."
 
 #: accounts/schemas.py:25 accounts/schemas.py:43 budgeting/schemas.py:32
 #: budgeting/schemas.py:61 budgeting/schemas.py:110 budgeting/schemas.py:131
