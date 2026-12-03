@@ -69,3 +69,58 @@ class CategoryOut(BaseModel):
     icon: str | None
     display_order: int
     created_at: datetime
+
+
+class MergePreviewPlanLine(BaseModel):
+    """One (period, currency) plan row the merge would sum or move (D49).
+
+    Amounts are wire money strings - a Decimal quantized to two places and
+    serialized - like every amount the budgeting API sends.
+    """
+
+    period_name: str
+    currency_code: str
+    source_amount: str
+    target_amount: str
+    total_amount: str
+
+
+class MergePreviewOut(BaseModel):
+    """What merging the source into the target would change (D49), read-only.
+
+    The five counts are exactly the rows the merge re-points; plan_lines
+    mirrors its sum-or-move logic, one line per (period, currency) planned
+    on either side. Counts only: no bookmark or favorite count - D49's list
+    is the wire contract.
+    """
+
+    transactions_count: int
+    items_count: int
+    pending_planned_count: int
+    done_planned_count: int
+    recurring_count: int
+    plan_lines: list[MergePreviewPlanLine]
+
+
+class CategoryUsagePlan(BaseModel):
+    """One (period, currency) planned amount of the category (delete sheet)."""
+
+    period_name: str
+    currency_code: str
+    amount: str
+
+
+class CategoryUsageOut(BaseModel):
+    """What a category is used by (delete sheet).
+
+    The merge preview's same five counts (a delete uncategorizes exactly
+    those rows via SET_NULL) plus the planned amounts the delete cascades
+    away.
+    """
+
+    transactions_count: int
+    items_count: int
+    pending_planned_count: int
+    done_planned_count: int
+    recurring_count: int
+    plans: list[CategoryUsagePlan]

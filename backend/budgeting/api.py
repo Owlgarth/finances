@@ -28,6 +28,8 @@ from categories.schemas import (
     CategoryMove,
     CategoryOut,
     CategoryUpdate,
+    CategoryUsageOut,
+    MergePreviewOut,
 )
 from categories.services import CategoryService
 from common.auth import WorkspaceJWTAuth
@@ -300,6 +302,22 @@ def merge_category(request: HttpRequest, budget_id: int, category_id: int, data:
     return CategoryService.merge(user, workspace_id, budget_id, category_id, data)
 
 
+@router.get(
+    '/{budget_id}/categories/{source_id}/merge-preview',
+    response={200: MergePreviewOut, 400: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def get_category_merge_preview(request: HttpRequest, budget_id: int, source_id: int, into: int = Query(...)):
+    """Preview what merging this category into another would change.
+
+    Read-only mirror of the merge: the counts are exactly the rows it
+    re-points and the plan lines mirror its sum-or-move logic. Validation
+    matches the merge (same budget, never itself). No role gate.
+    """
+    workspace_id = request.auth.current_workspace_id
+    return CategoryService.merge_preview(workspace_id, budget_id, source_id, into)
+
+
 @router.post(
     '/{budget_id}/categories/{category_id}/move',
     response={200: CategoryOut, 403: DetailOut, 404: DetailOut},
@@ -311,6 +329,21 @@ def move_category(request: HttpRequest, budget_id: int, category_id: int, data: 
     workspace_id = request.auth.current_workspace_id
     require_role(user, workspace_id, WRITE_ROLES)
     return CategoryService.move(user, workspace_id, budget_id, category_id, data.direction)
+
+
+@router.get(
+    '/{budget_id}/categories/{category_id}/usage',
+    response={200: CategoryUsageOut, 400: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def get_category_usage(request: HttpRequest, budget_id: int, category_id: int):
+    """Count what a delete would uncategorize and list the category's plans.
+
+    Feed for the delete confirmation sheet: the merge preview's five counts
+    plus the planned amounts per period and currency. No role gate.
+    """
+    workspace_id = request.auth.current_workspace_id
+    return CategoryService.usage(workspace_id, budget_id, category_id)
 
 
 @router.delete(

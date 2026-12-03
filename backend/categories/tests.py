@@ -601,6 +601,294 @@ class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertStatus(404)
 
 
+class TestCategoryMergePreviewAPI(AuthMixin, APIClientMixin, TestCase):
+    """GET merge-preview reports exactly what POST merge then changes (D49).
+
+    The counts are the rows the merge re-points, the plan lines mirror its
+    sum-or-move loop; validation matches the merge (same budget, never
+    itself) and the query count stays constant whatever the plan size.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace)
+        self.target = CategoryFactory(budget=self.budget, name='Groceries')
+        self.source = CategoryFactory(budget=self.budget, name='Groceries and Food')
+
+    def _preview(self, source_id, into_id):
+        return self.get(
+            f'/api/budgets/{self.budget.id}/categories/{source_id}/merge-preview?into={into_id}',
+            **self.auth_headers(),
+        )
+
+    def _merge(self, target_id, source_id):
+        return self.post(
+            f'/api/budgets/{self.budget.id}/categories/{target_id}/merge',
+            {'source_category_id': source_id},
+            **self.auth_headers(),
+        )
+
+    def _target_counts(self):
+        """Rows pointing at the target, split the way the preview counts them."""
+        return {
+            'transactions': Transaction.objects.filter(category=self.target).count(),
+            'items': TransactionItem.objects.filter(category=self.target).count(),
+            'pending': PlannedTransaction.objects.filter(category=self.target, status='pending').count(),
+            'done': PlannedTransaction.objects.filter(category=self.target, status='done').count(),
+            'recurring': RecurringTransaction.objects.filter(category=self.target).count(),
+        }
+
+    def _create_periods(self, count, first_month=1):
+        """Materialize `count` distinct periods of the budget.
+
+        Created up front so copy-forward (a later period inherits the
+        previous period's plan) runs while the plans are still empty and
+        copies nothing - the query-count test then inserts its own plan
+        rows without colliding on (period, category, currency).
+        """
+        return [
+            PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, first_month + index, 15))
+            for index in range(count)
+        ]
+
+    def _create_plan_rows(self, periods, currency):
+        """One source + one target planned amount on each of the given periods."""
+        for period in periods:
+            for category in (self.source, self.target):
+                CategoryBudget.objects.create(
+                    period=period,
+                    workspace_id=self.workspace.id,
+                    category=category,
+                    currency=currency,
+                    amount='10.00',
+                    created_by=self.user,
+                )
+
+    def test_preview_equals_what_the_merge_then_changes(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        currency = CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN')
+        june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
+        july = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
+        account = AccountFactory(workspace=self.workspace)
+
+        # Source rows the preview must count and the merge must move:
+        # three transactions, three items, two pending and one done plan,
+        # one recurring rule.
+        for _ in range(3):
+            moved = TransactionFactory(account=account, workspace=self.workspace, category=self.source)
+            TransactionItemFactory(transaction=moved, category=self.source, line_total=Decimal('10.00'))
+        PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.source, status='done')
+        RecurringTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+
+        # Kept rows already on the target: never counted by the preview,
+        # never moved by the merge - they make "counts equal moved rows"
+        # observable rather than trivially true.
+        kept_txn = TransactionFactory(account=account, workspace=self.workspace, category=self.target)
+        TransactionItemFactory(transaction=kept_txn, category=self.target, line_total=Decimal('50.00'))
+        PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.target)
+        RecurringTransactionFactory(account=account, workspace=self.workspace, category=self.target)
+
+        # June: both categories plan PLN - the merge sums 40 + 100 = 140.
+        # July: only the source plans - the merge moves the row (75).
+        for period, category, amount in (
+            (june, self.source, '40.00'),
+            (june, self.target, '100.00'),
+            (july, self.source, '75.00'),
+        ):
+            CategoryBudget.objects.create(
+                period=period,
+                workspace_id=self.workspace.id,
+                category=category,
+                currency=currency,
+                amount=amount,
+                created_by=self.user,
+            )
+
+        before = self._target_counts()
+        data = self._preview(self.source.id, self.target.id)
+        self.assertStatus(200)
+        self.assertEqual(data['transactions_count'], 3)
+        self.assertEqual(data['items_count'], 3)
+        self.assertEqual(data['pending_planned_count'], 2)
+        self.assertEqual(data['done_planned_count'], 1)
+        self.assertEqual(data['recurring_count'], 1)
+        self.assertEqual(
+            data['plan_lines'],
+            [
+                {
+                    'period_name': july.name,
+                    'currency_code': 'PLN',
+                    'source_amount': '75.00',
+                    'target_amount': '0.00',
+                    'total_amount': '75.00',
+                },
+                {
+                    'period_name': june.name,
+                    'currency_code': 'PLN',
+                    'source_amount': '40.00',
+                    'target_amount': '100.00',
+                    'total_amount': '140.00',
+                },
+            ],
+        )
+
+        self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        self.assertFalse(Category.objects.filter(id=self.source.id).exists())
+
+        # The preview's counts were the rows that moved onto the target:
+        # each per-model total grew by exactly the previewed number, kept
+        # rows included.
+        after = self._target_counts()
+        self.assertEqual(after['transactions'], before['transactions'] + data['transactions_count'])
+        self.assertEqual(after['items'], before['items'] + data['items_count'])
+        self.assertEqual(after['pending'], before['pending'] + data['pending_planned_count'])
+        self.assertEqual(after['done'], before['done'] + data['done_planned_count'])
+        self.assertEqual(after['recurring'], before['recurring'] + data['recurring_count'])
+        # And every plan line's total equals the merged CategoryBudget amount.
+        june_cb = CategoryBudget.objects.get(period=june, category=self.target, currency=currency)
+        july_cb = CategoryBudget.objects.get(period=july, category=self.target, currency=currency)
+        self.assertEqual(str(july_cb.amount), data['plan_lines'][0]['total_amount'])
+        self.assertEqual(str(june_cb.amount), data['plan_lines'][1]['total_amount'])
+
+    def test_preview_into_itself_returns_400(self):
+        data = self._preview(self.target.id, self.target.id)
+        self.assertStatus(400)
+        # Locale-independent: the detail is translated per request, so the code is the contract.
+        self.assertEqual(data['code'], 'merge_self')
+        self.assertTrue(Category.objects.filter(id=self.target.id).exists())
+
+    def test_preview_target_from_other_budget_returns_404(self):
+        other_budget = BudgetFactory(workspace=self.workspace)
+        foreign = CategoryFactory(budget=other_budget, name='Foreign')
+        self._preview(self.source.id, foreign.id)
+        self.assertStatus(404)
+
+    def test_preview_target_from_other_workspace_returns_404(self):
+        foreign = CategoryFactory()
+        self._preview(self.source.id, foreign.id)
+        self.assertStatus(404)
+
+    def test_preview_source_from_other_workspace_returns_404(self):
+        foreign = CategoryFactory()
+        self._preview(foreign.id, self.target.id)
+        self.assertStatus(404)
+
+    def test_preview_nonexistent_target_returns_404(self):
+        self._preview(self.source.id, 999999)
+        self.assertStatus(404)
+
+    def test_preview_query_count_is_constant_in_plan_size(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        currency = CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN')
+        periods = self._create_periods(6)
+
+        self._create_plan_rows(periods[:1], currency)
+        with CaptureQueriesContext(connection) as small:
+            self._preview(self.source.id, self.target.id)
+        self.assertStatus(200)
+
+        self._create_plan_rows(periods[1:], currency)  # plan lines 1 -> 6, plan rows 2 -> 12
+        with CaptureQueriesContext(connection) as large:
+            self._preview(self.source.id, self.target.id)
+        self.assertStatus(200)
+
+        # Fixed query budget (auth + five counts + one plan query): the
+        # two-run comparison pins the invariance, not an absolute number -
+        # auth and middleware queries change independently of this code.
+        self.assertGreaterEqual(len(small.captured_queries), 6)
+        self.assertEqual(len(small.captured_queries), len(large.captured_queries))
+
+
+class TestCategoryUsageAPI(AuthMixin, APIClientMixin, TestCase):
+    """GET usage feeds the delete sheet: the five counts plus planned amounts."""
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace)
+        self.category = CategoryFactory(budget=self.budget, name='Food')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        self.currency = CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN')
+
+    def _usage(self, category_id):
+        return self.get(f'/api/budgets/{self.budget.id}/categories/{category_id}/usage', **self.auth_headers())
+
+    def _plan(self, period, category, amount):
+        return CategoryBudget.objects.create(
+            period=period,
+            workspace_id=self.workspace.id,
+            category=category,
+            currency=self.currency,
+            amount=amount,
+            created_by=self.user,
+        )
+
+    def test_usage_counts_and_plans_for_the_delete_sheet(self):
+        june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
+        july = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
+        account = AccountFactory(workspace=self.workspace)
+
+        for _ in range(2):
+            trans = TransactionFactory(account=account, workspace=self.workspace, category=self.category)
+            TransactionItemFactory(transaction=trans, category=self.category, line_total=Decimal('10.00'))
+        PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.category)
+        PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.category, status='done')
+        RecurringTransactionFactory(account=account, workspace=self.workspace, category=self.category)
+        self._plan(june, self.category, '40.00')
+        self._plan(july, self.category, '75.00')
+
+        # An unrelated category's rows never enter the numbers.
+        elsewhere = CategoryFactory(budget=self.budget, name='Transport')
+        TransactionFactory(account=account, workspace=self.workspace, category=elsewhere)
+        self._plan(june, elsewhere, '999.00')
+
+        data = self._usage(self.category.id)
+        self.assertStatus(200)
+        self.assertEqual(data['transactions_count'], 2)
+        self.assertEqual(data['items_count'], 2)
+        self.assertEqual(data['pending_planned_count'], 1)
+        self.assertEqual(data['done_planned_count'], 1)
+        self.assertEqual(data['recurring_count'], 1)
+        # Newest period first, then currency code.
+        self.assertEqual(
+            data['plans'],
+            [
+                {'period_name': july.name, 'currency_code': 'PLN', 'amount': '75.00'},
+                {'period_name': june.name, 'currency_code': 'PLN', 'amount': '40.00'},
+            ],
+        )
+
+    def test_usage_empty_category_has_zero_counts_and_no_plans(self):
+        data = self._usage(self.category.id)
+        self.assertStatus(200)
+        self.assertEqual(data['transactions_count'], 0)
+        self.assertEqual(data['items_count'], 0)
+        self.assertEqual(data['pending_planned_count'], 0)
+        self.assertEqual(data['done_planned_count'], 0)
+        self.assertEqual(data['recurring_count'], 0)
+        self.assertEqual(data['plans'], [])
+
+    def test_usage_from_other_budget_returns_404(self):
+        other_budget = BudgetFactory(workspace=self.workspace)
+        foreign = CategoryFactory(budget=other_budget, name='Foreign')
+        self._usage(foreign.id)
+        self.assertStatus(404)
+
+    def test_usage_from_other_workspace_returns_404(self):
+        foreign = CategoryFactory()
+        self._usage(foreign.id)
+        self.assertStatus(404)
+
+    def test_usage_nonexistent_category_returns_404(self):
+        self._usage(999999)
+        self.assertStatus(404)
+
+
 class TestCategoryDeleteItemInheritance(AuthMixin, APIClientMixin, TestCase):
     """Deleting a category SET_NULLs item categories - NULL means inherit (D3)."""
 

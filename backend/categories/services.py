@@ -1,5 +1,7 @@
 """Business logic for the categories app (budget-scoped, persistent categories)."""
 
+from decimal import Decimal
+
 from django.db import transaction as db_transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -14,7 +16,16 @@ from categories.exceptions import (
     CategoryNotFoundError,
 )
 from categories.models import Category
-from categories.schemas import CategoryArchive, CategoryCreate, CategoryMerge, CategoryUpdate
+from categories.schemas import (
+    CategoryArchive,
+    CategoryCreate,
+    CategoryMerge,
+    CategoryUpdate,
+    CategoryUsageOut,
+    CategoryUsagePlan,
+    MergePreviewOut,
+    MergePreviewPlanLine,
+)
 from common.exceptions import ValidationError
 from favorites.models import TransactionFavorite
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
@@ -242,6 +253,140 @@ class CategoryService:
         target.updated_by = user
         target.save(update_fields=['updated_by', 'updated_at'])
         return target
+
+    @staticmethod
+    def _reference_counts(source: Category, workspace_id: int) -> dict[str, int]:
+        """The five counts of rows pointing at the category (D49).
+
+        Shared by merge_preview and usage: these are exactly the rows the
+        merge re-points and the delete uncategorizes (SET_NULL), so the
+        preview's numbers equal what either operation then changes. One
+        .count() query each, no rows fetched. TransactionItem is not
+        workspace-scoped itself - the category FK is the scope
+        (BudgetService.usage precedent). Planned rows split pending/done
+        via one filtered count each; 'cancelled' plans move under merge and
+        uncategorize under delete too but carry no count (D49's list is the
+        contract).
+        """
+        return {
+            'transactions_count': Transaction.objects.for_workspace(workspace_id).filter(category=source).count(),
+            'items_count': TransactionItem.objects.filter(category=source).count(),
+            'pending_planned_count': PlannedTransaction.objects.for_workspace(workspace_id)
+            .filter(category=source, status='pending')
+            .count(),
+            'done_planned_count': PlannedTransaction.objects.for_workspace(workspace_id)
+            .filter(category=source, status='done')
+            .count(),
+            'recurring_count': RecurringTransaction.objects.for_workspace(workspace_id).filter(category=source).count(),
+        }
+
+    @staticmethod
+    def _merge_plan_lines(source: Category, target: Category) -> list[MergePreviewPlanLine]:
+        """The per-(period, currency) plan lines the merge's sum-or-move logic produces.
+
+        Read-only mirror of merge's CategoryBudget loop: one line per
+        (period, currency) planned on either side - summed where both
+        categories planned, moved where only the source planned, shown
+        unchanged where only the target planned; the absent side
+        contributes 0.00. Ordered newest period first, then currency code
+        (the query's order; period start dates are unique per budget, so it
+        is total). One query, folded in Python - no per-row queries.
+        """
+        rows = (
+            CategoryBudget.objects.filter(category__in=[source, target])
+            .order_by('-period__start_date', 'currency__code')
+            .values(
+                'period_id',
+                'period__name',
+                'currency_id',
+                'currency__code',
+                'category_id',
+                'amount',
+            )
+        )
+        cents = Decimal('0.01')
+        by_pair: dict[tuple[int, int], dict] = {}
+        for row in rows:
+            key = (row['period_id'], row['currency_id'])
+            if key not in by_pair:
+                by_pair[key] = {
+                    'period_name': row['period__name'],
+                    'currency_code': row['currency__code'],
+                    'source': Decimal('0.00'),
+                    'target': Decimal('0.00'),
+                }
+            # unique_together (period, category, currency): at most one row per side.
+            if row['category_id'] == source.id:
+                by_pair[key]['source'] = row['amount'].quantize(cents)
+            else:
+                by_pair[key]['target'] = row['amount'].quantize(cents)
+        return [
+            MergePreviewPlanLine(
+                period_name=side['period_name'],
+                currency_code=side['currency_code'],
+                source_amount=str(side['source'].quantize(cents)),
+                target_amount=str(side['target'].quantize(cents)),
+                total_amount=str((side['source'] + side['target']).quantize(cents)),
+            )
+            for side in by_pair.values()
+        ]
+
+    @staticmethod
+    def merge_preview(workspace_id: int, budget_id: int, source_id: int, into_id: int) -> MergePreviewOut:
+        """Preview what merging source into `into` would change (D49), read-only.
+
+        Same validation as merge (both categories of this budget, never
+        itself; a foreign row is 404, as everywhere) and the numbers it
+        returns are exactly what the merge then changes: the five counts of
+        rows its re-point block moves plus plan lines mirroring its
+        sum-or-move loop. Counts only, no rows fetched - a constant number
+        of queries - so the sheet can show them before the user confirms.
+        """
+        source = CategoryService.get(source_id, workspace_id)
+        if source.budget_id != budget_id:
+            raise CategoryNotFoundError()
+        if into_id == source.id:
+            raise CategoryMergeSelfError()
+        target = CategoryService.get(into_id, workspace_id)
+        if target.budget_id != budget_id:
+            raise CategoryNotFoundError()
+
+        return MergePreviewOut(
+            **CategoryService._reference_counts(source, workspace_id),
+            plan_lines=CategoryService._merge_plan_lines(source, target),
+        )
+
+    @staticmethod
+    def usage(workspace_id: int, budget_id: int, category_id: int) -> CategoryUsageOut:
+        """Count what a delete would uncategorize and list the category's plans (delete sheet).
+
+        The same five counts the merge preview reports - delete
+        uncategorizes exactly those rows via SET_NULL, items falling back to
+        inheriting their transaction's category - plus the CategoryBudget
+        rows the delete cascades away, newest period first, then currency
+        code. Counts only, no rows fetched.
+        """
+        category = CategoryService.get(category_id, workspace_id)
+        if category.budget_id != budget_id:
+            raise CategoryNotFoundError()
+
+        cents = Decimal('0.01')
+        plan_rows = (
+            CategoryBudget.objects.filter(category=category)
+            .order_by('-period__start_date', 'currency__code')
+            .values('period__name', 'currency__code', 'amount')
+        )
+        return CategoryUsageOut(
+            **CategoryService._reference_counts(category, workspace_id),
+            plans=[
+                CategoryUsagePlan(
+                    period_name=row['period__name'],
+                    currency_code=row['currency__code'],
+                    amount=str(row['amount'].quantize(cents)),
+                )
+                for row in plan_rows
+            ],
+        )
 
     @staticmethod
     @db_transaction.atomic
