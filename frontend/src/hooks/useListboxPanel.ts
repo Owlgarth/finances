@@ -52,7 +52,10 @@ export interface UseListboxPanelOptions<T extends string | number> {
    * The coordinates are captured from the trigger at the open edge; any
    * scroll outside the panel closes it so they can never drift, and the
    * panel flips above the trigger - clamping its height - when there is not
-   * enough room below. Anchored consumers omit it and see no change.
+   * enough room below. The scroll-close is desktop-only: on mobile the
+   * consumer renders its sheet and there are no fixed coordinates to
+   * protect (and no portaled panelRef to exempt), so scrolling never
+   * closes it. Anchored consumers omit it and see no change.
    */
   floating?: boolean
 }
@@ -195,17 +198,22 @@ export function useListboxPanel<T extends string | number>({
 
   // A floating panel closes on any scroll outside itself: its coordinates
   // are viewport-fixed, so a scroll would strand it away from its trigger.
-  // The capture-phase window listener also sees scrolls of inner containers
-  // (a form shell's scroll body), which do not bubble; scrolls INSIDE the
-  // panel - its own clamped, scrolling option list - keep it open. Focus
-  // goes back to the trigger before the teardown with preventScroll: it may
-  // itself be scrolled out of view, and the hand-off is about events, not
-  // the viewport (same reasoning as the outside-click dismissal above). No
-  // closePanel call here: a plain setOpen(false) covers the reset through
-  // the actual-vs-desired adjust below, without re-subscribing this
-  // listener on every render.
+  // Desktop only: a floating consumer that adapts to mobile (CategoryPicker)
+  // renders the phone panel as a BottomSheet with no fixed coordinates to
+  // drift, and the exemption's panelRef is attached only to the desktop
+  // portal - on mobile it is null, so every scroll, including the sheet
+  // list's own swipe and the open-time scroll-into-view, would close the
+  // sheet the moment it is touched. The capture-phase window listener also
+  // sees scrolls of inner containers (a form shell's scroll body), which do
+  // not bubble; scrolls INSIDE the panel - its own clamped, scrolling option
+  // list - keep it open. Focus goes back to the trigger before the teardown
+  // with preventScroll: it may itself be scrolled out of view, and the
+  // hand-off is about events, not the viewport (same reasoning as the
+  // outside-click dismissal above). No closePanel call here: a plain
+  // setOpen(false) covers the reset through the actual-vs-desired adjust
+  // below, without re-subscribing this listener on every render.
   useEffect(() => {
-    if (!open || !floating) return
+    if (!open || !floating || isMobile) return
     function handleCloseOnScroll(e: Event) {
       if (panelRef.current?.contains(e.target as Node)) return
       triggerRef.current?.focus({ preventScroll: true })
@@ -213,7 +221,7 @@ export function useListboxPanel<T extends string | number>({
     }
     window.addEventListener('scroll', handleCloseOnScroll, true)
     return () => window.removeEventListener('scroll', handleCloseOnScroll, true)
-  }, [open, floating])
+  }, [open, floating, isMobile])
 
   // Reset transient panel state when the panel closes. Three cooperating
   // layers: openPanel re-seeds the search and highlight at the open edge,
