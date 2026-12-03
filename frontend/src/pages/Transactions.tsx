@@ -105,6 +105,7 @@ interface RecordFilterFacets {
   currencyFilter: string[]
   budgetFilter: number[]
   categoryFilter: number[]
+  uncategorized: boolean
   tagFilter: number[]
   amountMin: string
   amountMax: string
@@ -142,6 +143,12 @@ function amountBoundCents(raw: string, ceil: boolean): bigint | null {
   return negative ? -result : result
 }
 
+/** Chip body click for facets with no editor surface: AppliedFilters
+ *  replaces the editor-opener with this prop, so the editor machinery
+ *  never opens an empty panel for them. Module-level so every render
+ *  passes the same handler. */
+const noopBodyClick = () => {}
+
 /**
  * Conservative client-side mirror of the list query's server filters:
  * returns true only when the record PROVABLY still matches every facet
@@ -150,6 +157,14 @@ function amountBoundCents(raw: string, ceil: boolean): bigint | null {
  * a record matching only through the item arm reads false here (close) -
  * sound for keep-open, the only decision this drives: a panel showing a
  * record the list no longer contains is the worse failure mode.
+ *
+ * The uncategorized flag evaluates its provable arm only: the payload
+ * shows the transaction's own category but no item categories, so a
+ * categorized row is provably excluded while an own-category-null row
+ * stays open (an item carrying a category would exclude it server-side).
+ * That gap is acceptable: the flag's only in-page change is removal
+ * (widening), so every panel open while the chip shows was already
+ * server-matched at open time.
  */
 function recordStillMatches(tx: Transaction, f: RecordFilterFacets): boolean {
   if (f.accountFilter.length && !f.accountFilter.includes(tx.account_id ?? -1)) return false
@@ -158,6 +173,7 @@ function recordStillMatches(tx: Transaction, f: RecordFilterFacets): boolean {
   if (f.dateFrom && tx.date < f.dateFrom) return false
   if (f.dateTo && tx.date > f.dateTo) return false
   if (f.search && !tx.description.toLowerCase().includes(f.search.toLowerCase())) return false
+  if (f.uncategorized && tx.category_id != null) return false
   const minCents = amountBoundCents(f.amountMin, true)
   if (minCents !== null && amountCents(tx.amount) < minCents) return false
   const maxCents = amountBoundCents(f.amountMax, false)
@@ -414,6 +430,12 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const rawFrom = searchParams.get('from')
   const rawTo = searchParams.get('to')
   const rawType = searchParams.get('type')
+  // The budget page's outside-the-budget link carries this flag (its
+  // uncategorized figures link to exactly this list); bookmarks replay
+  // it. This page never writes it - the chip's X and Clear all remove
+  // it - so any other value reads as unset.
+  const rawUncategorized = searchParams.get('uncategorized')
+  const uncategorizedFilter = rawUncategorized === '1' || rawUncategorized === 'true'
   const page = intParam(searchParams, 'page') ?? 1
   // Garbage ?ordering= values read as unset (status-filter idiom): the Select
   // shows the default placeholder and the request sends nothing.
@@ -531,6 +553,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
     selectedCount: (count: number) => tCommon('multiSelect.selectedCount', { count }),
     typeLabels: Object.fromEntries(TYPE_OPTIONS.map((o) => [o.value, t(o.labelKey)])),
     tags,
+    uncategorizedLabel: t('listFilters.uncategorized'),
   }
   const filterDefs = buildTransactionsFilters(filterLookups)
   const filterValues = {
@@ -540,6 +563,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
     currency: currencyFilter,
     budget: budgetFilter,
     category: categoryFilter,
+    uncategorized: uncategorizedFilter,
     tag: tagFilter,
     amountMin,
     amountMax,
@@ -627,10 +651,16 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         if (d.id === 'search') forgetStoredSearch()
         updateParams(d.clear())
       },
-      // The search chip's body focuses the search input (it has no
-      // editor popover): AppliedFilters suppresses this chip's
-      // haspopup/expanded whenever onBodyClick is present.
-      onBodyClick: d.id === 'search' ? () => searchInputRef.current?.focus() : undefined,
+      // A chip body with no editor surface routes here instead of the
+      // editor-opener, which would render an empty popover panel. Search
+      // focuses its always-visible input; the URL-only uncategorized flag
+      // has no surface at all - its body click is inert, the X removes it.
+      onBodyClick:
+        d.id === 'search'
+          ? () => searchInputRef.current?.focus()
+          : d.id === 'uncategorized'
+            ? noopBodyClick
+            : undefined,
     }))
 
   const isTouch = useIsTouch()
@@ -645,7 +675,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const [pageBookmarkOpen, setPageBookmarkOpen] = useState(false)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
     queryFn: () =>
       transactionsApi.getAll({
         page,
@@ -659,6 +689,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         tag_id: tagFilter.length ? tagFilter : undefined,
         amount_gte: amountParam(amountMin),
         amount_lte: amountParam(amountMax),
+        uncategorized: uncategorizedFilter || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         ordering: ordering || undefined,
@@ -677,7 +708,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // Same dependency values as the list query minus page/pageSize/ordering -
   // totals do not depend on pagination or sort.
   const { data: totalsData, isLoading: totalsIsLoading } = useQuery({
-    queryKey: ['transactions', 'totals', search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: ['transactions', 'totals', search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
     queryFn: () =>
       transactionsApi.getTotals({
         search: search || undefined,
@@ -689,6 +720,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         tag_id: tagFilter.length ? tagFilter : undefined,
         amount_gte: amountParam(amountMin),
         amount_lte: amountParam(amountMax),
+        uncategorized: uncategorizedFilter || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         group_by: 'type',
@@ -772,7 +804,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   }
 
   // Filter facets only - ordering/page/pageSize do not change membership.
-  const filterKey = [search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo].join('|')
+  const filterKey = [search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo].join('|')
   // Keep-or-close reconcile for the open panel: when a filter change (or a
   // record error - deleted, foreign) proves the record no longer matches
   // the query, close the panel; a still-matching record stays open even
@@ -785,7 +817,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
     // must not navigate away from the open create panel.
     if (createOpen) return
     if (recordLoading) return
-    if (recordError || !record || !recordStillMatches(record, { search, accountFilter, typeFilter, currencyFilter, budgetFilter, categoryFilter, tagFilter, amountMin, amountMax, dateFrom, dateTo })) {
+    if (recordError || !record || !recordStillMatches(record, { search, accountFilter, typeFilter, currencyFilter, budgetFilter, categoryFilter, uncategorized: uncategorizedFilter, tagFilter, amountMin, amountMax, dateFrom, dateTo })) {
       navigate({ pathname: '/transactions', search: searchParams.toString() }, { replace: true })
     }
     // The effect reads the CURRENT filter values by design; filterKey is
@@ -850,6 +882,12 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         // surface (the always-visible input IS its editor). Guard so a
         // future host that forgets the skip renders nothing instead of
         // silently falling through.
+        return null
+      case 'uncategorized':
+        // Unreachable twice over: the URL-only facet never enters an
+        // editor surface (available: false keeps every offering host
+        // away) and the 'none' kind has no body. Same guard rationale
+        // as the search case above.
         return null
       case 'account':
         return (

@@ -10,11 +10,15 @@ from budgeting.schemas import (
     BudgetCreate,
     BudgetOut,
     BudgetUpdate,
+    BudgetUsageOut,
     CategoryBudgetOut,
     CategoryBudgetSet,
     PeriodCreate,
     PeriodOut,
+    PeriodRangeOut,
     PeriodUpdate,
+    PlanApplyForwardIn,
+    PlanCopyIn,
 )
 from budgeting.services import BudgetService, CategoryBudgetService, PeriodService
 from categories.schemas import (
@@ -102,6 +106,20 @@ def delete_budget(request: HttpRequest, budget_id: int):
     return Status(204, None)
 
 
+@router.get(
+    '/{budget_id}/usage', response={200: BudgetUsageOut, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
+def get_budget_usage(request: HttpRequest, budget_id: int):
+    """Count what deleting this budget would remove (requires owner or admin role).
+
+    Admin-gated (AD-17): the counts, other members' bookmarks included, feed
+    the delete confirmation - BudgetService.usage documents each number."""
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, ADMIN_ROLES)
+    return BudgetService.usage(workspace_id, budget_id)
+
+
 # =============================================================================
 # Period Endpoints
 # =============================================================================
@@ -116,6 +134,19 @@ def get_current_period(request: HttpRequest, budget_id: int, date_: date | None 
     budget = BudgetService.get(budget_id, workspace_id)
     target_date = date_ or date.today()
     return PeriodService.get_or_create_for_date(request.auth, budget, target_date)
+
+
+# Flat '/periods/next' registered before the parameterized /{period_id} routes,
+# like '/periods/current' above.
+@router.get(
+    '/{budget_id}/periods/next', response={200: PeriodRangeOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
+def get_next_period(request: HttpRequest, budget_id: int):
+    """Preview the next auto-created period (newest end + 1, same clamp) without creating it."""
+    workspace_id = request.auth.current_workspace_id
+    budget = BudgetService.get(budget_id, workspace_id)
+    start, end, name = PeriodService.next_range(budget)
+    return PeriodRangeOut(start_date=start, end_date=end, name=name)
 
 
 @router.get('/{budget_id}/periods', response={200: list[PeriodOut], 404: DetailOut}, auth=WorkspaceJWTAuth())
@@ -162,6 +193,47 @@ def delete_custom_period(request: HttpRequest, budget_id: int, period_id: int):
     require_role(request.auth, workspace_id, ADMIN_ROLES)
     PeriodService.delete(workspace_id, budget_id, period_id)
     return Status(204, None)
+
+
+# Plan operations (D44): bulk plan mutations are admin-gated, like the
+# budget write/archive/delete routes above.
+@router.post(
+    '/{budget_id}/periods/{period_id}/plan/clear',
+    response={200: PeriodOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def clear_period_plan(request: HttpRequest, budget_id: int, period_id: int):
+    """Set every planned amount of the period to zero, keeping the rows (requires owner or admin role)."""
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, ADMIN_ROLES)
+    return CategoryBudgetService.clear_plan(user, workspace_id, budget_id, period_id)
+
+
+@router.post(
+    '/{budget_id}/periods/{period_id}/plan/copy',
+    response={200: PeriodOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def copy_period_plan(request: HttpRequest, budget_id: int, period_id: int, data: PlanCopyIn):
+    """Replace the period's plan with another period's plan of this budget (requires owner or admin role)."""
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, ADMIN_ROLES)
+    return CategoryBudgetService.copy_plan(user, workspace_id, budget_id, period_id, data.from_period_id)
+
+
+@router.post(
+    '/{budget_id}/periods/{period_id}/plan/apply-forward',
+    response={200: PeriodOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def apply_period_plan_forward(request: HttpRequest, budget_id: int, period_id: int, data: PlanApplyForwardIn):
+    """Copy the listed categories' amounts from this period to every later period (requires owner or admin role)."""
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, ADMIN_ROLES)
+    return CategoryBudgetService.apply_forward(user, workspace_id, budget_id, period_id, data.category_ids)
 
 
 # =============================================================================

@@ -20,6 +20,11 @@ class BudgetCadenceConfigError(ValidationError):
     default_code = 'budget_cadence_config'
 
 
+class BudgetMonthStartDayError(ValidationError):
+    default_message = gettext_lazy('Month start day must be between 1 and 28')
+    default_code = 'budget_month_start_day'
+
+
 class PeriodNotFoundError(NotFoundError):
     default_message = gettext_lazy('Period not found')
     default_code = 'period_not_found'
@@ -48,3 +53,8 @@ class CategoryBudgetNotFoundError(NotFoundError):
 class CategoryBudgetInvalidCategoryError(ValidationError):
     default_message = gettext_lazy('Category does not belong to this budget')
     default_code = 'category_budget_invalid_category'
+
+
+class PlanCopyInvalidSourceError(ValidationError):
+    default_message = gettext_lazy('The source period must be a period of the same budget')
+    default_code = 'plan_copy_invalid_source'

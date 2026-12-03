@@ -52,6 +52,8 @@ export interface Budget {
   cadence: Cadence;
   cadence_weeks: number | null;
   cadence_anchor: string | null;
+  /** The day of the month a MONTHLY period runs from, 1 to 28. */
+  month_start_day: number;
   created_at: string;
 }
 
@@ -62,6 +64,37 @@ export interface Period {
   start_date: string;
   end_date: string;
   is_custom: boolean;
+  /** Plan provenance, optional on the wire (an older backend omits the
+      keys entirely; reads treat absent and null alike via `!= null`).
+      A non-null copy link means "copied forward, never edited" - any
+      plan edit clears the link and stamps plan_edited_at. */
+  plan_copied_from_id?: number | null;
+  plan_copied_from_name?: string | null;
+  plan_edited_at?: string | null;
+}
+
+/** A derived period range preview (GET /budgets/{id}/periods/next): the
+    range and name materializing would create - nothing is persisted. */
+export interface PeriodRange {
+  name: string;
+  start_date: string;
+  end_date: string;
+}
+
+/** What deleting a budget would change, one count per real effect
+    (GET /budgets/{id}/usage): the budget's own categories, periods and
+    planned amounts are removed; transactions, items, planned transactions
+    and recurring rules pointing at its categories are kept but lose the
+    category; bookmarks opening the budget are removed. */
+export interface BudgetUsage {
+  categories: number;
+  periods: number;
+  planned_amounts: number;
+  transactions: number;
+  items: number;
+  planned_items: number;
+  recurring_rules: number;
+  bookmarks: number;
 }
 
 export interface Category {
@@ -431,6 +464,17 @@ export interface BudgetSummaryResponse {
   }>;
   /** Per-currency total of planned income items dated in the period. */
   expected_income: Record<string, string>;
+  /** Workspace-wide figures outside the budget, per currency, bounded by
+   *  the period's date range: uncategorized_spending aggregates expense
+   *  ITEM rows whose effective category is NULL (a mixed transaction
+   *  counts only its uncategorized part; uncategorized_count is distinct
+   *  transactions), income sums income transactions. A currency with
+   *  neither figure is absent from the record. */
+  outside_budget: Record<string, {
+    uncategorized_spending: string;
+    uncategorized_count: number;
+    income: string;
+  }>;
 }
 
 export interface BudgetHistoryPeriod {

@@ -47,6 +47,7 @@
   "listFilters": {
     "budget": "Budget",
     "category": "Category",
+    "uncategorized": "None",
     "amount": "Amount",
     "search": "Search",
     "min": "Min",

@@ -14,9 +14,9 @@ import { listboxPanelClass } from '../common/listboxParts'
 import { controlHeightClass, inputClass, labelClass, secondaryButtonClass } from '../common/formStyles'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
-import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { NO_ADJUSTMENT, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import { formatAmount } from '../../utils/format'
+import CategoryPicker from '../categories/CategoryPicker'
 
 /** Sign prefix shown inside the amount input, keyed by type. A record
  *  lookup, not a JSX literal, keeps i18next/no-literal-string quiet.
@@ -453,40 +453,19 @@ export default function TransactionFormFields({
             <div>
               <label className={labelClass}>{t('form.categoryLabel')}</label>
               {categoryControl ?? (
-                <Select
-                  value={form.categoryId ?? NO_CATEGORY}
-                  onChange={(v) => {
+                <CategoryPicker
+                  value={form.categoryId}
+                  onChange={(id) => {
                     form.markPrefillTouched('category')
-                    form.setCategoryId(resolveCategoryId(v))
+                    form.setCategoryId(id)
                   }}
-                  options={form.transactionCategoryOptions}
-                  aria-label={t('form.categoryAria')}
-                  disabled={!form.budgetId}
+                  storedCategory={form.storedCategory}
                   className="w-full"
                 />
               )}
             </div>,
           )}
       </div>
-      {/* Budget stays as an EXTRA row this phase (the new-transaction layout
-             has no Budget field; the grouped picker is future work) -
-             multi-budget workspaces keep budget selection. */}
-      {!adjustmentOn && form.budgets.length > 1 && (
-        <div>
-          <label className={labelClass}>{t('form.budgetLabel')}</label>
-          <Select
-            value={form.budgetId}
-            onChange={(v) => {
-              form.setBudgetId(v)
-              form.setCategoryId(null)
-            }}
-            options={form.budgetOptions}
-            placeholder={t('form.budgetPlaceholder')}
-            aria-label={t('form.budgetAria')}
-            className="w-full"
-          />
-        </div>
-      )}
 
       {/* 6. More details: everything optional behind one disclosure, closed
              by default, auto-open while a prefilled value lives inside. */}

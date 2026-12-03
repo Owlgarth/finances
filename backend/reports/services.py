@@ -26,6 +26,15 @@ class ReportService:
         items dated within the period, done ones at what was paid - see
         PlannedTransactionService.scheduled_by_category; expected_income is
         the same math over planned income items, keyed by the item's currency.
+
+        Outside the budget (D47): uncategorized_spending and
+        uncategorized_count aggregate expense ITEM rows whose effective
+        category is NULL - a mixed transaction counts only its uncategorized
+        part, the count is distinct transactions - and income sums income
+        transactions. All three are workspace-wide (never budget-scoped),
+        bounded by the period's date range, grouped by the transaction's own
+        currency, keyed in `outside_budget` - see
+        TransactionService.uncategorized_and_income_by_currency.
         """
         budget = BudgetService.get(budget_id, workspace_id)
         period = PeriodService._get_period(workspace_id, budget_id, period_id)
@@ -117,6 +126,16 @@ class ReportService:
             'items': items,
             'totals': dict(totals),
             'expected_income': {code: total.quantize(cents) for code, total in income_totals.items()},
+            'outside_budget': {
+                code: {
+                    'uncategorized_spending': row['uncategorized_spending'].quantize(cents),
+                    'uncategorized_count': row['uncategorized_count'],
+                    'income': row['income'].quantize(cents),
+                }
+                for code, row in TransactionService.uncategorized_and_income_by_currency(
+                    workspace_id, period.start_date, period.end_date
+                ).items()
+            },
         }
 
     @staticmethod

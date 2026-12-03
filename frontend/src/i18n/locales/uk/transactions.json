@@ -49,6 +49,7 @@
   "listFilters": {
     "budget": "Бюджет",
     "category": "Категорія",
+    "uncategorized": "Немає",
     "amount": "Сума",
     "search": "Пошук",
     "min": "Мін",

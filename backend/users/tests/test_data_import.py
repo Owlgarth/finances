@@ -15,7 +15,7 @@ from accounts.factories import AccountFactory
 from accounts.models import Account
 from bookmarks.factories import BookmarkFactory
 from bookmarks.models import Bookmark
-from budgeting.factories import BudgetFactory
+from budgeting.factories import BudgetFactory, PeriodFactory
 from budgeting.models import Budget, BudgetCurrency, CategoryBudget, Period
 from budgeting.services import PeriodService
 from categories.factories import CategoryFactory
@@ -192,6 +192,81 @@ class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
         budget = Budget.objects.get(workspace=ws, name='Household')
         # Valid codes import; the skip leaves a sparse position gap, not a renumber.
         self.assertEqual(list(budget.currencies.values_list('position', 'currency__code')), [(0, 'PLN'), (2, 'USD')])
+
+
+class V3BudgetMonthStartDayImportTests(AuthMixin, TestCase):
+    """month_start_day (D45): round-trip, pre-change default, hand-edit degradation."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3_with_budget(self, **budget_fields):
+        budget = {'name': 'Household'}
+        budget.update(budget_fields)
+        return {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [],
+                    'accounts': [],
+                    'budgets': [budget],
+                }
+            ],
+        }
+
+    def _imported_budget(self):
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        return Budget.objects.get(workspace=ws, name='Household')
+
+    def test_round_trips_stored_value(self):
+        """A stored non-default start day exports and imports unchanged."""
+        BudgetFactory(workspace=self.workspace, name='Household', month_start_day=10)
+
+        export = UserService.export_all_data(self.user)
+        exported_budget = export['workspaces'][0]['budgets'][0]
+        self.assertEqual(exported_budget['month_start_day'], 10)
+        # A real export carries the source workspace's name and the importing
+        # user is its member, so the default conflict_strategy='rename' would
+        # land the restore under a renamed copy - rewrite to a fresh name so
+        # the lookup stays deterministic.
+        export['workspaces'][0]['workspace_name'] = 'Restored Workspace'
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Restored Workspace')
+        self.assertEqual(Budget.objects.get(workspace=ws, name='Household').month_start_day, 10)
+
+    def test_pre_change_file_without_key_imports_default(self):
+        """Older v3 files predate the key: the budget imports with the default 1."""
+        export = self._v3_with_budget()
+        export['workspaces'][0]['budgets'][0] = {'name': 'Household'}  # no month_start_day key
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_budgets'], 1)
+        self.assertEqual(self._imported_budget().month_start_day, 1)
+
+    def test_hand_edited_out_of_range_value_clamps_into_range(self):
+        """A hand-edited 99 would fire the check constraint and roll back the
+        whole import; it clamps to the nearest valid value instead (no skip
+        entry). Non-numeric garbage degrades to the default."""
+        export = self._v3_with_budget(month_start_day=99)
+        export['workspaces'][0]['budgets'].append({'name': 'Clamped Low', 'month_start_day': 0})
+        export['workspaces'][0]['budgets'].append({'name': 'Garbled', 'month_start_day': 'late'})
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_budgets'], 3)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        budgets = {b.name: b for b in Budget.objects.filter(workspace=ws)}
+        self.assertEqual(budgets['Household'].month_start_day, 28)  # 99 clamps down
+        self.assertEqual(budgets['Clamped Low'].month_start_day, 1)  # 0 clamps up
+        self.assertEqual(budgets['Garbled'].month_start_day, 1)  # non-numeric -> default
 
 
 class V3AccountLessImportTests(AuthMixin, TestCase):
@@ -428,6 +503,95 @@ class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
         self.assertFalse(Account.objects.filter(workspace=ws, name='Broken Account').exists())
         self.assertEqual(CategoryBudget.objects.filter(workspace=ws).count(), 1)
         self.assertTrue(Transaction.objects.filter(workspace=ws, description='Salary').exists())
+
+
+class V3PeriodPlanCopyImportTests(AuthMixin, TestCase):
+    """plan_copied_from_start round-trip; pre-link files import null (no version bump).
+
+    Same additive contract as the note field: older readers ignore the key,
+    newer readers handle its absence via .get().
+    """
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _imported_workspace(self):
+        """The one workspace the import created besides AuthMixin's."""
+        return Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+
+    def _copied_period_workspace(self):
+        """A budget whose August period carries a copy link to July plus one planned row."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        budget = BudgetFactory(workspace=self.workspace, name='Household')
+        category = CategoryFactory(budget=budget, workspace=self.workspace, name='Groceries')
+        july = PeriodFactory(budget=budget, name='July 2026', start_date=date(2026, 7, 1), end_date=date(2026, 7, 31))
+        august = PeriodFactory(
+            budget=budget, name='August 2026', start_date=date(2026, 8, 1), end_date=date(2026, 8, 31)
+        )
+        august.plan_copied_from = july
+        august.save(update_fields=['plan_copied_from'])
+        CategoryBudget.objects.create(
+            workspace=self.workspace,
+            period=august,
+            category=category,
+            currency=CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN'),
+            amount=Decimal('1500.00'),
+        )
+        return budget
+
+    def test_plan_copy_link_round_trips(self):
+        self._copied_period_workspace()
+
+        export = UserService.export_all_data(self.user)
+        exported_periods = export['workspaces'][0]['budgets'][0]['periods']
+        august_export = next(p for p in exported_periods if p['start_date'] == '2026-08-01')
+        self.assertEqual(august_export['plan_copied_from_start'], '2026-07-01')
+        self.assertIsNone(
+            next(p for p in exported_periods if p['start_date'] == '2026-07-01')['plan_copied_from_start']
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        imported_budget = Budget.objects.get(workspace=self._imported_workspace(), name='Household')
+        august = imported_budget.periods.get(start_date=date(2026, 8, 1))
+        july = imported_budget.periods.get(start_date=date(2026, 7, 1))
+        # The link resolves to the RECREATED July, not the export's ids.
+        self.assertEqual(august.plan_copied_from_id, july.id)
+        self.assertIsNone(july.plan_copied_from_id)
+
+    def test_export_without_copy_key_imports_null(self):
+        """A pre-change export (no plan_copied_from_start keys) imports cleanly; links land null."""
+        self._copied_period_workspace()
+
+        export = UserService.export_all_data(self.user)
+        for budget in export['workspaces'][0]['budgets']:
+            for period in budget['periods']:
+                period.pop('plan_copied_from_start', None)
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        for period in Period.objects.filter(workspace=self._imported_workspace()):
+            self.assertIsNone(period.plan_copied_from_id)
+
+    def test_unresolvable_copy_start_imports_null_without_skip(self):
+        """A dangling start date degrades to a null link - no skip entry, no rollback."""
+        self._copied_period_workspace()
+
+        export = UserService.export_all_data(self.user)
+        for budget in export['workspaces'][0]['budgets']:
+            for period in budget['periods']:
+                if period.get('plan_copied_from_start') == '2026-07-01':
+                    period['plan_copied_from_start'] = '2020-01-01'  # no such period
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        august = Period.objects.get(workspace=self._imported_workspace(), start_date=date(2026, 8, 1))
+        self.assertIsNone(august.plan_copied_from_id)
 
 
 class V3TransactionNoteImportTests(AuthMixin, TestCase):

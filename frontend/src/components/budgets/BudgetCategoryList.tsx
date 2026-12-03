@@ -1,10 +1,16 @@
-import type { KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarClock, ChevronRight } from 'lucide-react'
+import { CalendarClock, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Category } from '../../types'
+import type { ActionSheetAction } from '../common/ActionSheet'
 import { formatAmount, formatQuickPickDate, subtractAmounts } from '../../utils/format'
-import { secondaryButtonClass } from '../common/formStyles'
+import { useIsTouch } from '../../hooks/useBreakpoint'
+import { controlHeightClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../common/OverflowMenu'
+import ArchivedBadge from '../common/ArchivedBadge'
+import Disclosure from '../common/Disclosure'
+import { recordGlyph } from '../common/IconColorPicker'
 import BudgetBar from './BudgetBar'
 
 /** One phone card's data, derived page-side (derivations and surface gates
@@ -43,10 +49,24 @@ export interface BudgetCategoryGroup {
   rows: BudgetCategoryCardRow[]
 }
 
+/** The list's last row (writers only, absent during batch plan editing):
+ *  a category name plus an optional plan for the viewed period. All state
+ *  lives in the page - the card renders what it is given and forwards
+ *  submits, like the edit-plan drafts. */
+export interface BudgetCategoryAddRow {
+  name: string
+  plan: string
+  /** The plan field renders only while the viewed period is editable
+   *  (past periods are immutable history), decided page-side. */
+  showPlan: boolean
+  pending: boolean
+  onNameChange: (value: string) => void
+  onPlanChange: (value: string) => void
+  onSubmit: () => void
+}
+
 interface BudgetCategoryListProps {
   groups: BudgetCategoryGroup[]
-  selectedCategory: number | null
-  toggleSelected: (id: number) => void
   activeCurrency: string
   /* Edit-plan props - all state lives in the page: the drafts map for the
      viewed currency (keyed `${categoryId}:${currencyCode}`), the shared
@@ -62,10 +82,26 @@ interface BudgetCategoryListProps {
    *  draft with. */
   scheduledOffers: Record<string, string>
   rowErrors: Record<string, string>
+  /** Enter/Escape on a draft input: save runs through the page's savePlan
+   *  guards (invalid-draft toast, changed rows only, in-flight save);
+   *  cancel mirrors the footer Cancel (a dirty draft asks first). The page
+   *  owns both behaviors - the card only forwards the keys. */
+  onSavePlan: () => void
+  onCancelEdit: () => void
   /** Elapsed share of the viewed period (elapsedShare in utils/budgetPace),
    *  or null when the period does not contain today: the cards' bars then
    *  carry no tick and no pace word. */
   paceElapsed: number | null
+  /** Per-row menu actions: the page owns the flows (rename, merge, archive,
+   *  delete); the cards render one visible trigger per row - the anchored
+   *  OverflowMenu on fine pointers, the page's ActionSheet on touch. */
+  menuActions: (category: Category) => ActionSheetAction[]
+  onOpenMenu: (category: Category) => void
+  /** Archived categories for the collapsed group at the bottom of the
+   *  list, fed from the page's archived-inclusive query. */
+  archived: Category[]
+  /** The add-category row's page-owned state (undefined hides the row). */
+  addRow?: BudgetCategoryAddRow
 }
 
 /** Bar fill per the card spec's status table (NOT the page currency strip's
@@ -109,16 +145,38 @@ const scheduledLinkClass = (warning: boolean): string =>
 
 export default function BudgetCategoryList({
   groups,
-  selectedCategory,
-  toggleSelected,
   activeCurrency,
   editDrafts,
   onDraftChange,
   scheduledOffers,
   rowErrors,
+  onSavePlan,
+  onCancelEdit,
   paceElapsed,
+  menuActions,
+  onOpenMenu,
+  archived,
+  addRow,
 }: BudgetCategoryListProps) {
   const { t } = useTranslation('budgets')
+  const isTouch = useIsTouch()
+  const [archivedOpen, setArchivedOpen] = useState(false)
+
+  // One visible menu trigger per row: fine pointers open the anchored
+  // OverflowMenu, touch opens the row's ActionSheet (hosted by the page).
+  const menuTrigger = (category: Category) =>
+    isTouch ? (
+      <button
+        type="button"
+        onClick={() => onOpenMenu(category)}
+        aria-label={t('detail.rowMenuAria', { name: category.name })}
+        className={OVERFLOW_TRIGGER_CLASS}
+      >
+        <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+      </button>
+    ) : (
+      <OverflowMenu label={t('detail.rowMenuAria', { name: category.name })} actions={menuActions(category)} />
+    )
 
   return (
     <div className="space-y-3">
@@ -146,7 +204,6 @@ export default function BudgetCategoryList({
                   scheduledOverBy,
                 } = row
                 const cellKey = `${category.id}:${activeCurrency}`
-                const isSelected = selectedCategory === category.id
                 const draft = editDrafts[cellKey]
                 const statusWord = status === 'over' ? t('detail.statusOver') : status === 'near' ? t('detail.statusNearLimit') : null
                 const statusColor = statusTextClass(status)
@@ -191,38 +248,22 @@ export default function BudgetCategoryList({
                   }
                 }
                 return (
-                  <div
-                    key={category.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={isSelected}
-                    onClick={() => toggleSelected(category.id)}
-                    onKeyDown={(e: KeyboardEvent) => {
-                      // Only when the card itself is focused - Enter/Space inside the
-                      // batch planned inputs must keep native behavior.
-                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault()
-                        toggleSelected(category.id)
-                      }
-                    }}
-                    className={`bg-surface border rounded-sm p-3 cursor-pointer transition-colors ${isSelected ? 'border-border-focus' : 'border-border'}`}
-                  >
+                  <div key={category.id} className="bg-surface border border-border rounded-sm p-3">
                     {/* Row 1 per the card spec: name left, spent-of-planned
-                        right, trailing chevron to the Activity list. Card body
-                        is the highlight toggle - inner controls stop
-                        propagation. */}
+                        right, trailing chevron to the Activity list and the
+                        row's menu trigger. The name yields: with basis 0
+                        truncation it is the member that shrinks when the
+                        fixed-width figures and controls fill the row. */}
                     <div className="flex items-start justify-between gap-2 mb-2">
                       <span className="text-xs font-medium text-text min-w-0 truncate">{category.name}</span>
                       <span className="flex items-center gap-1 shrink-0">
                         {draft !== undefined ? (
                           /* Batch planned input while this row holds a draft;
                              the spent figure stays visible above it for
-                             context. Clicks stop at the wrapper so the row
-                             highlight toggle and the chevron link keep
-                             working. text (not number) input: comma-decimal
+                             context. text (not number) input: comma-decimal
                              typing reaches JS as text and the page
                              normalizes at the Save boundary. */
-                          <span className="flex flex-col items-end" onClick={(e) => e.stopPropagation()}>
+                          <span className="flex flex-col items-end">
                             <span className="font-mono text-xs font-medium tabular-nums text-text whitespace-nowrap">
                               {formatAmount(actual)}
                             </span>
@@ -231,6 +272,25 @@ export default function BudgetCategoryList({
                               inputMode="decimal"
                               value={draft}
                               onChange={(e) => onDraftChange(cellKey, e.target.value)}
+                              onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                                // Enter saves, Escape cancels - the same
+                                // keys as the desktop ledger's draft input.
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  onSavePlan()
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault()
+                                  // Consume the key: a dirty draft opens the
+                                  // discard ConfirmDialog within this same
+                                  // keypress (BottomSheet's useOverlay on
+                                  // mobile), and its fresh document-level
+                                  // Escape listener would otherwise see this
+                                  // still-dispatching keystroke and close the
+                                  // dialog before it ever paints.
+                                  e.stopPropagation()
+                                  onCancelEdit()
+                                }
+                              }}
                               className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                             />
                             {scheduledOffers[cellKey] && (
@@ -258,11 +318,11 @@ export default function BudgetCategoryList({
                         <Link
                           to={activityUrl}
                           aria-label={t('detail.viewCategoryActivity', { name: category.name })}
-                          onClick={(e) => e.stopPropagation()}
                           className={chevronLinkClass}
                         >
                           <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                         </Link>
+                        {menuTrigger(category)}
                       </span>
                     </div>
                     {/* Bar and status row: the shared bar owns the tick and
@@ -282,12 +342,9 @@ export default function BudgetCategoryList({
                     {scheduledLine && (
                       /* Scheduled line under the bar (outside it): one
                           link to the planned list for this category and
-                          the viewed period. Card body is the selection
-                          toggle, so the link stops propagation like the
-                          chevron above. */
+                          the viewed period. */
                       <Link
                         to={scheduledUrl}
-                        onClick={(e) => e.stopPropagation()}
                         className={scheduledLinkClass(scheduledLine.warning)}
                       >
                         <CalendarClock size={14} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
@@ -300,6 +357,66 @@ export default function BudgetCategoryList({
             </div>
           </div>
         ),
+      )}
+      {addRow && (
+        /* The list's last row: a name plus, while the viewed period is
+            editable, an optional plan for it. Enter in either field adds
+            and keeps the row - the page clears both fields on success, so
+            focus stays for the next one. */
+        <form
+          onSubmit={(e) => { e.preventDefault(); addRow.onSubmit() }}
+          className="border border-border rounded-sm bg-surface p-3 space-y-2"
+        >
+          <input
+            type="text"
+            value={addRow.name}
+            onChange={(e) => addRow.onNameChange(e.target.value)}
+            placeholder={t('detail.newCategoryPlaceholder')}
+            maxLength={100}
+            className={inputClass}
+          />
+          {addRow.showPlan && (
+            <input
+              type="text"
+              inputMode="decimal"
+              value={addRow.plan}
+              onChange={(e) => addRow.onPlanChange(e.target.value)}
+              placeholder={t('detail.addPlanPlaceholder')}
+              className={`${inputClass} text-right`}
+            />
+          )}
+          <button type="submit" disabled={addRow.pending || addRow.name.trim() === ''} className={`${primaryButtonClass} w-full`}>
+            <Plus size={13} className="inline mr-1" aria-hidden="true" />
+            {addRow.pending ? t('detail.addingCategory') : t('detail.addCategory')}
+          </button>
+        </form>
+      )}
+      {archived.length > 0 && (
+        /* Archived categories: a collapsed group at the bottom of the list,
+            fed from the page's archived-inclusive query. Restore and Delete
+            live in each row's menu. */
+        <div className="pt-1">
+          <Disclosure
+            title={t('detail.archivedCount', { count: archived.length })}
+            open={archivedOpen}
+            onToggle={() => setArchivedOpen((prev) => !prev)}
+          >
+            <div className="border border-border rounded-sm divide-y divide-border">
+              {archived.map((category) => (
+                <div key={category.id} className={`flex items-center justify-between gap-2 px-3 ${controlHeightClass}`}>
+                  <span className="flex items-center gap-2 min-w-0">
+                    {recordGlyph(category)}
+                    <span className="text-sm truncate text-text-muted">{category.name}</span>
+                  </span>
+                  <span className="flex items-center gap-2 shrink-0">
+                    <ArchivedBadge />
+                    {menuTrigger(category)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Disclosure>
+        </div>
       )}
     </div>
   )

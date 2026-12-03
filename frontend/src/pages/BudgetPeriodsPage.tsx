@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { CalendarRange, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { budgetsApi } from '../api/client'
+import { budgetsApi, reportsApi } from '../api/client'
 import type { Period } from '../types'
 import { usePermissions } from '../hooks/usePermissions'
 import { getApiErrorMessage } from '../utils/errors'
@@ -42,11 +42,13 @@ function groupPeriodsByYear(periods: Period[]): PeriodGroup[] {
  * Cards deep-link into the budget detail page via ?period=<id>. Add/edit/delete
  * management exists only for custom-cadence budgets (add button) and custom
  * periods (card icons); PeriodFormModal owns add/edit invalidation, this page
- * owns delete invalidation. Below the grid sits the budget's history data
+ * owns delete invalidation. Above the grid sits the budget's history data
  * view (BudgetInsights: planned-versus-spent charts scoped to this budget);
- * it renders through the list's loading/empty states too, owning its own
- * skeletons. Zero effects by construction - modal/dialog state is
- * event-handler-only, so the set-state-in-effect baseline is safe.
+ * it renders in every list state, owning its own skeletons. The cards' own
+ * figures and status chips read the same report at the API's 24-period max,
+ * joined to the list by period id. Zero effects by construction -
+ * modal/dialog state is event-handler-only, so the set-state-in-effect
+ * baseline is safe.
  */
 export default function BudgetPeriodsPage() {
   const { t } = useTranslation('budgets')
@@ -63,6 +65,23 @@ export default function BudgetPeriodsPage() {
     // useDomain list hooks (staleTime would otherwise mask other-tab deletes).
     refetchOnWindowFocus: 'always',
   })
+
+  // Card figures + status source: the same budget-history report the charts
+  // read, at the API's 24-period max (the endpoint's own cap - never
+  // materializes periods, so older cards simply render without figures).
+  // Keyed under the ['budget-history', budgetId] prefix the delete mutation
+  // below invalidates, with a distinguishing member against BudgetInsights'
+  // period-keyed entries over the same data (different limit, different
+  // lifetime). Cross-tab convergence, same rationale as the periods list.
+  const { data: history } = useQuery({
+    queryKey: ['budget-history', budgetId, 'cards'],
+    queryFn: () => reportsApi.budgetHistory(budgetId, 24),
+    refetchOnWindowFocus: 'always',
+  })
+  const historyByPeriodId = useMemo(
+    () => new Map((history?.periods ?? []).map((p) => [p.id, p])),
+    [history],
+  )
 
   // Period add/edit is a custom-cadence, admin-only feature (BudgetDetailPage
   // line 429 idiom). While budget is undefined (first render) this is false -
@@ -119,6 +138,10 @@ export default function BudgetPeriodsPage() {
         showAccountActions
       />
 
+      {/* Budget history data view (moved off Home): the planned-versus-spent
+          charts sit ABOVE the period cards, scoped to this budget. */}
+      <BudgetInsights budgetId={budgetId} />
+
       {isLoading ? (
         /* Six pulse cards in the real grid shape (BudgetsPage line 263 idiom,
            sized to the two-column layout the data will fill). */
@@ -156,6 +179,9 @@ export default function BudgetPeriodsPage() {
                     key={p.id}
                     period={p}
                     budgetId={budgetId}
+                    totals={historyByPeriodId.get(p.id)?.totals}
+                    preferredCurrency={budget?.currency_codes[0]}
+                    multiCurrency={(budget?.currency_codes.length ?? 0) > 1}
                     onEdit={(period) => openPeriodModal('edit', period)}
                     onDelete={setDeletingPeriod}
                   />
@@ -165,10 +191,6 @@ export default function BudgetPeriodsPage() {
           ))}
         </div>
       )}
-
-      {/* Budget history data view (moved off Home): the planned-versus-spent
-          charts live below the period list, scoped to this budget. */}
-      <BudgetInsights budgetId={budgetId} />
 
       {/* Mount-per-use: the conditional render IS the open/close mechanism;
           the key (mode + period id + nonce) forces a fresh remount every

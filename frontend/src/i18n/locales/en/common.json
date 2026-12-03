@@ -56,6 +56,11 @@
     "searchLabel": "Search options",
     "noOptions": "No options"
   },
+  "categoryPicker": {
+    "uncategorized": "Uncategorized",
+    "ariaLabel": "Category",
+    "sheetTitle": "Choose a category"
+  },
   "palette": {
     "searchPlaceholder": "Search pages and data\u2026",
     "searchLabel": "Search",

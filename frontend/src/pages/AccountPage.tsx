@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -16,34 +16,14 @@ import { monthRange, toIsoDate } from '../utils/dates'
 import ActionSheet, { type ActionSheetAction } from '../components/common/ActionSheet'
 import ArchivedBadge from '../components/common/ArchivedBadge'
 import ConfirmDialog from '../components/common/ConfirmDialog'
+import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/OverflowMenu'
 import UndoToast from '../components/common/UndoToast'
-import { controlHeightClass, secondaryButtonClass } from '../components/common/formStyles'
-import { listboxPanelClass } from '../components/common/listboxParts'
+import { secondaryButtonClass } from '../components/common/formStyles'
 import PageHeader from '../components/layout/PageHeader'
 import AccountFormModal from '../components/accounts/AccountFormModal'
 import SetBalanceModal from '../components/accounts/SetBalanceModal'
 
 const TYPE_ICON: Record<AccountType, typeof Wallet> = { cash: Coins, bank: Landmark, other: Wallet }
-
-// PageHeader's back-button register plus a border: an icon-only header
-// button. Icon-only affordances need the coarse WIDTH floor beside
-// controlHeightClass - the height constant sets no width, and the height
-// half alone leaves a narrow tap target on coarse pointers.
-const OVERFLOW_TRIGGER_CLASS =
-  'shrink-0 flex items-center justify-center rounded-sm bg-surface border border-border text-text-muted hover:text-text hover:bg-surface-hover ' +
-  'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
-  `${controlHeightClass} pointer-coarse:min-w-[44px]`
-
-// Menu-row twin of the filter bar's private menuRowClass (two files now;
-// extract the shared piece at the third). Diverges in one way: no color
-// class in the base, so a destructive row selects text-negative without
-// fighting a text-text append (Tailwind v4 emits utilities alphabetically,
-// so .text-text would out-cascade .text-negative; the touch ActionSheet
-// resolves the same pair with a ternary).
-const MENU_ROW_CLASS =
-  'w-full flex items-center gap-2.5 px-3 text-left text-[13px] ' +
-  `hover:bg-surface-hover transition-colors ${controlHeightClass} ` +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
 
 // Trailing-chevron section-header link (the LinkedRow arrow-cell register
 // without the border-l): the link affordance is the chevron cell, never
@@ -425,101 +405,6 @@ export default function AccountPage() {
           OverflowMenu. */}
       {isTouch && (
         <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={account.name} actions={menuActions} />
-      )}
-    </div>
-  )
-}
-
-/** Fine-pointer header overflow menu: the filter bar's anchored menu
- *  pattern - relative anchor, listbox panel class with the z-popover
- *  append (paints over sticky in-flow content), outside mousedown plus
- *  consumed-Escape dismissal reading the close through a latest-ref, and
- *  focus returned to the trigger only when the mousedown landed on
- *  nothing focusable. Rows close the menu before running (the touch
- *  ActionSheet's close-then-run chaining, so an action can safely open a
- *  modal or confirm dialog). */
-function OverflowMenu({ label, actions }: { label: string; actions: ActionSheetAction[] }) {
-  const [open, setOpen] = useState(false)
-  const anchorRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-
-  const closePopover = (refocus = true) => {
-    setOpen(false)
-    // Deferred past the mousedown default action: a focus call issued
-    // inside a mousedown listener is clobbered by the browser's own focus
-    // move, so the return focus lands one macrotask later.
-    if (refocus) setTimeout(() => triggerRef.current?.focus(), 0)
-  }
-
-  // Dismissal listeners fire the CURRENT close path through a latest-ref:
-  // a mount-time closure would refocus the trigger of a menu already
-  // closed by another path.
-  const closeRef = useRef(closePopover)
-  useEffect(() => {
-    closeRef.current = closePopover
-  })
-
-  useEffect(() => {
-    if (!open) return
-    const handleMouseDown = (e: MouseEvent) => {
-      if (anchorRef.current && !anchorRef.current.contains(e.target as Node)) {
-        // A mousedown landing on a focusable element moves focus there
-        // through the browser's own default action - never steal it.
-        // Anything else dismisses the menu and hands focus back to its
-        // trigger.
-        const target = e.target as HTMLElement | null
-        const focusable = target && target.closest('button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])')
-        closeRef.current(!focusable)
-      }
-    }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      // Consumed Escape: nothing beneath this menu reacts to the press.
-      e.preventDefault()
-      e.stopPropagation()
-      closeRef.current()
-    }
-    document.addEventListener('mousedown', handleMouseDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [open])
-
-  return (
-    <div ref={anchorRef} className="relative shrink-0">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={label}
-        onClick={() => setOpen((o) => !o)}
-        className={OVERFLOW_TRIGGER_CLASS}
-      >
-        <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
-      </button>
-      {open && (
-        // Same z-popover append as the filter bar's menus - the panel
-        // overlays the sticky bands it may open over.
-        <div role="menu" aria-label={label} className={`${listboxPanelClass} z-popover right-0 py-1`}>
-          {actions.map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false)
-                action.onSelect()
-              }}
-              className={`${MENU_ROW_CLASS} ${action.destructive ? 'text-negative' : 'text-text'}`}
-            >
-              {action.icon && <action.icon size={14} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />}
-              <span className="truncate">{action.label}</span>
-            </button>
-          ))}
-        </div>
       )}
     </div>
   )

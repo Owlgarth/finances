@@ -712,13 +712,21 @@ class UserService:
                 for c in Category.objects.filter(budget=budget)
             ]
             periods = []
-            for period in budget.periods.all():
+            for period in budget.periods.select_related('plan_copied_from').all():
                 periods.append(
                     {
                         'name': period.name,
                         'start_date': period.start_date.isoformat(),
                         'end_date': period.end_date.isoformat(),
                         'is_custom': period.is_custom,
+                        # v3 additive key (no version bump - same contract as
+                        # note): the plan's copy provenance (D43) as the source
+                        # period's start_date, resolved against the same
+                        # budget's periods on import. Older readers ignore the
+                        # key; the importer .get()s it for pre-link exports.
+                        'plan_copied_from_start': (
+                            period.plan_copied_from.start_date.isoformat() if period.plan_copied_from_id else None
+                        ),
                         'category_budgets': [
                             {
                                 'category_name': cb.category.name,
@@ -741,6 +749,7 @@ class UserService:
                     'cadence': budget.cadence,
                     'cadence_weeks': budget.cadence_weeks,
                     'cadence_anchor': budget.cadence_anchor.isoformat() if budget.cadence_anchor else None,
+                    'month_start_day': budget.month_start_day,
                     'categories': categories,
                     'periods': periods,
                 }
@@ -1186,6 +1195,11 @@ class UserService:
                     cadence=budget_data.get('cadence', 'monthly'),
                     cadence_weeks=budget_data.get('cadence_weeks'),
                     cadence_anchor=UserService._parse_import_date(budget_data.get('cadence_anchor')),
+                    # v3 additive key (no export_version bump): older files
+                    # predate it and import the default. The coercion keeps a
+                    # hand-edited out-of-range value from firing the check
+                    # constraint and rolling back the whole import.
+                    month_start_day=UserService._coerce_import_month_start_day(budget_data.get('month_start_day')),
                     created_by=user,
                     updated_by=user,
                 )
@@ -1223,6 +1237,7 @@ class UserService:
                     category_map[(budget.name, category.name)] = category
                     counts['imported_categories'] += 1
 
+                imported_periods: list[tuple[Period, dict]] = []
                 for period_data in budget_data.get('periods', []):
                     period = Period.objects.create(
                         workspace=workspace,
@@ -1234,6 +1249,7 @@ class UserService:
                         created_by=user,
                         updated_by=user,
                     )
+                    imported_periods.append((period, period_data))
                     for cb_data in period_data.get('category_budgets', []):
                         category = category_map.get((budget.name, cb_data.get('category_name')))
                         if not category:
@@ -1253,6 +1269,22 @@ class UserService:
                             created_by=user,
                             updated_by=user,
                         )
+
+                # v3 additive key (no version bump - same contract as note):
+                # plan_copied_from_start names the copy source by start_date.
+                # ONE second pass per budget resolves it after ALL periods of
+                # the budget exist - the export writes periods newest-first,
+                # so the source row is created after the row referencing it.
+                # Absent key (older files) imports null; an unresolvable date
+                # imports null too (a dangling link is no worse than a
+                # pre-link period), no skip entry. A garbled date raises like
+                # every other date in the file.
+                period_by_start = {period.start_date: period for period, _ in imported_periods}
+                for period, period_data in imported_periods:
+                    source_start = UserService._parse_import_date(period_data.get('plan_copied_from_start'))
+                    if source_start and source_start in period_by_start:
+                        period.plan_copied_from = period_by_start[source_start]
+                        period.save(update_fields=['plan_copied_from'])
 
             # v3 additive section: workspace-shared tags, created BEFORE the
             # transactions loop so its rows can link through tag_map. Older
@@ -1843,6 +1875,21 @@ class UserService:
             return datetime.strptime(value, '%Y-%m-%d').date()
         except (ValueError, TypeError):
             raise ValidationError(_('Invalid date in import data: %(value)r (expected YYYY-MM-DD)') % {'value': value})
+
+    @staticmethod
+    def _coerce_import_month_start_day(value):
+        """Coerce an imported budget month_start_day into the 1-28 model range.
+
+        Well-formed exports always carry a stored (constraint-valid) value, so
+        out-of-range data only appears in hand-edited files: degrade to the
+        nearest valid value instead of skipping the row or firing the check
+        constraint inside the import's atomic block (the materialize_all
+        degradation precedent).
+        """
+        try:
+            return max(1, min(28, int(value)))
+        except (TypeError, ValueError):
+            return 1
 
     @staticmethod
     def _resolve_import_currency(workspace, code: str, *, name=None, symbol=None, decimals=2):

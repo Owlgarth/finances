@@ -7,8 +7,9 @@ import type {
   TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
-  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget, Favorite, Tag,
-  Cadence, Period, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
+  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget,
+  BudgetUsage, Favorite, Tag,
+  Cadence, Period, PeriodRange, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
   RecurringTransaction,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
   TransactionAttachment, ExtractionConfig, ExtractionResult,
@@ -234,9 +235,14 @@ export const accountsApi = {
     shared backend/common/appearance.json), never hex values. */
 export interface BudgetInput {
   name?: string;
+  /** Free-form informational note; null clears it. */
+  description?: string | null;
   cadence?: Cadence;
   cadence_weeks?: number | null;
   cadence_anchor?: string | null;
+  /** The day of the month a MONTHLY period runs from, 1 to 28 (1 default).
+      Also accepted by update; other cadences ignore it server-side. */
+  month_start_day?: number | null;
   icon?: string | null;
   color?: string | null;
   /** Ordered set of workspace-enabled ISO codes; index 0 = shown first in the
@@ -244,18 +250,34 @@ export interface BudgetInput {
   currency_codes?: string[];
 }
 
+/** Create payload: BudgetInput plus the create-only starting-point fields
+    (the create page seeds categories either by name or from another budget).
+    Update does not accept the starting-point keys. */
+export interface BudgetCreateInput extends BudgetInput {
+  /** Create this budget from another workspace budget: copies its active
+      categories and its newest period plan into the new budget. */
+  copy_from_budget_id?: number | null;
+  /** Categories created by name (the create page's starter set, already in
+      the UI language). Max 30 names server-side. */
+  category_names?: string[];
+}
+
 export const budgetsApi = {
   list: (includeInactive = false): Promise<Budget[]> =>
     api.get<Budget[]>('/budgets', { params: { include_inactive: includeInactive } }).then(res => res.data),
   get: (id: number): Promise<Budget> =>
     api.get<Budget>(`/budgets/${id}`).then(res => res.data),
-  create: (data: BudgetInput): Promise<Budget> =>
+  create: (data: BudgetCreateInput): Promise<Budget> =>
     api.post<Budget>('/budgets', data).then(res => res.data),
   update: (id: number, data: BudgetInput): Promise<Budget> =>
     api.put<Budget>(`/budgets/${id}`, data).then(res => res.data),
   delete: (id: number) => api.delete(`/budgets/${id}`),
   setArchive: (id: number, isActive: boolean): Promise<Budget> =>
     api.patch<Budget>(`/budgets/${id}/archive`, { is_active: isActive }).then(res => res.data),
+  /** What deleting this budget would change (the delete confirmation's
+      counts). */
+  usage: (id: number): Promise<BudgetUsage> =>
+    api.get<BudgetUsage>(`/budgets/${id}/usage`).then(res => res.data),
 
   listPeriods: (budgetId: number): Promise<Period[]> =>
     api.get<Period[]>(`/budgets/${budgetId}/periods`).then(res => res.data),
@@ -267,6 +289,24 @@ export const budgetsApi = {
     api.put<Period>(`/budgets/${budgetId}/periods/${periodId}`, data).then(res => res.data),
   deletePeriod: (budgetId: number, periodId: number) =>
     api.delete(`/budgets/${budgetId}/periods/${periodId}`),
+  /** Next-period preview: the derived range of the period that stepping
+      past the newest one would create (newest end + 1, same clamp the
+      lazy materialization uses) - nothing is persisted. */
+  nextPeriod: (budgetId: number): Promise<PeriodRange> =>
+    api.get<PeriodRange>(`/budgets/${budgetId}/periods/next`).then(res => res.data),
+
+  /** Bulk plan operations (admin-gated server-side). Every one returns the
+      updated period: its plan_copied_from/plan_edited_at provenance tells
+      whether the plan is still a pristine copy. clear zeroes every planned
+      amount but keeps the rows; copy replaces the plan with another
+      period's plan of the SAME budget; apply-forward copies the listed
+      categories' amounts from this period into every later period. */
+  clearPlan: (budgetId: number, periodId: number): Promise<Period> =>
+    api.post<Period>(`/budgets/${budgetId}/periods/${periodId}/plan/clear`).then(res => res.data),
+  copyPlan: (budgetId: number, periodId: number, fromPeriodId: number): Promise<Period> =>
+    api.post<Period>(`/budgets/${budgetId}/periods/${periodId}/plan/copy`, { from_period_id: fromPeriodId }).then(res => res.data),
+  applyPlanForward: (budgetId: number, periodId: number, categoryIds: number[]): Promise<Period> =>
+    api.post<Period>(`/budgets/${budgetId}/periods/${periodId}/plan/apply-forward`, { category_ids: categoryIds }).then(res => res.data),
 
   listAllCategories: (includeArchived = false): Promise<Category[]> =>
     api.get<Category[]>('/budgets/categories', { params: { include_archived: includeArchived } }).then(res => res.data),
@@ -421,11 +461,11 @@ export interface TransactionInput {
 }
 
 export const transactionsApi = {
-  getAll: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; tag_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; ordering?: TransactionOrdering; page?: number; page_size?: number }): Promise<PaginatedResponse<Transaction>> =>
+  getAll: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; tag_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; uncategorized?: boolean; ordering?: TransactionOrdering; page?: number; page_size?: number }): Promise<PaginatedResponse<Transaction>> =>
     api.get<PaginatedResponse<Transaction>>('/transactions', { params }).then(res => res.data),
   get: (id: number): Promise<Transaction> =>
     api.get<Transaction>(`/transactions/${id}`).then(res => res.data),
-  getTotals: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; tag_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; group_by?: 'type' | 'category' | 'type,category' }): Promise<TransactionTotalsResponse> =>
+  getTotals: (params?: { date_from?: string; date_to?: string; account_id?: number[]; category_id?: number[]; tag_id?: number[]; budget_id?: number[]; transaction_type?: string[]; currency_code?: string[]; search?: string; amount_gte?: number; amount_lte?: number; uncategorized?: boolean; group_by?: 'type' | 'category' | 'type,category' }): Promise<TransactionTotalsResponse> =>
     api.get<TransactionTotalsResponse>('/transactions/totals', { params }).then(res => res.data),
   /** Filtered JSON export (blob). Honors only date_from/date_to and a single
       transaction_type - the backend route accepts no other filter params. */

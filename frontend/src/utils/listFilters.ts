@@ -23,12 +23,12 @@
 // Worked examples (the frontend has no test runner; docblock examples are
 // the contract - execute them against this module before landing):
 //   buildTransactionsFilters(lookups).map((d) => d.id)
-//     === ['date', 'search', 'account', 'type', 'currency', 'budget', 'category', 'tag', 'amount']
+//     === ['date', 'search', 'account', 'type', 'currency', 'budget', 'category', 'uncategorized', 'tag', 'amount']
 //   buildPlannedFilters(lookups).map((d) => d.id)
 //     === ['date', 'search', 'account', 'currency', 'budget', 'category', 'amount']
 //   Object.keys(clearAllFilters(buildTransactionsFilters(lookups))).sort()
 //     === ['account', 'amount_max', 'amount_min', 'budget', 'category',
-//           'currency', 'from', 'search', 'tag', 'to', 'type']
+//           'currency', 'from', 'search', 'tag', 'to', 'type', 'uncategorized']
 //   Object.keys(clearAllFilters(buildPlannedFilters(lookups))).length === 9
 //   Object.keys(clearAllFilters(buildTransfersFilters(lookups))).sort()
 //     === ['account', 'from', 'to']
@@ -41,7 +41,7 @@ import { formatPeriodRange, formatQuickPickDate } from './format'
 import type { ParamPatch } from './params'
 import type { Account, Budget, Category, Tag } from '../types'
 
-export type FilterDefId = 'date' | 'search' | 'account' | 'type' | 'currency' | 'budget' | 'category' | 'tag' | 'amount'
+export type FilterDefId = 'date' | 'search' | 'account' | 'type' | 'currency' | 'budget' | 'category' | 'uncategorized' | 'tag' | 'amount'
 
 /** Editor body kind (the container-agnostic editor bodies shared with the
  *  later filter surfaces). 'single' is the one-active row editor (the
@@ -49,9 +49,13 @@ export type FilterDefId = 'date' | 'search' | 'account' | 'type' | 'currency' | 
  *  editor is the page's ALWAYS-VISIBLE search input - it renders no
  *  registry editor body, so hosts skip it when offering editor surfaces
  *  (no sheet hub row, no Add-filter entry; the applied chip's body
- *  focuses the input instead). Sort is NOT a registry def: the pages'
- *  SORT_OPTIONS feed a later sort row/menu instead. */
-export type FilterEditorKind = 'date' | 'multi' | 'amount' | 'single' | 'search'
+ *  focuses the input instead). 'none' marks a URL-only facet with no
+ *  editor body at all: deep links and bookmarks set its param, and its
+ *  `available: false` keeps every offering host away - the def exists for
+ *  the applied chip, the badge count and Clear-all coverage. Sort is NOT
+ *  a registry def: the pages' SORT_OPTIONS feed a later sort row/menu
+ *  instead. */
+export type FilterEditorKind = 'date' | 'multi' | 'amount' | 'single' | 'search' | 'none'
 
 /** One filter facet, generic over the page's values/lookups shapes. */
 export interface FilterDef<V, L> {
@@ -95,6 +99,9 @@ export interface TransactionsFilterValues {
   currency: string[]
   budget: number[]
   category: number[]
+  /** URL-only deep-link flag (the budget page's outside-the-budget link;
+   *  the page never writes it). */
+  uncategorized: boolean
   tag: number[]
   amountMin: string
   amountMax: string
@@ -146,6 +153,9 @@ export interface FilterLookups {
 export interface TransactionsFilterLookups extends FilterLookups {
   typeLabels: Record<string, string>
   tags: Tag[]
+  /** Pre-localized state fragment for the URL-only uncategorized chip
+   *  (its summary slot; the label slot is the shared category label). */
+  uncategorizedLabel: string
 }
 
 /** Transfers has one facet list and no multi facets. */
@@ -315,6 +325,21 @@ export function buildTransactionsFilters(
       isActive: (v) => v.category.length > 0,
       summarize: (v, l) => summarizeMulti(v.category, (id) => l.categories.find((c) => c.id === id)?.name, l.selectedCount),
       clear: () => ({ category: null }),
+    },
+    {
+      // URL-only: set by the budget page's outside-the-budget link (and
+      // replayed by bookmarks), never written by this page. available:
+      // false keeps the sheet hub and the Add-filter menu from offering
+      // it - the def exists so the active filter renders as a removable
+      // chip, counts in the badge and clears with Clear all.
+      id: 'uncategorized',
+      paramKeys: ['uncategorized'],
+      labelKey: 'listFilters.category',
+      editor: 'none',
+      available: false,
+      isActive: (v) => v.uncategorized,
+      summarize: (_v, l) => l.uncategorizedLabel,
+      clear: () => ({ uncategorized: null }),
     },
     {
       id: 'tag',

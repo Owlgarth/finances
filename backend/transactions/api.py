@@ -59,6 +59,7 @@ def list_transactions(
     search: str | None = Query(None),
     amount_gte: Decimal | None = Query(None),
     amount_lte: Decimal | None = Query(None),
+    uncategorized: bool = Query(False),
     ordering: str | None = Query(None, pattern=ORDERING_PATTERN),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=MAX_PAGE_SIZE),
@@ -76,6 +77,10 @@ def list_transactions(
 
     tag_id OR-matches: a transaction is included when it carries ANY of the
     listed tags; unknown ids match nothing.
+
+    uncategorized matches transactions with no category of their own and no
+    item carrying one; combine with transaction_type=expense to scope to
+    expenses.
     """
     workspace_id = request.auth.current_workspace_id
     return TransactionService.list(
@@ -91,6 +96,7 @@ def list_transactions(
         search=search,
         amount_gte=amount_gte,
         amount_lte=amount_lte,
+        uncategorized=uncategorized,
         ordering=ordering,
         page=page,
         page_size=page_size,
@@ -111,6 +117,7 @@ def get_transaction_totals(
     search: str | None = Query(None),
     amount_gte: Decimal | None = Query(None),
     amount_lte: Decimal | None = Query(None),
+    uncategorized: bool = Query(False),
     group_by: str = Query('type', pattern=r'^(type|category|tag|type,category)$'),
 ):
     """Get aggregated transaction totals grouped by type, category or tag
@@ -124,6 +131,9 @@ def get_transaction_totals(
     own category matches OR any item's explicit category matches (NULL item
     categories inherit the transaction's category, which the transaction arm
     already covers). tag_id OR-matches over the transaction's tags.
+
+    uncategorized matches transactions with no category of their own and no
+    item carrying one.
 
     group_by=tag sums whole transaction amounts per (tag, currency): a
     transaction carrying several tags counts once under each of its tags,
@@ -143,6 +153,7 @@ def get_transaction_totals(
         search=search,
         amount_gte=amount_gte,
         amount_lte=amount_lte,
+        uncategorized=uncategorized,
     )
     if group_by == 'type,category':
         return TransactionService.totals_combined(**common_kwargs)

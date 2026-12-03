@@ -24,6 +24,14 @@ class BudgetCreate(BaseModel):
     cadence: str = Field(default='monthly', pattern=r'^(monthly|weeks|custom)$')
     cadence_weeks: int | None = Field(None, ge=1, le=52)
     cadence_anchor: date | None = None
+    # D45: the day a MONTHLY period runs from. The 1-28 range is validated in
+    # the service (house 400, cadence-dependent); other cadences ignore it.
+    month_start_day: int | None = None
+    # Starting point (create page): create the budget from another workspace
+    # budget's active categories and newest period plan.
+    copy_from_budget_id: int | None = None
+    # Starter categories created by name; stripped, max 100 chars each (AD-7).
+    category_names: list[str] = Field(default_factory=list, max_length=30)
 
     @field_validator('name')
     @classmethod
@@ -31,6 +39,19 @@ class BudgetCreate(BaseModel):
         if not v.strip():
             raise ValueError(_('Name cannot be empty'))
         return v.strip()
+
+    @field_validator('category_names')
+    @classmethod
+    def clean_category_names(cls, v):
+        cleaned = []
+        for name in v:
+            stripped = name.strip()
+            if not stripped:
+                raise ValueError(_('Category name cannot be empty'))
+            if len(stripped) > 100:
+                raise ValueError(_('Category name cannot exceed 100 characters'))
+            cleaned.append(stripped)
+        return cleaned
 
 
 class BudgetUpdate(BaseModel):
@@ -46,6 +67,9 @@ class BudgetUpdate(BaseModel):
     cadence: str | None = Field(None, pattern=r'^(monthly|weeks|custom)$')
     cadence_weeks: int | None = Field(None, ge=1, le=52)
     cadence_anchor: date | None = None
+    # D45: the day a MONTHLY period runs from; 1-28 validated in the service
+    # (house 400, cadence-dependent), other cadences ignore it.
+    month_start_day: int | None = None
 
     @field_validator('name')
     @classmethod
@@ -79,7 +103,30 @@ class BudgetOut(BaseModel):
     cadence: str
     cadence_weeks: int | None
     cadence_anchor: date | None
+    month_start_day: int
     created_at: datetime
+
+
+class BudgetUsageOut(BaseModel):
+    """What deleting this budget would remove (D46) - each count is exactly
+    what a real delete changes."""
+
+    # The budget's own rows (CASCADE on the budget FK).
+    categories: int
+    periods: int
+    # CategoryBudget rows of those periods (CASCADE via period and category).
+    planned_amounts: int
+    # Workspace rows whose category FK points at one of the budget's
+    # categories. Every link is SET_NULL, so the delete leaves exactly these
+    # rows uncategorized; items without an explicit category inherit the
+    # transaction's and are covered by the transactions count.
+    transactions: int
+    items: int
+    planned_items: int
+    recurring_rules: int
+    # Any member's bookmarks opening the budget; Bookmark.budget is CASCADE,
+    # so the delete removes them.
+    bookmarks: int
 
 
 class PeriodCreate(BaseModel):
@@ -129,6 +176,31 @@ class PeriodOut(BaseModel):
     start_date: date
     end_date: date
     is_custom: bool
+    # Plan provenance (D43): the copy link's source period id/name and the
+    # last plan-edit timestamp. A non-null link with a null stamp reads as
+    # "copied forward, never edited"; any plan edit clears the link and
+    # stamps the time. The name resolves through the FK like
+    # CategoryBudgetOut's currency_code.
+    plan_copied_from_id: int | None
+    plan_copied_from_name: str | None = Field(
+        None, validation_alias=AliasChoices('plan_copied_from_name', 'plan_copied_from')
+    )
+    plan_edited_at: datetime | None
+
+    @field_validator('plan_copied_from_name', mode='before')
+    @classmethod
+    def extract_period_name(cls, value: Any) -> Any:
+        if hasattr(value, 'name'):
+            return value.name
+        return value
+
+
+class PeriodRangeOut(BaseModel):
+    """Schema for a derived period range preview (nothing persisted)."""
+
+    start_date: date
+    end_date: date
+    name: str
 
 
 class CategoryBudgetSet(BaseModel):
@@ -137,6 +209,18 @@ class CategoryBudgetSet(BaseModel):
     category_id: int
     currency_code: CurrencyCode
     amount: Decimal = Field(..., ge=0)
+
+
+class PlanCopyIn(BaseModel):
+    """Schema for replacing a period's plan with another period's plan."""
+
+    from_period_id: int
+
+
+class PlanApplyForwardIn(BaseModel):
+    """Schema for applying a period's plan forward for the listed categories."""
+
+    category_ids: list[int] = Field(..., max_length=100)
 
 
 class CategoryBudgetOut(BaseModel):

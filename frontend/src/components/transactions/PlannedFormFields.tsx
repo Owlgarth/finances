@@ -9,8 +9,8 @@ import { useIsTouch } from '../../hooks/useBreakpoint'
 import { usePlannedFieldOptions, usePlannedForm } from '../../hooks/usePlannedForm'
 import { useButtonBlurGuard } from '../../hooks/useButtonBlurGuard'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
-import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { inputClass, labelClass } from '../common/formStyles'
+import CategoryPicker from '../categories/CategoryPicker'
 
 interface Props {
   /** The planned form hook's full return value. Host-agnostic: the host
@@ -51,7 +51,7 @@ export default function PlannedFormFields({ form }: Props) {
   const expenseLabel = tTx('type.expense')
   const incomeLabel = tTx('type.income')
   const isTouch = useIsTouch()
-  const { accountOptions, currencyOptions, categoryOptions } = usePlannedFieldOptions(form.stored)
+  const { accountOptions, currencyOptions } = usePlannedFieldOptions(form.stored)
 
   // Inline-error display gate: an error shows after its field's first blur,
   // then tracks every keystroke because form.errors re-derives every
@@ -163,13 +163,11 @@ export default function PlannedFormFields({ form }: Props) {
         </div>
         <div>
           <label htmlFor="planned-category" className={labelClass}>{t('form.categoryLabel')}</label>
-          <Select
+          <CategoryPicker
             id="planned-category"
-            value={form.categoryId ?? NO_CATEGORY}
-            onChange={(v) => form.setCategoryId(resolveCategoryId(v))}
-            options={categoryOptions}
-            placeholder={t('form.uncategorized')}
-            aria-label={t('form.categoryAria')}
+            value={form.categoryId}
+            onChange={form.setCategoryId}
+            storedCategory={form.stored.category}
             className="w-full"
           />
         </div>
