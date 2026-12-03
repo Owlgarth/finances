@@ -37,6 +37,8 @@ WorkspaceMemberFactory(workspace=workspace, user=owner, role='owner')
 
 Only use service calls when the test specifically validates service-level behavior (e.g. `test_delete_workspace_*` calling `WorkspaceService.delete_workspace` directly).
 
+**Create every period BEFORE seeding its plan rows.** Every period-creation path (`PeriodService.get_or_create_for_date`, period create) copies the previous period's `CategoryBudget` rows forward (archived categories excepted), so a test that interleaves "create next period" with "seed plan rows" inherits rows it never created: the later explicit insert collides on the (period, category, currency) unique constraint, or passes while asserting against copy-forwarded amounts - both pointing at an insert far from the copy-forward side effect that caused it.
+
 **Factory gotcha:** Factories for financial records (`TransactionFactory`, `TransferFactory`, `PlannedTransactionFactory`) default to creating their own `Account` (and its workspace) and `User` via `SubFactory`. When tests need records tied to a specific workspace/account, pass these explicitly:
 
 ```python

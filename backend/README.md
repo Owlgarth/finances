@@ -15,6 +15,7 @@ backend/
 ├── accounts/               # Money-holding accounts + computed balances
 ├── budgeting/              # Budget, Period, CategoryBudget
 ├── categories/             # Budget-scoped categories
+│   └── tasks.py            # Celery task: cleanup_category_merges (daily beat)
 ├── transactions/           # Transactions, line items, attachments, extraction, receipts
 ├── transfers/              # Transfers between accounts
 ├── planned_transactions/   # Scheduled + recurring transactions
@@ -31,7 +32,7 @@ backend/
 | `currencies` | Global ISO 4217 currency catalog; workspaces enable a subset |
 | `accounts` | Money-holding accounts (cash/bank/other); balances computed from transactions ± transfers |
 | `budgeting` | `Budget` (plan + cadence), `BudgetCurrency` (ordered per-budget currency set), derived `Period`, `CategoryBudget` (planned amount per period) |
-| `categories` | Persistent, budget-scoped categories |
+| `categories` | Persistent, budget-scoped categories; `CategoryMerge` (a merge's transient undo record, deleted after its 24-hour window by a daily beat) |
 | `transactions` | Income/expense/adjustment records; `TransactionItem` (line items carrying category spending); `TransactionAttachment` (+ receipt extraction); `ReceiptCapture` (a receipt photo stored and read in the background before it becomes a transaction); `Tag` (workspace-shared transaction labels, M2M to transactions) |
 | `transfers` | Money moved between accounts, incl. cross-currency with implied rate |
 | `planned_transactions` | Scheduled transactions with status tracking (pending/done/cancelled); `RecurringTransaction` rules that materialize planned rows ahead of their due date |
@@ -89,7 +90,7 @@ Endpoints should not contain database operations beyond workspace validation. Al
 
 Apps with service files: `accounts`, `budgeting`, `categories`, `transactions`, `transfers`, `planned_transactions`, `currencies`, `reports`, `workspaces`.
 
-Apps with Celery tasks: `common` (`send_email_task`), `transactions` (`extract_attachment`, `read_receipt`, `resume_waiting_receipts`), `planned_transactions` (`execute_planned_transaction`, `generate_recurring_transactions`) - consistent with `docs/architecture.md`. `generate_recurring_transactions` is the codebase's first periodic task: `CELERY_BEAT_SCHEDULE` runs it nightly (crontab `minute=5, hour=0`, `CELERY_TIMEZONE='UTC'`) to materialize due recurring rules; creating a rule also generates its first due row inline. The same schedule runs `resume_waiting_receipts` every 15 minutes (entry `resume-waiting-receipts`): when the parser is reachable it re-queues `waiting` receipts - and in-flight rows (`queued`, `reading`) stuck longer than batch size times the parse timeout plus one beat interval - for reading, oldest first, at most `RECEIPT_RESUME_BATCH_SIZE` (default 50) per run, and deletes nothing. Services dispatch tasks via `task.delay()` directly - no wrapper methods. Tasks delegate DB operations to service classes (e.g., `TransactionService.create()`).
+Apps with Celery tasks: `common` (`send_email_task`), `transactions` (`extract_attachment`, `read_receipt`, `resume_waiting_receipts`), `planned_transactions` (`execute_planned_transaction`, `generate_recurring_transactions`), `categories` (`cleanup_category_merges`) - consistent with `docs/architecture.md`. `generate_recurring_transactions` is the codebase's first periodic task: `CELERY_BEAT_SCHEDULE` runs it nightly (crontab `minute=5, hour=0`, `CELERY_TIMEZONE='UTC'`) to materialize due recurring rules; creating a rule also generates its first due row inline. The same schedule runs `resume_waiting_receipts` every 15 minutes (entry `resume-waiting-receipts`): when the parser is reachable it re-queues `waiting` receipts - and in-flight rows (`queued`, `reading`) stuck longer than batch size times the parse timeout plus one beat interval - for reading, oldest first, at most `RECEIPT_RESUME_BATCH_SIZE` (default 50) per run, and deletes nothing. The same schedule also runs `cleanup-category-merges` daily at 00:30 (crontab `hour=0, minute=30`, kept off the 00:05 materialization slot): it deletes `CategoryMerge` undo records past their 24-hour undo window across all workspaces (idempotent, no retry semantics). Services dispatch tasks via `task.delay()` directly - no wrapper methods. Tasks delegate DB operations to service classes (e.g., `TransactionService.create()`).
 
 ## JWT Authentication
 
@@ -294,7 +295,11 @@ Budget + period CRUD is admin+; categories and category-budget amounts are write
 | PUT/DELETE | `/api/budgets/{id}/periods/{pid}` | Update / delete period |
 | GET/POST | `/api/budgets/{id}/categories` | List (`include_archived`) / create category |
 | PUT/PATCH/DELETE | `/api/budgets/{id}/categories/{cid}` | Update / archive / delete category |
-| POST | `/api/budgets/{id}/categories/{cid}/merge` | Merge another category into this one (`source_category_id`): its history moves here and the source is deleted |
+| POST | `/api/budgets/{id}/categories/{cid}/merge` | Merge another category into this one (`source_category_id`): its transactions, items, planned transactions, recurring rules and favorites move here, same-(period, currency) planned amounts are summed, filter bookmarks' category id CSVs are rewritten, and the source is deleted; the response adds `merge_id` - the undo record's id, undoable for 24 hours |
+| GET | `/api/budgets/{id}/categories/{sid}/merge-preview` | What merging this category into `into` (the target's id) would change: the five reference counts plus per-(period, currency) plan lines mirroring the merge's sum-or-move logic (member-visible read) |
+| GET | `/api/budgets/{id}/categories/{cid}/usage` | What a delete would uncategorize (the same five counts) plus the category's planned amounts per period/currency - the delete sheet's feed (member-visible read) |
+| GET | `/api/budgets/{id}/categories/{cid}/merges` | The undoable merges into this category (24-hour window), newest first, each with `undoable_until` (member-visible read) |
+| POST | `/api/budgets/{id}/categories/merges/{mid}/undo` | Undo a merge within 24 hours of it: the source category is recreated (new id, old name and archived flag - a name taken since refuses the undo), recorded rows move back, bookmark rewrites and summed plans reverse, and the record is consumed |
 | POST | `/api/budgets/{id}/categories/{cid}/move` | Move a category one slot up/down its budget's active ordering (write+) |
 | GET | `/api/budgets/categories` | List categories across all of the workspace's budgets (filter pickers; `include_archived`) |
 | GET | `/api/budgets/{id}/periods/{pid}/category-budgets` | List planned amounts |

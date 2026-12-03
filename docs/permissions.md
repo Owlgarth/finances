@@ -71,6 +71,7 @@ Two role groups drive enforcement:
 |--------|:-----:|:-----:|:------:|:------:|
 | View categories | ✓ | ✓ | ✓ | ✓ |
 | Create / edit / archive / delete / merge category | ✓ | ✓ | ✓ | ✗ |
+| Undo a category merge (within its 24-hour window) | ✓ | ✓ | ✓ | ✗ |
 | Reorder categories (one slot up/down per move) | ✓ | ✓ | ✓ | ✗ |
 | Set / clear category budget amount | ✓ | ✓ | ✓ | ✗ |
 

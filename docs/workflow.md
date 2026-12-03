@@ -109,10 +109,10 @@ transfer. Transfers replace the old currency-exchange records.
   period/currency switch - asks to
   confirm. Past periods render as read-only snapshots. The table
   totals its four money columns exactly (a footer row on desktop, a
-  swatch-labeled summary card on mobile), summing the visible, non-archived
-  category rows client-side -
-  never the API's summary totals, which include archived categories' money the
-  table hides. The desktop ledger leads with what needs attention (over rows,
+  swatch-labeled summary card on mobile), summing the rows it renders -
+  every active category plus any archived one still holding money in the
+  viewed period - so the totals equal the API's summary totals
+  for the viewed currency by construction. The desktop ledger leads with what needs attention (over rows,
   then near-limit, percent descending; a row-order select keeps the natural
   category order one click away and remembers the choice per budget) and carries
   status chips beside each category name, the name linking into Activity filtered
