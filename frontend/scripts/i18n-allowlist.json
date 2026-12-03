@@ -1,8 +1,11 @@
 {
-  "uk": [],
+  "uk": [
+    "budgets.detail.mergePlanLine"
+  ],
   "pl": [
     "transactions.autoBadge",
     "settings.workspaceSettings.defaults.plannedStatus",
-    "bookmarks.icons.film"
+    "bookmarks.icons.film",
+    "budgets.detail.mergePlanLine"
   ]
 }

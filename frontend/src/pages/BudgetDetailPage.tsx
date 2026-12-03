@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
+import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi, transactionsApi } from '../api/client'
-import type { Category, Period, PeriodRange } from '../types'
+import type { Category, CategoryMergeRecord, CategoryMergeResult, Period, PeriodRange } from '../types'
 import type { Bookmark as BookmarkModel } from '../types'
 import { useBookmarks } from '../hooks/useBookmarks'
 import { useIsTouch } from '../hooks/useBreakpoint'
@@ -33,6 +33,7 @@ import UndoToast from '../components/common/UndoToast'
 import EmptyState from '../components/common/EmptyState'
 import PeriodFormModal from '../components/modals/budgets/PeriodFormModal'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
+import CategoryMergeSheet from '../components/categories/CategoryMergeSheet'
 import BudgetBar from '../components/budgets/BudgetBar'
 import BudgetCategoryList from '../components/budgets/BudgetCategoryList'
 import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
@@ -464,20 +465,76 @@ export default function BudgetDetailPage() {
     if (el) setTimeout(() => { el.focus(); el.select() }, 0)
   }, [])
 
-  // Merge flow: the target resets on every open.
+  // Merge flow: the row's category whose menu opened the sheet - the
+  // SOURCE that goes away. The sheet itself picks the target that keeps
+  // the history; null = closed (the sheet mounts per use, so its target
+  // selection and preview re-seed on every open).
   const [merging, setMerging] = useState<Category | null>(null)
-  const [mergeTargetId, setMergeTargetId] = useState<number | null>(null)
-  const mergeCategory = useMutation({
-    mutationFn: ({ targetId, sourceId }: { targetId: number; sourceId: number }) =>
-      budgetsApi.mergeCategory(budgetId, targetId, sourceId),
-    onSuccess: () => {
+
+  // Undo of a category merge (the notice's Undo button and the kept
+  // category's menu entry both land here): the source category is
+  // recreated with its rows and plans, and the undo record is consumed.
+  // An expired record fails with the server's own translated sentence.
+  const undoCategoryMerge = useMutation({
+    mutationFn: (mergeId: number) => budgetsApi.undoCategoryMerge(budgetId, mergeId),
+    onSuccess: (restored) => {
       invalidateCategories()
-      toast.success(t('detail.merged'))
-      setMerging(null)
-      setMergeTargetId(null)
+      // The consumed record must leave the kept category's menu listing.
+      queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId] })
+      toast.success(t('detail.mergeUndone', { name: restored.name }))
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeFailed'))),
+    onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeUndoFailed'))),
   })
+
+  // The sheet's success seam: the shared category invalidations, the undo
+  // notice (10 seconds - a merge re-points far more rows than the archive
+  // toast's 5, so the reversal stays reachable longer), and closing the
+  // sheet. The undo record's id comes from the merge response; the kept
+  // category's menu carries the same undo from the listings below.
+  const handleMergeCompleted = (result: CategoryMergeResult, source: Category) => {
+    invalidateCategories()
+    queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId] })
+    const toastId = `category-merged-${result.id}`
+    toast.success(
+      <UndoToast
+        message={t('detail.mergedInto', { source: source.name, target: result.name })}
+        onUndo={() => {
+          toast.dismiss(toastId)
+          undoCategoryMerge.mutate(result.merge_id)
+        }}
+      />,
+      { duration: 10000, id: toastId },
+    )
+    setMerging(null)
+  }
+
+  // Undoable merges into each category, one small cached listing per
+  // category (the kept category's "Undo merge" menu entry). Entries come
+  // back empty for every category that was not a recent merge target, and
+  // the shared prefix invalidation above refetches them after a merge or
+  // an undo. Writers only: the undo is a write, so other roles never
+  // fetch the listings.
+  const mergeListings = useQueries({
+    queries: categories.map((c) => ({
+      queryKey: ['category-merges', budgetId, c.id],
+      queryFn: () => budgetsApi.listCategoryMerges(budgetId, c.id),
+      enabled: canWrite,
+    })),
+  })
+  const mergesByCategoryId = new Map<number, CategoryMergeRecord[]>()
+  categories.forEach((c, i) => {
+    const entries = mergeListings[i]?.data
+    if (entries && entries.length > 0) mergesByCategoryId.set(c.id, entries)
+  })
+
+  // The kept category's undo entries, one per undoable merge into it, in
+  // the listing's own newest-first order.
+  const undoMergeActions = (categoryId: number): ActionSheetAction[] =>
+    (mergesByCategoryId.get(categoryId) ?? []).map((record) => ({
+      label: t('detail.rowUndoMerge', { name: record.source_name }),
+      icon: Undo2,
+      onSelect: () => undoCategoryMerge.mutate(record.id),
+    }))
 
   // Delete flow: the confirm states the live transaction count so "become
   // uncategorized" is an informed decision.
@@ -556,8 +613,9 @@ export default function BudgetDetailPage() {
       {
         label: t('detail.rowMergeInto'),
         icon: Merge,
-        onSelect: () => { setMergeTargetId(null); setMerging(category) },
+        onSelect: () => setMerging(category),
       },
+      ...undoMergeActions(category.id),
       {
         label: category.is_archived ? t('detail.rowRestore') : t('detail.rowArchive'),
         icon: Archive,
@@ -2144,42 +2202,20 @@ export default function BudgetDetailPage() {
         </Modal>
       )}
 
-      {/* Merge dialog (the row menu's Merge into): the row's category is the
-          SOURCE that goes away; this picks the target that keeps the
-          history. Targets are the budget's other ACTIVE categories -
-          archived ones stay out of the choice. */}
+      {/* Merge sheet (the row menu's Merge into): the row's category is the
+          SOURCE that goes away; the sheet picks the target that keeps the
+          history, previews what moves, and confirms the merge. Targets are
+          the budget's other ACTIVE categories - archived ones stay out of
+          the choice. Nested overlays render after the page content so DOM
+          order stacks them above it. */}
       {merging && (
-        <Modal open onClose={() => setMerging(null)} size="sm" className="p-6" title={t('detail.mergeTitle', { name: merging.name })}>
-          <p className="text-xs text-text-muted -mt-3 mb-4">
-            {t('detail.mergeBody', { name: merging.name })}
-          </p>
-          <div className="mb-4">
-            <label className={labelClass}>{t('detail.mergeTargetLabel')}</label>
-            <Select
-              value={mergeTargetId}
-              onChange={setMergeTargetId}
-              options={activeCategories
-                .filter((c) => c.id !== merging.id)
-                .map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
-              placeholder={t('detail.selectCategoryPlaceholder')}
-              aria-label={t('detail.mergeTargetAria')}
-              className="w-full"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setMerging(null)} className={secondaryButtonClass}>
-              {t('detail.cancel')}
-            </button>
-            <button
-              type="button"
-              onClick={() => { if (mergeTargetId != null) mergeCategory.mutate({ targetId: mergeTargetId, sourceId: merging.id }) }}
-              disabled={mergeTargetId == null || mergeCategory.isPending}
-              className={primaryButtonClass}
-            >
-              {mergeCategory.isPending ? t('detail.merging') : t('detail.merge')}
-            </button>
-          </div>
-        </Modal>
+        <CategoryMergeSheet
+          budgetId={budgetId}
+          source={merging}
+          targets={activeCategories.filter((c) => c.id !== merging.id)}
+          onMerged={handleMergeCompleted}
+          onClose={() => setMerging(null)}
+        />
       )}
 
       {/* Delete confirm (the archived rows' menu): names the live

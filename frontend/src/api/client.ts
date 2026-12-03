@@ -9,7 +9,8 @@ import type {
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
   ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
-  Cadence, Period, PeriodRange, Category, CategoryBudget, Transaction, TransactionType, Transfer, PlannedTransaction,
+  Cadence, Period, PeriodRange, Category, CategoryBudget, CategoryMergeRecord, CategoryMergeResult,
+  MergePreview, Transaction, TransactionType, Transfer, PlannedTransaction,
   RecurringTransaction,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
   TransactionAttachment, ExtractionConfig, ExtractionResult,
@@ -318,8 +319,23 @@ export const budgetsApi = {
     api.put<Category>(`/budgets/${budgetId}/categories/${categoryId}`, data).then(res => res.data),
   setCategoryArchive: (budgetId: number, categoryId: number, isArchived: boolean): Promise<Category> =>
     api.patch<Category>(`/budgets/${budgetId}/categories/${categoryId}/archive`, { is_archived: isArchived }).then(res => res.data),
-  mergeCategory: (budgetId: number, categoryId: number, sourceCategoryId: number): Promise<Category> =>
-    api.post<Category>(`/budgets/${budgetId}/categories/${categoryId}/merge`, { source_category_id: sourceCategoryId }).then(res => res.data),
+  /** The merge: the category that keeps the history is the URL's
+      category, the body names the source that goes away. The response
+      carries merge_id - the undo record, undoable for 24 hours. */
+  mergeCategory: (budgetId: number, categoryId: number, sourceCategoryId: number): Promise<CategoryMergeResult> =>
+    api.post<CategoryMergeResult>(`/budgets/${budgetId}/categories/${categoryId}/merge`, { source_category_id: sourceCategoryId }).then(res => res.data),
+  /** Read-only mirror of the merge: what moving the source category's
+      rows and plans into the target would change (merge sheet's preview). */
+  categoryMergePreview: (budgetId: number, sourceCategoryId: number, targetCategoryId: number): Promise<MergePreview> =>
+    api.get<MergePreview>(`/budgets/${budgetId}/categories/${sourceCategoryId}/merge-preview`, { params: { into: targetCategoryId } }).then(res => res.data),
+  /** The undoable merges into one category (within the 24-hour window),
+      newest first - the kept category's undo menu entries. */
+  listCategoryMerges: (budgetId: number, categoryId: number): Promise<CategoryMergeRecord[]> =>
+    api.get<CategoryMergeRecord[]>(`/budgets/${budgetId}/categories/${categoryId}/merges`).then(res => res.data),
+  /** Undo a merge within its window: the source category is recreated
+      with its rows and plans; the record is consumed on success. */
+  undoCategoryMerge: (budgetId: number, mergeId: number): Promise<Category> =>
+    api.post<Category>(`/budgets/${budgetId}/categories/merges/${mergeId}/undo`).then(res => res.data),
   /** Atomic neighbor swap over the active rows (archived neighbors are
       skipped); returns the moved category - callers invalidate the
       category lists. */
