@@ -1,4 +1,5 @@
 import { Fragment } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
@@ -162,6 +163,8 @@ export default function CategoryPicker({
     wrapperRef,
     triggerRef,
     sheetListRef,
+    panelRef,
+    floatingPanelStyle,
     optionId,
     sheetTitle: resolvedSheetTitle,
     sheetTitleId,
@@ -175,6 +178,11 @@ export default function CategoryPicker({
     searchable: true,
     disabled: false,
     isMobile,
+    // The desktop panel portals to the body at fixed viewport coordinates:
+    // the form shells' inner scroll containers (FormPage's overflow-y-auto
+    // body) clip an anchored panel off after its first rows. The phone
+    // sheet path below is untouched.
+    floating: true,
     initialHighlightIndex: selectedIndex >= 0 ? selectedIndex : 0,
     onActivate: selectIndex,
     getSheetTitle: resolveSheetTitle,
@@ -290,45 +298,60 @@ export default function CategoryPicker({
         </BottomSheet>
       )}
 
-      {/* Desktop panel: anchored dropdown with keyboard nav + type-ahead,
-          group headings and dividers between the groups (both aria-hidden -
-          the rows carry the names, the headings carry the budgets). */}
-      {open && !isMobile && (
-        <div role="listbox" aria-label={t('categoryPicker.ariaLabel')} className={listboxPanelClass}>
-          <PanelSearchInput
-            value={searchQuery}
-            onChange={(v) => handleSearchChange(v, true)}
-            onKeyDown={handleSearchKeyDown}
-            variant="dropdown"
-          />
-          {displayGroups.length === 0 ? (
-            <EmptyOptions variant="dropdown" />
-          ) : (
-            displayGroups.map((group, gi) => (
-              <Fragment key={gi}>
-                {gi > 0 && <div className="h-px bg-border my-1 mx-2" aria-hidden="true" />}
-                {group.heading !== null && (
-                  <div
-                    className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-text-muted/60"
-                    aria-hidden="true"
-                  >
-                    {group.heading}
-                  </div>
-                )}
-                {group.items.map((item) => (
-                  <DropdownOptionRow
-                    key={item.opt.value}
-                    id={optionId(item.index)}
-                    label={item.opt.label}
-                    selected={item.opt.value === chosenValue}
-                    highlighted={item.index === highlightedIndex}
-                    onClick={() => selectIndex(item.index)}
-                  />
-                ))}
-              </Fragment>
-            ))
-          )}
-        </div>
+      {/* Desktop panel: dropdown with keyboard nav + type-ahead, group
+          headings and dividers between the groups (both aria-hidden - the
+          rows carry the names, the headings carry the budgets). Portaled to
+          the body at fixed viewport coordinates so no form shell's scroll
+          container clips it; the hook closes the panel on any scroll so the
+          fixed coordinates never drift, and flips/clamps it above the
+          trigger near the viewport bottom. z-popover paints over the sticky
+          footer bands the panel opens across; option ids keep
+          aria-activedescendant working across the portal. */}
+      {open && !isMobile && floatingPanelStyle && (
+        createPortal(
+          <div
+            ref={panelRef}
+            role="listbox"
+            aria-label={t('categoryPicker.ariaLabel')}
+            className={`${listboxPanelClass} z-popover`}
+            style={floatingPanelStyle}
+          >
+            <PanelSearchInput
+              value={searchQuery}
+              onChange={(v) => handleSearchChange(v, true)}
+              onKeyDown={handleSearchKeyDown}
+              variant="dropdown"
+            />
+            {displayGroups.length === 0 ? (
+              <EmptyOptions variant="dropdown" />
+            ) : (
+              displayGroups.map((group, gi) => (
+                <Fragment key={gi}>
+                  {gi > 0 && <div className="h-px bg-border my-1 mx-2" aria-hidden="true" />}
+                  {group.heading !== null && (
+                    <div
+                      className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-text-muted/60"
+                      aria-hidden="true"
+                    >
+                      {group.heading}
+                    </div>
+                  )}
+                  {group.items.map((item) => (
+                    <DropdownOptionRow
+                      key={item.opt.value}
+                      id={optionId(item.index)}
+                      label={item.opt.label}
+                      selected={item.opt.value === chosenValue}
+                      highlighted={item.index === highlightedIndex}
+                      onClick={() => selectIndex(item.index)}
+                    />
+                  ))}
+                </Fragment>
+              ))
+            )}
+          </div>,
+          document.body,
+        )
       )}
     </div>
   )

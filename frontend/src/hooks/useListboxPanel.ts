@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 
 /** Structural option shape shared by Select and MultiSelect. */
 export interface ListboxOption<T extends string | number> {
@@ -35,6 +44,17 @@ export interface UseListboxPanelOptions<T extends string | number> {
    * namespace default is the caller's to apply when this returns undefined.
    */
   getSheetTitle?: () => string | undefined
+  /**
+   * Render the desktop panel through a body portal at fixed viewport
+   * coordinates beside the trigger instead of anchored inside the wrapper:
+   * for triggers inside clipping scroll containers (a form shell's
+   * overflow-y-auto body cuts an anchored panel off after its first rows).
+   * The coordinates are captured from the trigger at the open edge; any
+   * scroll outside the panel closes it so they can never drift, and the
+   * panel flips above the trigger - clamping its height - when there is not
+   * enough room below. Anchored consumers omit it and see no change.
+   */
+  floating?: boolean
 }
 
 /** Stringify an option for type-ahead matching (falls back to value for non-string labels). */
@@ -48,6 +68,18 @@ function matchesQuery<T extends string | number>(opt: ListboxOption<T>, query: s
 }
 
 const TYPE_AHEAD_RESET_MS = 500
+
+// Height cap the floating placement clamps against, mirroring
+// listboxPanelClass's max-h-[280px]. A literal here because the hooks layer
+// does not import from components/; if the class cap changes, change this
+// with it - placement stays viewport-safe either way (the inline maxHeight
+// derives from the same constant), only the full-height-versus-clamp
+// threshold drifts.
+const FLOATING_PANEL_MAX_HEIGHT = 280
+
+// Gap between the floating panel and its trigger, matching the anchored
+// panel's mt-1.
+const FLOATING_PANEL_GAP = 4
 
 /**
  * Center the selected sheet option in its scroll container. Shared by the
@@ -64,11 +96,13 @@ function scrollSelectedIntoView(list: HTMLDivElement) {
 }
 
 /**
- * Open/highlight/search/type-ahead state machine shared by Select and
- * MultiSelect. Owns the open flag, the highlight ring, the search query and
- * filtering, outside-click close, reset-on-close, mobile scroll-into-view,
- * and both keydown handlers. Callers keep only their selection semantics
- * (`onActivate`) and the trigger/label rendering.
+ * Open/highlight/search/type-ahead state machine shared by Select,
+ * MultiSelect, PeriodPicker and CategoryPicker. Owns the open flag, the
+ * highlight ring, the search query and filtering, outside-click close,
+ * reset-on-close, mobile scroll-into-view, the opt-in floating desktop
+ * panel (portaled fixed coordinates with scroll-close), and both keydown
+ * handlers. Callers keep only their selection semantics (`onActivate`) and
+ * the trigger/label rendering.
  */
 export function useListboxPanel<T extends string | number>({
   options,
@@ -78,6 +112,7 @@ export function useListboxPanel<T extends string | number>({
   initialHighlightIndex,
   onActivate,
   getSheetTitle,
+  floating = false,
 }: UseListboxPanelOptions<T>) {
   const [open, setOpen] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(-1)
@@ -91,6 +126,16 @@ export function useListboxPanel<T extends string | number>({
   // animation and would lose its header mid-slide. Every open resolves it
   // again, so a stale value never survives into a visible sheet.
   const [sheetTitle, setSheetTitle] = useState<string | undefined>(undefined)
+
+  // The floating desktop panel's inline style: fixed coordinates captured
+  // from the trigger's viewport rect at the open edge (an event handler, so
+  // no render-time reads of layout). Null keeps the caller's portal from
+  // rendering before the first open; anchored consumers never read it.
+  const [floatingPanelStyle, setFloatingPanelStyle] = useState<CSSProperties | null>(null)
+  // The floating panel portals outside the wrapper, so the outside-mousedown
+  // dismissal must count it as "inside" (same idiom as OverflowMenu's
+  // floating panelRef; it stays null for anchored panels).
+  const panelRef = useRef<HTMLDivElement | null>(null)
 
   // Latest-ref mirror of `open` for the attach callback below. Render-time
   // ref writes are illegal (react-hooks/refs), so a ref-write-only effect
@@ -139,14 +184,36 @@ export function useListboxPanel<T extends string | number>({
   useEffect(() => {
     if (!open) return
     function handlePointerDown(e: MouseEvent) {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        triggerRef.current?.focus({ preventScroll: true })
-        setOpen(false)
-      }
+      const target = e.target as Node
+      if (wrapperRef.current?.contains(target) || panelRef.current?.contains(target)) return
+      triggerRef.current?.focus({ preventScroll: true })
+      setOpen(false)
     }
     document.addEventListener('mousedown', handlePointerDown)
     return () => document.removeEventListener('mousedown', handlePointerDown)
   }, [open])
+
+  // A floating panel closes on any scroll outside itself: its coordinates
+  // are viewport-fixed, so a scroll would strand it away from its trigger.
+  // The capture-phase window listener also sees scrolls of inner containers
+  // (a form shell's scroll body), which do not bubble; scrolls INSIDE the
+  // panel - its own clamped, scrolling option list - keep it open. Focus
+  // goes back to the trigger before the teardown with preventScroll: it may
+  // itself be scrolled out of view, and the hand-off is about events, not
+  // the viewport (same reasoning as the outside-click dismissal above). No
+  // closePanel call here: a plain setOpen(false) covers the reset through
+  // the actual-vs-desired adjust below, without re-subscribing this
+  // listener on every render.
+  useEffect(() => {
+    if (!open || !floating) return
+    function handleCloseOnScroll(e: Event) {
+      if (panelRef.current?.contains(e.target as Node)) return
+      triggerRef.current?.focus({ preventScroll: true })
+      setOpen(false)
+    }
+    window.addEventListener('scroll', handleCloseOnScroll, true)
+    return () => window.removeEventListener('scroll', handleCloseOnScroll, true)
+  }, [open, floating])
 
   // Reset transient panel state when the panel closes. Three cooperating
   // layers: openPanel re-seeds the search and highlight at the open edge,
@@ -191,7 +258,36 @@ export function useListboxPanel<T extends string | number>({
     if (sheetListRef.current) scrollSelectedIntoView(sheetListRef.current)
   }, [open, isMobile])
 
+  // Capture the floating panel's fixed coordinates from the trigger's
+  // viewport rect at the open edge. Prefers below at full height; flips
+  // above the trigger when below cannot fit the full panel and above has
+  // more room; otherwise clamps below. The inline maxHeight derives from
+  // the same cap as the panel class's, so it only ever matches or tightens
+  // it; minWidth floors the panel at the trigger width because the class's
+  // min-w-full would resolve against the viewport at position: fixed; left
+  // mirrors the anchored panel's left-aligned static position.
+  function captureFloatingPlacement() {
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const spaceBelow = window.innerHeight - rect.bottom
+    const spaceAbove = rect.top
+    const openAbove =
+      spaceBelow < FLOATING_PANEL_MAX_HEIGHT + FLOATING_PANEL_GAP && spaceAbove > spaceBelow
+    const available = openAbove ? spaceAbove : spaceBelow
+    const maxHeight = Math.max(0, Math.min(FLOATING_PANEL_MAX_HEIGHT, available - FLOATING_PANEL_GAP))
+    setFloatingPanelStyle({
+      position: 'fixed',
+      left: rect.left,
+      minWidth: rect.width,
+      maxHeight,
+      ...(openAbove
+        ? { bottom: window.innerHeight - rect.top + FLOATING_PANEL_GAP }
+        : { top: rect.bottom + FLOATING_PANEL_GAP }),
+    })
+  }
+
   function openPanel() {
+    if (floating) captureFloatingPlacement()
     setOpen(true)
     setSearchQuery('')
     setHighlightedIndex(initialHighlightIndex)
@@ -310,6 +406,11 @@ export function useListboxPanel<T extends string | number>({
     // Callback ref (not the RefObject) so consumers' `ref={sheetListRef}`
     // sites need no changes AND fresh-mount scroll works; see the attach callback.
     sheetListRef: attachSheetList,
+    // The floating desktop panel's ref + fixed-position style: the caller
+    // attaches the ref to the portaled panel and spreads the style onto it.
+    // Anchored consumers never destructure them.
+    panelRef,
+    floatingPanelStyle,
     optionId,
     sheetTitle,
     sheetTitleId,
