@@ -92,12 +92,17 @@ export default function CurrencySetField({
   return (
     <div>
       <label className={labelClass}>{t('currencySet.label')}</label>
+      {/* Search is forced on even for short option lists: MultiSelect only
+          auto-searches above eight options, and a workspace with fewer
+          enabled currencies would lose type-to-narrow (typing "zl" must
+          still reach PLN). */}
       <MultiSelect
         values={value}
         onChange={onChange}
         options={currencyOptions}
         placeholder={resolvedPlaceholder}
         aria-label={t('currencySet.ariaLabel')}
+        searchable
         className="w-full"
       />
       <p className="mt-1 text-[11px] text-text-muted">{resolvedHelperText}</p>
