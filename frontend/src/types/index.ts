@@ -155,6 +155,27 @@ export interface CategoryMergeRecord {
   undoable_until: string;
 }
 
+/** One (period, currency) planned amount of the category (delete sheet).
+ *  Amounts are wire money strings, like every amount the budgeting API
+ *  sends. */
+export interface CategoryUsagePlan {
+  period_name: string;
+  currency_code: string;
+  amount: string;
+}
+
+/** What a category is used by (the delete sheet): the merge preview's
+ *  same five counts (a delete uncategorizes exactly those rows) plus the
+ *  planned amounts the delete cascades away. */
+export interface CategoryUsage {
+  transactions_count: number;
+  items_count: number;
+  pending_planned_count: number;
+  done_planned_count: number;
+  recurring_count: number;
+  plans: CategoryUsagePlan[];
+}
+
 export type TransactionType = 'income' | 'expense' | 'adjustment';
 
 /** A workspace-shared transaction tag. color holds a palette KEY from the

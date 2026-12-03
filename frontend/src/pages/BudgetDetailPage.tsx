@@ -4,7 +4,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import toast from 'react-hot-toast'
 import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { budgetsApi, reportsApi, transactionsApi } from '../api/client'
+import { budgetsApi, reportsApi } from '../api/client'
 import type { Category, CategoryMergeRecord, CategoryMergeResult, Period, PeriodRange } from '../types'
 import type { Bookmark as BookmarkModel } from '../types'
 import { useBookmarks } from '../hooks/useBookmarks'
@@ -34,6 +34,7 @@ import EmptyState from '../components/common/EmptyState'
 import PeriodFormModal from '../components/modals/budgets/PeriodFormModal'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
 import CategoryMergeSheet from '../components/categories/CategoryMergeSheet'
+import CategoryDeleteSheet from '../components/categories/CategoryDeleteSheet'
 import BudgetBar from '../components/budgets/BudgetBar'
 import BudgetCategoryList from '../components/budgets/BudgetCategoryList'
 import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
@@ -361,8 +362,10 @@ export default function BudgetDetailPage() {
   // visible trigger per row - no hover, no pre-selection): rename (one
   // field, the stored name selected on open), merge (the row's category is
   // the SOURCE that goes away; the dialog picks the target that keeps the
-  // history), archive with Undo, and delete (offered on archived rows only,
-  // archive-first; the confirm states the live transaction count). One
+  // history), archive with Undo, and delete (on every row's menu, archive
+  // staying the suggested first action ahead of it; the delete sheet shows
+  // what happens to the category's rows and plans before the destructive
+  // button enables, and can hand them to the merge sheet instead). One
   // shared invalidation set: a category state change ripples into the
   // ledger, every category picker, transaction and planned rows and
   // reports.
@@ -536,30 +539,17 @@ export default function BudgetDetailPage() {
       onSelect: () => undoCategoryMerge.mutate(record.id),
     }))
 
-  // Delete flow: the confirm states the live transaction count so "become
-  // uncategorized" is an informed decision.
+  // Delete flow: the row's category whose menu opened the sheet; null =
+  // closed (the sheet mounts per use, so its usage query re-seeds on every
+  // open). The sheet owns the delete call and its failure toast; the page
+  // owns the aftermath - the shared category invalidations, the success
+  // toast, and closing the sheet.
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null)
-  const { data: deleteCountData } = useQuery({
-    // Nested under the transactions family prefix so the shared
-    // ['transactions'] invalidation refetches it with everything else.
-    queryKey: ['transactions', 'count', deletingCategory?.id],
-    queryFn: () => transactionsApi.getAll({ category_id: [deletingCategory!.id], page: 1, page_size: 1 }),
-    enabled: !!deletingCategory,
-    staleTime: 30_000,
-  })
-  const deleteCount = deleteCountData?.total
-  const deleteCategory = useMutation({
-    mutationFn: (id: number) => budgetsApi.deleteCategory(budgetId, id),
-    onSuccess: () => {
-      invalidateCategories()
-      toast.success(t('detail.catDeleted'))
-      setDeletingCategory(null)
-    },
-    onError: (error) => {
-      toast.error(getApiErrorMessage(error, t('detail.catDeleteFailed')))
-      setDeletingCategory(null)
-    },
-  })
+  const handleDeleteCompleted = () => {
+    invalidateCategories()
+    toast.success(t('detail.catDeleted'))
+    setDeletingCategory(null)
+  }
 
   // Reorder an active category one slot among the active rows: the server
   // swaps with the nearest unarchived neighbor, so archived rows never
@@ -621,9 +611,15 @@ export default function BudgetDetailPage() {
         icon: Archive,
         onSelect: () => archiveCategory.mutate({ id: category.id, archived: !category.is_archived }),
       },
-      ...(category.is_archived
-        ? [{ label: t('detail.rowDelete'), icon: Trash2, destructive: true, onSelect: () => setDeletingCategory(category) }]
-        : []),
+      // Delete sits last on every row's menu - active rows too (archiving
+      // stays the suggested first action ahead of it). The menu shape does
+      // not shift with the row's position, matching the move entries above.
+      {
+        label: t('detail.rowDelete'),
+        icon: Trash2,
+        destructive: true,
+        onSelect: () => setDeletingCategory(category),
+      },
     ]
   }
 
@@ -2218,20 +2214,20 @@ export default function BudgetDetailPage() {
         />
       )}
 
-      {/* Delete confirm (the archived rows' menu): names the live
-          transaction count so "become uncategorized" is an informed
-          decision. Destructive confirm with nothing to correct - closes on
-          both outcomes. */}
-      <ConfirmDialog
-        isOpen={!!deletingCategory}
-        title={t('detail.deleteCatTitle')}
-        message={deleteCount == null
-          ? t('detail.deleteCatCounting', { name: deletingCategory?.name })
-          : t('detail.deleteCatMessage', { name: deletingCategory?.name, count: deleteCount })}
-        onConfirm={() => deletingCategory && deleteCategory.mutate(deletingCategory.id)}
-        onCancel={() => setDeletingCategory(null)}
-        isPending={deleteCategory.isPending}
-      />
+      {/* Delete sheet (any row menu's Delete): shows what the delete does
+          to the category's rows and plans before the destructive button
+          enables; "Move them to..." swaps this sheet for the merge sheet
+          with the same category as the source. Nested overlays render
+          after the page content so DOM order stacks them above it. */}
+      {deletingCategory && (
+        <CategoryDeleteSheet
+          budgetId={budgetId}
+          category={deletingCategory}
+          onMoveThemTo={() => { setDeletingCategory(null); setMerging(deletingCategory) }}
+          onDeleted={handleDeleteCompleted}
+          onClose={() => setDeletingCategory(null)}
+        />
+      )}
 
       {/* Touch overflow sheet for a category row's menu - the fine-pointer
           menu lives in each row's OverflowMenu trigger. */}

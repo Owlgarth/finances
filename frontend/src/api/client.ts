@@ -11,7 +11,7 @@ import type {
   BudgetUsage, Favorite, Tag,
   Cadence, Period, PeriodRange, Category, CategoryBudget, CategoryMergeRecord, CategoryMergeResult,
   MergePreview, Transaction, TransactionType, Transfer, PlannedTransaction,
-  RecurringTransaction,
+  RecurringTransaction, CategoryUsage,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
   TransactionAttachment, ExtractionConfig, ExtractionResult,
   Receipt, ReceiptDetail, ReceiptListResponse,
@@ -341,6 +341,11 @@ export const budgetsApi = {
       category lists. */
   moveCategory: (budgetId: number, categoryId: number, direction: 'up' | 'down'): Promise<Category> =>
     api.post<Category>(`/budgets/${budgetId}/categories/${categoryId}/move`, { direction }).then(res => res.data),
+  /** What a category is used by (delete sheet): the merge preview's same
+      five counts - the rows a delete uncategorizes - plus the planned
+      amounts the delete cascades away. */
+  categoryUsage: (budgetId: number, categoryId: number): Promise<CategoryUsage> =>
+    api.get<CategoryUsage>(`/budgets/${budgetId}/categories/${categoryId}/usage`).then(res => res.data),
   deleteCategory: (budgetId: number, categoryId: number) =>
     api.delete(`/budgets/${budgetId}/categories/${categoryId}`),
 
