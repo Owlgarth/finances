@@ -12,7 +12,8 @@ Full-stack web application with:
 - **Authentication**: JWT (JSON Web Tokens)
 - **Task Queue**: Celery with Redis broker (planned-transaction execution, recurring-rule
   materialization, receipt extraction, receipt reading) + a beat schedule (nightly recurring
-  materialization at 00:05 UTC; the receipt resume job every 15 minutes)
+  materialization at 00:05 UTC; the receipt resume job every 15 minutes; the daily
+  category-merge-record cleanup at 00:30 UTC)
 - **Object storage**: S3-compatible (private media bucket for receipt attachments and
   stored receipts - photos kept before they become transactions)
 - **Receipt parser** (optional): an external, pluggable service implementing `docs/parser-contract.md`
@@ -85,6 +86,9 @@ Workspace (top-level container)
 └── Budget                   (a plan with a cadence)
       ├── BudgetCurrency     (the budget's ordered currency set; first = default view)
       ├── Category           (persistent, budget-scoped)
+      │     └── CategoryMerge (one merge's transient undo record - kept 24 hours,
+      │                       then deleted by a daily beat; cascades away with its
+      │                       budget or target category; absent from the GDPR export)
       └── Period             (derived from cadence, or an explicit custom range)
             └── CategoryBudget (planned amount per category, per period)
 ```
@@ -99,6 +103,7 @@ Workspace (top-level container)
 | **Periods** | Derived from a budget's cadence (monthly / every-N-weeks) and materialized on demand - not a table of pre-created rows. Monthly windows run from the budget's month start day (1-28, default 1; weeks/custom budgets ignore the field). Custom-cadence budgets skip derivation: their periods are explicit, non-overlapping, user-defined ranges (admin-managed). |
 | **Transfers** | Replace the old currency-exchange records. Cross-currency transfers carry both amounts + an implied rate. |
 | **Category attribution** | Items carry category spending: each `TransactionItem` may carry a category, and a NULL item category inherits the transaction's (the effective category, resolved at read time), so category aggregates read items, not the transaction row. Explicit item categories must belong to the transaction category's budget. A system-managed `is_remainder` row absorbs `amount` minus the sum of user items, so every non-adjustment transaction's items sum to its amount (the coverage invariant); adjustments never carry coverage (no remainder row). The transaction's `amount` stays the stored truth for balances, which never read items; budget actuals and totals-by-category aggregate items by effective category, and the transaction list's category/budget filters match the transaction's own category or any item's explicit category. |
+| **Category merges & undo** | A merge re-points the source category's transactions, items, planned transactions, recurring rules and favorites to the target, sums planned amounts per (period, currency), and rewrites the `category` id CSV in every member's transactions/planned bookmarks (bookmark params hold no FK). Everything the merge changed is snapshotted in a `CategoryMerge` record, so `undo` recreates the source (new id, old name and archived flag; a name taken since refuses the whole undo), moves the recorded rows back, restores the bookmark rewrites and splits the summed plans - within a 24-hour window (`MERGE_UNDO_WINDOW`), past which a daily beat deletes the records. A delete instead removes the id from bookmark CSVs (an emptied key drops entirely) and lets the SET_NULL FKs uncategorize rows. The merge and delete previews report exactly the rows either operation then changes. |
 | **Original-amount facet** | A transaction may record what was actually paid in another currency (converted card payments); it must differ from the transaction's own currency, and the facet amount itself is informational and excluded from aggregates. When an original-currency account is selected, an auto-created linked adjustment records the movement on that account; the managed adjustment row is editable only via its source transaction. |
 | **Adjustments** | A transaction type that reconciles a balance to a target ("Set balance"); excluded from income/expense totals. A faceted payment auto-creates one (nullable `source_transaction` self-FK on Transaction); these rows are managed by their source and cannot be edited or deleted directly. |
 | **Attachments** | Receipt bytes live in a private S3 bucket; rows hold metadata; downloads stream through the authenticated API (short-lived signed URLs remain for the Django admin only). |
@@ -162,6 +167,7 @@ backend/
 ├── accounts/               # Money-holding accounts + computed balances
 ├── budgeting/              # Budget, BudgetCurrency, Period, CategoryBudget (+ services)
 ├── categories/             # Budget-scoped categories
+│   └── tasks.py            # Celery task: cleanup_category_merges (daily beat)
 ├── transactions/           # Transactions, items, attachments, extraction, receipts
 │   ├── tasks.py            # Celery tasks: extract_attachment, read_receipt,
 │                           #   resume_waiting_receipts (15-minute beat)
@@ -275,7 +281,9 @@ frontend/src/
 │   │                       #   BudgetCard (list-page card) + BudgetOutsideLines (the
 │   │                       #   under-ledger uncategorized/income lines),
 │   │                       #   BudgetSummaryCard + BudgetCategoryList (phone budget detail)
-│   ├── categories/         # CategoryPicker (category select grouped by budget)
+│   ├── categories/         # CategoryPicker (category select grouped by budget),
+│   │                       #   CategoryMergeSheet + CategoryDeleteSheet (the budget
+│   │                       #   page's merge and delete flows)
 │   ├── dashboard/          # Home widgets (Accounts, Budget, Upcoming, RecentActivity),
 │   │                       #   CustomizeHomeSheet (reorder + show/hide the Home sections),
 │   │                       #   SetupChecklist (first-run checklist card),
@@ -398,6 +406,7 @@ const { data } = useQuery({
 | `accounts_account` | Money-holding accounts |
 | `budgeting_budget` / `_period` / `_categorybudget` / `budget_currencies` | Budgets, periods (cadence-derived or custom), planned amounts, per-budget currency sets |
 | `categories_category` | Budget-scoped categories |
+| `category_merges` | Category-merge undo records (transient: one row per merge, deleted past the 24-hour undo window by a daily beat; absent from the GDPR export) |
 | `transactions_transaction` | Income / expense / adjustment records |
 | `transaction_items` | Line items: per-item category attribution (nullable category + system-managed remainder rows) |
 | `transaction_attachments` | Receipt file metadata + extraction state |
