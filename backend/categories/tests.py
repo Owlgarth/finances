@@ -19,6 +19,7 @@ from budgeting.models import CategoryBudget
 from budgeting.services import PeriodService
 from categories.factories import CategoryFactory, CategoryMergeFactory
 from categories.models import MERGE_UNDO_WINDOW, Category, CategoryMerge
+from categories.services import CategoryService
 from categories.tasks import cleanup_category_merges
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
@@ -884,6 +885,35 @@ class TestCategoryMergeUndoAPI(AuthMixin, APIClientMixin, TestCase):
             data = self._undo(merge_id)
         self.assertStatus(200)
 
+    def test_double_undo_of_the_same_record_second_returns_404(self):
+        """Two overlapping undos of one record collapse to 404 for the loser.
+
+        The record row is read under a lock, so a concurrent undo of the
+        same record waits; after the winner commits (source recreated,
+        record deleted), the loser's locked read re-evaluates to nothing
+        and takes the clean merge-not-found path - no half-applied second
+        undo (Task 7).
+        """
+        account = AccountFactory(workspace=self.workspace)
+        moved_txn = TransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        merge_id = data['merge_id']
+
+        data = self._undo(merge_id)
+        self.assertStatus(200)
+        restored_id = data['id']
+
+        data = self._undo(merge_id)
+        self.assertStatus(404)
+        self.assertEqual(data['code'], 'merge_not_found')
+
+        # The winner's undo stands untouched; the loser changed nothing.
+        moved_txn.refresh_from_db()
+        self.assertEqual(moved_txn.category_id, restored_id)
+        self.assertTrue(Category.objects.filter(id=restored_id, name='Groceries and Food').exists())
+        self.assertFalse(CategoryMerge.objects.exists())
+
     def test_undo_with_source_name_taken_returns_400_duplicate_name(self):
         data = self._merge(self.target.id, self.source.id)
         self.assertStatus(200)
@@ -895,6 +925,41 @@ class TestCategoryMergeUndoAPI(AuthMixin, APIClientMixin, TestCase):
         # Locale-independent: the detail is translated per request, so the code is the contract.
         self.assertEqual(data['code'], 'duplicate_name')
         self.assertTrue(CategoryMerge.objects.filter(id=merge_id).exists())
+
+    def test_undo_name_collision_past_the_check_savepoint_guard_returns_400(self):
+        """A collision slipping past the duplicate check still 400s, never 500s.
+
+        Two different records can carry one source_name (merge A->B, create
+        a new A, merge the new A into C), and overlapping undos of those
+        records serialize on different locks - the duplicate check cannot
+        see the other undo's uncommitted recreation. The unique constraint
+        is the real guard: the create runs under a savepoint and its
+        violation is converted to the same duplicate-name 400, with the
+        record and the moved rows untouched (Task 7). The check is patched
+        out to reach the create with the conflicting name already live -
+        the state the real race's winner produces under READ COMMITTED.
+        """
+        account = AccountFactory(workspace=self.workspace)
+        moved_txn = TransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        merge_id = data['merge_id']
+        CategoryFactory(budget=self.budget, name='groceries and food')  # the other undo's recreation, live
+
+        with mock.patch.object(CategoryService, '_check_ci_duplicate'):
+            data = self._undo(merge_id)
+
+        self.assertStatus(400)
+        # Locale-independent: the detail is translated per request, so the code is the contract.
+        self.assertEqual(data['code'], 'duplicate_name')
+
+        # The guard's savepoint rollback left no partial state: the record
+        # survives, the merged rows stay merged, and only the factory-made
+        # clash carries the name.
+        self.assertTrue(CategoryMerge.objects.filter(id=merge_id).exists())
+        moved_txn.refresh_from_db()
+        self.assertEqual(moved_txn.category_id, self.target.id)
+        self.assertEqual(Category.objects.filter(budget=self.budget, name__iexact='Groceries and Food').count(), 1)
 
     def test_undo_skips_rows_deleted_since_and_keeps_edits_except_category(self):
         account = AccountFactory(workspace=self.workspace)

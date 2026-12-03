@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+from django.db import IntegrityError
 from django.db import transaction as db_transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -48,18 +49,25 @@ _MOVED_ROW_TABLES = (
 
 class CategoryService:
     @staticmethod
+    def _duplicate_name_error(budget_id: int, name: str) -> CategoryDuplicateNameError:
+        """Build the budget-naming clash error, shared by every raise path.
+
+        The pre-write duplicate check and the undo recreation's savepoint
+        guard must produce the same error, so the budget-name lookup and
+        the gettext wrap live here; only a clash pays the extra query.
+        """
+        budget_name = Budget.objects.filter(pk=budget_id).values_list('name', flat=True).first()
+        return CategoryDuplicateNameError(
+            _('A category named “%(name)s” already exists in %(budget)s.') % {'name': name, 'budget': budget_name}
+        )
+
+    @staticmethod
     def _check_ci_duplicate(budget_id: int, name: str, exclude_id: int | None = None) -> None:
         queryset = Category.objects.filter(budget_id=budget_id, name__iexact=name)
         if exclude_id is not None:
             queryset = queryset.exclude(id=exclude_id)
         if queryset.exists():
-            # Only a clash needs the budget name, so the extra query stays inside this
-            # branch. Both callers have already proved the budget is the caller's
-            # (BudgetService.get on create, the category's own budget on rename).
-            budget_name = Budget.objects.filter(pk=budget_id).values_list('name', flat=True).first()
-            raise CategoryDuplicateNameError(
-                _('A category named “%(name)s” already exists in %(budget)s.') % {'name': name, 'budget': budget_name}
-            )
+            raise CategoryService._duplicate_name_error(budget_id, name)
 
     @staticmethod
     def get(category_id: int, workspace_id: int) -> Category:
@@ -347,11 +355,24 @@ class CategoryService:
         the summed plans back to their original amounts, and deletes the
         record. Rows deleted since the merge are skipped (existence-filtered
         id lists); rows edited since keep their edits except the category
-        (category-only updates). One atomic transaction; the target row is
-        locked (merge precedent).
+        (category-only updates). One atomic transaction; the record row is
+        locked first, then the target row (merge precedent) - a concurrent
+        undo of the same record collapses to the merge-not-found 404, and
+        a name that slips past the duplicate check (a concurrent undo of a
+        different record recreating the same name) surfaces as the
+        duplicate-name 400 via a savepoint guard on the recreation.
         """
+        # Serialize concurrent undos of the same record: the locked read makes
+        # a second undo of the same record wait, and after the winner commits
+        # (source recreated, record deleted) the filter re-evaluates to
+        # nothing - the clean merge-not-found 404, never a half-applied
+        # second undo racing past the checks below. The window and
+        # duplicate-name checks run on the locked state.
         record = (
-            CategoryMergeRecord.objects.for_workspace(workspace_id).filter(id=merge_id, budget_id=budget_id).first()
+            CategoryMergeRecord.objects.select_for_update()
+            .for_workspace(workspace_id)
+            .filter(id=merge_id, budget_id=budget_id)
+            .first()
         )
         if not record:
             raise CategoryMergeNotFoundError()
@@ -366,15 +387,28 @@ class CategoryService:
         if not target:
             raise CategoryMergeNotFoundError()
 
-        source = Category.objects.create(
-            budget_id=budget_id,
-            workspace_id=workspace_id,
-            name=record.source_name,
-            is_archived=record.source_archived,
-            display_order=CategoryService._next_display_order(budget_id),
-            created_by=user,
-            updated_by=user,
-        )
+        # The duplicate check above cannot see a concurrent undo of a
+        # DIFFERENT record whose source_name recreates the same name
+        # (different record, its own lock), so the unique constraint is the
+        # real guard for that race: the create runs under a savepoint and a
+        # constraint violation surfaces as the same duplicate-name 400,
+        # never an unhandled IntegrityError 500. The savepoint rollback
+        # removes the failed insert, and nothing else has been written yet,
+        # so a refused undo still leaves the recorded state untouched
+        # (idempotency savepoint precedent).
+        try:
+            with db_transaction.atomic():
+                source = Category.objects.create(
+                    budget_id=budget_id,
+                    workspace_id=workspace_id,
+                    name=record.source_name,
+                    is_archived=record.source_archived,
+                    display_order=CategoryService._next_display_order(budget_id),
+                    created_by=user,
+                    updated_by=user,
+                )
+        except IntegrityError:
+            raise CategoryService._duplicate_name_error(budget_id, record.source_name)
 
         for key, model in _MOVED_ROW_TABLES:
             ids = (record.moved_ids or {}).get(key) or []
