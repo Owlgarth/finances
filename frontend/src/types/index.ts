@@ -118,6 +118,64 @@ export interface CategoryBudget {
   amount: string;
 }
 
+/** One (period, currency) plan row a category merge would sum or move.
+ *  Amounts are wire money strings, like every amount the budgeting API
+ *  sends. */
+export interface MergePreviewPlanLine {
+  period_name: string;
+  currency_code: string;
+  source_amount: string;
+  target_amount: string;
+  total_amount: string;
+}
+
+/** What merging one category into another would change (the merge sheet's
+ *  preview): the counts are exactly the rows the merge re-points. */
+export interface MergePreview {
+  transactions_count: number;
+  items_count: number;
+  pending_planned_count: number;
+  done_planned_count: number;
+  recurring_count: number;
+  plan_lines: MergePreviewPlanLine[];
+}
+
+/** The merge response: the surviving target's fields plus the undo
+ *  record's id - undoable for 24 hours after the merge. */
+export interface CategoryMergeResult extends Category {
+  merge_id: number;
+}
+
+/** One undoable merge into a category (the kept category's undo menu
+ *  entry); newest first from the listing endpoint. */
+export interface CategoryMergeRecord {
+  id: number;
+  source_name: string;
+  merged_at: string;
+  undoable_until: string;
+}
+
+/** One (period, currency) planned amount of the category (delete sheet).
+ *  Amounts are wire money strings, like every amount the budgeting API
+ *  sends. */
+export interface CategoryUsagePlan {
+  period_name: string;
+  currency_code: string;
+  amount: string;
+}
+
+/** What a category is used by (the delete sheet): the merge preview's
+ *  same five counts (a delete uncategorizes exactly those rows) plus the
+ *  planned amounts the delete cascades away. */
+export interface CategoryUsage {
+  transactions_count: number;
+  items_count: number;
+  pending_planned_count: number;
+  done_planned_count: number;
+  recurring_count: number;
+  plans: CategoryUsagePlan[];
+}
+
 export type TransactionType = 'income' | 'expense' | 'adjustment';
 
 /** A workspace-shared transaction tag. color holds a palette KEY from the

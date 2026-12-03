@@ -45,9 +45,17 @@ export interface BudgetCategoryCardRow {
 }
 
 export interface BudgetCategoryGroup {
-  key: 'attention' | 'onTrack'
+  key: 'attention' | 'onTrack' | 'archived'
   rows: BudgetCategoryCardRow[]
 }
+
+/** Group heading keys as a literal map so the typed t() resolves each
+ *  one statically (a wide string key would not compile). */
+const GROUP_HEADING_KEYS = {
+  attention: 'detail.groupNeedsAttention',
+  onTrack: 'detail.groupOnTrack',
+  archived: 'detail.groupArchived',
+} as const
 
 /** The list's last row (writers only, absent during batch plan editing):
  *  a category name plus an optional plan for the viewed period. All state
@@ -184,7 +192,7 @@ export default function BudgetCategoryList({
         group.rows.length === 0 ? null : (
           <div key={group.key}>
             <div className="text-[10px] font-mono uppercase tracking-wider text-text-muted px-1 mb-1.5">
-              {t(group.key === 'attention' ? 'detail.groupNeedsAttention' : 'detail.groupOnTrack')}
+              {t(GROUP_HEADING_KEYS[group.key])}
             </div>
             <div className="space-y-2">
               {group.rows.map((row) => {
@@ -255,8 +263,9 @@ export default function BudgetCategoryList({
                         truncation it is the member that shrinks when the
                         fixed-width figures and controls fill the row. */}
                     <div className="flex items-start justify-between gap-2 mb-2">
-                      <span className="text-xs font-medium text-text min-w-0 truncate">{category.name}</span>
+                      <span className={`text-xs font-medium ${category.is_archived ? 'text-text-muted' : 'text-text'} min-w-0 truncate`}>{category.name}</span>
                       <span className="flex items-center gap-1 shrink-0">
+                        {category.is_archived && <ArchivedBadge />}
                         {draft !== undefined ? (
                           /* Batch planned input while this row holds a draft;
                              the spent figure stays visible above it for
@@ -308,7 +317,7 @@ export default function BudgetCategoryList({
                             {rowErrors[cellKey] && <span className="text-negative text-xs mt-0.5 text-right">{rowErrors[cellKey]}</span>}
                           </span>
                         ) : (
-                          <span className="font-mono text-xs font-medium tabular-nums text-text whitespace-nowrap">
+                          <span className={`font-mono text-xs font-medium tabular-nums ${category.is_archived ? 'text-text-muted' : 'text-text'} whitespace-nowrap`}>
                             {formatAmount(actual)}{' '}
                             <span className="text-[10px] text-text-muted">
                               {t('detail.ofAmount', { amount: formatAmount(planned) })}
@@ -325,20 +334,30 @@ export default function BudgetCategoryList({
                         {menuTrigger(category)}
                       </span>
                     </div>
-                    {/* Bar and status row: the shared bar owns the tick and
-                        the pace word; the status word and the figure are
-                        the card's, both in the status color. */}
-                    <BudgetBar
-                      spent={actual}
-                      planned={planned}
-                      fillClass={fillClassOf(status)}
-                      elapsed={paceElapsed}
-                      statusWord={statusWord}
-                      statusWordClass={statusColor}
-                      trailing={t('detail.amountLeft', { amount: formatAmount(remaining) })}
-                      trailingClass={statusColor}
-                      className="mb-1.5"
-                    />
+                    {category.is_archived ? (
+                      /* Muted archived card: the remaining figure stands in
+                          for the bar - no fill, no status word, no pace
+                          tick; the badge above carries the state, and the
+                          page sends no over-by warning for these rows. */
+                      <p className="font-mono text-xs text-text-muted mb-1.5">
+                        {t('detail.amountLeft', { amount: formatAmount(remaining) })}
+                      </p>
+                    ) : (
+                      /* Bar and status row: the shared bar owns the tick and
+                          the pace word; the status word and the figure are
+                          the card's, both in the status color. */
+                      <BudgetBar
+                        spent={actual}
+                        planned={planned}
+                        fillClass={fillClassOf(status)}
+                        elapsed={paceElapsed}
+                        statusWord={statusWord}
+                        statusWordClass={statusColor}
+                        trailing={t('detail.amountLeft', { amount: formatAmount(remaining) })}
+                        trailingClass={statusColor}
+                        className="mb-1.5"
+                      />
+                    )}
                     {scheduledLine && (
                       /* Scheduled line under the bar (outside it): one
                           link to the planned list for this category and

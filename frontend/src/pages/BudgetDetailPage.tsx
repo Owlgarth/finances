@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
+import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { budgetsApi, reportsApi, transactionsApi } from '../api/client'
-import type { Category, Period, PeriodRange } from '../types'
+import { budgetsApi, reportsApi } from '../api/client'
+import type { Category, CategoryMergeRecord, CategoryMergeResult, Period, PeriodRange } from '../types'
 import type { Bookmark as BookmarkModel } from '../types'
 import { useBookmarks } from '../hooks/useBookmarks'
 import { useIsTouch } from '../hooks/useBreakpoint'
@@ -33,6 +33,8 @@ import UndoToast from '../components/common/UndoToast'
 import EmptyState from '../components/common/EmptyState'
 import PeriodFormModal from '../components/modals/budgets/PeriodFormModal'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
+import CategoryMergeSheet from '../components/categories/CategoryMergeSheet'
+import CategoryDeleteSheet from '../components/categories/CategoryDeleteSheet'
 import BudgetBar from '../components/budgets/BudgetBar'
 import BudgetCategoryList from '../components/budgets/BudgetCategoryList'
 import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
@@ -154,6 +156,13 @@ const provenanceActionClass = (danger = false): string =>
 function isAboveZero(amount: string): boolean {
   const diff = subtractAmounts(amount, '0')
   return !diff.startsWith('-') && diff !== '0.00'
+}
+
+/** Exact non-zero test on a money string: subtractAmounts against zero,
+ *  false only at exact '0.00' - any sign counts. Decides whether an
+ *  archived category still holds money in the viewed period. */
+function isNonZero(amount: string): boolean {
+  return subtractAmounts(amount, '0') !== '0.00'
 }
 
 /** Status of a budget category row: over = spent more than planned, near =
@@ -360,8 +369,10 @@ export default function BudgetDetailPage() {
   // visible trigger per row - no hover, no pre-selection): rename (one
   // field, the stored name selected on open), merge (the row's category is
   // the SOURCE that goes away; the dialog picks the target that keeps the
-  // history), archive with Undo, and delete (offered on archived rows only,
-  // archive-first; the confirm states the live transaction count). One
+  // history), archive with Undo, and delete (on every row's menu, archive
+  // staying the suggested first action ahead of it; the delete sheet shows
+  // what happens to the category's rows and plans before the destructive
+  // button enables, and can hand them to the merge sheet instead). One
   // shared invalidation set: a category state change ripples into the
   // ledger, every category picker, transaction and planned rows and
   // reports.
@@ -464,45 +475,88 @@ export default function BudgetDetailPage() {
     if (el) setTimeout(() => { el.focus(); el.select() }, 0)
   }, [])
 
-  // Merge flow: the target resets on every open.
+  // Merge flow: the row's category whose menu opened the sheet - the
+  // SOURCE that goes away. The sheet itself picks the target that keeps
+  // the history; null = closed (the sheet mounts per use, so its target
+  // selection and preview re-seed on every open).
   const [merging, setMerging] = useState<Category | null>(null)
-  const [mergeTargetId, setMergeTargetId] = useState<number | null>(null)
-  const mergeCategory = useMutation({
-    mutationFn: ({ targetId, sourceId }: { targetId: number; sourceId: number }) =>
-      budgetsApi.mergeCategory(budgetId, targetId, sourceId),
-    onSuccess: () => {
+
+  // Undo of a category merge (the notice's Undo button and the kept
+  // category's menu entry both land here): the source category is
+  // recreated with its rows and plans, and the undo record is consumed.
+  // An expired record fails with the server's own translated sentence.
+  const undoCategoryMerge = useMutation({
+    mutationFn: (mergeId: number) => budgetsApi.undoCategoryMerge(budgetId, mergeId),
+    onSuccess: (restored) => {
       invalidateCategories()
-      toast.success(t('detail.merged'))
-      setMerging(null)
-      setMergeTargetId(null)
+      // The consumed record must leave the kept category's menu listing.
+      queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId] })
+      toast.success(t('detail.mergeUndone', { name: restored.name }))
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeFailed'))),
+    onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeUndoFailed'))),
   })
 
-  // Delete flow: the confirm states the live transaction count so "become
-  // uncategorized" is an informed decision.
+  // The sheet's success seam: the shared category invalidations, the undo
+  // notice (10 seconds - a merge re-points far more rows than the archive
+  // toast's 5, so the reversal stays reachable longer), and closing the
+  // sheet. The undo record's id comes from the merge response; the kept
+  // category's menu carries the same undo from the listings below.
+  const handleMergeCompleted = (result: CategoryMergeResult, source: Category) => {
+    invalidateCategories()
+    queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId] })
+    const toastId = `category-merged-${result.id}`
+    toast.success(
+      <UndoToast
+        message={t('detail.mergedInto', { source: source.name, target: result.name })}
+        onUndo={() => {
+          toast.dismiss(toastId)
+          undoCategoryMerge.mutate(result.merge_id)
+        }}
+      />,
+      { duration: 10000, id: toastId },
+    )
+    setMerging(null)
+  }
+
+  // Undoable merges into each category, one small cached listing per
+  // category (the kept category's "Undo merge" menu entry). Entries come
+  // back empty for every category that was not a recent merge target, and
+  // the shared prefix invalidation above refetches them after a merge or
+  // an undo. Writers only: the undo is a write, so other roles never
+  // fetch the listings.
+  const mergeListings = useQueries({
+    queries: categories.map((c) => ({
+      queryKey: ['category-merges', budgetId, c.id],
+      queryFn: () => budgetsApi.listCategoryMerges(budgetId, c.id),
+      enabled: canWrite,
+    })),
+  })
+  const mergesByCategoryId = new Map<number, CategoryMergeRecord[]>()
+  categories.forEach((c, i) => {
+    const entries = mergeListings[i]?.data
+    if (entries && entries.length > 0) mergesByCategoryId.set(c.id, entries)
+  })
+
+  // The kept category's undo entries, one per undoable merge into it, in
+  // the listing's own newest-first order.
+  const undoMergeActions = (categoryId: number): ActionSheetAction[] =>
+    (mergesByCategoryId.get(categoryId) ?? []).map((record) => ({
+      label: t('detail.rowUndoMerge', { name: record.source_name }),
+      icon: Undo2,
+      onSelect: () => undoCategoryMerge.mutate(record.id),
+    }))
+
+  // Delete flow: the row's category whose menu opened the sheet; null =
+  // closed (the sheet mounts per use, so its usage query re-seeds on every
+  // open). The sheet owns the delete call and its failure toast; the page
+  // owns the aftermath - the shared category invalidations, the success
+  // toast, and closing the sheet.
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null)
-  const { data: deleteCountData } = useQuery({
-    // Nested under the transactions family prefix so the shared
-    // ['transactions'] invalidation refetches it with everything else.
-    queryKey: ['transactions', 'count', deletingCategory?.id],
-    queryFn: () => transactionsApi.getAll({ category_id: [deletingCategory!.id], page: 1, page_size: 1 }),
-    enabled: !!deletingCategory,
-    staleTime: 30_000,
-  })
-  const deleteCount = deleteCountData?.total
-  const deleteCategory = useMutation({
-    mutationFn: (id: number) => budgetsApi.deleteCategory(budgetId, id),
-    onSuccess: () => {
-      invalidateCategories()
-      toast.success(t('detail.catDeleted'))
-      setDeletingCategory(null)
-    },
-    onError: (error) => {
-      toast.error(getApiErrorMessage(error, t('detail.catDeleteFailed')))
-      setDeletingCategory(null)
-    },
-  })
+  const handleDeleteCompleted = () => {
+    invalidateCategories()
+    toast.success(t('detail.catDeleted'))
+    setDeletingCategory(null)
+  }
 
   // Reorder an active category one slot among the active rows: the server
   // swaps with the nearest unarchived neighbor, so archived rows never
@@ -556,16 +610,23 @@ export default function BudgetDetailPage() {
       {
         label: t('detail.rowMergeInto'),
         icon: Merge,
-        onSelect: () => { setMergeTargetId(null); setMerging(category) },
+        onSelect: () => setMerging(category),
       },
+      ...undoMergeActions(category.id),
       {
         label: category.is_archived ? t('detail.rowRestore') : t('detail.rowArchive'),
         icon: Archive,
         onSelect: () => archiveCategory.mutate({ id: category.id, archived: !category.is_archived }),
       },
-      ...(category.is_archived
-        ? [{ label: t('detail.rowDelete'), icon: Trash2, destructive: true, onSelect: () => setDeletingCategory(category) }]
-        : []),
+      // Delete sits last on every row's menu - active rows too (archiving
+      // stays the suggested first action ahead of it). The menu shape does
+      // not shift with the row's position, matching the move entries above.
+      {
+        label: t('detail.rowDelete'),
+        icon: Trash2,
+        destructive: true,
+        onSelect: () => setDeletingCategory(category),
+      },
     ]
   }
 
@@ -898,12 +959,24 @@ export default function BudgetDetailPage() {
     addCategory.mutate()
   }
 
-  // Rows: one per active category, with planned/actual/remaining plus the
-  // scheduled figures for the currency currently shown (total, unpaid
-  // part, item count, earliest pending item and latest paid date - the
-  // phone cards' scheduled line reads the last three). Sits above the
-  // switch handlers and the edit-plan derivation, both of which read it.
-  const rows = activeCategories
+  // An archived category joins the ledger rows when the viewed period
+  // still holds its money: the summary item for the viewed currency
+  // carries a non-zero figure in any column (plan, spending or
+  // scheduled). With nothing there it stays hidden - the collapsed
+  // archived group below the ledger keeps listing every archived
+  // category regardless.
+  const archivedRowVisible = (c: Category): boolean => {
+    const item = items.find((i) => i.category_id === c.id && i.currency_code === activeCurrency)
+    return item != null && (isNonZero(item.planned) || isNonZero(item.actual) || isNonZero(item.scheduled))
+  }
+
+  // Rows: one per active category, plus every archived one the predicate
+  // above admits, with planned/actual/remaining plus the scheduled
+  // figures for the currency currently shown (total, unpaid part, item
+  // count, earliest pending item and latest paid date - the phone cards'
+  // scheduled line reads the last three). Sits above the switch handlers
+  // and the edit-plan derivation, both of which read it.
+  const rows = [...activeCategories, ...archivedCategories.filter(archivedRowVisible)]
     .map((c) => {
       const item = items.find((i) => i.category_id === c.id && i.currency_code === activeCurrency)
       return {
@@ -928,18 +1001,28 @@ export default function BudgetDetailPage() {
   // id, not by row position. Plain derivation, not a memo - rows is a
   // fresh array every render, so a memo dep on it would trip the
   // dependencies-change-every-render lint for nothing.
+  // Archived-with-money rows trail in BOTH orders: they are not part of
+  // the period's plan - they surface only because money from before the
+  // archive still sits in it - and they render muted without attention
+  // chips, so interleaving them among over/near rows would muddle both
+  // the plan's shape and the muted read (the phone list mirrors this
+  // with its trailing archived group).
+  const archivedLast = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    a.category.is_archived === b.category.is_archived ? 0 : a.category.is_archived ? 1 : -1
   const orderedRows =
     rowOrder === 'attention'
       ? rows
           .map((row) => ({ row, attention: attentionOf(row.planned, row.actual) }))
           .sort((a, b) => {
+            const archived = archivedLast(a.row, b.row)
+            if (archived !== 0) return archived
             const ra = ATTENTION_RANK[a.attention.status]
             const rb = ATTENTION_RANK[b.attention.status]
             if (ra !== rb) return ra - rb
             return ra === ATTENTION_RANK.ok ? 0 : b.attention.pct - a.attention.pct
           })
           .map((entry) => entry.row)
-      : rows
+      : [...rows].sort(archivedLast)
 
   // Rows whose draft differs from the loaded planned value (normalized
   // compare; an invalid draft counts as changed). Order follows rows, so
@@ -989,9 +1072,17 @@ export default function BudgetDetailPage() {
   // Entry is an event handler (the header button), never an effect: the
   // drafts snapshot the planned values as loaded at click time. Rows added
   // mid-session have no draft and stay read-only until the next entry -
-  // the inputs render only for keys present in the map.
+  // the inputs render only for keys present in the map. Archived rows
+  // never get one: their figures are read-only here (restoring is the way
+  // back into the plan), so seeding them would only dead-key the map.
   const enterEditMode = () => {
-    setPlanDrafts(Object.fromEntries(rows.map(({ category, planned }) => [planKey(category.id, activeCurrency), planned])))
+    setPlanDrafts(
+      Object.fromEntries(
+        rows
+          .filter(({ category }) => !category.is_archived)
+          .map(({ category, planned }) => [planKey(category.id, activeCurrency), planned]),
+      ),
+    )
     setRowErrors({})
     setEditOpen(true)
   }
@@ -1347,8 +1438,11 @@ export default function BudgetDetailPage() {
   )
 
   // Exact column totals for the currency shown, summed straight off the
-  // rows the table renders - NOT summary.totals, whose API values include
-  // archived categories' money this table hides. BigInt cents, never float.
+  // rows the table renders. The rows carry every category whose summary
+  // item holds money in the period - archived ones included - the same
+  // set summary.totals sums, so these figures equal the currency chip's
+  // values for every period and currency by construction. BigInt cents,
+  // never float.
   const totalPlanned = sumAmounts(rows.map((r) => r.planned))
   const totalActual = sumAmounts(rows.map((r) => r.actual))
   const totalRemaining = sumAmounts(rows.map((r) => r.remaining))
@@ -1412,7 +1506,15 @@ export default function BudgetDetailPage() {
     // line, since an overspent category with nothing scheduled must
     // not claim "Over by" its whole deficit).
     const scheduledOverDiff = subtractAmounts(row.scheduled_pending, row.remaining)
-    const scheduledOverBy = isAboveZero(row.scheduled_pending) && !scheduledOverDiff.startsWith('-') && scheduledOverDiff !== '0.00' ? scheduledOverDiff : null
+    // Archived cards never warn: the over-by claim is an attention status,
+    // and the muted card carries figures only.
+    const scheduledOverBy =
+      !row.category.is_archived &&
+      isAboveZero(row.scheduled_pending) &&
+      !scheduledOverDiff.startsWith('-') &&
+      scheduledOverDiff !== '0.00'
+        ? scheduledOverDiff
+        : null
     return {
       ...row,
       status,
@@ -1434,17 +1536,23 @@ export default function BudgetDetailPage() {
   })
   // Needs attention first: over-budget rows, then near-limit, percent
   // descending inside each; On track keeps natural category order - the
-  // worst rows surface without scrolling.
+  // worst rows surface without scrolling. Archived-with-money cards trail
+  // as their own muted group - never an attention member, no bar, no
+  // status word: they hold money from before the archive, not a plan.
   const byPctDesc = (a: (typeof phoneCards)[number], b: (typeof phoneCards)[number]) => b.pct - a.pct
   const phoneGroups = [
     {
       key: 'attention' as const,
       rows: [
-        ...phoneCards.filter((r) => r.status === 'over').sort(byPctDesc),
-        ...phoneCards.filter((r) => r.status === 'near').sort(byPctDesc),
+        ...phoneCards.filter((r) => !r.category.is_archived && r.status === 'over').sort(byPctDesc),
+        ...phoneCards.filter((r) => !r.category.is_archived && r.status === 'near').sort(byPctDesc),
       ],
     },
-    { key: 'onTrack' as const, rows: phoneCards.filter((r) => r.status === 'onTrack') },
+    {
+      key: 'onTrack' as const,
+      rows: phoneCards.filter((r) => !r.category.is_archived && r.status === 'onTrack'),
+    },
+    { key: 'archived' as const, rows: phoneCards.filter((r) => r.category.is_archived) },
   ]
 
   // Resolved in the body, not inside the JSX: the literal-string lint only
@@ -1731,6 +1839,11 @@ export default function BudgetDetailPage() {
                 const cellKey = `${category.id}:${activeCurrency}`
                 const draft = planDrafts[cellKey]
                 const attention = attentionOf(planned, actual)
+                // Archived rows render muted with the badge instead of the
+                // attention chips: they hold money from before the archive,
+                // not a plan to track - no status chips, no over-by
+                // warning. The figures and the menu (with Restore) stay.
+                const archivedRow = category.is_archived
                 // "Scheduled to pay exceeds remaining" is a status claim, so
                 // it compares in exact cents: a float compare can flip a row
                 // at exact equality. The claim also needs pending money above
@@ -1753,7 +1866,7 @@ export default function BudgetDetailPage() {
                         so it can never be ellipsized away. The cell's
                         overflow-hidden clip is why the trigger's menu opens
                         in floating mode (the panel would be cut off). */}
-                    <td className="px-4 py-2 text-text whitespace-nowrap sticky left-0 z-10 max-w-[16rem] overflow-hidden bg-surface">
+                    <td className={`px-4 py-2 ${archivedRow ? 'text-text-muted' : 'text-text'} whitespace-nowrap sticky left-0 z-10 max-w-[16rem] overflow-hidden bg-surface`}>
                       <span className="flex items-center gap-2">
                         <Link
                           to={`/transactions?category=${category.id}${activityPeriodSearch}`}
@@ -1762,16 +1875,17 @@ export default function BudgetDetailPage() {
                           <span className="truncate">{category.name}</span>
                           <ChevronRight size={12} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-text-muted" />
                         </Link>
-                        {attention.status === 'over' && (
+                        {archivedRow && <ArchivedBadge />}
+                        {!archivedRow && attention.status === 'over' && (
                           <span className={statusOverChipClass}>{t('detail.statusOver')}</span>
                         )}
-                        {attention.status === 'near' && (
+                        {!archivedRow && attention.status === 'near' && (
                           <span className={statusNearChipClass}>{t('detail.statusNearLimit')}</span>
                         )}
                         {canWrite && rowMenuControls(category, true)}
                       </span>
                     </td>
-                    <td className="px-4 py-2 text-right font-mono text-planned">
+                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-planned'}`}>
                       {draft !== undefined ? (
                         <span className="inline-flex flex-col items-end">
                           {/* text (not number): comma-decimal typing must reach JS as text;
@@ -1835,8 +1949,8 @@ export default function BudgetDetailPage() {
                         the cell's title repeats its sentence for pointer
                         and screen-reader users alike. */}
                     <td
-                      className="px-4 py-2 text-right font-mono text-text"
-                      title={scheduledOverLabel}
+                      className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-text'}`}
+                      title={archivedRow ? undefined : scheduledOverLabel}
                     >
                       {isAboveZero(scheduled) ? (
                         <Link
@@ -1849,14 +1963,14 @@ export default function BudgetDetailPage() {
                               {t('detail.toPay', { amount: formatAmount(scheduled_pending) })}
                             </span>
                           )}
-                          {scheduledOverLabel && <span className={statusNearChipClass}>{scheduledOverLabel}</span>}
+                          {!archivedRow && scheduledOverLabel && <span className={statusNearChipClass}>{scheduledOverLabel}</span>}
                         </Link>
                       ) : (
                         formatAmount(scheduled)
                       )}
                     </td>
-                    <td className="px-4 py-2 text-right font-mono text-actual">{formatAmount(actual)}</td>
-                    <td className={`px-4 py-2 text-right font-mono ${(parseAmountNumber(remaining) ?? 0) < 0 ? 'text-negative' : 'text-remaining'}`}>
+                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-actual'}`}>{formatAmount(actual)}</td>
+                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : (parseAmountNumber(remaining) ?? 0) < 0 ? 'text-negative' : 'text-remaining'}`}>
                       {formatAmount(remaining)}
                     </td>
                   </tr>
@@ -2144,58 +2258,36 @@ export default function BudgetDetailPage() {
         </Modal>
       )}
 
-      {/* Merge dialog (the row menu's Merge into): the row's category is the
-          SOURCE that goes away; this picks the target that keeps the
-          history. Targets are the budget's other ACTIVE categories -
-          archived ones stay out of the choice. */}
+      {/* Merge sheet (the row menu's Merge into): the row's category is the
+          SOURCE that goes away; the sheet picks the target that keeps the
+          history, previews what moves, and confirms the merge. Targets are
+          the budget's other ACTIVE categories - archived ones stay out of
+          the choice. Nested overlays render after the page content so DOM
+          order stacks them above it. */}
       {merging && (
-        <Modal open onClose={() => setMerging(null)} size="sm" className="p-6" title={t('detail.mergeTitle', { name: merging.name })}>
-          <p className="text-xs text-text-muted -mt-3 mb-4">
-            {t('detail.mergeBody', { name: merging.name })}
-          </p>
-          <div className="mb-4">
-            <label className={labelClass}>{t('detail.mergeTargetLabel')}</label>
-            <Select
-              value={mergeTargetId}
-              onChange={setMergeTargetId}
-              options={activeCategories
-                .filter((c) => c.id !== merging.id)
-                .map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
-              placeholder={t('detail.selectCategoryPlaceholder')}
-              aria-label={t('detail.mergeTargetAria')}
-              className="w-full"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setMerging(null)} className={secondaryButtonClass}>
-              {t('detail.cancel')}
-            </button>
-            <button
-              type="button"
-              onClick={() => { if (mergeTargetId != null) mergeCategory.mutate({ targetId: mergeTargetId, sourceId: merging.id }) }}
-              disabled={mergeTargetId == null || mergeCategory.isPending}
-              className={primaryButtonClass}
-            >
-              {mergeCategory.isPending ? t('detail.merging') : t('detail.merge')}
-            </button>
-          </div>
-        </Modal>
+        <CategoryMergeSheet
+          budgetId={budgetId}
+          source={merging}
+          targets={activeCategories.filter((c) => c.id !== merging.id)}
+          onMerged={handleMergeCompleted}
+          onClose={() => setMerging(null)}
+        />
       )}
 
-      {/* Delete confirm (the archived rows' menu): names the live
-          transaction count so "become uncategorized" is an informed
-          decision. Destructive confirm with nothing to correct - closes on
-          both outcomes. */}
-      <ConfirmDialog
-        isOpen={!!deletingCategory}
-        title={t('detail.deleteCatTitle')}
-        message={deleteCount == null
-          ? t('detail.deleteCatCounting', { name: deletingCategory?.name })
-          : t('detail.deleteCatMessage', { name: deletingCategory?.name, count: deleteCount })}
-        onConfirm={() => deletingCategory && deleteCategory.mutate(deletingCategory.id)}
-        onCancel={() => setDeletingCategory(null)}
-        isPending={deleteCategory.isPending}
-      />
+      {/* Delete sheet (any row menu's Delete): shows what the delete does
+          to the category's rows and plans before the destructive button
+          enables; "Move them to..." swaps this sheet for the merge sheet
+          with the same category as the source. Nested overlays render
+          after the page content so DOM order stacks them above it. */}
+      {deletingCategory && (
+        <CategoryDeleteSheet
+          budgetId={budgetId}
+          category={deletingCategory}
+          onMoveThemTo={() => { setDeletingCategory(null); setMerging(deletingCategory) }}
+          onDeleted={handleDeleteCompleted}
+          onClose={() => setDeletingCategory(null)}
+        />
+      )}
 
       {/* Touch overflow sheet for a category row's menu - the fine-pointer
           menu lives in each row's OverflowMenu trigger. */}

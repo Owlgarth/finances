@@ -345,6 +345,13 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'transactions.tasks.resume_waiting_receipts',
         'schedule': crontab(minute='*/15'),
     },
+    # Daily sweep of the category-merge undo records (D51): rows past the
+    # 24-hour undo window are deleted. 00:30 keeps it off the 00:05
+    # recurring-materialization slot.
+    'cleanup-category-merges': {
+        'task': 'categories.tasks.cleanup_category_merges',
+        'schedule': crontab(hour=0, minute=30),
+    },
 }
 
 # Receipt parser service (optional). When PARSER_URL is empty, extraction is
