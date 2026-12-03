@@ -63,6 +63,7 @@ Two role groups drive enforcement:
 | View budgets, periods, summaries | ✓ | ✓ | ✓ | ✓ |
 | Create / edit / archive budget | ✓ | ✓ | ✗ | ✗ |
 | Create / edit / delete period (custom cadence) | ✓ | ✓ | ✗ | ✗ |
+| Copy / clear / apply forward a period's plan | ✓ | ✓ | ✗ | ✗ |
 
 ### Category & Planned-Amount Management (`WRITE_ROLES`)
 
