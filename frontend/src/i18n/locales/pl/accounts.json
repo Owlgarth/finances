@@ -13,14 +13,47 @@
     "edit": "Edytuj",
     "archive": "Archiwizuj",
     "unarchive": "Cofnij archiwizację",
+    "remove": "Usuń…",
     "delete": "Usuń"
+  },
+  "card": {
+    "kindAndCurrency": "{{kind}}, {{code}}",
+    "defaultChip": "Domyślne"
   },
   "recentTransfers": {
     "viewAll": "Zobacz wszystkie przelewy"
   },
+  "reorder": {
+    "start": "Zmień kolejność",
+    "done": "Gotowe",
+    "moveUpAria": "Przenieś „{{name}}” w górę",
+    "moveDownAria": "Przenieś „{{name}}” w dół"
+  },
   "confirmDelete": {
     "title": "Usuń konto",
     "message": "Usunąć „{{name}}”? Tej operacji nie można cofnąć."
+  },
+  "removeSheet": {
+    "title": "Usuń {{name}}",
+    "noRecords": "Na tym koncie nie ma jeszcze transakcji, przelewów, zaplanowanych pozycji ani reguł cyklicznych.",
+    "countTransactions_one": "{{count}} transakcja",
+    "countTransactions_few": "{{count}} transakcje",
+    "countTransactions_many": "{{count}} transakcji",
+    "countTransactions_other": "{{count}} transakcji",
+    "countTransfers_one": "{{count}} przelew",
+    "countTransfers_few": "{{count}} przelewy",
+    "countTransfers_many": "{{count}} przelewów",
+    "countTransfers_other": "{{count}} przelewów",
+    "countPlanned_one": "{{count}} zaplanowana pozycja",
+    "countPlanned_few": "{{count}} zaplanowane pozycje",
+    "countPlanned_many": "{{count}} zaplanowanych pozycji",
+    "countPlanned_other": "{{count}} zaplanowanych pozycji",
+    "countRecurring_one": "{{count}} reguła cykliczna",
+    "countRecurring_few": "{{count}} reguły cykliczne",
+    "countRecurring_many": "{{count}} reguł cyklicznych",
+    "countRecurring_other": "{{count}} reguł cyklicznych",
+    "leftOutOfTotals": "{{amount}} nie zostanie wliczone do sum",
+    "defaultMoved": "„{{name}}” jest teraz domyślne dla {{code}}"
   },
   "toast": {
     "archiveFailed": "Nie udało się zarchiwizować konta",
@@ -28,6 +61,7 @@
     "deleteFailed": "Nie udało się usunąć konta",
     "updated": "Konto zaktualizowane",
     "created": "Konto utworzone",
+    "reorderFailed": "Nie udało się zapisać nowej kolejności",
     "saveFailed": "Nie udało się zapisać konta"
   },
   "modal": {

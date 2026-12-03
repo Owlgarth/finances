@@ -13,14 +13,47 @@
     "edit": "Редагувати",
     "archive": "Архівувати",
     "unarchive": "Розархівувати",
+    "remove": "Вилучити…",
     "delete": "Видалити"
+  },
+  "card": {
+    "kindAndCurrency": "{{kind}}, {{code}}",
+    "defaultChip": "Типовий"
   },
   "recentTransfers": {
     "viewAll": "Переглянути всі перекази"
   },
+  "reorder": {
+    "start": "Змінити порядок",
+    "done": "Готово",
+    "moveUpAria": "Перемістити «{{name}}» вгору",
+    "moveDownAria": "Перемістити «{{name}}» вниз"
+  },
   "confirmDelete": {
     "title": "Видалити рахунок",
     "message": "Видалити «{{name}}»? Цю дію неможливо скасувати."
+  },
+  "removeSheet": {
+    "title": "Вилучити {{name}}",
+    "noRecords": "На цьому рахунку ще немає транзакцій, переказів, запланованих позицій чи правил повторення.",
+    "countTransactions_one": "{{count}} транзакція",
+    "countTransactions_few": "{{count}} транзакції",
+    "countTransactions_many": "{{count}} транзакцій",
+    "countTransactions_other": "{{count}} транзакцій",
+    "countTransfers_one": "{{count}} переказ",
+    "countTransfers_few": "{{count}} перекази",
+    "countTransfers_many": "{{count}} переказів",
+    "countTransfers_other": "{{count}} переказів",
+    "countPlanned_one": "{{count}} запланована позиція",
+    "countPlanned_few": "{{count}} заплановані позиції",
+    "countPlanned_many": "{{count}} запланованих позицій",
+    "countPlanned_other": "{{count}} запланованих позицій",
+    "countRecurring_one": "{{count}} правило повторення",
+    "countRecurring_few": "{{count}} правила повторення",
+    "countRecurring_many": "{{count}} правил повторення",
+    "countRecurring_other": "{{count}} правил повторення",
+    "leftOutOfTotals": "{{amount}} не буде враховано у підсумках",
+    "defaultMoved": "«{{name}}» тепер типовий для {{code}}"
   },
   "toast": {
     "archiveFailed": "Не вдалося архівувати рахунок",
@@ -28,6 +61,7 @@
     "deleteFailed": "Не вдалося видалити рахунок",
     "updated": "Рахунок оновлено",
     "created": "Рахунок створено",
+    "reorderFailed": "Не вдалося зберегти новий порядок",
     "saveFailed": "Не вдалося зберегти рахунок"
   },
   "modal": {

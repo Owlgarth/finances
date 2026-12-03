@@ -1,23 +1,48 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { Plus, ArrowLeftRight, ChevronRight } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import toast from 'react-hot-toast'
+import { Plus, ArrowLeftRight, ChevronDown, ChevronRight, ChevronUp, MoreHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountsApi, reportsApi, transfersApi } from '../api/client'
+import type { Account } from '../types'
 import { useEnabledCurrencies, useMultiCurrency } from '../hooks/useDomain'
 import { usePermissions } from '../hooks/usePermissions'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import { formatAmount } from '../utils/format'
+import { getApiErrorMessage } from '../utils/errors'
 import ArchivedBadge from '../components/common/ArchivedBadge'
 import AccountFormModal from '../components/accounts/AccountFormModal'
+import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
 import { ACCOUNT_KINDS } from '../components/accounts/accountKinds'
 import PageHeader from '../components/layout/PageHeader'
 import WorkspaceSettingsPanel from '../components/layout/WorkspaceSettingsPanel'
 import { primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
+// Reorder-row chevrons: adjacent icon buttons with real padded hit areas -
+// the shared hit-area utility's expanded areas would overlap the neighbor.
+// Coarse pointers grow them to the 44px floor and the negative vertical
+// margin keeps the row height unchanged. Keep in sync with the identical
+// chevronButtonClass in pages/BookmarksPage.tsx (the second copy of this
+// recipe; promote to a shared module at the third).
+const chevronButtonClass =
+  'flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 ' +
+  'text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+
+// Icon action inside the card's Link: the handler preventDefaults and
+// stops propagation so the click never triggers the card's navigation.
+// Real padded hit area (the shared hit-area utility would let the enlarged
+// area overlap the card edge); coarse floors with a negative vertical
+// margin keep the card header height unchanged.
+const cardActionButtonClass =
+  'flex items-center justify-center p-1.5 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-3 ' +
+  'text-text-muted hover:text-text transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+
 export default function AccountsPage() {
   const { t } = useTranslation('accounts')
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { canManageAccounts, canWrite, canManageCurrencies } = usePermissions()
   const multiCurrency = useMultiCurrency()
   const { data: currencies = [] } = useEnabledCurrencies()
@@ -27,6 +52,13 @@ export default function AccountsPage() {
   // Workspace settings opened from the account form's currency bridge; the
   // panel instance renders LAST so it stacks above the still-open form.
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Reorder mode: a local draft of the active rows that the chevrons
+  // mutate; Done submits the whole id list in one request, Cancel (or any
+  // exit) discards the draft untouched.
+  const [reordering, setReordering] = useState(false)
+  const [orderDraft, setOrderDraft] = useState<Account[]>([])
+  // The card whose remove sheet is open (mount-per-use).
+  const [removeTarget, setRemoveTarget] = useState<Account | null>(null)
 
   const { data: accounts = [], isLoading } = useQuery({
     queryKey: ['accounts', showArchived],
@@ -42,18 +74,30 @@ export default function AccountsPage() {
   })
 
   const balanceByAccount = new Map((balances?.accounts ?? []).map((r) => [r.account_id, r.balance]))
-  // Card grid and the per-currency totals in enabled-currency creation
-  // order (the workspace's primary first), stable within a currency
-  // (Array.prototype.sort is stable in modern JS engines); unknown codes
-  // sort last.
+  // Cards stay in the API's (display_order, name) order - the user's own
+  // ordering, which reorder mode rewrites. Only the per-currency totals
+  // re-sort into enabled-currency creation order (the workspace's primary
+  // first); unknown codes sort last.
   const rank = new Map(currencies.map((c, i) => [c.code, i]))
-  const sortedAccounts = [...accounts].sort(
-    (a, b) => (rank.get(a.currency_code) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.currency_code) ?? Number.MAX_SAFE_INTEGER),
-  )
   const currencyTotals = Object.entries(balances?.totals ?? {}).sort(
     (a, b) =>
       (rank.get(a[0]) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b[0]) ?? Number.MAX_SAFE_INTEGER),
   )
+  const activeAccounts = accounts.filter((a) => !a.is_archived)
+
+  const reorderMutation = useMutation({
+    mutationFn: (ids: number[]) => accountsApi.reorder(ids),
+    onSuccess: () => {
+      // The sidebar, Home and every account picker read the same
+      // ['accounts'] entries - the invalidation refetch is the whole
+      // wiring. The reordered grid returning IS the feedback, so no
+      // success toast; the API's message covers the mismatch failure.
+      queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      setReordering(false)
+      setOrderDraft([])
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error, t('toast.reorderFailed'))),
+  })
 
   const openNew = () => { setFormOpen(true) }
 
@@ -61,25 +105,66 @@ export default function AccountsPage() {
   // (the transfers list owns the panel surface at 1024+).
   const handleTransfer = () => navigate('/new?type=transfer')
 
+  const enterReorder = () => {
+    setOrderDraft(activeAccounts)
+    setReordering(true)
+  }
+
+  const exitReorder = () => {
+    setReordering(false)
+    setOrderDraft([])
+  }
+
+  const moveDraftRow = (index: number, direction: 'up' | 'down') => {
+    setOrderDraft((rows) => {
+      const target = direction === 'up' ? index - 1 : index + 1
+      if (target < 0 || target >= rows.length) return rows
+      const next = [...rows]
+      ;[next[index], next[target]] = [next[target], next[index]]
+      return next
+    })
+  }
+
   return (
     <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader
         title={t('title')}
         actions={
-          <>
-            {/* Hidden on phones (the FAB owns creation there); every wider
-                tier navigates to the /new page with type=transfer. */}
-            {canWrite && (
-              <button type="button" onClick={handleTransfer} className={`${secondaryButtonClass} max-sm:hidden`}>
-                <ArrowLeftRight size={13} className="inline mr-1" /> {t('actions.transfer')}
+          reordering ? (
+            <>
+              <button type="button" onClick={exitReorder} className={secondaryButtonClass}>
+                {t('formActions.cancel')}
               </button>
-            )}
-            {canManageAccounts && (
-              <button onClick={openNew} className={primaryButtonClass}>
-                <Plus size={13} className="inline mr-1" /> {t('actions.newAccount')}
+              <button
+                type="button"
+                onClick={() => reorderMutation.mutate(orderDraft.map((a) => a.id))}
+                disabled={reorderMutation.isPending}
+                className={primaryButtonClass}
+              >
+                {t('reorder.done')}
               </button>
-            )}
-          </>
+            </>
+          ) : (
+            <>
+              {/* Hidden on phones (the FAB owns creation there); every wider
+                  tier navigates to the /new page with type=transfer. */}
+              {canWrite && (
+                <button type="button" onClick={handleTransfer} className={`${secondaryButtonClass} max-sm:hidden`}>
+                  <ArrowLeftRight size={13} className="inline mr-1" /> {t('actions.transfer')}
+                </button>
+              )}
+              {canManageAccounts && (
+                <button onClick={openNew} className={primaryButtonClass}>
+                  <Plus size={13} className="inline mr-1" /> {t('actions.newAccount')}
+                </button>
+              )}
+              {canManageAccounts && activeAccounts.length > 1 && (
+                <button type="button" onClick={enterReorder} className={secondaryButtonClass}>
+                  {t('reorder.start')}
+                </button>
+              )}
+            </>
+          )
         }
         showAccountActions
       />
@@ -127,37 +212,118 @@ export default function AccountsPage() {
               ))}
             </div>
           )}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {sortedAccounts.map((account) => {
-              const Icon = ACCOUNT_KINDS[account.type].icon
-              const balance = balanceByAccount.get(account.id) ?? account.opening_balance
-              return (
-                <Link
-                  key={account.id}
-                  to={`/accounts/${account.id}`}
-                  className="block border border-border rounded-sm bg-surface p-4 transition-colors cursor-pointer hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
+          {reordering ? (
+            /* Reorder rows: not links - the chevrons own the row, and
+                Done saves the draft's id order in one request. */
+            <div className="border border-border rounded-sm bg-surface divide-y divide-border">
+              {orderDraft.map((account, index) => {
+                const Icon = ACCOUNT_KINDS[account.type].icon
+                return (
+                  <div key={account.id} className="flex items-center gap-3 px-4 py-3 text-sm">
                     {recordGlyph(account) ?? <Icon size={16} className="text-text-muted shrink-0" />}
-                    <span className="text-sm font-medium text-text truncate">{account.name}</span>
-                    {account.is_archived && (
-                      <ArchivedBadge />
-                    )}
-                    {/* Muted text mark, never color alone: the balance below
-                        stays out of the per-currency totals. */}
-                    {account.exclude_from_totals && (
-                      <span className="text-[11px] text-text-muted shrink-0">{t('leftOut')}</span>
-                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-text truncate">{account.name}</div>
+                      <div className="text-xs text-text-muted truncate">
+                        {t('card.kindAndCurrency', { kind: t(ACCOUNT_KINDS[account.type].labelKey), code: account.currency_code })}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => moveDraftRow(index, 'up')}
+                        disabled={index === 0}
+                        title={t('reorder.moveUpAria', { name: account.name })}
+                        aria-label={t('reorder.moveUpAria', { name: account.name })}
+                        className={chevronButtonClass}
+                      >
+                        <ChevronUp size={14} strokeWidth={1.5} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveDraftRow(index, 'down')}
+                        disabled={index === orderDraft.length - 1}
+                        title={t('reorder.moveDownAria', { name: account.name })}
+                        aria-label={t('reorder.moveDownAria', { name: account.name })}
+                        className={chevronButtonClass}
+                      >
+                        <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
-                  {/* Currency renders as the amount SUFFIX in multi-currency
-                      workspaces only - the Sidebar/Dashboard idiom. */}
-                  <div className="mt-3 font-mono text-xl text-text whitespace-nowrap">
-                    {formatAmount(balance)} {multiCurrency ? account.currency_code : ''}
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {accounts.map((account) => {
+                const Icon = ACCOUNT_KINDS[account.type].icon
+                const balance = balanceByAccount.get(account.id) ?? account.opening_balance
+                return (
+                  <Link
+                    key={account.id}
+                    to={`/accounts/${account.id}`}
+                    className="block border border-border rounded-sm bg-surface p-4 transition-colors cursor-pointer hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {recordGlyph(account) ?? <Icon size={16} className="text-text-muted shrink-0" />}
+                      <span className="text-sm font-medium text-text truncate">{account.name}</span>
+                      {account.is_archived && (
+                        <ArchivedBadge />
+                      )}
+                      {/* Marks the account a new transaction in this
+                          currency preselects - the budget card's main-chip
+                          register: small bordered mono mark, never color
+                          alone. */}
+                      {account.is_default_for_currency && (
+                        <span className="text-[9px] font-mono uppercase tracking-wider text-primary border border-primary/40 rounded-sm px-1.5 py-0.5 shrink-0">
+                          {t('card.defaultChip')}
+                        </span>
+                      )}
+                      {/* Muted text mark, never color alone: the balance below
+                          stays out of the per-currency totals. */}
+                      {account.exclude_from_totals && (
+                        <span className="text-[11px] text-text-muted shrink-0">{t('leftOut')}</span>
+                      )}
+                      <div className="ml-auto flex items-center shrink-0">
+                        {/* The remove entry lives on active cards only -
+                            an archived account's View / Unarchive / Delete
+                            sit on its own page. A button, never a nested
+                            Link; preventDefault + stopPropagation keep the
+                            click off the card's navigation. */}
+                        {!account.is_archived && canManageAccounts && (
+                          <button
+                            type="button"
+                            aria-label={t('accountPage.actions.more')}
+                            className={cardActionButtonClass}
+                            onClick={(e) => {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              setRemoveTarget(account)
+                            }}
+                          >
+                            <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+                          </button>
+                        )}
+                        {/* Tap cue on phones only (CSS-gated; the whole
+                            card is the tap target). */}
+                        <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="text-text-muted shrink-0 hidden max-sm:block" />
+                      </div>
+                    </div>
+                    {/* The kind in words beside the currency code, one
+                        muted line under the name row. */}
+                    <div className="mt-1.5 text-xs text-text-muted truncate">
+                      {t('card.kindAndCurrency', { kind: t(ACCOUNT_KINDS[account.type].labelKey), code: account.currency_code })}
+                    </div>
+                    {/* Currency renders as the amount SUFFIX in multi-currency
+                        workspaces only - the Sidebar/Dashboard idiom. */}
+                    <div className="mt-3 font-mono text-xl text-text whitespace-nowrap">
+                      {formatAmount(balance)} {multiCurrency ? account.currency_code : ''}
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          )}
         </>
       )}
 
@@ -188,6 +354,11 @@ export default function AccountsPage() {
         onManageCurrencies={canManageCurrencies ? () => setSettingsOpen(true) : undefined}
       />
       <WorkspaceSettingsPanel isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {/* Remove - the same sheet the account page uses. Mount-per-use:
+          rendered only while a card is latched. */}
+      {removeTarget && (
+        <AccountRemoveSheet account={removeTarget} onClose={() => setRemoveTarget(null)} />
+      )}
     </div>
   )
 }

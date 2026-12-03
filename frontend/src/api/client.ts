@@ -7,7 +7,7 @@ import type {
   TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
-  ImportResult, LegacyImportResult, Account, AccountBalance, AccountType, CatalogCurrency, Bookmark, Budget,
+  ImportResult, LegacyImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
   Cadence, Period, PeriodRange, Category, CategoryBudget, CategoryMergeRecord, CategoryMergeResult,
   MergePreview, Transaction, TransactionType, Transfer, PlannedTransaction,
@@ -224,10 +224,22 @@ export const accountsApi = {
   update: (id: number, data: { name?: string; type?: AccountType; opening_balance?: string; display_order?: number; is_default_for_currency?: boolean; icon?: string | null; color?: string | null; note?: string | null; exclude_from_totals?: boolean }): Promise<Account> =>
     api.put<Account>(`/accounts/${id}`, data).then(res => res.data),
   delete: (id: number) => api.delete(`/accounts/${id}`),
-  setArchive: (id: number, isArchived: boolean): Promise<Account> =>
-    api.patch<Account>(`/accounts/${id}/archive`, { is_archived: isArchived }).then(res => res.data),
+  /** Archive response carries the default handover: the account that
+      received the currency's default flag as a result of the operation,
+      null when nothing was handed over. */
+  setArchive: (id: number, isArchived: boolean): Promise<AccountArchiveResponse> =>
+    api.patch<AccountArchiveResponse>(`/accounts/${id}/archive`, { is_archived: isArchived }).then(res => res.data),
   balance: (id: number): Promise<AccountBalance> =>
     api.get<AccountBalance>(`/accounts/${id}/balance`).then(res => res.data),
+  /** Remove preview: one record count per family, the computed balance and
+      can_delete - the remove sheet's facts. */
+  usage: (id: number): Promise<AccountUsage> =>
+    api.get<AccountUsage>(`/accounts/${id}/usage`).then(res => res.data),
+  /** Rewrite display_order over the active accounts: `accountIds` must be
+      exactly the workspace's active set (any other list answers 400
+      account_order_mismatch). Returns the rows in the submitted order. */
+  reorder: (accountIds: number[]): Promise<Account[]> =>
+    api.patch<Account[]>('/accounts/order', { account_ids: accountIds }).then(res => res.data),
 };
 
 // ============= Budgets & Periods API =============

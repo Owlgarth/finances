@@ -28,6 +28,29 @@ export interface AccountBalance {
   balance: string;
 }
 
+/** What removing an account would touch (GET /accounts/{id}/usage): one
+    count per record family, the computed balance, and can_delete - true
+    iff every count is zero. The balance is not part of can_delete: an
+    account holding money is archived, not undeletable. */
+export interface AccountUsage {
+  account_id: number;
+  transaction_count: number;
+  transfer_in_count: number;
+  transfer_out_count: number;
+  planned_count: number;
+  recurring_count: number;
+  currency_code: string;
+  balance: string;
+  can_delete: boolean;
+}
+
+/** Archive/unarchive response: the account plus the default-handover
+    result - the account that received the currency's default flag as a
+    consequence of this operation, null when nothing was handed over. */
+export interface AccountArchiveResponse extends Account {
+  new_default_account_id: number | null;
+}
+
 export interface CatalogCurrency {
   id: number;
   code: string;

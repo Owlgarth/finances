@@ -1,13 +1,15 @@
 {
   "uk": [
     "budgets.detail.mergePlanLine",
-    "budgets.detail.deletePlanLine"
+    "budgets.detail.deletePlanLine",
+    "accounts.card.kindAndCurrency"
   ],
   "pl": [
     "transactions.autoBadge",
     "settings.workspaceSettings.defaults.plannedStatus",
     "bookmarks.icons.film",
     "budgets.detail.mergePlanLine",
-    "budgets.detail.deletePlanLine"
+    "budgets.detail.deletePlanLine",
+    "accounts.card.kindAndCurrency"
   ]
 }
