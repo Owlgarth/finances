@@ -1791,6 +1791,14 @@ export default function BudgetDetailPage() {
                                 void savePlan()
                               } else if (e.key === 'Escape') {
                                 e.preventDefault()
+                                // Consume the key: a dirty draft opens the
+                                // discard ConfirmDialog within this same
+                                // keypress, and its fresh document-level
+                                // Escape listener (useOverlay) would
+                                // otherwise see this still-dispatching
+                                // keystroke and close the dialog before it
+                                // ever paints.
+                                e.stopPropagation()
                                 cancelEdit()
                               }
                             }}

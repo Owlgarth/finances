@@ -280,6 +280,14 @@ export default function BudgetCategoryList({
                                   onSavePlan()
                                 } else if (e.key === 'Escape') {
                                   e.preventDefault()
+                                  // Consume the key: a dirty draft opens the
+                                  // discard ConfirmDialog within this same
+                                  // keypress (BottomSheet's useOverlay on
+                                  // mobile), and its fresh document-level
+                                  // Escape listener would otherwise see this
+                                  // still-dispatching keystroke and close the
+                                  // dialog before it ever paints.
+                                  e.stopPropagation()
                                   onCancelEdit()
                                 }
                               }}
