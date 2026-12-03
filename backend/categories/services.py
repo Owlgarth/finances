@@ -5,6 +5,7 @@ from django.db.models import Max
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from bookmarks.models import Bookmark
 from budgeting.models import Budget, CategoryBudget
 from budgeting.services import BudgetService
 from categories.exceptions import (
@@ -15,7 +16,8 @@ from categories.exceptions import (
 from categories.models import Category
 from categories.schemas import CategoryArchive, CategoryCreate, CategoryMerge, CategoryUpdate
 from common.exceptions import ValidationError
-from planned_transactions.models import PlannedTransaction
+from favorites.models import TransactionFavorite
+from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from transactions.models import Transaction, TransactionItem
 
 
@@ -130,14 +132,68 @@ class CategoryService:
         return category
 
     @staticmethod
+    def _rewrite_bookmark_category_params(workspace_id: int, source_id: int, target_id: int | None) -> list[int]:
+        """Rewrite the category id CSV in every filter bookmark of the workspace.
+
+        Bookmark params hold the transactions/planned pages' URL query params
+        verbatim, and their 'category' key is a CSV of category ids - JSON
+        has no FK, so merges and deletes clean those ids up here explicitly.
+        A merge passes target_id: every source id becomes the target id,
+        collapsing to one entry when the CSV held both. A delete passes
+        None: the id is removed, and a key left empty drops from params
+        entirely (the _export_bookmark_params house rule - an empty CSV
+        would narrow the restored page filter to nothing). Tokens that do
+        not parse as ids ride along untouched, and rows whose params end up
+        unchanged are not saved. Every member's bookmarks are in scope:
+        bookmarks are personal, the category is shared (D50).
+
+        Returns the ids of the bookmarks whose params changed (the
+        merge-history record's bookmark seam).
+        """
+        touched = []
+        for bookmark in Bookmark.objects.for_workspace(workspace_id).filter(kind__in=('transactions', 'planned')):
+            raw_csv = bookmark.params.get('category')
+            if not raw_csv:
+                continue
+            rewritten = []
+            changed = False
+            target_seen = False
+            for token in str(raw_csv).split(','):
+                try:
+                    value = int(token.strip())
+                except ValueError:
+                    rewritten.append(token)
+                    continue
+                if value == source_id:
+                    changed = True
+                    if target_id is None:
+                        continue
+                    value = target_id
+                if target_id is not None and value == target_id:
+                    if target_seen:
+                        continue
+                    target_seen = True
+                rewritten.append(value)
+            if not changed:
+                continue
+            if rewritten:
+                bookmark.params['category'] = ','.join(str(entry) for entry in rewritten)
+            else:
+                bookmark.params.pop('category', None)
+            bookmark.save(update_fields=['params', 'updated_at'])
+            touched.append(bookmark.id)
+        return touched
+
+    @staticmethod
     @db_transaction.atomic
     def merge(user, workspace_id: int, budget_id: int, category_id: int, data: CategoryMerge) -> Category:
         """Merge another category of the same budget into this one.
 
-        Transactions, planned transactions, transaction items, and planned
-        amounts move to the target category; planned amounts for the same
-        period and currency are summed. The source category is deleted
-        afterwards.
+        Transactions, planned transactions, recurring rules, transaction
+        items, favorites, and planned amounts move to the target category;
+        planned amounts for the same period and currency are summed.
+        Bookmarks that filter on the category get their id CSV rewritten.
+        The source category is deleted afterwards.
         """
         target = CategoryService.get(category_id, workspace_id)
         if target.budget_id != budget_id:
@@ -160,7 +216,14 @@ class CategoryService:
 
         Transaction.objects.filter(category=source).update(category=target)
         PlannedTransaction.objects.filter(category=source).update(category=target)
+        RecurringTransaction.objects.filter(category=source).update(category=target)
         TransactionItem.objects.filter(category=source).update(category=target)
+        TransactionFavorite.objects.filter(category=source).update(category=target)
+
+        # Bookmarks carry no FK: their category id CSVs are rewritten row by
+        # row in Python. The returned bookmark ids are the merge-history
+        # record's bookmark seam (consumed by the merge-history task).
+        CategoryService._rewrite_bookmark_category_params(workspace_id, source.id, target.id)
 
         target_amounts = {(cb.period_id, cb.currency_id): cb for cb in CategoryBudget.objects.filter(category=target)}
         for cb in CategoryBudget.objects.filter(category=source):
@@ -234,7 +297,11 @@ class CategoryService:
         """Delete a category. Transaction FKs are SET_NULL, so this uncategorizes records.
 
         Item FKs are SET_NULL too - a deleted item category falls back to
-        inheriting the transaction's category (NULL = inherit).
+        inheriting the transaction's category (NULL = inherit). Recurring
+        rules and favorites also SET_NULL and survive uncategorized.
+
+        Bookmark params hold the category as an id CSV rather than an FK, so
+        the id is removed there explicitly; a key left empty drops entirely.
 
         B5: the budget-deletion prompt flow (delete-or-uncategorize transactions)
         arrives when transactions live on accounts.
@@ -242,4 +309,5 @@ class CategoryService:
         category = CategoryService.get(category_id, workspace_id)
         if category.budget_id != budget_id:
             raise CategoryNotFoundError()
+        CategoryService._rewrite_bookmark_category_params(workspace_id, category.id, None)
         category.delete()

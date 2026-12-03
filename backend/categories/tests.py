@@ -9,16 +9,23 @@ from django.core.management import call_command
 from django.test import TestCase
 
 from accounts.factories import AccountFactory
+from bookmarks.factories import BookmarkFactory
 from budgeting.factories import BudgetFactory
 from budgeting.models import CategoryBudget
 from budgeting.services import PeriodService
 from categories.factories import CategoryFactory
 from categories.models import Category
+from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.services import CurrencyCatalogService
-from planned_transactions.factories import PlannedTransactionFactory
+from favorites.factories import TransactionFavoriteFactory
+from favorites.models import TransactionFavorite
+from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
+from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from reports.services import ReportService
 from transactions.factories import TransactionFactory, TransactionItemFactory
+from transactions.models import Transaction, TransactionItem
+from workspaces.factories import WorkspaceMemberFactory
 
 
 class TestCategoriesAPI(AuthMixin, APIClientMixin, TestCase):
@@ -402,6 +409,144 @@ class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertIsNone(inherited_item.category_id)
         self.assertFalse(Category.objects.filter(id=self.source.id).exists())
 
+    def test_merge_moves_recurring_rules(self):
+        """Recurring rules pointing at the source re-point at the target (D50)."""
+        elsewhere = CategoryFactory(budget=self.budget, name='Transport')
+        account = AccountFactory(workspace=self.workspace)
+        moved_rule = RecurringTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        kept_rule = RecurringTransactionFactory(account=account, workspace=self.workspace, category=elsewhere)
+
+        self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+
+        moved_rule.refresh_from_db()
+        kept_rule.refresh_from_db()
+        self.assertEqual(moved_rule.category_id, self.target.id)
+        self.assertEqual(kept_rule.category_id, elsewhere.id)
+        self.assertFalse(Category.objects.filter(id=self.source.id).exists())
+
+    def test_merge_rewrites_bookmark_category_params(self):
+        """Filter bookmarks follow the merge: the source id becomes the target id.
+
+        Bookmark params carry no FK, so the rewrite is explicit: a shared CSV
+        keeps its other ids and its other keys, a CSV holding both sides
+        collapses to one target entry, every member's bookmarks are rewritten
+        (the category is shared even though bookmarks are personal), and a
+        budget bookmark (params is {}) is untouched.
+        """
+        elsewhere = CategoryFactory(budget=self.budget, name='Transport')
+        other_member = UserFactory(full_name='Other Member')
+        WorkspaceMemberFactory(workspace=self.workspace, user=other_member, role='member')
+        shared_csv = BookmarkFactory(
+            kind='transactions',
+            budget=None,
+            currency_code=None,
+            workspace=self.workspace,
+            user=self.user,
+            params={'category': f'{self.source.id},{elsewhere.id}', 'account': '5'},
+        )
+        both_sides = BookmarkFactory(
+            kind='planned',
+            budget=None,
+            currency_code=None,
+            workspace=self.workspace,
+            user=self.user,
+            params={'category': f'{self.target.id},{self.source.id}'},
+        )
+        other_members = BookmarkFactory(
+            kind='transactions',
+            budget=None,
+            currency_code=None,
+            workspace=self.workspace,
+            user=other_member,
+            params={'category': str(self.source.id)},
+        )
+        budget_link = BookmarkFactory(budget=self.budget)
+
+        self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+
+        shared_csv.refresh_from_db()
+        self.assertEqual(shared_csv.params['category'], f'{self.target.id},{elsewhere.id}')
+        self.assertEqual(shared_csv.params['account'], '5')
+        both_sides.refresh_from_db()
+        self.assertEqual(both_sides.params['category'], str(self.target.id))
+        other_members.refresh_from_db()
+        self.assertEqual(other_members.params['category'], str(self.target.id))
+        budget_link.refresh_from_db()
+        self.assertEqual(budget_link.params, {})
+
+    def test_merge_leaves_no_reference_to_the_source_anywhere(self):
+        """D50 done line: after a merge no row anywhere refers to the source.
+
+        One row per category-referencing table (transactions, items, planned
+        transactions, recurring rules, category budgets, favorites, bookmark
+        params), all pointing at the source pre-merge, plus kept rows on the
+        target and on an unrelated category, which must not lose their
+        category.
+        """
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        currency = CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN')
+        period = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
+        CategoryBudget.objects.create(
+            period=period,
+            workspace_id=self.workspace.id,
+            category=self.source,
+            currency=currency,
+            amount='40.00',
+            created_by=self.user,
+        )
+        elsewhere = CategoryFactory(budget=self.budget, name='Transport')
+        account = AccountFactory(workspace=self.workspace)
+        moved_txn = TransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        moved_item = TransactionItemFactory(transaction=moved_txn, category=self.source, line_total=Decimal('40.00'))
+        moved_planned = PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        moved_rule = RecurringTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        moved_favorite = TransactionFavoriteFactory(workspace=self.workspace, user=self.user, category=self.source)
+        bookmark = BookmarkFactory(
+            kind='transactions',
+            budget=None,
+            currency_code=None,
+            workspace=self.workspace,
+            user=self.user,
+            params={'category': str(self.source.id)},
+        )
+        kept_txn = TransactionFactory(account=account, workspace=self.workspace, category=self.target)
+        kept_elsewhere_txn = TransactionFactory(account=account, workspace=self.workspace, category=elsewhere)
+
+        self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+
+        # Query-side census: no row of any category-referencing table still
+        # points at the deleted source.
+        self.assertFalse(Category.objects.filter(id=self.source.id).exists())
+        for model in (
+            Transaction,
+            TransactionItem,
+            PlannedTransaction,
+            RecurringTransaction,
+            CategoryBudget,
+            TransactionFavorite,
+        ):
+            self.assertFalse(model.objects.filter(category_id=self.source.id).exists())
+        # And nothing that had a category lost it.
+        moved_txn.refresh_from_db()
+        moved_item.refresh_from_db()
+        moved_planned.refresh_from_db()
+        moved_rule.refresh_from_db()
+        moved_favorite.refresh_from_db()
+        bookmark.refresh_from_db()
+        kept_txn.refresh_from_db()
+        kept_elsewhere_txn.refresh_from_db()
+        self.assertEqual(moved_txn.category_id, self.target.id)
+        self.assertEqual(moved_item.category_id, self.target.id)
+        self.assertEqual(moved_planned.category_id, self.target.id)
+        self.assertEqual(moved_rule.category_id, self.target.id)
+        self.assertEqual(moved_favorite.category_id, self.target.id)
+        self.assertEqual(bookmark.params, {'category': str(self.target.id)})
+        self.assertEqual(kept_txn.category_id, self.target.id)
+        self.assertEqual(kept_elsewhere_txn.category_id, elsewhere.id)
+
     def test_merge_sums_planned_amounts_and_moves_unconflicted_ones(self):
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
         currency = CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN')
@@ -499,6 +644,52 @@ class TestCategoryDeleteItemInheritance(AuthMixin, APIClientMixin, TestCase):
         food_rows = [row for row in summary['items'] if row['category_id'] == self.food.id]
         self.assertEqual(len(food_rows), 1)
         self.assertEqual(food_rows[0]['actual'], Decimal('100.00'))
+
+
+class TestCategoryDeleteBookmarkParams(AuthMixin, APIClientMixin, TestCase):
+    """Deleting a category rewrites the filter bookmarks that pointed at it.
+
+    Bookmark params hold the category as an id CSV rather than an FK, so
+    delete cleans it up explicitly: a shared CSV keeps its other ids and
+    keys, and a key left empty drops from params entirely (an empty CSV
+    would narrow the restored page filter to nothing).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace)
+        self.category = CategoryFactory(budget=self.budget, name='Food')
+
+    def _filter_bookmark(self, params):
+        return BookmarkFactory(
+            kind='transactions',
+            budget=None,
+            currency_code=None,
+            workspace=self.workspace,
+            user=self.user,
+            params=params,
+        )
+
+    def test_delete_removes_id_from_shared_csv(self):
+        elsewhere = CategoryFactory(budget=self.budget, name='Transport')
+        bookmark = self._filter_bookmark({'category': f'{self.category.id},{elsewhere.id}', 'account': '5'})
+
+        self.delete(f'/api/budgets/{self.budget.id}/categories/{self.category.id}', **self.auth_headers())
+        self.assertStatus(204)
+
+        bookmark.refresh_from_db()
+        self.assertEqual(bookmark.params['category'], str(elsewhere.id))
+        self.assertEqual(bookmark.params['account'], '5')
+
+    def test_delete_drops_empty_category_key_entirely(self):
+        bookmark = self._filter_bookmark({'category': str(self.category.id)})
+
+        self.delete(f'/api/budgets/{self.budget.id}/categories/{self.category.id}', **self.auth_headers())
+        self.assertStatus(204)
+
+        bookmark.refresh_from_db()
+        self.assertNotIn('category', bookmark.params)
+        self.assertEqual(bookmark.params, {})
 
 
 class TestWorkspaceCategoriesAPI(AuthMixin, APIClientMixin, TestCase):
