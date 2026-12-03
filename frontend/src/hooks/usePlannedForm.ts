@@ -4,14 +4,15 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../api/client'
 import type { PlannedTransaction } from '../types'
-import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency, useWorkspaceCategories } from './useDomain'
+import { useAccounts, useBudgets, useEnabledCurrencies, useWorkspaceCategories } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
-import { balanceSecondary } from '../utils/accountBalance'
-import { NO_ACCOUNT, resolveAccountId } from '../utils/accountSelect'
+import { resolveAccountId } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
 import { currencyLabel } from '../utils/currencies'
+import { useAccountOptions } from '../components/accounts/accountOptions'
+import type { SelectOption } from '../components/common/Select'
 
 /** Field-keyed validation errors. Display-only: they never gate submit -
  *  submit() runs the same checks and sends nothing while one stands. Key
@@ -41,9 +42,11 @@ export type PlannedStoredValues = Pick<PlannedTransaction, 'account_id' | 'accou
 /** How a planned item's account, currency and category choices are
  *  labelled - one source for the create form and the record's editors. */
 export interface PlannedFieldOptions {
-  /** The no-account sentinel first, then every active account - preceded by
-   *  the stored account when no active account has its id. */
-  accountOptions: PlannedFieldOption<number>[]
+  /** The shared account option list (kind icon, plain name, balance
+   *  secondary, the currency's default account first, the no-account
+   *  sentinel last) - preceded by the stored account when no active
+   *  account has its id. */
+  accountOptions: SelectOption<number>[]
   /** Every enabled currency. */
   currencyOptions: PlannedFieldOption<string>[]
   /** The no-category sentinel first, then every active category of the
@@ -63,15 +66,29 @@ export interface PlannedFieldOptions {
  *  currency code (the bare name with no code or no name), so a copied
  *  account's label does not change when the accounts list lands. The
  *  server still rejects a save that names an archived one, so the user
- *  has to pick another before the save goes through. */
-export function usePlannedFieldOptions(stored?: PlannedStoredValues): PlannedFieldOptions {
+ *  has to pick another before the save goes through. `currency` is the
+ *  form's currency: the account hook floats that currency's
+ *  default-flagged account to the top of the list when one exists
+ *  (record editors pass none and keep the backend order). */
+export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: string): PlannedFieldOptions {
   const { t } = useTranslation('planned')
   const { data: accounts = [] } = useAccounts(false)
   const { data: budgets = [] } = useBudgets(false)
   const { data: categories = [] } = useWorkspaceCategories(false)
   const { data: currencies = [] } = useEnabledCurrencies()
-  const balances = useCurrentBalances()
-  const multiCurrency = useMultiCurrency()
+
+  // One shared account option builder (components/accounts/accountOptions):
+  // kind icon leading, plain name, balance secondary with the currency code
+  // only in multi-currency workspaces, the form currency's default account
+  // first, and the no-account sentinel last. The stored account the active
+  // list no longer holds still heads the list (below), so an edited row
+  // keeps its own value visible.
+  const { options: activeAccountOptions } = useAccountOptions({
+    currency,
+    includeNone: true,
+    noneLabel: t('noAccount'),
+    noneHint: t('noAccountHint'),
+  })
 
   // The budget suffix only earns its width when there is more than one
   // budget to tell the categories apart by. One label expression serves the
@@ -86,8 +103,9 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues): PlannedFie
   // The stored side. While a reference list is still loading, its stored
   // entry is present for every row; it leaves on its own when the list lands
   // holding that id, and a list never holds two entries for one id. A
-  // stored account or a stored category sits after its list's sentinel and
-  // ahead of the active entries. A stored account
+  // stored account or a stored category sits ahead of its list's active
+  // entries (the account's no-account sentinel comes last, inside the
+  // shared hook). A stored account
   // carries the row's currency code the way an active one carries its own,
   // so the two labels read alike; with an empty code or an empty name it is
   // the bare name.
@@ -108,17 +126,13 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues): PlannedFie
       : null
 
   return {
-    // The sentinel options' labels translate; the sentinel values themselves
-    // are numeric constants that must never change (see NO_ACCOUNT and
-    // NO_CATEGORY).
+    // The no-account sentinel lives inside the shared account hook (value
+    // NO_ACCOUNT, always last); the category sentinel's label translates
+    // here and its value is the numeric constant that must never change
+    // (see NO_CATEGORY).
     accountOptions: [
-      { value: NO_ACCOUNT, label: t('noAccount') },
       ...(storedAccount ? [storedAccount] : []),
-      ...accounts.map((a) => ({
-        value: a.id,
-        label: `${a.name} (${a.currency_code})`,
-        secondary: balanceSecondary(balances.get(a.id), multiCurrency),
-      })),
+      ...activeAccountOptions,
     ],
     currencyOptions: currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) })),
     categoryOptions: [

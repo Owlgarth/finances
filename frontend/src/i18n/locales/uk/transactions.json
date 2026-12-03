@@ -92,6 +92,7 @@
   "autoBadge": "авто",
   "autoBadgeTitle": "Керується своєю транзакцією-джерелом",
   "noAccount": "Без рахунку",
+  "noAccountHint": "Записується без зміни балансів",
   "rowActions": {
     "edit": "Редагувати",
     "copy": "Копіювати",
@@ -118,6 +119,7 @@
     "currencyLabel": "Валюта",
     "currencyPlaceholder": "Валюта",
     "currencyAria": "Валюта",
+    "currencyFromAccount": "{{code}}, з рахунку {{account}}",
     "budgetLabel": "Бюджет",
     "budgetPlaceholder": "Бюджет",
     "budgetAria": "Бюджет",

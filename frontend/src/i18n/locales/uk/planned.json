@@ -51,6 +51,7 @@
     "showAll": "Показати всі дати"
   },
   "noAccount": "Без рахунку",
+  "noAccountHint": "Записується без зміни балансів",
   "rowActions": {
     "markPaid": "Позначити як сплачену",
     "markPaidIncome": "Позначити як отриману",

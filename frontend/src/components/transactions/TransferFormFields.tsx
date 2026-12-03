@@ -4,8 +4,7 @@ import { AlertCircle } from 'lucide-react'
 import Select from '../common/Select'
 import Disclosure from '../common/Disclosure'
 import type { UseTransferFormReturn } from '../../hooks/useTransferForm'
-import { useCurrentBalances, useMultiCurrency } from '../../hooks/useDomain'
-import { balanceSecondary } from '../../utils/accountBalance'
+import { useAccountOptions } from '../accounts/accountOptions'
 import { inputClass, labelClass } from '../common/formStyles'
 
 interface Props {
@@ -69,13 +68,12 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
     else if (form.errors.toAmount) toAmountRef.current?.focus()
   }, [focusInvalidTick, form.errors])
 
-  const balances = useCurrentBalances()
-  const multiCurrency = useMultiCurrency()
-  const accountOptions = form.accounts.map((a) => ({
-    value: a.id,
-    label: `${a.name} (${a.currency_code})`,
-    secondary: balanceSecondary(balances.get(a.id), multiCurrency),
-  }))
+  // One shared account option builder (components/accounts/accountOptions):
+  // kind icon leading, plain name, balance secondary with the currency code
+  // only in multi-currency workspaces. Transfers book between two real
+  // accounts, so the list carries no "No account" sentinel; From and To
+  // share the one list.
+  const { options: accountOptions } = useAccountOptions()
   const fromError = showFrom ? form.errors.from : undefined
   const toError = showTo ? form.errors.to : undefined
   const toAmountError = showToAmount ? form.errors.toAmount : undefined

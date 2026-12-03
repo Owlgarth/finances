@@ -24,15 +24,19 @@ import CategoryPicker from '../categories/CategoryPicker'
  *  prefix for adjustments - the delta carries its own sign. */
 const SIGN_PREFIX: Partial<Record<'expense' | 'income', string>> = { expense: '-', income: '+' }
 
-/** Visual order of the invalidatable fields (amount, currency, description,
- *  account, original amount) - after a submit attempt the first invalid
- *  field in THIS order receives focus, not the first in DOM order. */
-const FIELD_ORDER = ['amount', 'currencyCode', 'description', 'accountId', 'originalAmount'] as const
+/** Visual order of the invalidatable fields (amount, account, currency,
+ *  description, original amount) - after a submit attempt the first invalid
+ *  field in THIS order receives focus, not the first in DOM order. The
+ *  account sits above the currency: the pick carries the currency, so the
+ *  account is chosen first. */
+const FIELD_ORDER = ['amount', 'accountId', 'currencyCode', 'description', 'originalAmount'] as const
 type FieldKey = (typeof FIELD_ORDER)[number]
 
 /** DOM ids for focus-first-invalid: natives and Select triggers alike -
  *  Select forwards no ref, but its id prop lands on the trigger button.
- *  The currency id is AmountField's `${id}-currency` derivation. */
+ *  The amount id is the amount input's; the currency id is the currency
+ *  row's own Select (it renders below the account pick, not inside the
+ *  amount row). */
 const FIELD_IDS: Record<FieldKey, string> = {
   amount: 'tx-amount',
   currencyCode: 'tx-amount-currency',
@@ -54,14 +58,15 @@ const FORM_KEYS = {
 } as const
 
 /** Focus order for the shared-fields variant: the host owns the amount
- *  row above this component, so the chain starts at the currency
- *  button. */
-const SHARED_FIELD_ORDER = ['currencyCode', 'description', 'accountId', 'originalAmount'] as const
+ *  row above this component, so the chain starts at the account
+ *  select. */
+const SHARED_FIELD_ORDER = ['accountId', 'currencyCode', 'description', 'originalAmount'] as const
 
 /** The fields a host can wrap for review: one key per field this component
- *  renders as a unit. The amount key is the whole amount row, currency
- *  button included; `account` and `category` are the two side-by-side pick
- *  cells, for a host that adds a note under a pick. */
+ *  renders as a unit. The amount key is the whole amount row; the currency
+ *  renders as its own row below the account pick (it follows the account)
+ *  and is outside every wrap. `account` and `category` are the two
+ *  side-by-side pick cells, for a host that adds a note under a pick. */
 export type TransactionFormKey = 'amount' | 'date' | 'description' | 'items' | 'account' | 'category'
 
 interface Props {
@@ -228,6 +233,20 @@ export default function TransactionFormFields({
   const currencyError = showError('currencyCode')
   const descriptionError = fieldError('description')
   const originalAmountError = fieldError('originalAmount')
+  // The currency-as-text row: with a real account picked, the currency
+  // follows the account, so the field reads as "CODE, from NAME" with no
+  // control to pick at. An account missing from the option list (archived
+  // since the row was saved) degrades to the bare code - the figure the
+  // locked select used to show. "No account" (or nothing picked) brings
+  // the select back.
+  const currencyLocked = form.accountId !== null
+  const pickedAccountLabel = form.accountSelectOptions.find((o) => o.value === form.accountId)?.label
+  const pickedAccountName = typeof pickedAccountLabel === 'string' ? pickedAccountLabel : undefined
+  const currencyText = currencyLocked
+    ? pickedAccountName !== undefined
+      ? t('form.currencyFromAccount', { code: form.currencyCode ?? '', account: pickedAccountName })
+      : (form.currencyCode ?? '')
+    : ''
   // The chosen suggestion's last amount as a muted text button. Fills the
   // amount ONLY on tap - never automatic. Byte-equivalent copy of the one
   // in pages/NewTransactionPage.tsx (two consumers; extract at the third).
@@ -319,8 +338,10 @@ export default function TransactionFormFields({
             />
           </div>
 
-          {/* 2. Amount with sign prefix + currency code button (the shared
-              AmountField row; its docblock carries the width-class rule). */}
+          {/* 2. Amount with sign prefix. The currency leaves the amount row -
+              it follows the account, so it renders as its own row below the
+              account pick (the shared AmountField row; its docblock carries
+              the width-class rule). */}
           {wrap(
             FORM_KEYS.amount,
             <AmountField
@@ -329,17 +350,6 @@ export default function TransactionFormFields({
               value={form.amount}
               onChange={form.setAmount}
               signPrefix={signPrefix}
-              currency={{
-                label: t('form.currencyLabel'),
-                code: form.currencyCode,
-                options: form.currencyOptions,
-                onChange: form.setCurrencyCode,
-                placeholder: t('form.currencyPlaceholder'),
-                locked: form.accountId !== null,
-                ariaLabel: t('form.currencyAria'),
-                error: currencyError,
-                'aria-describedby': describedBy.amount,
-              }}
               error={amountError}
               hint={lastAmountHint}
               autoFocus={!isTouch && focusAmountOnMount}
@@ -359,7 +369,76 @@ export default function TransactionFormFields({
         </>
       )}
 
-      {/* 4. Description combobox (moved verbatim from the modal; state and
+      {/* 4. Account + Category side by side. While adjustment is on: the
+             Category half hides, Account spans the row and becomes required
+             (the option list drops the No-account sentinel and submit
+             validates; the * marks it). */}
+      <div className="grid grid-cols-2 gap-3">
+        {wrap(
+          FORM_KEYS.account,
+          <div className={adjustmentOn ? 'col-span-2' : ''}>
+            <label htmlFor="tx-account" className={labelClass}>
+              {t('form.accountLabel')} {adjustmentOn && <span className="text-negative">*</span>}
+            </label>
+            <Select
+              id="tx-account"
+              value={form.accountId ?? NO_ACCOUNT}
+              onChange={(v) => {
+                form.markPrefillTouched('account')
+                form.handleAccountChange(v)
+              }}
+              options={form.accountSelectOptions}
+              placeholder={t('form.selectAccount')}
+              aria-label={t('form.accountAria')}
+              error={showError('accountId')}
+              className="w-full"
+            />
+          </div>,
+        )}
+        {!adjustmentOn &&
+          wrap(
+            FORM_KEYS.category,
+            <div>
+              <label className={labelClass}>{t('form.categoryLabel')}</label>
+              {categoryControl ?? (
+                <CategoryPicker
+                  value={form.categoryId}
+                  onChange={(id) => {
+                    form.markPrefillTouched('category')
+                    form.setCategoryId(id)
+                  }}
+                  storedCategory={form.storedCategory}
+                  className="w-full"
+                />
+              )}
+            </div>,
+          )}
+      </div>
+
+      {/* 5. Currency: the picked account carries the currency, so the field
+          reads as text with nothing to pick at; choosing "No account" (or
+          nothing yet) brings the select back and the currency is chosen by
+          hand. */}
+      <div>
+        <label htmlFor="tx-amount-currency" className={labelClass}>{t('form.currencyLabel')}</label>
+        {currencyLocked ? (
+          <p className="py-1.5 text-sm font-mono text-text">{currencyText}</p>
+        ) : (
+          <Select
+            id="tx-amount-currency"
+            value={form.currencyCode}
+            onChange={form.setCurrencyCode}
+            options={form.currencyOptions}
+            placeholder={t('form.currencyPlaceholder')}
+            aria-label={t('form.currencyAria')}
+            error={currencyError}
+            mono
+            className="w-full"
+          />
+        )}
+      </div>
+
+      {/* 6. Description combobox (moved verbatim from the modal; state and
              keyboard handler are hook-side). */}
       {wrap(
         FORM_KEYS.description,
@@ -421,53 +500,7 @@ export default function TransactionFormFields({
         </div>,
       )}
 
-      {/* 5. Account + Category side by side. While adjustment is on: the
-             Category half hides, Account spans the row and becomes required
-             (the option list drops the No-account sentinel and submit
-             validates; the * marks it). */}
-      <div className="grid grid-cols-2 gap-3">
-        {wrap(
-          FORM_KEYS.account,
-          <div className={adjustmentOn ? 'col-span-2' : ''}>
-            <label htmlFor="tx-account" className={labelClass}>
-              {t('form.accountLabel')} {adjustmentOn && <span className="text-negative">*</span>}
-            </label>
-            <Select
-              id="tx-account"
-              value={form.accountId ?? NO_ACCOUNT}
-              onChange={(v) => {
-                form.markPrefillTouched('account')
-                form.handleAccountChange(v)
-              }}
-              options={form.accountSelectOptions}
-              placeholder={t('form.selectAccount')}
-              aria-label={t('form.accountAria')}
-              error={showError('accountId')}
-              className="w-full"
-            />
-          </div>,
-        )}
-        {!adjustmentOn &&
-          wrap(
-            FORM_KEYS.category,
-            <div>
-              <label className={labelClass}>{t('form.categoryLabel')}</label>
-              {categoryControl ?? (
-                <CategoryPicker
-                  value={form.categoryId}
-                  onChange={(id) => {
-                    form.markPrefillTouched('category')
-                    form.setCategoryId(id)
-                  }}
-                  storedCategory={form.storedCategory}
-                  className="w-full"
-                />
-              )}
-            </div>,
-          )}
-      </div>
-
-      {/* 6. More details: everything optional behind one disclosure, closed
+      {/* 7. More details: everything optional behind one disclosure, closed
              by default, auto-open while a prefilled value lives inside. */}
       <Disclosure
         title={t('form.moreDetails')}

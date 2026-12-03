@@ -22,6 +22,7 @@ import { rowsToItems } from '../utils/transactionItems'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
 import { currencyLabel } from '../utils/currencies'
 import { recordGlyph } from '../components/common/IconColorPicker'
+import { useAccountOptions } from '../components/accounts/accountOptions'
 import type { Row } from '../components/transactions/TransactionItemsList'
 
 /**
@@ -760,14 +761,17 @@ export function useTransactionForm({
     setResetCount((n) => n + 1)
   }
 
-  const accountOptions = accounts.map((a) => ({
-    value: a.id,
-    label: `${a.name} (${a.currency_code})`,
-    // An account left out of the totals shows the mark instead of its
-    // balance - the figure no longer contributes to any total line.
-    secondary: a.exclude_from_totals ? t('leftOut') : balanceSecondary(balances.get(a.id), multiCurrency),
-    leading: recordGlyph(a),
-  }))
+  // One shared option builder for the account picker (components/accounts/
+  // accountOptions): kind icon leading, plain name, balance secondary with
+  // the currency code only in multi-currency workspaces. The form's
+  // currency floats its default-flagged account to the top.
+  const { options: accountOptions } = useAccountOptions({ currency: currencyCode ?? undefined })
+  const { options: accountOptionsWithNone } = useAccountOptions({
+    currency: currencyCode ?? undefined,
+    includeNone: true,
+    noneLabel: t('noAccount'),
+    noneHint: t('noAccountHint'),
+  })
   const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))
   // The list-add row's picker lists "Uncategorized" as a real first option
   // (the transaction form's own picker is the grouped CategoryPicker, whose
@@ -782,11 +786,9 @@ export function useTransactionForm({
   ]
   // Adjustments must book to an account (an account-less adjustment moves no
   // balance), so the sentinel disappears from the option list for them; a
-  // stale null accountId then simply shows the placeholder.
-  const accountSelectOptions =
-    type === 'adjustment'
-      ? accountOptions
-      : [{ value: NO_ACCOUNT, label: t('noAccount') }, ...accountOptions]
+  // stale null accountId then simply shows the placeholder. Everywhere else
+  // the sentinel list applies, with "No account" LAST.
+  const accountSelectOptions = type === 'adjustment' ? accountOptions : accountOptionsWithNone
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   const otherCurrencyOptions = useMemo(
     () => currencies.filter((c) => c.code !== currencyCode).map((c) => ({ value: c.code, label: c.code })),

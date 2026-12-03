@@ -51,7 +51,9 @@ export default function PlannedFormFields({ form }: Props) {
   const expenseLabel = tTx('type.expense')
   const incomeLabel = tTx('type.income')
   const isTouch = useIsTouch()
-  const { accountOptions, currencyOptions } = usePlannedFieldOptions(form.stored)
+  // The form's currency floats its default-flagged account to the top of
+  // the account list (the shared hook's ordering).
+  const { accountOptions, currencyOptions } = usePlannedFieldOptions(form.stored, form.currencyCode ?? undefined)
 
   // Inline-error display gate: an error shows after its field's first blur,
   // then tracks every keystroke because form.errors re-derives every
