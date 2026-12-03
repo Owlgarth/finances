@@ -47,6 +47,7 @@ Two role groups drive enforcement:
 | Edit account | ✓ | ✓ | ✗ | ✗ |
 | Archive / Unarchive | ✓ | ✓ | ✗ | ✗ |
 | Delete account (record-free) | ✓ | ✓ | ✗ | ✗ |
+| Reorder accounts | ✓ | ✓ | ✗ | ✗ |
 
 ### Currency Management (`ADMIN_ROLES`)
 

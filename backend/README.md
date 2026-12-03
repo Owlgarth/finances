@@ -30,7 +30,7 @@ backend/
 | `users` | Custom User model (email auth); GDPR export/import; legacy (pre-redesign) import |
 | `workspaces` | Multi-tenant workspaces, role-based access (owner/admin/member/viewer), enabled currencies |
 | `currencies` | Global ISO 4217 currency catalog; workspaces enable a subset |
-| `accounts` | Money-holding accounts (cash/bank/other); balances computed from transactions ± transfers |
+| `accounts` | Money-holding accounts (cash/bank/savings/card/other); balances computed from transactions ± transfers |
 | `budgeting` | `Budget` (plan + cadence), `BudgetCurrency` (ordered per-budget currency set), derived `Period`, `CategoryBudget` (planned amount per period) |
 | `categories` | Persistent, budget-scoped categories; `CategoryMerge` (a merge's transient undo record, deleted after its 24-hour window by a daily beat) |
 | `transactions` | Income/expense/adjustment records; `TransactionItem` (line items carrying category spending); `TransactionAttachment` (+ receipt extraction); `ReceiptCapture` (a receipt photo stored and read in the background before it becomes a transaction); `Tag` (workspace-shared transaction labels, M2M to transactions) |
@@ -277,9 +277,11 @@ Both endpoints live in the `core` app (`core/legal_api.py`); the database is the
 | GET | `/api/accounts/{id}` | - | Get account |
 | POST | `/api/accounts` | - | Create account |
 | PUT | `/api/accounts/{id}` | - | Update account (currency immutable) |
-| PATCH | `/api/accounts/{id}/archive` | - | Archive / unarchive |
-| DELETE | `/api/accounts/{id}` | - | Delete a record-free account |
+| PATCH | `/api/accounts/{id}/archive` | - | Archive / unarchive (archiving the currency's default hands the flag to the first active account in that currency; the response carries `new_default_account_id`, null when nothing moved) |
+| PATCH | `/api/accounts/order` | - | Rewrite `display_order` for all active accounts (body `account_ids` must be a permutation of exactly the workspace's active accounts, else `400 account_order_mismatch`) |
+| DELETE | `/api/accounts/{id}` | - | Delete a record-free account (the guard counts transactions, transfers, planned items and recurring rules) |
 | GET | `/api/accounts/{id}/balance` | - | Computed balance |
+| GET | `/api/accounts/{id}/usage` | - | Usage census: per-type record counts, balance, `can_delete` |
 
 ### Budgets, Periods, Categories, Category Budgets
 

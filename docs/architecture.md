@@ -57,7 +57,7 @@ Workspace (top-level container)
 │                             fills on the /new create flow, position-ordered; nullable
 │                             account/category references clear when archived)
 │
-├── Account                  (cash / bank / other; holds money in one currency)
+├── Account                  (cash / bank / savings / card / other; holds money in one currency)
 │     ├── Transaction        (income / expense / adjustment; optional category; optionally on this
 │     │     │                  account - every transaction stores its own currency, so account-less
 │     │     │                  rows hang directly off the workspace; a faceted payment may carry a

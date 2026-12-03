@@ -43,16 +43,24 @@ visits land on the dashboard.
   of planned - linking into filtered Activity), Upcoming (pending planned items due
   within 14 days, overdue included) and Recent activity (the last three
   transactions). Nothing is stored - balances are always derived.
-- **Accounts page** (admin+): create accounts; each card opens the **account page**
+- **Accounts page** (admin+ to mutate): create, reorder (a header Reorder mode that
+  rewrites the active cards' order), each card opens the **account page**
   (balance, in/out this month, upcoming planned and recent transactions and transfers),
-  which owns edit, archive/unarchive and delete-when-archived (overflow menu) beside
+  which owns edit and Remove (overflow menu) beside
   **"Set balance…"** - it records
   an *adjustment* transaction for the delta between the current and target balance -
-  the app never overwrites a balance directly. A record-free archived account can be
-  deleted; one with records is PROTECT-blocked (surfaced as a clear error).
-- Each currency may have one **default account** (set with "Set as default for
-  {currency}" in the account form; archiving a current default clears its flag). At
-  most one per currency - flagging a new default clears the previous one.
+  the app never overwrites a balance directly. Remove opens a sheet that shows what
+  the account holds (per-type record counts plus balance) before offering anything: a
+  record-free account can be deleted outright (behind a short confirm); one with
+  records lists the counts and offers Archive instead (archiving keeps the history
+  while taking the account out of the totals), and the server refuses to delete any
+  account holding transactions, transfers, planned items or recurring rules.
+- Each currency may have one **default account**: the first account created in a
+  currency becomes it automatically (the form says so instead of offering a switch);
+  otherwise the account form's "Set as default for {currency}" switch takes the flag
+  over. At most one per currency - flagging a new default clears the previous one,
+  archiving a current default hands the flag to the first active account in that
+  currency (display order, then name), and unarchiving never auto-promotes.
 - Single-account, single-currency workspaces hide the account/currency chrome.
 
 ## Transfers

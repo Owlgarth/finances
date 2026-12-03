@@ -69,6 +69,8 @@ Populate in the API layer by iterating the queryset and grouping into dicts.
 
 **Removing a response field requires a consumer census.** Before dropping a field from an `Out` schema, grep every consumer of that field - frontend types, components, and tests - and migrate them in the same branch (the `download_url` removal paired the backend drop with the frontend blob rework). A field the backend silently stops sending while the frontend still types it is an invisible `undefined` at runtime, not a compile error.
 
+**One endpoint's extra response fields ride an Out-schema subclass plus a transient attribute.** When a single endpoint needs response fields its siblings do not carry, subclass the shared Out schema (`AccountArchiveOut(AccountOut)`) and declare the subclass in that endpoint's `response=` only; the service stamps the extras as transient attributes on the instance it already returns (`account.new_default_account_id = ...`), which `from_attributes` serialization picks up. The alternatives both rot: an optional nullable field added to the shared schema pollutes every sibling endpoint's response with a meaningless field, and a tuple return plus endpoint-side dict assembly duplicates every carried field by hand.
+
 ## Distinguishing "Client Sent" from "Defaulted" on Partial Updates
 
 When a Pydantic update schema defaults a boolean to `False` (not `None`) so the `setattr` loop sees a plain `bool`, the service cannot tell "client omitted the field" from "client sent `False`" by reading the validated attribute - both are `False`. Branch on the `model_dump(exclude_unset=True)` dict instead:
