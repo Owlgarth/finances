@@ -323,6 +323,10 @@
   "periodCard": {
     "current": "BIEŻĄCY",
     "editTitle": "Edytuj okres {{name}}",
+    "statusNotStarted": "Nie rozpoczęto",
+    "statusOnTrack": "W planie",
+    "statusOver": "Ponad plan",
+    "statusNearLimit": "Blisko limitu",
     "deleteTitle": "Usuń okres {{name}}"
   }
 }

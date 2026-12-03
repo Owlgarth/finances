@@ -301,6 +301,10 @@
   "periodCard": {
     "current": "CURRENT",
     "editTitle": "Edit period {{name}}",
+    "statusNotStarted": "Not started",
+    "statusOnTrack": "On track",
+    "statusOver": "Over",
+    "statusNearLimit": "Near limit",
     "deleteTitle": "Delete period {{name}}"
   }
 }

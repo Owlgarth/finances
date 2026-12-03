@@ -323,6 +323,10 @@
   "periodCard": {
     "current": "ПОТОЧНИЙ",
     "editTitle": "Редагувати період {{name}}",
+    "statusNotStarted": "Не розпочато",
+    "statusOnTrack": "У межах плану",
+    "statusOver": "Перевищено",
+    "statusNearLimit": "Біля межі",
     "deleteTitle": "Видалити період {{name}}"
   }
 }
