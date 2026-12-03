@@ -25,3 +25,13 @@ class CategoryDuplicateNameError(ValidationError):
 class CategoryMergeSelfError(ValidationError):
     default_message = gettext_lazy('A category cannot be merged into itself.')
     default_code = 'merge_self'
+
+
+class CategoryMergeNotFoundError(NotFoundError):
+    default_message = gettext_lazy('Merge record not found')
+    default_code = 'merge_not_found'
+
+
+class CategoryMergeExpiredError(ValidationError):
+    default_message = gettext_lazy('This merge can no longer be undone: the 24-hour undo window has passed.')
+    default_code = 'merge_undo_expired'

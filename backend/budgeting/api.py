@@ -25,6 +25,8 @@ from categories.schemas import (
     CategoryArchive,
     CategoryCreate,
     CategoryMerge,
+    CategoryMergeListOut,
+    CategoryMergeOut,
     CategoryMove,
     CategoryOut,
     CategoryUpdate,
@@ -291,15 +293,56 @@ def set_category_archive_status(request: HttpRequest, budget_id: int, category_i
 
 @router.post(
     '/{budget_id}/categories/{category_id}/merge',
-    response={200: CategoryOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    response={200: CategoryMergeOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def merge_category(request: HttpRequest, budget_id: int, category_id: int, data: CategoryMerge):
-    """Merge another category into this one; the source category is deleted."""
+    """Merge another category into this one; the source category is deleted.
+
+    The response adds merge_id to the category fields - the undo record's
+    id, undoable for 24 hours after the merge (D51).
+    """
     user = request.auth
     workspace_id = request.auth.current_workspace_id
     require_role(user, workspace_id, WRITE_ROLES)
-    return CategoryService.merge(user, workspace_id, budget_id, category_id, data)
+    target, merge_id = CategoryService.merge(user, workspace_id, budget_id, category_id, data)
+    payload = CategoryOut.model_validate(target)
+    return Status(200, CategoryMergeOut(**payload.model_dump(), merge_id=merge_id))
+
+
+@router.get(
+    '/{budget_id}/categories/{category_id}/merges',
+    response={200: list[CategoryMergeListOut], 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def list_category_merges(request: HttpRequest, budget_id: int, category_id: int):
+    """List the undoable merges into this category, newest first.
+
+    No role gate: merge history into a shared category is member-visible,
+    like the category list. Each entry carries undoable_until so the UI
+    can show when the undo closes.
+    """
+    workspace_id = request.auth.current_workspace_id
+    return CategoryService.list_merges_into(workspace_id, budget_id, category_id)
+
+
+@router.post(
+    '/{budget_id}/categories/merges/{merge_id}/undo',
+    response={200: CategoryOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def undo_category_merge(request: HttpRequest, budget_id: int, merge_id: int):
+    """Undo a merge within 24 hours of it: the source category is recreated.
+
+    Rows the merge moved return to the recreated source (rows deleted since
+    are skipped), summed plans split back to their original amounts, and the
+    record is consumed. Requires owner, admin or member role (the merge's
+    own gate).
+    """
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, WRITE_ROLES)
+    return CategoryService.undo(user, workspace_id, budget_id, merge_id)
 
 
 @router.get(

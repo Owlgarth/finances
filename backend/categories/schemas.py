@@ -71,6 +71,28 @@ class CategoryOut(BaseModel):
     created_at: datetime
 
 
+class CategoryMergeOut(CategoryOut):
+    """The merge response: the surviving target plus the undo record's id (D51).
+
+    One response schema (AD-11): merge_id rides alongside the CategoryOut
+    fields, and the frontend offers the undo until the record's window
+    closes, 24 hours after the merge.
+    """
+
+    merge_id: int
+
+
+class CategoryMergeListOut(BaseModel):
+    """One undoable merge into a category (undo menu entry)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    source_name: str
+    merged_at: datetime
+    undoable_until: datetime
+
+
 class MergePreviewPlanLine(BaseModel):
     """One (period, currency) plan row the merge would sum or move (D49).
 

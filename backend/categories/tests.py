@@ -2,19 +2,24 @@
 
 import shutil
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from unittest import mock
 
+from celery.schedules import crontab
+from django.conf import settings
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils import timezone
 
 from accounts.factories import AccountFactory
 from bookmarks.factories import BookmarkFactory
 from budgeting.factories import BudgetFactory
 from budgeting.models import CategoryBudget
 from budgeting.services import PeriodService
-from categories.factories import CategoryFactory
-from categories.models import Category
+from categories.factories import CategoryFactory, CategoryMergeFactory
+from categories.models import MERGE_UNDO_WINDOW, Category, CategoryMerge
+from categories.tasks import cleanup_category_merges
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.services import CurrencyCatalogService
@@ -578,6 +583,98 @@ class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(july_cb.amount, Decimal('75.00'))
         self.assertFalse(CategoryBudget.objects.filter(category_id=self.source.id).exists())
 
+    def test_merge_records_everything_the_undo_needs(self):
+        """The undo record covers every moved table, the plan split, and the source state (D51)."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        currency = CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN')
+        june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
+        july = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
+        CategoryBudget.objects.create(
+            period=june,
+            workspace_id=self.workspace.id,
+            category=self.target,
+            currency=currency,
+            amount='100.00',
+            created_by=self.user,
+        )
+        CategoryBudget.objects.create(
+            period=june,
+            workspace_id=self.workspace.id,
+            category=self.source,
+            currency=currency,
+            amount='40.00',
+            created_by=self.user,
+        )
+        july_source_cb = CategoryBudget.objects.create(
+            period=july,
+            workspace_id=self.workspace.id,
+            category=self.source,
+            currency=currency,
+            amount='75.00',
+            created_by=self.user,
+        )
+        account = AccountFactory(workspace=self.workspace)
+        moved_txn = TransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        moved_item = TransactionItemFactory(transaction=moved_txn, category=self.source, line_total=Decimal('40.00'))
+        moved_planned = PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        moved_rule = RecurringTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        moved_favorite = TransactionFavoriteFactory(workspace=self.workspace, user=self.user, category=self.source)
+        bookmark = BookmarkFactory(
+            kind='transactions',
+            budget=None,
+            currency_code=None,
+            workspace=self.workspace,
+            user=self.user,
+            params={'category': f'{self.source.id},77', 'account': '5'},
+        )
+        collapsed_bookmark = BookmarkFactory(
+            kind='planned',
+            budget=None,
+            currency_code=None,
+            workspace=self.workspace,
+            user=self.user,
+            params={'category': f'{self.target.id},{self.source.id}'},
+        )
+
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+
+        record = CategoryMerge.objects.get(id=data['merge_id'])
+        self.assertEqual(record.source_name, 'Groceries and Food')
+        self.assertFalse(record.source_archived)
+        self.assertEqual(record.target_id, self.target.id)
+        self.assertEqual(record.merged_by_id, self.user.id)
+        self.assertEqual(record.moved_ids['transactions'], [moved_txn.id])
+        self.assertEqual(record.moved_ids['items'], [moved_item.id])
+        self.assertEqual(record.moved_ids['planned_transactions'], [moved_planned.id])
+        self.assertEqual(record.moved_ids['recurring_rules'], [moved_rule.id])
+        self.assertEqual(record.moved_ids['favorites'], [moved_favorite.id])
+        # The bookmark entries carry the pre-merge params values: the CSV
+        # holding both sides collapsed on the target, and only the recorded
+        # value can restore it byte-exactly.
+        self.assertEqual(
+            sorted(record.moved_ids['bookmarks'], key=lambda entry: entry['id']),
+            sorted(
+                [
+                    {'id': bookmark.id, 'category': f'{self.source.id},77'},
+                    {'id': collapsed_bookmark.id, 'category': f'{self.target.id},{self.source.id}'},
+                ],
+                key=lambda entry: entry['id'],
+            ),
+        )
+        self.assertEqual(
+            record.summed_plans,
+            [
+                {
+                    'period_id': june.id,
+                    'currency_id': currency.id,
+                    'source_amount': '40.00',
+                    'target_amount_before': '100.00',
+                }
+            ],
+        )
+        self.assertEqual(record.moved_plan_ids, [july_source_cb.id])
+
     def test_merge_into_itself_returns_400(self):
         self._merge(self.target.id, self.target.id)
         self.assertStatus(400)
@@ -599,6 +696,437 @@ class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):
     def test_merge_nonexistent_source_returns_404(self):
         self._merge(self.target.id, 999999)
         self.assertStatus(404)
+
+
+class TestCategoryMergeUndoAPI(AuthMixin, APIClientMixin, TestCase):
+    """Undoing a merge restores every row and plan the merge moved (D51)."""
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace)
+        self.target = CategoryFactory(budget=self.budget, name='Groceries')
+        self.source = CategoryFactory(budget=self.budget, name='Groceries and Food')
+
+    def _merge(self, target_id, source_id):
+        return self.post(
+            f'/api/budgets/{self.budget.id}/categories/{target_id}/merge',
+            {'source_category_id': source_id},
+            **self.auth_headers(),
+        )
+
+    def _undo(self, merge_id):
+        return self.post(
+            f'/api/budgets/{self.budget.id}/categories/merges/{merge_id}/undo',
+            {},
+            **self.auth_headers(),
+        )
+
+    def _snapshot_moved_rows(self):
+        """Full rows of every category-FK table, keyed by id (undo comparison).
+
+        CategoryBudget rows are asserted field-by-field instead: the merge
+        stamps the summed/moved plan rows' audit fields and undo recreates
+        the summed source row under a new id.
+        """
+        return {
+            model: {row['id']: row for row in model.objects.values()}
+            for model in (Transaction, TransactionItem, PlannedTransaction, RecurringTransaction, TransactionFavorite)
+        }
+
+    def _assert_rows_restored(self, snapshot, old_source_id, new_source_id):
+        """Every snapshotted row is back, byte-identical except the category FK.
+
+        Ids that pointed at the deleted source must point at its recreation;
+        every other field compares equal, since both the merge and the undo
+        re-point rows with bare .update() calls that touch nothing else.
+        """
+        for model, before_rows in snapshot.items():
+            for row_id, before in before_rows.items():
+                after = model.objects.filter(id=row_id).values().first()
+                self.assertIsNotNone(after, f'{model.__name__} {row_id} vanished since the snapshot')
+                for field, value in before.items():
+                    if field == 'category_id' and value == old_source_id:
+                        self.assertEqual(after[field], new_source_id, f'{model.__name__} {row_id}.{field}')
+                    else:
+                        self.assertEqual(after[field], value, f'{model.__name__} {row_id}.{field}')
+
+    def test_merge_then_undo_restores_every_row_and_plan(self):
+        """D51 done line: undo returns every row and plan to its pre-merge state.
+
+        One row per category-referencing table (transactions, items, planned
+        transactions, recurring rules, favorites) plus a rewritten bookmark
+        CSV, a summed plan pair, and a moved plan row; the snapshot taken
+        before the merge compares equal after the undo, except the source
+        category's new id (and the recreated summed plan row's new id).
+        """
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        currency = CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN')
+        june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
+        july = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
+        june_target_cb = CategoryBudget.objects.create(
+            period=june,
+            workspace_id=self.workspace.id,
+            category=self.target,
+            currency=currency,
+            amount='100.00',
+            created_by=self.user,
+        )
+        june_source_cb = CategoryBudget.objects.create(
+            period=june,
+            workspace_id=self.workspace.id,
+            category=self.source,
+            currency=currency,
+            amount='40.00',
+            created_by=self.user,
+        )
+        july_source_cb = CategoryBudget.objects.create(
+            period=july,
+            workspace_id=self.workspace.id,
+            category=self.source,
+            currency=currency,
+            amount='75.00',
+            created_by=self.user,
+        )
+        elsewhere = CategoryFactory(budget=self.budget, name='Transport')
+        account = AccountFactory(workspace=self.workspace)
+        moved_txn = TransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        TransactionItemFactory(transaction=moved_txn, category=self.source, line_total=Decimal('40.00'))
+        PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        RecurringTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        TransactionFavoriteFactory(workspace=self.workspace, user=self.user, category=self.source)
+        bookmark = BookmarkFactory(
+            kind='transactions',
+            budget=None,
+            currency_code=None,
+            workspace=self.workspace,
+            user=self.user,
+            params={'category': f'{self.source.id},{elsewhere.id}', 'account': '5'},
+        )
+        kept_txn = TransactionFactory(account=account, workspace=self.workspace, category=self.target)
+
+        snapshot = self._snapshot_moved_rows()
+        bookmark_params_before = dict(bookmark.params)
+
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        merge_id = data['merge_id']
+
+        data = self._undo(merge_id)
+        self.assertStatus(200)
+        restored_id = data['id']
+
+        self.assertNotEqual(restored_id, self.source.id)
+        self.assertEqual(data['name'], 'Groceries and Food')
+        self.assertFalse(data['is_archived'])
+        self.assertEqual(data['budget_id'], self.budget.id)
+
+        self._assert_rows_restored(snapshot, self.source.id, restored_id)
+        moved_txn.refresh_from_db()
+        self.assertEqual(moved_txn.category_id, restored_id)
+        kept_txn.refresh_from_db()
+        self.assertEqual(kept_txn.category_id, self.target.id)
+        self.assertTrue(Category.objects.filter(id=restored_id, name='Groceries and Food').exists())
+
+        bookmark.refresh_from_db()
+        self.assertEqual(bookmark.params, bookmark_params_before)
+
+        # Plans: the summed pair split back to the original amounts, the
+        # moved row returned in place (same id, new category).
+        june_target_cb.refresh_from_db()
+        self.assertEqual(june_target_cb.amount, Decimal('100.00'))
+        self.assertFalse(CategoryBudget.objects.filter(id=june_source_cb.id).exists())
+        restored_plan = CategoryBudget.objects.get(period=june, category_id=restored_id, currency=currency)
+        self.assertEqual(restored_plan.amount, Decimal('40.00'))
+        july_source_cb.refresh_from_db()
+        self.assertEqual(july_source_cb.category_id, restored_id)
+        self.assertEqual(july_source_cb.amount, Decimal('75.00'))
+
+        # The record is consumed by a successful undo.
+        self.assertFalse(CategoryMerge.objects.exists())
+
+    def test_undo_recreates_source_with_old_name_and_archived_flag(self):
+        self.source.is_archived = True
+        self.source.save(update_fields=['is_archived'])
+
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        merge_id = data['merge_id']
+
+        data = self._undo(merge_id)
+        self.assertStatus(200)
+        self.assertNotEqual(data['id'], self.source.id)
+        self.assertEqual(data['name'], 'Groceries and Food')
+        self.assertTrue(data['is_archived'])
+
+    def test_undo_after_24_hours_returns_400_and_is_not_consumed(self):
+        account = AccountFactory(workspace=self.workspace)
+        moved_txn = TransactionFactory(account=account, workspace=self.workspace, category=self.source)
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        merge_id = data['merge_id']
+
+        record = CategoryMerge.objects.get(id=merge_id)
+        with mock.patch('django.utils.timezone.now', return_value=record.undoable_until + timedelta(seconds=1)):
+            data = self._undo(merge_id)
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'merge_undo_expired')
+        # A refused undo leaves the record and the merged state untouched.
+        self.assertTrue(CategoryMerge.objects.filter(id=merge_id).exists())
+        moved_txn.refresh_from_db()
+        self.assertEqual(moved_txn.category_id, self.target.id)
+
+    def test_undo_at_the_24_hour_boundary_still_allowed(self):
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        merge_id = data['merge_id']
+        record = CategoryMerge.objects.get(id=merge_id)
+        with mock.patch('django.utils.timezone.now', return_value=record.undoable_until):
+            data = self._undo(merge_id)
+        self.assertStatus(200)
+
+    def test_undo_with_source_name_taken_returns_400_duplicate_name(self):
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        merge_id = data['merge_id']
+        CategoryFactory(budget=self.budget, name='groceries and food')  # case-insensitive clash
+
+        data = self._undo(merge_id)
+        self.assertStatus(400)
+        # Locale-independent: the detail is translated per request, so the code is the contract.
+        self.assertEqual(data['code'], 'duplicate_name')
+        self.assertTrue(CategoryMerge.objects.filter(id=merge_id).exists())
+
+    def test_undo_skips_rows_deleted_since_and_keeps_edits_except_category(self):
+        account = AccountFactory(workspace=self.workspace)
+        deleted_txn = TransactionFactory(
+            account=account, workspace=self.workspace, category=self.source, description='gone'
+        )
+        edited_txn = TransactionFactory(
+            account=account, workspace=self.workspace, category=self.source, description='before'
+        )
+        moved_planned = PlannedTransactionFactory(account=account, workspace=self.workspace, category=self.source)
+
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        merge_id = data['merge_id']
+
+        deleted_txn.delete()
+        edited_txn.description = 'edited after the merge'
+        edited_txn.save(update_fields=['description'])
+
+        data = self._undo(merge_id)
+        self.assertStatus(200)
+
+        self.assertFalse(Transaction.objects.filter(id=deleted_txn.id).exists())
+        edited_txn.refresh_from_db()
+        self.assertEqual(edited_txn.description, 'edited after the merge')
+        self.assertEqual(edited_txn.category_id, data['id'])
+        moved_planned.refresh_from_db()
+        self.assertEqual(moved_planned.category_id, data['id'])
+
+    def test_undo_skips_deleted_summed_plan_target_row(self):
+        """A summed plan's target row deleted since the merge stays deleted.
+
+        The source side is still recreated (the merge deleted it, not the
+        user); the target row the user removed is not brought back.
+        """
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        currency = CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN')
+        june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
+        CategoryBudget.objects.create(
+            period=june,
+            workspace_id=self.workspace.id,
+            category=self.target,
+            currency=currency,
+            amount='100.00',
+            created_by=self.user,
+        )
+        CategoryBudget.objects.create(
+            period=june,
+            workspace_id=self.workspace.id,
+            category=self.source,
+            currency=currency,
+            amount='40.00',
+            created_by=self.user,
+        )
+
+        data = self._merge(self.target.id, self.source.id)
+        self.assertStatus(200)
+        merge_id = data['merge_id']
+        CategoryBudget.objects.filter(period=june, category=self.target).delete()
+
+        data = self._undo(merge_id)
+        self.assertStatus(200)
+        restored_id = data['id']
+        self.assertTrue(CategoryBudget.objects.filter(period=june, category_id=restored_id).exists())
+        self.assertFalse(CategoryBudget.objects.filter(period=june, category_id=self.target.id).exists())
+
+    def test_undo_nonexistent_record_returns_404(self):
+        self._undo(999999)
+        self.assertStatus(404)
+
+    def test_undo_record_from_other_budget_returns_404(self):
+        other_budget = BudgetFactory(workspace=self.workspace)
+        other_target = CategoryFactory(budget=other_budget, name='Hobbies')
+        other_source = CategoryFactory(budget=other_budget, name='Crafts')
+        data = self.post(
+            f'/api/budgets/{other_budget.id}/categories/{other_target.id}/merge',
+            {'source_category_id': other_source.id},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+
+        self._undo(data['merge_id'])
+        self.assertStatus(404)
+        self.assertTrue(CategoryMerge.objects.filter(id=data['merge_id']).exists())
+
+    def test_undo_record_from_other_workspace_returns_404(self):
+        foreign_record = CategoryMergeFactory()  # its own workspace via the budget chain
+
+        self._undo(foreign_record.id)
+        self.assertStatus(404)
+        self.assertTrue(CategoryMerge.objects.filter(id=foreign_record.id).exists())
+
+
+class TestCategoryMergeUndoAsViewer(AuthMixin, APIClientMixin, TestCase):
+    """Undo writes are WRITE_ROLES-gated; the listing is not gated."""
+
+    user_role = 'viewer'
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace)
+        self.target = CategoryFactory(budget=self.budget, name='Groceries')
+
+    def test_viewer_cannot_undo(self):
+        record = CategoryMergeFactory(workspace=self.workspace, budget=self.budget, target=self.target)
+        self.post(
+            f'/api/budgets/{self.budget.id}/categories/merges/{record.id}/undo',
+            {},
+            **self.auth_headers(),
+        )
+        self.assertStatus(403)
+        self.assertTrue(CategoryMerge.objects.filter(id=record.id).exists())
+
+    def test_viewer_can_list(self):
+        CategoryMergeFactory(workspace=self.workspace, budget=self.budget, target=self.target)
+        self.get(f'/api/budgets/{self.budget.id}/categories/{self.target.id}/merges', **self.auth_headers())
+        self.assertStatus(200)
+
+
+class TestCategoryMergeListAPI(AuthMixin, APIClientMixin, TestCase):
+    """GET merges lists the undoable merges into a category, newest first."""
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace)
+        self.target = CategoryFactory(budget=self.budget, name='Groceries')
+
+    def _list(self, category_id):
+        return self.get(f'/api/budgets/{self.budget.id}/categories/{category_id}/merges', **self.auth_headers())
+
+    def test_lists_only_merges_into_the_category_with_window_fields(self):
+        record = CategoryMergeFactory(workspace=self.workspace, budget=self.budget, target=self.target)
+        other_target = CategoryFactory(budget=self.budget, name='Elsewhere')
+        CategoryMergeFactory(workspace=self.workspace, budget=self.budget, target=other_target)
+
+        data = self._list(self.target.id)
+        self.assertStatus(200)
+        self.assertEqual([item['id'] for item in data], [record.id])
+        self.assertEqual(data[0]['source_name'], record.source_name)
+        # Postgres rounds stored microseconds, so exact-timestamp equality
+        # against the wire is flaky; the window math is the contract.
+        wire_merged_at = datetime.fromisoformat(data[0]['merged_at'])
+        wire_until = datetime.fromisoformat(data[0]['undoable_until'])
+        self.assertEqual(wire_until - wire_merged_at, MERGE_UNDO_WINDOW)
+
+    def test_lists_newest_first(self):
+        older = CategoryMergeFactory(
+            workspace=self.workspace,
+            budget=self.budget,
+            target=self.target,
+            merged_at=timezone.now() - timedelta(hours=2),
+        )
+        newer = CategoryMergeFactory(workspace=self.workspace, budget=self.budget, target=self.target)
+
+        data = self._list(self.target.id)
+        self.assertStatus(200)
+        self.assertEqual([item['id'] for item in data], [newer.id, older.id])
+
+    def test_past_window_merges_are_not_listed(self):
+        CategoryMergeFactory(
+            workspace=self.workspace,
+            budget=self.budget,
+            target=self.target,
+            merged_at=timezone.now() - timedelta(hours=25),
+        )
+
+        data = self._list(self.target.id)
+        self.assertStatus(200)
+        self.assertEqual(data, [])
+
+    def test_category_from_other_budget_returns_404(self):
+        other_budget = BudgetFactory(workspace=self.workspace)
+        foreign = CategoryFactory(budget=other_budget, name='Foreign')
+        self._list(foreign.id)
+        self.assertStatus(404)
+
+    def test_category_from_other_workspace_returns_404(self):
+        foreign = CategoryFactory()
+        self._list(foreign.id)
+        self.assertStatus(404)
+
+    def test_nonexistent_category_returns_404(self):
+        self._list(999999)
+        self.assertStatus(404)
+
+
+class TestCategoryMergeCleanup(TestCase):
+    """The beat task deletes records past the undo window (direct call, time control)."""
+
+    def test_deletes_records_past_the_window_and_keeps_fresh_ones(self):
+        old = CategoryMergeFactory(merged_at=timezone.now() - timedelta(hours=25))
+        fresh = CategoryMergeFactory()
+
+        deleted = cleanup_category_merges()
+
+        self.assertEqual(deleted, 1)
+        self.assertFalse(CategoryMerge.objects.filter(id=old.id).exists())
+        self.assertTrue(CategoryMerge.objects.filter(id=fresh.id).exists())
+
+    def test_record_just_inside_the_window_survives(self):
+        """The cleanup cutoff is strict, so a record inside the window stays.
+
+        The margin is a minute, not an exact boundary value: Postgres rounds
+        stored microseconds down, which would push an exact-value pin past
+        the cutoff.
+        """
+        boundary = CategoryMergeFactory(merged_at=timezone.now() - MERGE_UNDO_WINDOW + timedelta(minutes=1))
+
+        cleanup_category_merges()
+
+        self.assertTrue(CategoryMerge.objects.filter(id=boundary.id).exists())
+
+    def test_empty_sweep_returns_zero(self):
+        self.assertEqual(cleanup_category_merges(), 0)
+
+
+class TestCategoryMergeBeatConfig(TestCase):
+    """Beat schedule and task registration for the cleanup task."""
+
+    def test_beat_schedule_contains_cleanup_entry(self):
+        self.assertIn('cleanup-category-merges', settings.CELERY_BEAT_SCHEDULE)
+        entry = settings.CELERY_BEAT_SCHEDULE['cleanup-category-merges']
+        self.assertEqual(entry['task'], 'categories.tasks.cleanup_category_merges')
+        self.assertIsInstance(entry['schedule'], crontab)
+
+    def test_beat_entry_runs_daily_at_00_30(self):
+        schedule = settings.CELERY_BEAT_SCHEDULE['cleanup-category-merges']['schedule']
+        self.assertEqual(schedule.minute, {30})  # celery crontab stores sets
+        self.assertEqual(schedule.hour, {0})
+
+    def test_task_name_matches_schedule_entry(self):
+        self.assertEqual(cleanup_category_merges.name, 'categories.tasks.cleanup_category_merges')
 
 
 class TestCategoryMergePreviewAPI(AuthMixin, APIClientMixin, TestCase):

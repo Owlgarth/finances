@@ -12,10 +12,13 @@ from budgeting.models import Budget, CategoryBudget
 from budgeting.services import BudgetService
 from categories.exceptions import (
     CategoryDuplicateNameError,
+    CategoryMergeExpiredError,
+    CategoryMergeNotFoundError,
     CategoryMergeSelfError,
     CategoryNotFoundError,
 )
-from categories.models import Category
+from categories.models import MERGE_UNDO_WINDOW, Category
+from categories.models import CategoryMerge as CategoryMergeRecord
 from categories.schemas import (
     CategoryArchive,
     CategoryCreate,
@@ -30,6 +33,17 @@ from common.exceptions import ValidationError
 from favorites.models import TransactionFavorite
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from transactions.models import Transaction, TransactionItem
+
+# The tables a merge re-points and an undo moves back, keyed by the undo
+# record's payload names (D51). Module-level constant, not a class attribute
+# (service-adjacent constants live in the service's module).
+_MOVED_ROW_TABLES = (
+    ('transactions', Transaction),
+    ('items', TransactionItem),
+    ('planned_transactions', PlannedTransaction),
+    ('recurring_rules', RecurringTransaction),
+    ('favorites', TransactionFavorite),
+)
 
 
 class CategoryService:
@@ -196,8 +210,28 @@ class CategoryService:
         return touched
 
     @staticmethod
+    def _restore_bookmark_category_params(workspace_id: int, record: CategoryMergeRecord) -> None:
+        """Undo-side inverse of _rewrite_bookmark_category_params (D51).
+
+        For every bookmark the merge rewrote - recorded with its pre-merge
+        params value - restore the 'category' key to that value: the merge's
+        CSV dedup makes an id-only inverse lossy (a CSV holding both sides
+        collapsed to one entry). Other params keys keep any edit made since
+        the merge, and a bookmark deleted since is skipped.
+        """
+        for entry in record.moved_ids.get('bookmarks') or []:
+            bookmark = Bookmark.objects.for_workspace(workspace_id).filter(id=entry['id']).first()
+            if not bookmark:
+                continue
+            if entry['category'] is None:
+                bookmark.params.pop('category', None)
+            else:
+                bookmark.params['category'] = entry['category']
+            bookmark.save(update_fields=['params', 'updated_at'])
+
+    @staticmethod
     @db_transaction.atomic
-    def merge(user, workspace_id: int, budget_id: int, category_id: int, data: CategoryMerge) -> Category:
+    def merge(user, workspace_id: int, budget_id: int, category_id: int, data: CategoryMerge) -> 'tuple[Category, int]':
         """Merge another category of the same budget into this one.
 
         Transactions, planned transactions, recurring rules, transaction
@@ -205,6 +239,11 @@ class CategoryService:
         planned amounts for the same period and currency are summed.
         Bookmarks that filter on the category get their id CSV rewritten.
         The source category is deleted afterwards.
+
+        Everything the merge changed is recorded in a CategoryMerge row
+        (D51) so the merge can be undone within MERGE_UNDO_WINDOW; the
+        returned pair is the surviving target and the record's id (the
+        response's merge_id).
         """
         target = CategoryService.get(category_id, workspace_id)
         if target.budget_id != budget_id:
@@ -225,6 +264,15 @@ class CategoryService:
         if len(locked) != 2:
             raise CategoryNotFoundError()
 
+        # Capture the ids each re-point is about to move - the undo record's
+        # per-table payloads (D51). The recurring move is the pinned bulk
+        # form, which returns only a count, so every table's ids must be
+        # read before its update (branch note, Task 1).
+        moved_ids = {
+            key: list(model.objects.filter(category=source).values_list('id', flat=True))
+            for key, model in _MOVED_ROW_TABLES
+        }
+
         Transaction.objects.filter(category=source).update(category=target)
         PlannedTransaction.objects.filter(category=source).update(category=target)
         RecurringTransaction.objects.filter(category=source).update(category=target)
@@ -232,27 +280,158 @@ class CategoryService:
         TransactionFavorite.objects.filter(category=source).update(category=target)
 
         # Bookmarks carry no FK: their category id CSVs are rewritten row by
-        # row in Python. The returned bookmark ids are the merge-history
-        # record's bookmark seam (consumed by the merge-history task).
-        CategoryService._rewrite_bookmark_category_params(workspace_id, source.id, target.id)
+        # row in Python. The rewrite's CSV dedup (a CSV holding both sides
+        # collapses to one target entry) is not invertible from ids alone,
+        # so the record keeps each touched bookmark's pre-merge params value
+        # for a byte-exact restore.
+        pre_rewrite_csvs = {
+            row['id']: row['params'].get('category')
+            for row in Bookmark.objects.for_workspace(workspace_id)
+            .filter(kind__in=('transactions', 'planned'))
+            .values('id', 'params')
+        }
+        touched_bookmarks = CategoryService._rewrite_bookmark_category_params(workspace_id, source.id, target.id)
+        moved_ids['bookmarks'] = [
+            {'id': bookmark_id, 'category': pre_rewrite_csvs.get(bookmark_id)} for bookmark_id in touched_bookmarks
+        ]
 
+        summed_plans = []
+        moved_plan_ids = []
         target_amounts = {(cb.period_id, cb.currency_id): cb for cb in CategoryBudget.objects.filter(category=target)}
         for cb in CategoryBudget.objects.filter(category=source):
             existing = target_amounts.get((cb.period_id, cb.currency_id))
             if existing:
+                summed_plans.append(
+                    {
+                        'period_id': cb.period_id,
+                        'currency_id': cb.currency_id,
+                        'source_amount': str(cb.amount),
+                        'target_amount_before': str(existing.amount),
+                    }
+                )
                 existing.amount += cb.amount
                 existing.updated_by = user
                 existing.save(update_fields=['amount', 'updated_by', 'updated_at'])
                 cb.delete()
             else:
+                moved_plan_ids.append(cb.id)
                 cb.category = target
                 cb.updated_by = user
                 cb.save(update_fields=['category', 'updated_by', 'updated_at'])
 
+        record = CategoryMergeRecord.objects.create(
+            workspace_id=workspace_id,
+            budget_id=budget_id,
+            source_name=source.name,
+            source_archived=source.is_archived,
+            target=target,
+            merged_by=user,
+            moved_ids=moved_ids,
+            summed_plans=summed_plans,
+            moved_plan_ids=moved_plan_ids,
+        )
+
         source.delete()
         target.updated_by = user
         target.save(update_fields=['updated_by', 'updated_at'])
-        return target
+        return target, record.id
+
+    @staticmethod
+    @db_transaction.atomic
+    def undo(user, workspace_id: int, budget_id: int, merge_id: int) -> Category:
+        """Undo a merge within MERGE_UNDO_WINDOW of its record (D51).
+
+        Recreates the source category (new id, old name and archived flag;
+        a name taken since the merge refuses the whole undo), moves the
+        recorded rows back, restores the bookmark params rewrites, splits
+        the summed plans back to their original amounts, and deletes the
+        record. Rows deleted since the merge are skipped (existence-filtered
+        id lists); rows edited since keep their edits except the category
+        (category-only updates). One atomic transaction; the target row is
+        locked (merge precedent).
+        """
+        record = (
+            CategoryMergeRecord.objects.for_workspace(workspace_id).filter(id=merge_id, budget_id=budget_id).first()
+        )
+        if not record:
+            raise CategoryMergeNotFoundError()
+        if timezone.now() > record.undoable_until:
+            raise CategoryMergeExpiredError()
+        # The recreated source must not collide with a name taken since the
+        # merge; the check runs before any write so a refusal leaves the
+        # recorded state untouched.
+        CategoryService._check_ci_duplicate(budget_id, record.source_name)
+
+        target = Category.objects.select_for_update().filter(id=record.target_id).first()
+        if not target:
+            raise CategoryMergeNotFoundError()
+
+        source = Category.objects.create(
+            budget_id=budget_id,
+            workspace_id=workspace_id,
+            name=record.source_name,
+            is_archived=record.source_archived,
+            display_order=CategoryService._next_display_order(budget_id),
+            created_by=user,
+            updated_by=user,
+        )
+
+        for key, model in _MOVED_ROW_TABLES:
+            ids = (record.moved_ids or {}).get(key) or []
+            if ids:
+                model.objects.filter(id__in=ids).update(category=source)
+
+        CategoryService._restore_bookmark_category_params(workspace_id, record)
+
+        moved_plan_ids = record.moved_plan_ids or []
+        if moved_plan_ids:
+            CategoryBudget.objects.filter(id__in=moved_plan_ids).update(category=source)
+        for entry in record.summed_plans or []:
+            # The target row keeps its identity and is set back to its own
+            # pre-merge amount; a row deleted since the merge is skipped.
+            CategoryBudget.objects.filter(
+                period_id=entry['period_id'], currency_id=entry['currency_id'], category=target
+            ).update(amount=Decimal(entry['target_amount_before']))
+            CategoryBudget.objects.create(
+                period_id=entry['period_id'],
+                workspace_id=workspace_id,
+                category=source,
+                currency_id=entry['currency_id'],
+                amount=Decimal(entry['source_amount']),
+                created_by=user,
+                updated_by=user,
+            )
+
+        record.delete()
+        return source
+
+    @staticmethod
+    def list_merges_into(workspace_id: int, budget_id: int, category_id: int) -> 'list[CategoryMergeRecord]':
+        """The undoable merges into a category, newest first (undo menu feed).
+
+        Only records inside MERGE_UNDO_WINDOW can still be undone. No role
+        gate (list precedent): merge history into a shared category is
+        member-visible, like the category list itself.
+        """
+        category = CategoryService.get(category_id, workspace_id)
+        if category.budget_id != budget_id:
+            raise CategoryNotFoundError()
+        return list(
+            CategoryMergeRecord.objects.for_workspace(workspace_id)
+            .filter(budget_id=budget_id, target_id=category_id, merged_at__gt=timezone.now() - MERGE_UNDO_WINDOW)
+            .order_by('-merged_at', '-id')
+        )
+
+    @staticmethod
+    def cleanup_expired_merges() -> int:
+        """Delete merge records past the undo window (the beat task's worker).
+
+        Plain filtered delete, idempotent by construction - a rerun deletes
+        nothing - so the task carries no retry semantics.
+        """
+        cutoff = timezone.now() - MERGE_UNDO_WINDOW
+        _, deleted = CategoryMergeRecord.objects.filter(merged_at__lt=cutoff).delete()
+        return deleted.get('categories.CategoryMerge', 0)
 
     @staticmethod
     def _reference_counts(source: Category, workspace_id: int) -> dict[str, int]:
