@@ -14,7 +14,7 @@ class AccountCreate(BaseModel):
     """Schema for creating an account."""
 
     name: str = Field(..., max_length=100)
-    type: str = Field(default='bank', pattern=r'^(cash|bank|other)$')
+    type: str = Field(default='bank', pattern=r'^(cash|bank|savings|card|other)$')
     currency_code: str = Field(..., pattern=r'^[A-Z]{3,8}$')
     opening_balance: Decimal = Field(default=Decimal('0'))
     display_order: int = 0
@@ -36,7 +36,7 @@ class AccountUpdate(BaseModel):
     """Schema for updating an account. Currency is immutable after creation."""
 
     name: str | None = Field(None, max_length=100)
-    type: str | None = Field(None, pattern=r'^(cash|bank|other)$')
+    type: str | None = Field(None, pattern=r'^(cash|bank|savings|card|other)$')
     currency_code: str | None = Field(None, pattern=r'^[A-Z]{3,8}$')
     opening_balance: Decimal | None = None
     display_order: int | None = None
@@ -96,3 +96,40 @@ class AccountBalanceOut(BaseModel):
     account_id: int
     currency_code: str
     balance: Decimal
+
+
+class AccountUsageOut(BaseModel):
+    """Schema for the account usage census (delete-safety preview).
+
+    ``can_delete`` mirrors the delete guard exactly: true iff every record
+    count is zero. The balance is NOT part of it - an account holding money
+    is archived, not undeletable.
+    """
+
+    account_id: int
+    transaction_count: int
+    transfer_in_count: int
+    transfer_out_count: int
+    planned_count: int
+    recurring_count: int
+    currency_code: str
+    balance: Decimal
+    can_delete: bool
+
+
+class AccountOrderIn(BaseModel):
+    """Schema for reordering accounts: the full list of ACTIVE account ids."""
+
+    account_ids: list[int] = Field(..., min_length=1)
+
+
+class AccountArchiveOut(AccountOut):
+    """Archive/unarchive response: the account plus the default handover result.
+
+    ``new_default_account_id`` names the account that received the currency's
+    default flag as a result of this operation; null when nothing was handed
+    over (the archived account held no flag, or no other active account in the
+    currency remained).
+    """
+
+    new_default_account_id: int | None = None

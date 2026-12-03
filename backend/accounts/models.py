@@ -9,6 +9,8 @@ from common.models import WorkspaceScopedModel
 class AccountType(models.TextChoices):
     CASH = 'cash', 'Cash'
     BANK = 'bank', 'Bank'
+    SAVINGS = 'savings', 'Savings'
+    CARD = 'card', 'Card'
     OTHER = 'other', 'Other'
 
 

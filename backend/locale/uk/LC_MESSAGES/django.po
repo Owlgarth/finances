@@ -34,6 +34,10 @@ msgstr "Валюту рахунку не можна змінити після с
 msgid "This account has transactions, transfers, planned items or recurring rules. Archive it instead."
 msgstr "Цей рахунок містить транзакції, перекази, заплановані операції або правила повторення. Заархівуйте його натомість."
 
+#: accounts/exceptions.py:31
+msgid "The submitted order must contain exactly the workspace's active accounts"
+msgstr "Надісланий порядок має містити рівно всі активні рахунки робочого простору"
+
 #: accounts/schemas.py:25 accounts/schemas.py:43 budgeting/schemas.py:32
 #: budgeting/schemas.py:61 budgeting/schemas.py:110 budgeting/schemas.py:131
 #: categories/schemas.py:18 categories/schemas.py:31
