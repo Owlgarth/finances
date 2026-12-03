@@ -23,7 +23,8 @@ export const OVERFLOW_TRIGGER_CLASS =
 const MENU_ROW_CLASS =
   'w-full flex items-center gap-2.5 px-3 text-left text-[13px] ' +
   `hover:bg-surface-hover transition-colors ${controlHeightClass} ` +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
+  'disabled:opacity-50 disabled:cursor-not-allowed'
 
 interface OverflowMenuProps {
   label: string
@@ -125,6 +126,7 @@ export default function OverflowMenu({ label, actions, floating = false }: Overf
       key={action.label}
       type="button"
       role="menuitem"
+      disabled={action.disabled}
       onClick={() => {
         setOpen(false)
         action.onSelect()

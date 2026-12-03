@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, AlertCircle, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
+import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi, transactionsApi } from '../api/client'
 import type { Category, Period, PeriodRange } from '../types'
@@ -504,6 +504,21 @@ export default function BudgetDetailPage() {
     },
   })
 
+  // Reorder an active category one slot among the active rows: the server
+  // swaps with the nearest unarchived neighbor, so archived rows never
+  // move. No money or membership changes, but the new order rides inside
+  // every cached category row (ledger and pickers alike), so the shared
+  // invalidation runs; the refetched list is the feedback - no success
+  // toast.
+  const moveCategory = useMutation({
+    mutationFn: ({ id, direction }: { id: number; direction: 'up' | 'down' }) =>
+      budgetsApi.moveCategory(budgetId, id, direction),
+    onSuccess: () => {
+      invalidateCategories()
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error, t('detail.moveFailed'))),
+  })
+
   // Touch host for a row's menu: the ActionSheet. Fine pointers open the
   // anchored OverflowMenu instead (each trigger renders its own). Also gates
   // the period-step drag below. Collapsed state of the archived group under
@@ -514,23 +529,45 @@ export default function BudgetDetailPage() {
 
   // One actions array per row feeds both surfaces: the fine-pointer
   // OverflowMenu and the touch ActionSheet. Both close before running (an
-  // action can safely open a modal or confirm dialog).
-  const rowActions = (category: Category): ActionSheetAction[] => [
-    { label: t('detail.rowRename'), icon: Pencil, onSelect: () => openRename(category) },
-    {
-      label: t('detail.rowMergeInto'),
-      icon: Merge,
-      onSelect: () => { setMergeTargetId(null); setMerging(category) },
-    },
-    {
-      label: category.is_archived ? t('detail.rowRestore') : t('detail.rowArchive'),
-      icon: Archive,
-      onSelect: () => archiveCategory.mutate({ id: category.id, archived: !category.is_archived }),
-    },
-    ...(category.is_archived
-      ? [{ label: t('detail.rowDelete'), icon: Trash2, destructive: true, onSelect: () => setDeletingCategory(category) }]
-      : []),
-  ]
+  // action can safely open a modal or confirm dialog). Move entries exist
+  // only on active rows (archived rows keep their menu) and disable at the
+  // active list's boundaries instead of disappearing, so the menu shape
+  // does not shift with the row's position.
+  const rowActions = (category: Category): ActionSheetAction[] => {
+    const activeIndex = activeCategories.findIndex((c) => c.id === category.id)
+    return [
+      { label: t('detail.rowRename'), icon: Pencil, onSelect: () => openRename(category) },
+      ...(category.is_archived
+        ? []
+        : [
+            {
+              label: t('detail.moveUp'),
+              icon: ArrowUp,
+              disabled: activeIndex <= 0,
+              onSelect: () => moveCategory.mutate({ id: category.id, direction: 'up' }),
+            },
+            {
+              label: t('detail.moveDown'),
+              icon: ArrowDown,
+              disabled: activeIndex >= activeCategories.length - 1,
+              onSelect: () => moveCategory.mutate({ id: category.id, direction: 'down' }),
+            },
+          ]),
+      {
+        label: t('detail.rowMergeInto'),
+        icon: Merge,
+        onSelect: () => { setMergeTargetId(null); setMerging(category) },
+      },
+      {
+        label: category.is_archived ? t('detail.rowRestore') : t('detail.rowArchive'),
+        icon: Archive,
+        onSelect: () => archiveCategory.mutate({ id: category.id, archived: !category.is_archived }),
+      },
+      ...(category.is_archived
+        ? [{ label: t('detail.rowDelete'), icon: Trash2, destructive: true, onSelect: () => setDeletingCategory(category) }]
+        : []),
+    ]
+  }
 
   // One visible menu trigger per row: fine pointers open the anchored menu,
   // touch opens the row's ActionSheet. floating renders the panel beside the
