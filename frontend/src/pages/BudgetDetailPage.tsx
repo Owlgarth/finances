@@ -9,9 +9,10 @@ import type { Category, Period, PeriodRange } from '../types'
 import type { Bookmark as BookmarkModel } from '../types'
 import { useBookmarks } from '../hooks/useBookmarks'
 import { useIsTouch } from '../hooks/useBreakpoint'
-import { useEnabledCurrencies } from '../hooks/useDomain'
+import { useBudgets, useEnabledCurrencies } from '../hooks/useDomain'
 import { useHorizontalStepDrag } from '../hooks/useHorizontalStepDrag'
 import { usePermissions } from '../hooks/usePermissions'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { displayPeriodName, formatAmount, formatPeriodRange, subtractAmounts, sumAmounts } from '../utils/format'
 import { activeCurrencyCodes } from '../utils/currencies'
 import { sortByCategoryOrder } from '../utils/categorySelect'
@@ -34,6 +35,7 @@ import PeriodFormModal from '../components/modals/budgets/PeriodFormModal'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
 import BudgetBar from '../components/budgets/BudgetBar'
 import BudgetCategoryList from '../components/budgets/BudgetCategoryList'
+import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
 import BudgetSummaryCard from '../components/budgets/BudgetSummaryCard'
 import PeriodPicker from '../components/budgets/PeriodPicker'
 import PageHeader from '../components/layout/PageHeader'
@@ -170,6 +172,12 @@ export default function BudgetDetailPage() {
   const queryClient = useQueryClient()
   const { canWrite, canManageAccounts } = usePermissions()
   const { data: currencies = [] } = useEnabledCurrencies()
+  // The workspace's saved default budget and the active list decide the
+  // main-budget test for the income line below: until a default is saved,
+  // the first active budget shows as main (the same display fallback the
+  // budget list and the Home widget render).
+  const { workspace } = useWorkspace()
+  const { data: budgets = [] } = useBudgets(false)
 
   const { data: budget } = useQuery({ queryKey: ['budget', budgetId], queryFn: () => budgetsApi.get(budgetId) })
   const { data: periods = [], isSuccess: periodsLoaded } = useQuery({
@@ -1321,6 +1329,24 @@ export default function BudgetDetailPage() {
   const totalRemainingNegative = totalRemaining.startsWith('-')
   const totalLabel = t('detail.total')
 
+  // Outside-the-budget figures for the currency shown, from the summary's
+  // workspace-wide per-currency record (a currency with no such money is
+  // absent from it). The uncategorized line hides when both its figures
+  // are zero. The income line shows on the main budget only - the saved
+  // default, or the first active budget until one is saved - and hides
+  // when zero; "not planned" is income minus the planned column above,
+  // exact cents.
+  const mainBudgetId = workspace?.default_budget_id ?? budgets.find((b) => b.is_active)?.id ?? null
+  const isMainBudget = mainBudgetId === budgetId
+  const outsideRecord = summary?.outside_budget[activeCurrency] ?? null
+  const outsideUncategorized =
+    outsideRecord != null &&
+    (outsideRecord.uncategorized_spending !== '0.00' || outsideRecord.uncategorized_count !== 0)
+      ? { spending: outsideRecord.uncategorized_spending, count: outsideRecord.uncategorized_count }
+      : null
+  const outsideIncome =
+    outsideRecord != null && isMainBudget && outsideRecord.income !== '0.00' ? outsideRecord.income : null
+
   // Activity link params, frozen: the viewed period's bounds travel
   // verbatim in Activity's own filter vocabulary (the category param
   // parses as a CSV list on the Activity side, from/to are ISO dates). A
@@ -1329,6 +1355,10 @@ export default function BudgetDetailPage() {
   const activityPeriodSearch = selectedPeriod
     ? `&from=${selectedPeriod.start_date}&to=${selectedPeriod.end_date}`
     : ''
+  // The uncategorized line's destination: the same period bounds plus the
+  // uncategorized expense filter, so the list holds exactly the
+  // transactions the figures count.
+  const uncategorizedUrl = `/transactions?type=expense&uncategorized=1${activityPeriodSearch}`
 
   // Phone category cards: the table rows enriched with display-only status,
   // spend ratio (bar width + attention ordering) and the Activity deep link
@@ -1878,6 +1908,21 @@ export default function BudgetDetailPage() {
           </table>
         </div>
 
+        {/* Outside-the-budget figures under the desktop ledger box (the
+            phone twin mounts under the summary card below). Desktop-only:
+            the phone stack renders its own instance. */}
+        {(outsideUncategorized !== null || outsideIncome !== null) && (
+          <div className="mt-2 max-sm:hidden">
+            <BudgetOutsideLines
+              uncategorizedSpending={outsideUncategorized?.spending ?? null}
+              uncategorizedCount={outsideUncategorized?.count ?? null}
+              uncategorizedUrl={uncategorizedUrl}
+              income={outsideIncome}
+              plannedTotal={totalPlanned}
+            />
+          </div>
+        )}
+
         {/* Archived categories: a collapsed group under the ledger, fed from
             the same archived-inclusive query as the rows above. Restore and
             Delete live in each row's menu. */}
@@ -1918,16 +1963,27 @@ export default function BudgetDetailPage() {
             </div>
           )}
           {rows.length > 0 && (
-            <BudgetSummaryCard
-              planned={totalPlanned}
-              actual={totalActual}
-              remaining={totalRemaining}
-              scheduled={totalScheduled}
-              scheduledPaid={totalScheduledPaid}
-              scheduledPending={totalScheduledPending}
-              freeAfterScheduled={freeAfterScheduled}
-              expectedIncome={expectedIncome}
-            />
+            <>
+              <BudgetSummaryCard
+                planned={totalPlanned}
+                actual={totalActual}
+                remaining={totalRemaining}
+                scheduled={totalScheduled}
+                scheduledPaid={totalScheduledPaid}
+                scheduledPending={totalScheduledPending}
+                freeAfterScheduled={freeAfterScheduled}
+                expectedIncome={expectedIncome}
+              />
+              {/* The lines sit directly under the summary card (the space-y
+                  stack owns the gap); the desktop twin is above. */}
+              <BudgetOutsideLines
+                uncategorizedSpending={outsideUncategorized?.spending ?? null}
+                uncategorizedCount={outsideUncategorized?.count ?? null}
+                uncategorizedUrl={uncategorizedUrl}
+                income={outsideIncome}
+                plannedTotal={totalPlanned}
+              />
+            </>
           )}
           <BudgetCategoryList
             groups={phoneGroups}

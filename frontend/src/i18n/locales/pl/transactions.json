@@ -49,6 +49,7 @@
   "listFilters": {
     "budget": "Budżet",
     "category": "Kategoria",
+    "uncategorized": "Brak",
     "amount": "Kwota",
     "search": "Szukaj",
     "min": "Od",

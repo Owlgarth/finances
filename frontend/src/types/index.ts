@@ -464,6 +464,17 @@ export interface BudgetSummaryResponse {
   }>;
   /** Per-currency total of planned income items dated in the period. */
   expected_income: Record<string, string>;
+  /** Workspace-wide figures outside the budget, per currency, bounded by
+   *  the period's date range: uncategorized_spending aggregates expense
+   *  ITEM rows whose effective category is NULL (a mixed transaction
+   *  counts only its uncategorized part; uncategorized_count is distinct
+   *  transactions), income sums income transactions. A currency with
+   *  neither figure is absent from the record. */
+  outside_budget: Record<string, {
+    uncategorized_spending: string;
+    uncategorized_count: number;
+    income: string;
+  }>;
 }
 
 export interface BudgetHistoryPeriod {
