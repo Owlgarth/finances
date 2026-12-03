@@ -124,8 +124,8 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
   })
 
   // Archive is reversible while its toast is up, so no confirm - the Undo
-  // button calls the unarchive mutation and dismisses the toast (same
-  // shape as the category archive toast in ManageCategoriesModal).
+  // button calls the unarchive mutation and dismisses the toast (the same
+  // shape as the account archive toast in pages/AccountPage.tsx).
   const archiveMutation = useMutation({
     mutationFn: () => budgetsApi.setArchive(budget.id, false),
     onSuccess: () => {

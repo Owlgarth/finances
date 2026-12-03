@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, Pencil, Plus, Settings, Tags, Trash2 } from 'lucide-react'
+import { Archive, AlertCircle, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Plus, Settings, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { budgetsApi, reportsApi } from '../api/client'
-import type { Period, PeriodRange } from '../types'
+import { budgetsApi, reportsApi, transactionsApi } from '../api/client'
+import type { Category, Period, PeriodRange } from '../types'
 import type { Bookmark as BookmarkModel } from '../types'
 import { useBookmarks } from '../hooks/useBookmarks'
 import { useIsTouch } from '../hooks/useBreakpoint'
@@ -22,18 +22,22 @@ import { elapsedShare } from '../utils/budgetPace'
 import { todayIsoDate } from '../utils/dates'
 import Modal from '../components/common/Modal'
 import Select from '../components/common/Select'
-import { recordGlyph } from '../components/common/IconColorPicker'
+import ActionSheet, { type ActionSheetAction } from '../components/common/ActionSheet'
+import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/OverflowMenu'
 import ConfirmDialog from '../components/common/ConfirmDialog'
+import Disclosure from '../components/common/Disclosure'
+import ArchivedBadge from '../components/common/ArchivedBadge'
+import IconColorPicker, { recordGlyph } from '../components/common/IconColorPicker'
+import UndoToast from '../components/common/UndoToast'
 import EmptyState from '../components/common/EmptyState'
 import PeriodFormModal from '../components/modals/budgets/PeriodFormModal'
-import ManageCategoriesModal from '../components/modals/budgets/ManageCategoriesModal'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
 import BudgetBar from '../components/budgets/BudgetBar'
 import BudgetCategoryList from '../components/budgets/BudgetCategoryList'
 import BudgetSummaryCard from '../components/budgets/BudgetSummaryCard'
 import PeriodPicker from '../components/budgets/PeriodPicker'
 import PageHeader from '../components/layout/PageHeader'
-import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
+import { controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 /** The day after an ISO date, as an ISO date (local, no TZ shifts). */
 function nextDayIso(isoDate: string): string {
@@ -223,10 +227,16 @@ export default function BudgetDetailPage() {
   // on its placeholder forever with a perfectly good periods list behind it.
   const currentPeriodKnown = budget?.cadence === 'custom' || currentPeriodLoaded || currentPeriodError
 
+  // Archived-inclusive under the SAME key: one query feeds the active rows,
+  // the archived group and the merge targets, and every existing
+  // invalidation of the key keeps working. Active-only consumers filter
+  // is_archived at their own derivation.
   const { data: categories = [] } = useQuery({
     queryKey: ['categories', budgetId],
-    queryFn: () => budgetsApi.listCategories(budgetId),
+    queryFn: () => budgetsApi.listCategories(budgetId, true),
   })
+  const activeCategories = useMemo(() => categories.filter((c) => !c.is_archived), [categories])
+  const archivedCategories = useMemo(() => categories.filter((c) => c.is_archived), [categories])
 
   const allPeriods = useMemo(() => {
     const map = new Map<number, Period>()
@@ -321,16 +331,6 @@ export default function BudgetDetailPage() {
   // enabled list is empty (showCurrencyBand), so it never renders.
   const primaryCurrency = currencies[0]?.code ?? '—'
 
-  const [newCategory, setNewCategory] = useState('')
-  const addCategory = useMutation({
-    mutationFn: () => budgetsApi.createCategory(budgetId, { name: newCategory.trim() }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories', budgetId] })
-      setNewCategory('')
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('detail.addCategoryFailed'))),
-  })
-
   // Edit-plan mode: the page owns every piece of edit state; the category
   // list and the desktop table only render what they are given. Sits above
   // the [budgetId] reset effect because that effect clears it.
@@ -348,29 +348,199 @@ export default function BudgetDetailPage() {
   // exit (Cancel clicked) or exit-then-switch (period/currency change).
   const [discardConfirm, setDiscardConfirm] = useState<{ message: string; proceed: () => void } | null>(null)
 
-  // Row/card highlight — click toggles it. Besides the visual "where was I
-  // looking" marker, the selected category is the target of the merge flow.
-  const [selectedCategory, setSelectedCategory] = useState<number | null>(null)
-  const toggleSelected = (id: number) => setSelectedCategory((prev) => (prev === id ? null : id))
+  // Category management, launched from each category row's own menu (one
+  // visible trigger per row - no hover, no pre-selection): rename (one
+  // field, the stored name selected on open), merge (the row's category is
+  // the SOURCE that goes away; the dialog picks the target that keeps the
+  // history), archive with Undo, and delete (offered on archived rows only,
+  // archive-first; the confirm states the live transaction count). One
+  // shared invalidation set: a category state change ripples into the
+  // ledger, every category picker, transaction and planned rows and
+  // reports.
+  const invalidateCategories = () => {
+    queryClient.invalidateQueries({ queryKey: ['categories', budgetId] })
+    queryClient.invalidateQueries({ queryKey: ['workspace-categories'] })
+    queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
+    queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+    queryClient.invalidateQueries({ queryKey: ['transactions'] })
+    queryClient.invalidateQueries({ queryKey: ['planned'] })
+  }
 
-  // Merge flow: fold another category (source) into the selected one (target).
-  const selectedCategoryObj = categories.find((c) => c.id === selectedCategory) ?? null
-  const [mergeOpen, setMergeOpen] = useState(false)
-  const [mergeSourceId, setMergeSourceId] = useState<number | null>(null)
-  const mergeCategory = useMutation({
-    mutationFn: (sourceId: number) => budgetsApi.mergeCategory(budgetId, selectedCategory!, sourceId),
+  const archiveCategory = useMutation({
+    mutationFn: ({ id, archived }: { id: number; archived: boolean; undo?: boolean }) =>
+      budgetsApi.setCategoryArchive(budgetId, id, archived),
+    onSuccess: (_category, { id, archived, undo }) => {
+      invalidateCategories()
+      if (archived) {
+        // Reversible, so no confirm - same window, id derivation and
+        // dismissal as the account archive toast (pages/AccountPage.tsx).
+        const toastId = `category-archived-${id}`
+        toast.success(
+          <UndoToast
+            message={t('detail.catArchived')}
+            onUndo={() => {
+              toast.dismiss(toastId)
+              archiveCategory.mutate({ id, archived: false, undo: true })
+            }}
+          />,
+          { duration: 5000, id: toastId },
+        )
+        return
+      }
+      if (!undo) toast.success(t('detail.catRestored'))
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error, t('detail.catUpdateFailed'))),
+  })
+
+  // Rename flow: the row's category. The opener seeds the draft with the
+  // stored name (and the stored icon/color), so every open starts from it.
+  const [renaming, setRenaming] = useState<Category | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [renameIcon, setRenameIcon] = useState<string | null>(null)
+  const [renameColor, setRenameColor] = useState<string | null>(null)
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const renameCategory = useMutation({
+    mutationFn: ({ id, name, icon, color }: { id: number; name: string; icon: string | null; color: string | null }) =>
+      budgetsApi.updateCategory(budgetId, id, { name, icon, color }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['workspace-categories'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
+      invalidateCategories()
+      toast.success(t('detail.renamed'))
+      setRenaming(null)
+    },
+    // One field, so the prompt owns its error display: the server's
+    // sentence goes under the input and focus returns to it. No toast.
+    onError: (error) => {
+      setRenameError(getApiErrorMessage(error, t('detail.renameFailed')))
+      nameInputRef.current?.focus()
+    },
+  })
+
+  // The stored name is already stripped, and the server treats a case-only
+  // change as a real rename, so the compare is exact. The appearance pair
+  // joins the unchanged check: the prompt saves all three fields together,
+  // so an icon-only or color-only change must still enable Save.
+  const trimmedRename = renameDraft.trim()
+  const renameUnchanged =
+    renaming !== null &&
+    trimmedRename === renaming.name &&
+    renameIcon === (renaming.icon ?? null) &&
+    renameColor === (renaming.color ?? null)
+
+  const openRename = (category: Category) => {
+    setRenameDraft(category.name)
+    setRenameIcon(category.icon ?? null)
+    setRenameColor(category.color ?? null)
+    setRenameError(null)
+    setRenaming(category)
+  }
+
+  const closeRename = () => setRenaming(null)
+
+  const handleSubmitRename = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (renameCategory.isPending || renaming === null || trimmedRename === '' || renameUnchanged) return
+    renameCategory.mutate({ id: renaming.id, name: trimmedRename, icon: renameIcon, color: renameColor })
+  }
+
+  // The overlay hook focuses its panel right after mount and keeps whatever
+  // was focused before as the element to restore on close. An autofocus
+  // attribute would run first and make this input that element, so the
+  // focus comes one macrotask later, after the hook has captured the
+  // trigger. The callback identity is stable on purpose: an inline one
+  // re-attaches on every render and would re-select the whole text after
+  // each keystroke. The prompt has one field, so the keyboard is wanted
+  // on touch too, unlike the forms that autofocus only under a fine pointer.
+  const attachNameInput = useCallback((el: HTMLInputElement | null) => {
+    nameInputRef.current = el
+    if (el) setTimeout(() => { el.focus(); el.select() }, 0)
+  }, [])
+
+  // Merge flow: the target resets on every open.
+  const [merging, setMerging] = useState<Category | null>(null)
+  const [mergeTargetId, setMergeTargetId] = useState<number | null>(null)
+  const mergeCategory = useMutation({
+    mutationFn: ({ targetId, sourceId }: { targetId: number; sourceId: number }) =>
+      budgetsApi.mergeCategory(budgetId, targetId, sourceId),
+    onSuccess: () => {
+      invalidateCategories()
       toast.success(t('detail.merged'))
-      setMergeOpen(false)
-      setMergeSourceId(null)
+      setMerging(null)
+      setMergeTargetId(null)
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeFailed'))),
   })
+
+  // Delete flow: the confirm states the live transaction count so "become
+  // uncategorized" is an informed decision.
+  const [deletingCategory, setDeletingCategory] = useState<Category | null>(null)
+  const { data: deleteCountData } = useQuery({
+    // Nested under the transactions family prefix so the shared
+    // ['transactions'] invalidation refetches it with everything else.
+    queryKey: ['transactions', 'count', deletingCategory?.id],
+    queryFn: () => transactionsApi.getAll({ category_id: [deletingCategory!.id], page: 1, page_size: 1 }),
+    enabled: !!deletingCategory,
+    staleTime: 30_000,
+  })
+  const deleteCount = deleteCountData?.total
+  const deleteCategory = useMutation({
+    mutationFn: (id: number) => budgetsApi.deleteCategory(budgetId, id),
+    onSuccess: () => {
+      invalidateCategories()
+      toast.success(t('detail.catDeleted'))
+      setDeletingCategory(null)
+    },
+    onError: (error) => {
+      toast.error(getApiErrorMessage(error, t('detail.catDeleteFailed')))
+      setDeletingCategory(null)
+    },
+  })
+
+  // Touch host for a row's menu: the ActionSheet. Fine pointers open the
+  // anchored OverflowMenu instead (each trigger renders its own). Also gates
+  // the period-step drag below. Collapsed state of the archived group under
+  // the ledger.
+  const isCoarse = useIsTouch()
+  const [rowActionCategory, setRowActionCategory] = useState<Category | null>(null)
+  const [archivedOpen, setArchivedOpen] = useState(false)
+
+  // One actions array per row feeds both surfaces: the fine-pointer
+  // OverflowMenu and the touch ActionSheet. Both close before running (an
+  // action can safely open a modal or confirm dialog).
+  const rowActions = (category: Category): ActionSheetAction[] => [
+    { label: t('detail.rowRename'), icon: Pencil, onSelect: () => openRename(category) },
+    {
+      label: t('detail.rowMergeInto'),
+      icon: Merge,
+      onSelect: () => { setMergeTargetId(null); setMerging(category) },
+    },
+    {
+      label: category.is_archived ? t('detail.rowRestore') : t('detail.rowArchive'),
+      icon: Archive,
+      onSelect: () => archiveCategory.mutate({ id: category.id, archived: !category.is_archived }),
+    },
+    ...(category.is_archived
+      ? [{ label: t('detail.rowDelete'), icon: Trash2, destructive: true, onSelect: () => setDeletingCategory(category) }]
+      : []),
+  ]
+
+  // One visible menu trigger per row: fine pointers open the anchored menu,
+  // touch opens the row's ActionSheet. floating renders the panel beside the
+  // trigger instead of anchored inside it - the ledger's sticky category
+  // cell clips its overflow, which would cut an anchored panel off.
+  const rowMenuControls = (category: Category, floating = false) =>
+    isCoarse ? (
+      <button
+        type="button"
+        onClick={() => setRowActionCategory(category)}
+        aria-label={t('detail.rowMenuAria', { name: category.name })}
+        className={OVERFLOW_TRIGGER_CLASS}
+      >
+        <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+      </button>
+    ) : (
+      <OverflowMenu label={t('detail.rowMenuAria', { name: category.name })} actions={rowActions(category)} floating={floating} />
+    )
 
   // Plan provenance operations: the viewed period is a pristine copy
   // (plan_copied_from set) and the two gestures reset that plan. Both are
@@ -419,9 +589,6 @@ export default function BudgetDetailPage() {
   // edit prefill and add-mode defaults with zero open-effects.
   const [periodModal, setPeriodModal] = useState<{ mode: 'add' | 'edit'; period: Period | null; nonce: number } | null>(null)
   const [deletingPeriod, setDeletingPeriod] = useState<Period | null>(null)
-  // Category management (archive/merge/delete) lives in its own mount-per-use
-  // modal; this flag is its open/close.
-  const [manageCategoriesOpen, setManageCategoriesOpen] = useState(false)
   // Bookmark modal (mount-per-use). The open state carries the session mode
   // latched at click time from the derived match, because the modal derives
   // its submit path from props on every render: a mid-open list refetch can
@@ -446,7 +613,6 @@ export default function BudgetDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
       queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
       toast.success(t('detail.periodDeleted'))
-      // Category selection is period-independent - leave selectedCategory alone.
       if (deletedId === periodId) {
         // Param clear is safe here: mutation onSuccess is a callback, not an
         // effect - no lint cost, and the awaited refetch above guarantees the
@@ -533,10 +699,9 @@ export default function BudgetDetailPage() {
   // derivation (same unsaved-changes guard); isPlanningNext state stays
   // here - the chevrons' disabled logic below reads it.
 
-  // The summary endpoint returns items name-ordered; the category display
-  // order (the move controls in Manage categories) is applied at this one
-  // derivation so every consumer of `items` sees the same order the
-  // category pickers and the manager show.
+  // The summary endpoint returns items name-ordered; the categories'
+  // stored display order is applied at this one derivation so every
+  // consumer of `items` sees the same order the category pickers show.
   const items = useMemo(() => sortByCategoryOrder(summary?.items ?? [], categories), [summary, categories])
 
   // Currency carousel: one currency's Planned/Actual/Remaining at a time.
@@ -604,7 +769,6 @@ export default function BudgetDetailPage() {
       if (seeded != null) return seeded
       return prev != null && allPeriodsRef.current.some((p) => p.id === prev) ? prev : null
     })
-    setSelectedCategory(null)
     // The next-period preview is per-budget transient state; a preview from
     // the previous budget must never survive the navigation. Same effect,
     // zero new set-state-in-effect cost (the rule flags once per effect).
@@ -643,13 +807,58 @@ export default function BudgetDetailPage() {
   const currencyIdx = viewCurrency ? Math.max(0, activeCurrencies.indexOf(viewCurrency)) : 0
   const activeCurrency = activeCurrencies[currencyIdx]
 
+  // The list's last row adds a category: a name plus an optional plan for
+  // the viewed period. Enter adds and keeps the row for the next one - the
+  // fields clear on success and the row itself never unmounts, so focus
+  // stays in the name field. The plan writes through the same per-period
+  // PUT as Edit plan; a failed plan write toasts while the category
+  // creation still succeeds (the durable result returns; the plan can be
+  // set from Edit plan). Sits below the activeCurrency derivation because
+  // the plan write names the viewed currency.
+  const [newCategoryName, setNewCategoryName] = useState('')
+  const [newCategoryPlan, setNewCategoryPlan] = useState('')
+  const addCategory = useMutation({
+    mutationFn: async () => {
+      const category = await budgetsApi.createCategory(budgetId, { name: newCategoryName.trim() })
+      const planDraft = newCategoryPlan.trim()
+      if (planDraft !== '' && periodId != null) {
+        try {
+          await budgetsApi.setCategoryBudget(budgetId, periodId, {
+            category_id: category.id,
+            currency_code: activeCurrency,
+            amount: normalizeAmountInput(planDraft)!,
+          })
+        } catch (error) {
+          // The category itself exists; name the recovery location instead
+          // of failing the whole add.
+          toast.error(getApiErrorMessage(error, t('detail.setAmountFailed')))
+        }
+      }
+      return category
+    },
+    onSuccess: () => {
+      invalidateCategories()
+      setNewCategoryName('')
+      setNewCategoryPlan('')
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error, t('detail.addCategoryFailed'))),
+  })
+
+  const handleAddCategory = () => {
+    if (addCategory.isPending) return
+    if (newCategoryName.trim() === '') return
+    const planDraft = newCategoryPlan.trim()
+    // Same shared toast as Edit plan's invalid-draft guard.
+    if (planDraft !== '' && normalizeAmountInput(planDraft) === null) return toast.error(tCommon('validation.amountInvalid'))
+    addCategory.mutate()
+  }
+
   // Rows: one per active category, with planned/actual/remaining plus the
   // scheduled figures for the currency currently shown (total, unpaid
   // part, item count, earliest pending item and latest paid date - the
   // phone cards' scheduled line reads the last three). Sits above the
   // switch handlers and the edit-plan derivation, both of which read it.
-  const rows = categories
-    .filter((c) => !c.is_archived)
+  const rows = activeCategories
     .map((c) => {
       const item = items.find((i) => i.category_id === c.id && i.currency_code === activeCurrency)
       return {
@@ -734,8 +943,8 @@ export default function BudgetDetailPage() {
 
   // Entry is an event handler (the header button), never an effect: the
   // drafts snapshot the planned values as loaded at click time. Rows added
-  // mid-session (Manage categories) have no draft and stay read-only until
-  // the next entry - the inputs render only for keys present in the map.
+  // mid-session have no draft and stay read-only until the next entry -
+  // the inputs render only for keys present in the map.
   const enterEditMode = () => {
     setPlanDrafts(Object.fromEntries(rows.map(({ category, planned }) => [planKey(category.id, activeCurrency), planned])))
     setRowErrors({})
@@ -884,7 +1093,6 @@ export default function BudgetDetailPage() {
   // the same handler as the chevrons, intended. This page has no row
   // swipes (those live on the Activity lists), so row and page swipes
   // never share a screen.
-  const isCoarse = useIsTouch()
   const periodStepDrag = useHorizontalStepDrag({
     onStep: (dir) => { void goToPeriod(dir) },
     enabled: isCoarse,
@@ -1286,11 +1494,6 @@ export default function BudgetDetailPage() {
                   <Pencil size={13} className="inline mr-1" /> {t('detail.editPlan')}
                 </button>
               )}
-              {canWrite && (
-                <button type="button" onClick={() => setManageCategoriesOpen(true)} className={secondaryButtonClass}>
-                  <Tags size={13} className="inline mr-1" /> {t('detail.manageCategories')}
-                </button>
-              )}
               {/* Budget settings: the admin-only write surface (name,
                   periods, main-budget, archive and delete). Hidden from
                   other roles with the rest of the mutation actions. */}
@@ -1460,7 +1663,6 @@ export default function BudgetDetailPage() {
               {orderedRows.map(({ category, planned, actual, remaining, scheduled, scheduled_pending }) => {
                 const cellKey = `${category.id}:${activeCurrency}`
                 const draft = planDrafts[cellKey]
-                const isSelected = selectedCategory === category.id
                 const attention = attentionOf(planned, actual)
                 // "Scheduled to pay exceeds remaining" is a status claim, so
                 // it compares in exact cents: a float compare can flip a row
@@ -1473,37 +1675,21 @@ export default function BudgetDetailPage() {
                   ? t('detail.overByScheduled', { amount: formatAmount(scheduledOverBy) })
                   : undefined
                 return (
-                  <tr
-                    key={category.id}
-                    tabIndex={0}
-                    onClick={() => toggleSelected(category.id)}
-                    onKeyDown={(e) => {
-                      // Same guard as the mobile cards: only when the row itself
-                      // is focused - Enter/Space inside the batch planned inputs
-                      // must keep their native behavior.
-                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault()
-                        toggleSelected(category.id)
-                      }
-                    }}
-                    className={`cursor-pointer ${isSelected ? 'bg-surface-hover' : ''}`}
-                  >
-                    {/* Sticky cell keeps its own solid bg mirroring the row
-                        state and the inset selection-accent bar. Inside:
-                        the Activity link (name + trailing chevron - a bare
-                        label does not read as a link) and the status chip.
-                        The name truncates inside the cell so long names
-                        share the sticky cell with the chip at narrow table
-                        widths; the former max-sm width was dead (the table
-                        is max-sm:hidden) and is dropped on this edited
-                        line. The chevron sits inside the Link but outside
-                        the truncating span so it can never be ellipsized
-                        away. */}
-                    <td className={`px-4 py-2 text-text whitespace-nowrap sticky left-0 z-10 max-w-[16rem] overflow-hidden ${isSelected ? 'bg-surface-hover shadow-[inset_2px_0_0_var(--color-border-focus)]' : 'bg-surface'}`}>
+                  <tr key={category.id}>
+                    {/* Sticky cell keeps its own solid bg and the row
+                        identity: the Activity link (name + trailing chevron -
+                        a bare label does not read as a link), the status
+                        chip, and the row's menu trigger. The name truncates
+                        inside the cell so long names share the sticky cell
+                        with the chip at narrow table widths; the chevron
+                        sits inside the Link but outside the truncating span
+                        so it can never be ellipsized away. The cell's
+                        overflow-hidden clip is why the trigger's menu opens
+                        in floating mode (the panel would be cut off). */}
+                    <td className="px-4 py-2 text-text whitespace-nowrap sticky left-0 z-10 max-w-[16rem] overflow-hidden bg-surface">
                       <span className="flex items-center gap-2">
                         <Link
                           to={`/transactions?category=${category.id}${activityPeriodSearch}`}
-                          onClick={(e) => e.stopPropagation()}
                           className="flex items-center gap-0.5 min-w-0 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                         >
                           <span className="truncate">{category.name}</span>
@@ -1515,11 +1701,12 @@ export default function BudgetDetailPage() {
                         {attention.status === 'near' && (
                           <span className={statusNearChipClass}>{t('detail.statusNearLimit')}</span>
                         )}
+                        {canWrite && rowMenuControls(category, true)}
                       </span>
                     </td>
                     <td className="px-4 py-2 text-right font-mono text-planned">
                       {draft !== undefined ? (
-                        <span className="inline-flex flex-col items-end" onClick={(e) => e.stopPropagation()}>
+                        <span className="inline-flex flex-col items-end">
                           {/* text (not number): comma-decimal typing must reach JS as text;
                               savePlan normalizes at the commit boundary. */}
                           <input
@@ -1579,7 +1766,6 @@ export default function BudgetDetailPage() {
                       {isAboveZero(scheduled) ? (
                         <Link
                           to={`/planned?category=${category.id}${activityPeriodSearch}`}
-                          onClick={(e) => e.stopPropagation()}
                           className="inline-flex flex-col items-end gap-0.5 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                         >
                           <span>{formatAmount(scheduled)}</span>
@@ -1603,6 +1789,62 @@ export default function BudgetDetailPage() {
               })}
               {rows.length === 0 && (
                 <tr><td colSpan={5} className="px-4 py-6 text-center text-text-muted">{t('detail.noCategories')}</td></tr>
+              )}
+              {canWrite && !editOpen && (
+                /* The list's last row: a name and, when the viewed period is
+                    editable (past periods are immutable history, like Edit
+                    plan), an optional plan for it. Enter in either field
+                    adds and keeps the row - the fields clear on success and
+                    focus stays for the next one. */
+                <tr>
+                  <td className="px-4 py-2 sticky left-0 z-10 bg-surface max-w-[16rem]">
+                    <input
+                      type="text"
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          handleAddCategory()
+                        }
+                      }}
+                      placeholder={t('detail.newCategoryPlaceholder')}
+                      maxLength={100}
+                      className={inputClass}
+                    />
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    {canEditPlan && (
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={newCategoryPlan}
+                        onChange={(e) => setNewCategoryPlan(e.target.value)}
+                        onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            handleAddCategory()
+                          }
+                        }}
+                        placeholder={t('detail.addPlanPlaceholder')}
+                        className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right placeholder:text-text-muted focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                      />
+                    )}
+                  </td>
+                  <td colSpan={2} />
+                  <td className="px-4 py-2 text-right">
+                    <button
+                      type="button"
+                      onClick={handleAddCategory}
+                      disabled={addCategory.isPending || newCategoryName.trim() === ''}
+                      title={t('detail.addCategory')}
+                      aria-label={t('detail.addCategory')}
+                      className="inline-flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                    >
+                      <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>
               )}
             </tbody>
             {rows.length > 0 && (
@@ -1636,6 +1878,34 @@ export default function BudgetDetailPage() {
           </table>
         </div>
 
+        {/* Archived categories: a collapsed group under the ledger, fed from
+            the same archived-inclusive query as the rows above. Restore and
+            Delete live in each row's menu. */}
+        {archivedCategories.length > 0 && (
+          <div className="mt-2 max-sm:hidden">
+            <Disclosure
+              title={t('detail.archivedCount', { count: archivedCategories.length })}
+              open={archivedOpen}
+              onToggle={() => setArchivedOpen((prev) => !prev)}
+            >
+              <div className="border border-border rounded-sm divide-y divide-border">
+                {archivedCategories.map((category) => (
+                  <div key={category.id} className={`flex items-center justify-between gap-2 px-3 ${controlHeightClass}`}>
+                    <span className="flex items-center gap-2 min-w-0">
+                      {recordGlyph(category)}
+                      <span className="text-sm truncate text-text-muted">{category.name}</span>
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <ArchivedBadge />
+                      {canWrite && rowMenuControls(category)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Disclosure>
+          </div>
+        )}
+
         {/* Mobile: summary card, then grouped category cards. The old
             3-column cards and the totals card are superseded - the summary
             card shows the same exact figures with ledger swatches. Also
@@ -1661,8 +1931,6 @@ export default function BudgetDetailPage() {
           )}
           <BudgetCategoryList
             groups={phoneGroups}
-            selectedCategory={selectedCategory}
-            toggleSelected={toggleSelected}
             activeCurrency={activeCurrency}
             editDrafts={planDrafts}
             onDraftChange={onDraftChange}
@@ -1671,6 +1939,20 @@ export default function BudgetDetailPage() {
             paceElapsed={paceElapsed}
             onSavePlan={savePlan}
             onCancelEdit={cancelEdit}
+            menuActions={rowActions}
+            onOpenMenu={setRowActionCategory}
+            archived={archivedCategories}
+            addRow={canWrite && !editOpen
+              ? {
+                  name: newCategoryName,
+                  plan: newCategoryPlan,
+                  showPlan: canEditPlan,
+                  pending: addCategory.isPending,
+                  onNameChange: setNewCategoryName,
+                  onPlanChange: setNewCategoryPlan,
+                  onSubmit: handleAddCategory,
+                }
+              : undefined}
           />
           {rows.length === 0 && (
             <div className="border border-border rounded-sm bg-surface px-4 py-6 text-center text-sm text-text-muted">
@@ -1710,63 +1992,118 @@ export default function BudgetDetailPage() {
         </div>
       )}
 
-      {canWrite && (
-        <form
-          onSubmit={(e) => { e.preventDefault(); if (newCategory.trim()) addCategory.mutate() }}
-          className="mt-4 flex items-center gap-2 max-w-sm"
-        >
-          <input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder={t('detail.newCategoryPlaceholder')} className={inputClass} />
-          <button type="submit" className={primaryButtonClass}><Plus size={13} /></button>
-        </form>
+      {/* Rename prompt (the row menu's Rename): one field with the stored
+          name selected, plus the shared appearance picker. Nested overlays
+          render after the page content so DOM order stacks them above it. */}
+      {renaming && (
+        <Modal open onClose={closeRename} size="sm" className="p-6" title={t('detail.renameTitle')}>
+          <form onSubmit={handleSubmitRename}>
+            <div>
+              <label htmlFor="category-rename-name" className={labelClass}>
+                {t('detail.renameLabel')} <span className="text-negative">*</span>
+              </label>
+              <input
+                id="category-rename-name"
+                type="text"
+                value={renameDraft}
+                onChange={(e) => {
+                  setRenameDraft(e.target.value)
+                  if (renameError) setRenameError(null)
+                }}
+                maxLength={100}
+                ref={attachNameInput}
+                className={`${inputClass} ${renameError ? 'bg-negative-bg border-negative ring-1 ring-negative' : ''}`}
+              />
+              {renameError && (
+                <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+                  <AlertCircle size={12} className="shrink-0" />
+                  <span>{renameError}</span>
+                </div>
+              )}
+            </div>
+            <IconColorPicker
+              icon={renameIcon}
+              color={renameColor}
+              name={renameDraft}
+              onChange={(next) => { setRenameIcon(next.icon); setRenameColor(next.color) }}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={closeRename} className={secondaryButtonClass}>
+                {t('detail.cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={renameCategory.isPending || trimmedRename === '' || renameUnchanged}
+                className={primaryButtonClass}
+              >
+                {renameCategory.isPending ? t('detail.renameSaving') : t('detail.rowRename')}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
-      {canWrite && selectedCategoryObj && categories.length > 1 && (
-        <button
-          type="button"
-          onClick={() => { setMergeSourceId(null); setMergeOpen(true) }}
-          className="mt-3 inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-text transition-colors touch-hit"
-        >
-          <Merge size={13} /> {t('detail.mergeInto', { name: selectedCategoryObj.name })}
-        </button>
+      {/* Merge dialog (the row menu's Merge into): the row's category is the
+          SOURCE that goes away; this picks the target that keeps the
+          history. Targets are the budget's other ACTIVE categories -
+          archived ones stay out of the choice. */}
+      {merging && (
+        <Modal open onClose={() => setMerging(null)} size="sm" className="p-6" title={t('detail.mergeTitle', { name: merging.name })}>
+          <p className="text-xs text-text-muted -mt-3 mb-4">
+            {t('detail.mergeBody', { name: merging.name })}
+          </p>
+          <div className="mb-4">
+            <label className={labelClass}>{t('detail.mergeTargetLabel')}</label>
+            <Select
+              value={mergeTargetId}
+              onChange={setMergeTargetId}
+              options={activeCategories
+                .filter((c) => c.id !== merging.id)
+                .map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
+              placeholder={t('detail.selectCategoryPlaceholder')}
+              aria-label={t('detail.mergeTargetAria')}
+              className="w-full"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setMerging(null)} className={secondaryButtonClass}>
+              {t('detail.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => { if (mergeTargetId != null) mergeCategory.mutate({ targetId: mergeTargetId, sourceId: merging.id }) }}
+              disabled={mergeTargetId == null || mergeCategory.isPending}
+              className={primaryButtonClass}
+            >
+              {mergeCategory.isPending ? t('detail.merging') : t('detail.merge')}
+            </button>
+          </div>
+        </Modal>
       )}
 
-      <Modal
-        open={mergeOpen}
-        onClose={() => setMergeOpen(false)}
-        size="sm"
-        className="p-6"
-        title={t('detail.mergeTitle')}
-      >
-        <p className="text-xs text-text-muted -mt-3 mb-4">
-          {t('detail.mergeBody', { name: selectedCategoryObj?.name })}
-        </p>
-        <div className="mb-4">
-          <label className={labelClass}>{t('detail.mergeSourceLabel')}</label>
-          <Select
-            value={mergeSourceId}
-            onChange={setMergeSourceId}
-            options={categories
-              .filter((c) => c.id !== selectedCategory)
-              .map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
-            placeholder={t('detail.selectCategoryPlaceholder')}
-            aria-label={t('detail.mergeSourceLabel')}
-            className="w-full"
-          />
-        </div>
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => setMergeOpen(false)} className={secondaryButtonClass}>
-            {t('detail.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={() => { if (mergeSourceId != null) mergeCategory.mutate(mergeSourceId) }}
-            disabled={mergeSourceId == null || mergeCategory.isPending}
-            className={primaryButtonClass}
-          >
-            {mergeCategory.isPending ? t('detail.merging') : t('detail.merge')}
-          </button>
-        </div>
-      </Modal>
+      {/* Delete confirm (the archived rows' menu): names the live
+          transaction count so "become uncategorized" is an informed
+          decision. Destructive confirm with nothing to correct - closes on
+          both outcomes. */}
+      <ConfirmDialog
+        isOpen={!!deletingCategory}
+        title={t('detail.deleteCatTitle')}
+        message={deleteCount == null
+          ? t('detail.deleteCatCounting', { name: deletingCategory?.name })
+          : t('detail.deleteCatMessage', { name: deletingCategory?.name, count: deleteCount })}
+        onConfirm={() => deletingCategory && deleteCategory.mutate(deletingCategory.id)}
+        onCancel={() => setDeletingCategory(null)}
+        isPending={deleteCategory.isPending}
+      />
+
+      {/* Touch overflow sheet for a category row's menu - the fine-pointer
+          menu lives in each row's OverflowMenu trigger. */}
+      <ActionSheet
+        open={!!rowActionCategory}
+        onClose={() => setRowActionCategory(null)}
+        title={rowActionCategory?.name}
+        actions={rowActionCategory ? rowActions(rowActionCategory) : []}
+      />
 
       {periodModal && (
         <PeriodFormModal
@@ -1776,10 +2113,6 @@ export default function BudgetDetailPage() {
           period={periodModal.period}
           onClose={() => setPeriodModal(null)}
         />
-      )}
-
-      {manageCategoriesOpen && (
-        <ManageCategoriesModal budgetId={budgetId} onClose={() => setManageCategoriesOpen(false)} />
       )}
 
       {bookmarkModal && (

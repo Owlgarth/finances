@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { MoreHorizontal } from 'lucide-react'
 import type { ActionSheetAction } from './ActionSheet'
 import { controlHeightClass } from './formStyles'
@@ -24,6 +25,18 @@ const MENU_ROW_CLASS =
   `hover:bg-surface-hover transition-colors ${controlHeightClass} ` +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
 
+interface OverflowMenuProps {
+  label: string
+  actions: ActionSheetAction[]
+  /** Render the open panel beside the trigger at fixed viewport coordinates
+   *  (through a portal) instead of anchored inside the trigger's box. For
+   *  triggers inside clipping containers - a table cell with overflow-hidden,
+   *  a horizontally scrolling wrapper - where the anchored panel would be cut
+   *  off. Any scroll while open closes the menu, so the fixed coordinates can
+   *  never drift from their anchor. */
+  floating?: boolean
+}
+
 /** Fine-pointer anchored overflow menu (header buttons and list rows):
  *  the filter bar's anchored menu pattern - relative anchor, listbox panel class with the z-popover
  *  append (paints over sticky in-flow content), outside mousedown plus
@@ -32,10 +45,17 @@ const MENU_ROW_CLASS =
  *  nothing focusable. Rows close the menu before running (the touch
  *  ActionSheet's close-then-run chaining, so an action can safely open a
  *  modal or confirm dialog). */
-export default function OverflowMenu({ label, actions }: { label: string; actions: ActionSheetAction[] }) {
+export default function OverflowMenu({ label, actions, floating = false }: OverflowMenuProps) {
   const [open, setOpen] = useState(false)
   const anchorRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  // The floating panel's viewport offset, captured from the trigger at the
+  // click that opens the menu (an event handler, so no render-time reads of
+  // layout). Null keeps the portal from rendering before the first open.
+  const [panelOffset, setPanelOffset] = useState<{ top: number; right: number } | null>(null)
+  // In floating mode the panel portals to document.body - outside the
+  // anchor - so the outside-mousedown dismissal must count it as "inside".
+  const panelRef = useRef<HTMLDivElement>(null)
 
   const closePopover = (refocus = true) => {
     setOpen(false)
@@ -56,15 +76,15 @@ export default function OverflowMenu({ label, actions }: { label: string; action
   useEffect(() => {
     if (!open) return
     const handleMouseDown = (e: MouseEvent) => {
-      if (anchorRef.current && !anchorRef.current.contains(e.target as Node)) {
-        // A mousedown landing on a focusable element moves focus there
-        // through the browser's own default action - never steal it.
-        // Anything else dismisses the menu and hands focus back to its
-        // trigger.
-        const target = e.target as HTMLElement | null
-        const focusable = target && target.closest('button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])')
-        closeRef.current(!focusable)
-      }
+      const target = e.target as Node
+      if (anchorRef.current?.contains(target) || panelRef.current?.contains(target)) return
+      // A mousedown landing on a focusable element moves focus there
+      // through the browser's own default action - never steal it.
+      // Anything else dismisses the menu and hands focus back to its
+      // trigger.
+      const el = e.target as HTMLElement | null
+      const focusable = el && el.closest('button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])')
+      closeRef.current(!focusable)
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -81,6 +101,41 @@ export default function OverflowMenu({ label, actions }: { label: string; action
     }
   }, [open])
 
+  // The floating panel's coordinates are viewport-fixed, so any scroll
+  // would leave it stranded away from its trigger. Close instead - the
+  // capture-phase window listener also sees scrolls of inner containers
+  // (the ledger's horizontal scroller), which do not bubble.
+  useEffect(() => {
+    if (!open || !floating) return
+    const closeOnScroll = () => closeRef.current()
+    window.addEventListener('scroll', closeOnScroll, true)
+    return () => window.removeEventListener('scroll', closeOnScroll, true)
+  }, [open, floating])
+
+  const openMenu = () => {
+    if (floating) {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      if (rect) setPanelOffset({ top: rect.bottom, right: window.innerWidth - rect.right })
+    }
+    setOpen((o) => !o)
+  }
+
+  const menuRows = actions.map((action) => (
+    <button
+      key={action.label}
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        setOpen(false)
+        action.onSelect()
+      }}
+      className={`${MENU_ROW_CLASS} ${action.destructive ? 'text-negative' : 'text-text'}`}
+    >
+      {action.icon && <action.icon size={14} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />}
+      <span className="truncate">{action.label}</span>
+    </button>
+  ))
+
   return (
     <div ref={anchorRef} className="relative shrink-0">
       <button
@@ -89,31 +144,35 @@ export default function OverflowMenu({ label, actions }: { label: string; action
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={label}
-        onClick={() => setOpen((o) => !o)}
+        onClick={openMenu}
         className={OVERFLOW_TRIGGER_CLASS}
       >
         <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>
-      {open && (
+      {open && !floating && (
         // Same z-popover append as the filter bar's menus - the panel
         // overlays the sticky bands it may open over.
         <div role="menu" aria-label={label} className={`${listboxPanelClass} z-popover right-0 py-1`}>
-          {actions.map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false)
-                action.onSelect()
-              }}
-              className={`${MENU_ROW_CLASS} ${action.destructive ? 'text-negative' : 'text-text'}`}
-            >
-              {action.icon && <action.icon size={14} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />}
-              <span className="truncate">{action.label}</span>
-            </button>
-          ))}
+          {menuRows}
         </div>
+      )}
+      {open && floating && panelOffset && (
+        // Fixed coordinates beside the trigger, portaled to the body so no
+        // ancestor's overflow clipping cuts the panel. Inline position and
+        // minWidth win over the panel class's absolute anchor and its
+        // min-w-full (which, at fixed, would resolve against the viewport).
+        createPortal(
+          <div
+            ref={panelRef}
+            role="menu"
+            aria-label={label}
+            className={`${listboxPanelClass} z-popover py-1`}
+            style={{ position: 'fixed', top: panelOffset.top + 4, right: panelOffset.right, minWidth: 0 }}
+          >
+            {menuRows}
+          </div>,
+          document.body,
+        )
       )}
     </div>
   )
