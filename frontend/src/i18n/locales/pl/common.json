@@ -68,6 +68,12 @@
     "addAction": "Dodaj inną walutę...",
     "suggested": "Sugerowane"
   },
+  "mainCurrency": {
+    "question": "Której waluty używasz najczęściej?",
+    "hint": "Jest pokazywana jako pierwsza na każdej liście. Więcej walut włączysz później w ustawieniach obszaru roboczego.",
+    "alsoUse": "Używam też",
+    "other": "Inna waluta..."
+  },
   "palette": {
     "searchPlaceholder": "Szukaj stron i danych\u2026",
     "searchLabel": "Szukaj",

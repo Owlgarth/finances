@@ -35,8 +35,9 @@ function usagePhrases(usage: CurrencyUsage) {
 // Next arrangement after moving the code at `idx` by `dir` (-1 up / +1 down).
 // Returns the SAME array reference when the move would leave the range (the
 // menu items are disabled there anyway, so the mutation is a cheap no-op).
-// Inline twin of CurrencySetField's moveCode - two consumers do not justify a
-// shared module; a third consumer would.
+// The swap moves a code one position within the ordered list, mirroring the
+// budget detail page's reorder idiom; a single consumer does not justify a
+// shared module, a second one would.
 function moveCode(codes: string[], idx: number, dir: 1 | -1): string[] {
   const target = idx + dir
   if (target < 0 || target >= codes.length) return codes

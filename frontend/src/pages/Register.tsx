@@ -5,10 +5,11 @@ import { Check, Loader2 } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
 import { legalApi } from '../api/client';
 import { authInputClass } from '../components/common/formStyles';
-import CurrencySetField from '../components/currencies/CurrencySetField';
+import MainCurrencyField from '../components/currencies/MainCurrencyField';
 import { useAuth } from '../contexts/AuthContext';
+import { useMainCurrency } from '../hooks/useMainCurrency';
+import { usePublicCurrencies } from '../hooks/usePublicCurrencies';
 import { getRuntimeDemoMode } from '../runtimeConfig';
-import { PRE_AUTH_CURRENCIES } from '../utils/currencies';
 
 export default function Register() {
   const { t } = useTranslation('auth');
@@ -18,7 +19,10 @@ export default function Register() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [workspaceName, setWorkspaceName] = useState('');
-  const [currencyCodes, setCurrencyCodes] = useState<string[]>(['PLN']);
+  // Signed-out source: the public catalog hook. Main plus tapped extras,
+  // seeded by the hook and serialized [main, ...extras] on submit.
+  const { data: publicCurrencies = [] } = usePublicCurrencies();
+  const { value: currencyChoice, change: setCurrencyChoice } = useMainCurrency(publicCurrencies);
   const [startWithSampleData, setStartWithSampleData] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -112,7 +116,10 @@ export default function Register() {
       return;
     }
 
-    if (currencyCodes.length === 0) return toast.error(t('registerForm.currencyRequired'));
+    // Main is seeded at mount and every pick replaces it, so this is a
+    // structural guard (matching the workspace form's): the payload below
+    // always carries at least one code.
+    if (!currencyChoice.main) return;
 
     setIsSubmitting(true);
     setStage(0);
@@ -123,7 +130,7 @@ export default function Register() {
         password,
         full_name: fullName || undefined,
         workspace_name: workspaceName,
-        currency_codes: currencyCodes,
+        currency_codes: [currencyChoice.main, ...currencyChoice.extras],
         start_with_sample_data: startWithSampleData,
         accepted_terms_version: termsVersion,
         accepted_privacy_version: privacyVersion,
@@ -240,13 +247,10 @@ export default function Register() {
                 />
               </div>
 
-              <CurrencySetField
-                value={currencyCodes}
-                onChange={setCurrencyCodes}
-                currencies={PRE_AUTH_CURRENCIES}
-                primaryLabel={t('registerForm.mainAccountLabel')}
-                placeholder={t('registerForm.selectCurrenciesPlaceholder')}
-                helperText={t('registerForm.currencyHelper')}
+              <MainCurrencyField
+                value={currencyChoice}
+                onChange={setCurrencyChoice}
+                currencies={publicCurrencies}
               />
 
               <label className="flex items-center gap-2 text-sm text-text-muted cursor-pointer">
