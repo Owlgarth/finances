@@ -182,7 +182,7 @@ When enabled, `/api/auth/register` returns 403 Forbidden.
 
 **Interactive Documentation**: Visit `/api/docs` for Swagger UI
 
-All endpoints require the `Authorization: Bearer <token>` header, except the pre-login auth flows (register, login, verify-2fa, refresh, verify-email, resend-verification, forgot-password, reset-password); `request-email-change` and `confirm-email-change` are authenticated.
+All endpoints require the `Authorization: Bearer <token>` header, except the pre-login auth flows (register, login, verify-2fa, refresh, verify-email, resend-verification, forgot-password, reset-password) and the public currency catalog (`GET /api/currencies/public-catalog`); `request-email-change` and `confirm-email-change` are authenticated.
 
 ### Authentication
 
@@ -252,6 +252,7 @@ Both endpoints live in the `core` app (`core/legal_api.py`); the database is the
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/currencies` | List the global ISO 4217 catalog |
+| GET | `/api/currencies/public-catalog` | The same global catalog without authentication, for signed-out surfaces (the registration form): plain `{code, name, symbol, decimals}` rows only - no ids, never custom currencies; per-IP rate limited (429) and served with `Cache-Control: public, max-age=86400` |
 | GET | `/api/workspaces/enabled-currencies` | List currencies enabled in the current workspace (stored position order - the primary first), each row carrying its usage summary (six reference counts plus the budgets whose currency set holds the code) and its hidden flag |
 | GET | `/api/workspaces/enabled-currencies/{code}/usage` | What references one enabled currency (the six counts plus the budgets holding it, with id and name) - any member |
 | POST | `/api/workspaces/enabled-currencies` | Enable a catalog currency, or create a custom one (`custom: true`; custom currencies are always 2-decimal - no `decimals` param) (admin+) |
