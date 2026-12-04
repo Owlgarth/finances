@@ -309,7 +309,10 @@
     "noWorkspace": "Немає робочого простору",
     "workspaceAria": "Робочий простір: {{name}}",
     "createWorkspace": "Створити робочий простір",
-    "workspaceSettings": "Налаштування робочого простору"
+    "workspaceSettings": "Налаштування робочого простору",
+    "nowIn": "Зараз ви у «{{name}}»",
+    "switchBack": "Повернутися",
+    "switchFailed": "Не вдалося перейти до іншого робочого простору"
   },
   "currencies": {
     "title": "Валюти",

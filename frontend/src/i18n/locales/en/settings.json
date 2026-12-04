@@ -295,7 +295,10 @@
     "noWorkspace": "No workspace",
     "workspaceAria": "Workspace: {{name}}",
     "createWorkspace": "Create workspace",
-    "workspaceSettings": "Workspace settings"
+    "workspaceSettings": "Workspace settings",
+    "nowIn": "Now in {{name}}",
+    "switchBack": "Switch back",
+    "switchFailed": "Failed to switch workspace"
   },
   "currencies": {
     "title": "Currencies",

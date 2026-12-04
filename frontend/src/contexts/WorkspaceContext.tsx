@@ -1,8 +1,10 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosError } from 'axios';
 import { useAuth } from './AuthContext';
 import { workspacesApi, workspaceMembersApi } from '../api/client';
+import { landingPathAfterSwitch } from '../utils/workspaceLanding';
 import type { Workspace, WorkspaceMember, Role } from '../types';
 
 interface WorkspaceContextValue {
@@ -35,6 +37,8 @@ const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extracti
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const {
     data: workspace,
@@ -96,6 +100,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  // A create or delete can move the current workspace (the backend picks it
+  // server-side), stranding the user on a page about the previous workspace's
+  // record; navigate to the same landing a switch uses, so the address always
+  // points at a page that exists in the workspace now current. Replace, not
+  // push - the address being left belongs to the old workspace. No-op when
+  // the current page exists everywhere (the landing equals it).
+  const navigateToLanding = () => {
+    const current = location.pathname + location.search;
+    const landing = landingPathAfterSwitch(location);
+    if (landing !== current) navigate(landing, { replace: true });
+  };
+
   const switchMutation = useMutation({
     mutationFn: (workspaceId: number) => workspacesApi.switch(workspaceId),
     onSuccess: () => {
@@ -109,6 +125,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     onSuccess: () => {
       clearWorkspaceScopedQueries();
       localStorage.removeItem('owlgarth_selected_account');
+      navigateToLanding();
     },
   });
 
@@ -117,6 +134,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     onSuccess: () => {
       clearWorkspaceScopedQueries();
       localStorage.removeItem('owlgarth_selected_account');
+      navigateToLanding();
     },
   });
 
