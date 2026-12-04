@@ -1,75 +1,91 @@
-"""Tests for workspace invitation emails."""
+"""Tests for workspace invitation emails (D22).
+
+Unknown addresses receive the accept-link invitation (email/workspace_invitation);
+existing addresses still receive the immediate-add email
+(email/workspace_invitation_existing). The old password-shared and
+set-password emails are gone: the invitee sets their own password at accept.
+"""
 
 import re
+from types import SimpleNamespace
 
-from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.test import TestCase
-from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_encode
 
 from common.tests.factories import UserFactory
-from users.models import User
 from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
-from workspaces.services import WorkspaceMemberService
+from workspaces.models import WorkspaceInvitation
+from workspaces.services import WorkspaceInvitationService, WorkspaceMemberService
+
+# The capture class cannot cross an escaped '&' (none expected: single-param
+# URL), so a greedy match cannot silently un-pin the autoescape regression.
+INVITE_URL_PATTERN = r'/invite\?token=([^\s]+)'
 
 
-class TestNewUserInvitationEmail(TestCase):
-    def test_add_new_user_sends_invitation_email(self):
-        workspace = WorkspaceFactory(name='Finance Team')
-        admin = UserFactory(full_name='Admin User')
-        WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
+class TestUnknownAddressInvitationEmail(TestCase):
+    """The unknown-address branch of members/add emails the accept-link invitation."""
 
-        class Data:
-            email = 'newuser@example.com'
-            role = 'member'
-            password = 'securepass123'
-            full_name = 'New User'
+    def setUp(self):
+        self.workspace = WorkspaceFactory(name='Finance Team')
+        self.admin = UserFactory(full_name='Admin User')
+        WorkspaceMemberFactory(workspace=self.workspace, user=self.admin, role='admin')
 
-        WorkspaceMemberService.add_member(admin, workspace.id, Data())
+    def _invite(self, email, role='member'):
+        return WorkspaceMemberService.add_member(self.admin, self.workspace.id, SimpleNamespace(email=email, role=role))
+
+    def test_unknown_address_receives_invitation_email(self):
+        self._invite('newinvite@example.com')
 
         self.assertEqual(len(mail.outbox), 1)
         email = mail.outbox[0]
-        self.assertEqual(email.to, ['newuser@example.com'])
+        self.assertEqual(email.to, ['newinvite@example.com'])
         self.assertIn('invited', email.subject.lower())
         self.assertIn('Finance Team', email.subject)
+        self.assertIn('Finance Team', email.body)
 
-    def test_invitation_email_contains_workspace_name(self):
-        workspace = WorkspaceFactory(name='Budget Masters')
-        admin = UserFactory(full_name='Admin User')
-        WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
-
-        class Data:
-            email = 'member@example.com'
-            role = 'member'
-            password = 'securepass123'
-            full_name = 'Member'
-
-        WorkspaceMemberService.add_member(admin, workspace.id, Data())
+    def test_invitation_email_contains_plain_accept_link(self):
+        self._invite('link@example.com')
 
         email = mail.outbox[0]
-        self.assertIn('Budget Masters', email.subject)
-        self.assertIn('Budget Masters', email.body)
+        match = re.search(INVITE_URL_PATTERN, email.body)
+        self.assertIsNotNone(match)
+        self.assertNotIn('&amp;', email.body)
+        # The HTML alternative carries the same URL
+        html = email.alternatives[0][0]
+        self.assertIn(match.group(0), html)
 
-    def test_invitation_email_does_not_contain_password(self):
-        workspace = WorkspaceFactory(name='Safe Workspace')
-        admin = UserFactory(full_name='Admin User')
-        WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
+    def test_invitation_email_link_is_consumable(self):
+        """The token in the email body maps to the invitation's stored hash and
+        completes a real accept (create-account roundtrip)."""
+        self._invite('roundtrip@example.com')
 
-        test_password = 'super_secret_password_123!'
+        body = mail.outbox[0].body
+        raw_token = re.search(INVITE_URL_PATTERN, body).group(1)
+        invitation = WorkspaceInvitation.objects.get(email='roundtrip@example.com')
+        self.assertEqual(invitation.token_hash, WorkspaceInvitation.hash_token(raw_token))
 
-        class Data:
-            email = 'safeuser@example.com'
-            role = 'viewer'
-            password = test_password
-            full_name = 'Safe User'
+        result = WorkspaceInvitationService.accept(
+            raw_token=raw_token, password='roundtrip-pass-1', full_name='Roundtrip'
+        )
+        self.assertIn('user_id', result)
+        invitation.refresh_from_db()
+        self.assertIsNotNone(invitation.accepted_at)
 
-        WorkspaceMemberService.add_member(admin, workspace.id, Data())
+    def test_resend_email_carries_fresh_token(self):
+        """Resend rotates the token: the new email's link matches the rotated hash."""
+        self._invite('fresh@example.com')
+        first_token = re.search(INVITE_URL_PATTERN, mail.outbox[0].body).group(1)
+        invitation = WorkspaceInvitation.objects.get(email='fresh@example.com')
 
-        email = mail.outbox[0]
-        self.assertNotIn(test_password, email.body)
-        for alt in email.alternatives:
-            self.assertNotIn(test_password, alt[0])
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            WorkspaceInvitationService.resend(self.admin, self.workspace.id, invitation.id)
+        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(mail.outbox), 2)
+
+        second_token = re.search(INVITE_URL_PATTERN, mail.outbox[1].body).group(1)
+        self.assertNotEqual(first_token, second_token)
+        invitation = WorkspaceInvitation.objects.get(email='fresh@example.com')
+        self.assertEqual(invitation.token_hash, WorkspaceInvitation.hash_token(second_token))
 
 
 class TestExistingUserInvitationEmail(TestCase):
@@ -79,13 +95,9 @@ class TestExistingUserInvitationEmail(TestCase):
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
         existing_user = UserFactory(email='existing@example.com', full_name='Existing User')
 
-        class Data:
-            email = existing_user.email
-            role = 'member'
-            password = None
-            full_name = None
-
-        WorkspaceMemberService.add_member(admin, workspace.id, Data())
+        WorkspaceMemberService.add_member(
+            admin, workspace.id, SimpleNamespace(email=existing_user.email, role='member')
+        )
 
         self.assertEqual(len(mail.outbox), 1)
         email = mail.outbox[0]
@@ -93,50 +105,5 @@ class TestExistingUserInvitationEmail(TestCase):
         self.assertIn('added', email.subject.lower())
         self.assertIn('Existing Team', email.subject)
         self.assertIn('Existing Team', email.body)
-
-
-class TestNewUserSetPasswordEmail(TestCase):
-    def test_add_new_user_without_password_sends_set_password_email(self):
-        workspace = WorkspaceFactory(name='Set Password Team')
-        admin = UserFactory(full_name='Admin User')
-        WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
-
-        class Data:
-            email = 'setpwd@example.com'
-            role = 'member'
-            password = None
-            full_name = 'Set Pwd User'
-
-        WorkspaceMemberService.add_member(admin, workspace.id, Data())
-
-        self.assertEqual(len(mail.outbox), 1)
-        email = mail.outbox[0]
-        self.assertEqual(email.to, ['setpwd@example.com'])
-        self.assertIn('invited', email.subject.lower())
-        self.assertIn('Set Password Team', email.subject)
-
-        # The link carries a valid, consumable reset token (same minting as
-        # UserService.send_reset_password_email; consumed by /api/auth/reset-password)
-        match = re.search(r'/reset-password\?uid=([^&\s]+)&token=([^\s]+)', email.body)
-        self.assertIsNotNone(match)
-        new_user = User.objects.get(email='setpwd@example.com')
-        self.assertEqual(urlsafe_base64_encode(force_bytes(new_user.pk)), match.group(1))
-        self.assertTrue(default_token_generator.check_token(new_user, match.group(2)))
-
-    def test_add_new_user_with_password_still_sends_plain_invitation(self):
-        """The with-password branch keeps the classic invitation (no reset link)."""
-        workspace = WorkspaceFactory(name='Classic Invite')
-        admin = UserFactory(full_name='Admin User')
-        WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
-
-        class Data:
-            email = 'classic@example.com'
-            role = 'member'
-            password = 'securepass123'
-            full_name = 'Classic User'
-
-        WorkspaceMemberService.add_member(admin, workspace.id, Data())
-
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertIn('Classic Invite', mail.outbox[0].subject)
-        self.assertNotIn('/reset-password', mail.outbox[0].body)
+        # The existing-user email carries no accept link (nothing to accept)
+        self.assertNotIn('/invite?token=', email.body)

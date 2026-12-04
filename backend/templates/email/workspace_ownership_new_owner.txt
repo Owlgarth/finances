@@ -1,0 +1,13 @@
+——————————————————————————————————
+Owlgarth Finances
+——————————————————————————————————
+
+Hi {{ user_name }},
+
+{{ former_owner_name }} transferred ownership of {{ workspace_name }} to you. You can now manage the workspace, its members, and its invitations.
+
+Open Owlgarth Finances
+{{ frontend_url }}
+
+——————————————————————————————————
+You're receiving this because you have an Owlgarth Finances account.

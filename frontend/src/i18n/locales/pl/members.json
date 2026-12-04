@@ -6,7 +6,6 @@
     "viewer": "Obserwator"
   },
   "page": {
-    "title": "Użytkownicy obszaru roboczego",
     "loadError": "Nie udało się wczytać użytkowników obszaru roboczego",
     "empty": "W tym obszarze roboczym nie ma jeszcze użytkowników.",
     "addMember": "Dodaj użytkownika"
@@ -35,16 +34,18 @@
     "removeFromWorkspace": "Usuń z obszaru roboczego"
   },
   "toasts": {
-    "memberAdded": "Dodano użytkownika do obszaru roboczego",
     "addFailed": "Nie udało się dodać użytkownika",
     "roleUpdated": "Zaktualizowano rolę",
     "roleUpdateFailed": "Nie udało się zaktualizować roli",
     "memberRemoved": "Usunięto użytkownika",
     "removeFailed": "Nie udało się usunąć użytkownika",
-    "passwordReset": "Hasło zostało pomyślnie zresetowane dla {{email}}",
     "passwordResetFailed": "Nie udało się zresetować hasła",
     "twoFactorReset": "Wyłączono uwierzytelnianie dwuskładnikowe",
-    "twoFactorResetFailed": "Nie udało się wyłączyć 2FA"
+    "twoFactorResetFailed": "Nie udało się wyłączyć 2FA",
+    "invitationSent": "Wysłano zaproszenie",
+    "resendFailed": "Nie udało się ponownie wysłać zaproszenia",
+    "revokeFailed": "Nie udało się odwołać zaproszenia",
+    "passwordResetLinkSent": "Link do resetowania hasła został wysłany do {{email}}"
   },
   "removeConfirm": {
     "title": "Usuwanie użytkownika",
@@ -59,11 +60,7 @@
     "title": "Dodawanie użytkownika",
     "emailLabel": "Adres e-mail *",
     "emailPlaceholder": "jan@example.com",
-    "passwordLabel": "Hasło",
-    "passwordPlaceholder": "Minimum 8 znaków (opcjonalnie)",
-    "passwordHelper": "Używane tylko wtedy, gdy dla tego adresu e-mail nie istnieje jeszcze konto.",
-    "fullNameLabel": "Imię i nazwisko",
-    "fullNamePlaceholder": "Jan Kowalski (opcjonalnie)",
+    "inviteHelper": "Ta osoba otrzyma zaproszenie e-mail i ustawi własne hasło.",
     "roleLabel": "Rola *",
     "roleAria": "Rola",
     "roleViewer": "Obserwator - może wyświetlać wszystkie dane",
@@ -82,18 +79,22 @@
     "submitting": "Aktualizacja...",
     "submit": "Zaktualizuj rolę"
   },
-  "resetPasswordModal": {
-    "title": "Resetowanie hasła",
-    "resettingFor": "Resetowanie hasła dla",
-    "newPasswordLabel": "Nowe hasło *",
-    "newPasswordPlaceholder": "Wpisz nowe hasło",
-    "confirmPasswordLabel": "Potwierdź hasło *",
-    "confirmPasswordPlaceholder": "Potwierdź nowe hasło",
-    "tooShort": "Hasło musi mieć co najmniej 8 znaków",
-    "mismatch": "Hasła nie są identyczne",
-    "warning": "Użytkownik będzie musiał logować się tym nowym hasłem. Przekaż mu je bezpiecznym kanałem.",
-    "cancel": "Anuluj",
-    "submitting": "Resetowanie...",
-    "submit": "Zresetuj hasło"
+  "resetLinkConfirm": {
+    "title": "Wyślij link do resetowania hasła",
+    "message": "Wysłać {{name}} link do resetowania hasła? Ta osoba ustawi nowe hasło przez link z wiadomości e-mail.",
+    "confirm": "Wyślij link"
+  },
+  "invitations": {
+    "loadError": "Nie udało się załadować zaproszeń",
+    "empty": "Brak oczekujących zaproszeń.",
+    "sentAt": "Wysłano {{date}}",
+    "expiresAt": "Wygasa {{date}}",
+    "resend": "Wyślij ponownie",
+    "revoke": "Odwołaj"
+  },
+  "revokeConfirm": {
+    "title": "Odwołać zaproszenie",
+    "message": "Odwołać zaproszenie dla {{email}}? Link z wiadomości e-mail przestanie działać.",
+    "confirm": "Odwołaj"
   }
 }

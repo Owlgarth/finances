@@ -1,25 +1,33 @@
 """Business logic for the workspaces app."""
 
 from collections.abc import Callable
+from datetime import timedelta
+from decimal import Decimal
 from typing import get_args
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction as db_transaction
 from django.db.models import Count
-from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_encode
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from accounts.models import Account, AccountType
-from budgeting.models import Budget, BudgetCurrency, Cadence
+from budgeting.models import Budget, BudgetCurrency, Cadence, CategoryBudget, Period
+from categories.models import Category
 from common.email import EmailService
 from common.exceptions import ValidationError
 from currencies.exceptions import UnknownCurrencyError
+from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
 from workspaces.demo_fixtures import create_demo_fixtures, create_starter_fixtures
 from workspaces.exceptions import (
+    WorkspaceInvitationAccountExistsError,
+    WorkspaceInvitationEmailMismatchError,
+    WorkspaceInvitationInvalidError,
+    WorkspaceInvitationNotFoundError,
+    WorkspaceInvitationNotPendingError,
+    WorkspaceInvitationPasswordRequiredError,
     WorkspaceMemberAdminInsufficientError,
     WorkspaceMemberAlreadyExistsError,
     WorkspaceMemberCannotChangeOwnRoleError,
@@ -33,8 +41,15 @@ from workspaces.exceptions import (
     WorkspaceOwnerRemoveError,
     WorkspaceOwnerRoleChangeError,
     WorkspacePermissionDeniedError,
+    WorkspaceTransferToCurrentOwnerError,
 )
-from workspaces.models import Role, UserWorkspaceSettings, Workspace, WorkspaceMember
+from workspaces.models import (
+    Role,
+    UserWorkspaceSettings,
+    Workspace,
+    WorkspaceInvitation,
+    WorkspaceMember,
+)
 from workspaces.schemas import (
     HomeSectionKey,
     PlannedOrdering,
@@ -44,6 +59,7 @@ from workspaces.schemas import (
     TransactionsOrdering,
     TransactionsTypeValue,
     UserWorkspaceSettingsUpdate,
+    WorkspaceInvitationOut,
     WorkspaceMemberOut,
     WorkspaceOut,
     WorkspaceSummaryOut,
@@ -56,8 +72,191 @@ User = get_user_model()
 # lists bypass these defaults entirely.
 DEFAULT_WORKSPACE_EXTRA_CURRENCIES: tuple[str, ...] = ('EUR', 'USD')
 
+# Days an invitation link stays consumable (D22). The email copy states
+# the same window - keep the templates in sync when this changes.
+INVITATION_EXPIRY_DAYS = 7
+
 
 class WorkspaceService:
+    @staticmethod
+    def _resolve_copy_source(user, copy_from_workspace_id: int) -> Workspace:
+        """Source workspace for a copy-create; the caller must be a member.
+
+        An unknown id and a workspace the user is not a member of answer
+        the same WorkspaceNotFoundError - a foreign workspace is
+        indistinguishable from a missing one (no cross-workspace leak).
+        """
+        member = (
+            WorkspaceMember.objects.filter(workspace_id=copy_from_workspace_id, user_id=user.id)
+            .select_related('workspace')
+            .first()
+        )
+        if not member:
+            raise WorkspaceNotFoundError()
+        return member.workspace
+
+    @staticmethod
+    def _copy_from_workspace(user, source: Workspace, workspace: Workspace) -> None:
+        """Seed a freshly created workspace with the source's structure.
+
+        Enables the source's currencies in the source's stored order
+        (first = primary), replicating workspace-owned custom currency
+        rows first - they are invisible outside their own workspace.
+        Then copies, in order: active accounts with ZERO opening balances
+        (names, types, appearance, display order, per-currency default
+        flags), every budget with its ordered currency set and all its
+        categories, and each budget's current period (the one covering
+        today, else its newest) with that period's planned amounts.
+
+        Never copied: money records (transactions, transfers, planned
+        items, recurring rules), tags, bookmarks, favorites, members.
+        The source's per-workspace unique names cannot collide in the
+        empty target. Runs inside create_workspace's atomic block - no
+        decorator of its own.
+        """
+        currency_by_code: dict[str, Currency] = {}
+        for row in CurrencyCatalogService.list_enabled_rows(source.id):
+            source_currency = row.currency
+            if source_currency.workspace_id is not None:
+                Currency.objects.get_or_create(
+                    workspace_id=workspace.id,
+                    code=source_currency.code,
+                    defaults={
+                        'name': source_currency.name,
+                        'symbol': source_currency.symbol,
+                        'decimals': source_currency.decimals,
+                        'is_custom': True,
+                    },
+                )
+            currency_by_code[source_currency.code] = CurrencyCatalogService.enable(
+                user, workspace.id, source_currency.code
+            )
+
+        # Accounts: active ones only, balances zeroed - the copy is a
+        # structure seed, not a balance migration.
+        source_accounts = (
+            Account.objects.for_workspace(source.id)
+            .filter(is_archived=False)
+            .select_related('currency')
+            .order_by('display_order', 'name', 'id')
+        )
+        for account in source_accounts:
+            Account.objects.create(
+                workspace=workspace,
+                name=account.name,
+                type=account.type,
+                currency=currency_by_code[account.currency.code],
+                opening_balance=Decimal('0.00'),
+                is_default_for_currency=account.is_default_for_currency,
+                display_order=account.display_order,
+                color=account.color,
+                icon=account.icon,
+                created_by=user,
+                updated_by=user,
+            )
+
+        budget_pairs: list[tuple[Budget, Budget]] = []
+        category_by_source_id: dict[int, Category] = {}
+        source_budgets = (
+            Budget.objects.for_workspace(source.id)
+            .prefetch_related('currencies__currency', 'categories')
+            .order_by('display_order', 'name', 'id')
+        )
+        for source_budget in source_budgets:
+            new_budget = Budget.objects.create(
+                workspace=workspace,
+                name=source_budget.name,
+                description=source_budget.description,
+                color=source_budget.color,
+                icon=source_budget.icon,
+                is_active=source_budget.is_active,
+                display_order=source_budget.display_order,
+                cadence=source_budget.cadence,
+                cadence_weeks=source_budget.cadence_weeks,
+                cadence_anchor=source_budget.cadence_anchor,
+                month_start_day=source_budget.month_start_day,
+                created_by=user,
+                updated_by=user,
+            )
+            BudgetCurrency.objects.bulk_create(
+                [
+                    BudgetCurrency(
+                        budget=new_budget,
+                        currency=currency_by_code[bc.currency.code],
+                        position=bc.position,
+                    )
+                    for bc in source_budget.currencies.all()
+                ]
+            )
+            for source_category in source_budget.categories.all():
+                new_category = Category.objects.create(
+                    workspace=workspace,
+                    budget=new_budget,
+                    name=source_category.name,
+                    is_archived=source_category.is_archived,
+                    color=source_category.color,
+                    icon=source_category.icon,
+                    display_order=source_category.display_order,
+                    created_by=user,
+                    updated_by=user,
+                )
+                category_by_source_id[source_category.id] = new_category
+            budget_pairs.append((source_budget, new_budget))
+
+        # Periods: per budget the one covering today, else its newest
+        # (unique (budget, start_date) keeps "newest" deterministic). A
+        # budget with no periods yet contributes none. All source periods
+        # in one query, grouped newest-first.
+        source_budget_ids = [source_budget.id for source_budget, _ in budget_pairs]
+        periods_by_budget: dict[int, list[Period]] = {}
+        if source_budget_ids:
+            for period in Period.objects.filter(budget_id__in=source_budget_ids).order_by('-start_date'):
+                periods_by_budget.setdefault(period.budget_id, []).append(period)
+
+        today = timezone.now().date()
+        chosen: list[tuple[Period, Budget]] = []
+        for source_budget, new_budget in budget_pairs:
+            periods = periods_by_budget.get(source_budget.id, [])
+            source_period = next(
+                (p for p in periods if p.start_date <= today <= p.end_date),
+                periods[0] if periods else None,
+            )
+            if source_period is not None:
+                chosen.append((source_period, new_budget))
+
+        # Planned amounts of the chosen periods, one query for the lot.
+        plans_by_period: dict[int, list[CategoryBudget]] = {}
+        chosen_period_ids = [source_period.id for source_period, _ in chosen]
+        if chosen_period_ids:
+            for plan in CategoryBudget.objects.filter(period_id__in=chosen_period_ids).select_related('currency'):
+                plans_by_period.setdefault(plan.period_id, []).append(plan)
+
+        for source_period, new_budget in chosen:
+            new_period = Period.objects.create(
+                budget=new_budget,
+                workspace_id=workspace.id,
+                name=source_period.name,
+                start_date=source_period.start_date,
+                end_date=source_period.end_date,
+                is_custom=source_period.is_custom,
+                created_by=user,
+                updated_by=user,
+            )
+            CategoryBudget.objects.bulk_create(
+                [
+                    CategoryBudget(
+                        period=new_period,
+                        workspace_id=workspace.id,
+                        category_id=category_by_source_id[plan.category_id].id,
+                        currency_id=currency_by_code[plan.currency.code].id,
+                        amount=plan.amount,
+                        created_by=user,
+                        updated_by=user,
+                    )
+                    for plan in plans_by_period.get(source_period.id, [])
+                ]
+            )
+
     @staticmethod
     @db_transaction.atomic
     def create_workspace(
@@ -69,6 +268,7 @@ class WorkspaceService:
         icon: str | None = None,
         color: str | None = None,
         switch_to: bool = True,
+        copy_from_workspace_id: int | None = None,
     ) -> Workspace:
         """
         Creates a workspace with full initial setup:
@@ -86,68 +286,87 @@ class WorkspaceService:
         - ``icon``/``color`` are registry appearance keys (schema-validated)
           stored verbatim on the row; null = no appearance set
 
+        With ``copy_from_workspace_id`` (17.4) the starter fixtures (Main
+        account, General budget, starter categories) are replaced by the
+        source workspace's structure: its enabled currencies in the
+        source's order (first = primary, custom rows replicated), active
+        accounts at zero balance, budgets with currency sets and
+        categories, and each budget's current-period planned amounts. The
+        caller must be a member of the source workspace - unknown id and
+        non-member both raise WorkspaceNotFoundError (no cross-workspace
+        leak). No money records or members are copied. The copy takes
+        precedence over ``create_demo``, and ``currency_code``/
+        ``currency_codes`` are ignored (the source's set wins).
+
         An unknown code inside an explicit ``currency_codes`` list raises
         UnknownCurrencyError (explicit choices are respected strictly). An
         unknown DEFAULT extra is skipped silently: defaults are a convenience,
         never a precondition for workspace creation.
         """
+        copy_source = None
+        if copy_from_workspace_id is not None:
+            copy_source = WorkspaceService._resolve_copy_source(user, copy_from_workspace_id)
+
         workspace = Workspace.objects.create(name=name, owner=user, icon=icon, color=color)
         WorkspaceMember.objects.create(workspace=workspace, user=user, role=Role.OWNER)
 
-        # Explicit list wins and is used verbatim (deduped, first = primary).
-        # The schema enforces min_length=1; the truthiness check also shields
-        # direct service callers from an empty list (falls back to the
-        # single-code path instead of IndexError).
-        if currency_codes:
-            codes = list(dict.fromkeys(currency_codes))
-            strict = True
+        if copy_source is not None:
+            WorkspaceService._copy_from_workspace(user, copy_source, workspace)
         else:
-            codes = list(dict.fromkeys([currency_code, *DEFAULT_WORKSPACE_EXTRA_CURRENCIES]))
-            strict = False
-
-        # Sequential enables append at max+1, so codes[0] (the primary)
-        # lands at position 0 - list_enabled's first entry, the default
-        # in every currency dropdown.
-        primary_currency = CurrencyCatalogService.enable(user, workspace.id, codes[0])
-        for code in codes[1:]:
-            if strict:
-                CurrencyCatalogService.enable(user, workspace.id, code)
+            # Explicit list wins and is used verbatim (deduped, first = primary).
+            # The schema enforces min_length=1; the truthiness check also shields
+            # direct service callers from an empty list (falls back to the
+            # single-code path instead of IndexError).
+            if currency_codes:
+                codes = list(dict.fromkeys(currency_codes))
+                strict = True
             else:
-                try:
+                codes = list(dict.fromkeys([currency_code, *DEFAULT_WORKSPACE_EXTRA_CURRENCIES]))
+                strict = False
+
+            # Sequential enables append at max+1, so codes[0] (the primary)
+            # lands at position 0 - list_enabled's first entry, the default
+            # in every currency dropdown.
+            primary_currency = CurrencyCatalogService.enable(user, workspace.id, codes[0])
+            for code in codes[1:]:
+                if strict:
                     CurrencyCatalogService.enable(user, workspace.id, code)
-                except UnknownCurrencyError:
-                    # Best-effort silent extras (EUR/USD are seeded globals;
-                    # this branch is pure defense against a partial catalog)
-                    # must never block workspace creation.
-                    continue
+                else:
+                    try:
+                        CurrencyCatalogService.enable(user, workspace.id, code)
+                    except UnknownCurrencyError:
+                        # Best-effort silent extras (EUR/USD are seeded globals;
+                        # this branch is pure defense against a partial catalog)
+                        # must never block workspace creation.
+                        continue
 
-        Account.objects.create(
-            workspace=workspace,
-            name='Main',
-            type=AccountType.BANK,
-            currency=primary_currency,
-            is_default_for_currency=True,
-            created_by=user,
-            updated_by=user,
-        )
-        budget = Budget.objects.create(
-            workspace=workspace,
-            name='General',
-            cadence=Cadence.MONTHLY,
-            created_by=user,
-            updated_by=user,
-        )
-        BudgetCurrency.objects.create(
-            budget=budget,
-            currency=primary_currency,
-            position=0,
-        )
+            Account.objects.create(
+                workspace=workspace,
+                name='Main',
+                type=AccountType.BANK,
+                currency=primary_currency,
+                is_default_for_currency=True,
+                created_by=user,
+                updated_by=user,
+            )
+            budget = Budget.objects.create(
+                workspace=workspace,
+                name='General',
+                cadence=Cadence.MONTHLY,
+                created_by=user,
+                updated_by=user,
+            )
+            BudgetCurrency.objects.create(
+                budget=budget,
+                currency=primary_currency,
+                position=0,
+            )
 
-        if create_demo:
-            create_demo_fixtures(workspace_id=workspace.id, user_id=user.id)
-        else:
-            # A fresh workspace is empty but usable: starter categories + current period.
-            create_starter_fixtures(workspace_id=workspace.id, user_id=user.id)
+            if create_demo:
+                create_demo_fixtures(workspace_id=workspace.id, user_id=user.id)
+            else:
+                # A fresh workspace is empty but usable: starter categories + current period.
+                create_starter_fixtures(workspace_id=workspace.id, user_id=user.id)
 
         if switch_to:
             user.current_workspace = workspace
@@ -407,17 +626,22 @@ class WorkspaceMemberService:
     @staticmethod
     def add_member(user, workspace_id: int, data) -> dict:
         """
-        Add a member to the workspace.
+        Invite an email address to the workspace (D22).
 
-        Behavior:
-        - If user exists: Add them to workspace (password ignored)
-        - If user doesn't exist: Create user, add to workspace. With a password
-          it becomes their initial password; without one the new user gets a
-          set-password link by email.
+        One response shape for both branches - the new-vs-existing split
+        stays server-side and only picks which email goes out
+        (anti-enumeration):
+        - Address already registered: added to the workspace at once,
+          existing-user email.
+        - Unknown address: a WorkspaceInvitation is created and the
+          invitee joins by accepting the emailed link with their own
+          password (no account or member row exists until then).
 
         Raises domain exceptions on error.
         """
         admin_name = user.full_name or user.email
+        invitation = None
+        raw_token = None
 
         with db_transaction.atomic():
             workspace = Workspace.objects.select_for_update().get(id=workspace_id)
@@ -437,7 +661,7 @@ class WorkspaceMemberService:
                 if existing_member:
                     raise WorkspaceMemberAlreadyExistsError()
 
-                new_member = WorkspaceMember.objects.create(
+                WorkspaceMember.objects.create(
                     workspace_id=workspace_id,
                     user_id=existing_user.id,
                     role=data.role,
@@ -446,53 +670,20 @@ class WorkspaceMemberService:
                 if existing_user.current_workspace_id is None:
                     existing_user.current_workspace_id = workspace_id
                     existing_user.save(update_fields=['current_workspace'])
-
-                result = {
-                    'message': _('Member added to workspace'),
-                    'user_id': existing_user.id,
-                    'member_id': new_member.id,
-                }
-                recipient = existing_user
-                is_new_user = False
             else:
-                # password=None → UserManager.create_user calls set_password(None),
-                # which stores an unusable password hash ("!") through the User
-                # set_password override (so password_changed_at is stamped too).
-                # The user cannot log in until they set a password via the link
-                # in the set-password invitation email.
-                new_user = User.objects.create_user(
-                    email=data.email,
-                    password=data.password,
-                    full_name=data.full_name,
-                    current_workspace_id=workspace_id,
-                    is_active=True,
+                invitation, raw_token = WorkspaceInvitationService.create(
+                    admin_user=user, workspace=workspace, email=data.email, role=data.role
                 )
-
-                new_member = WorkspaceMember.objects.create(
-                    workspace_id=workspace_id,
-                    user_id=new_user.id,
-                    role=data.role,
-                )
-
-                result = {
-                    'message': _('Member added to workspace'),
-                    'user_id': new_user.id,
-                    'member_id': new_member.id,
-                }
-                recipient = new_user
-                is_new_user = True
 
         # Emails sent AFTER the transaction commits (Pattern B, AGENTS.md "Email Patterns").
-        # The response must not reveal existing-vs-new (anti-enumeration); the three
+        # The response must not reveal existing-vs-new (anti-enumeration); the two
         # invitation emails still differentiate privately.
-        if not is_new_user:
-            WorkspaceMemberService._send_existing_user_email(recipient, workspace, admin_name, data.role)
-        elif data.password:
-            WorkspaceMemberService._send_new_user_email(recipient, workspace, admin_name, data.role)
+        if invitation is not None:
+            WorkspaceInvitationService._send_invitation_email(invitation, workspace, raw_token, admin_name)
         else:
-            WorkspaceMemberService._send_new_user_set_password_email(recipient, workspace, admin_name, data.role)
+            WorkspaceMemberService._send_existing_user_email(existing_user, workspace, admin_name, data.role)
 
-        return result
+        return {'message': _('Invitation sent to %(email)s') % {'email': data.email}}
 
     @staticmethod
     def leave(user, workspace_id: int) -> dict:
@@ -654,15 +845,19 @@ class WorkspaceMemberService:
             )
 
     @staticmethod
-    def reset_password(user, workspace_id: int, target_user_id: int, new_password: str, current_role: str) -> dict:
+    def reset_password(user, workspace_id: int, target_user_id: int, current_role: str) -> dict:
         """
-        Reset a workspace member's password (admin action).
+        Send a workspace member a password reset link (admin action, D23).
 
-        Security rules:
-        - Owner can reset password for: admin, member, viewer
-        - Admin can reset password for: member, viewer only (NOT other admins)
-        - Cannot reset own password (use change password feature instead)
-        - Cannot reset owner's password
+        The admin never sets a password: the member sets their own through
+        the emailed single-use link (the forgot-password token flow). The
+        reset email itself is the notification that an admin requested it.
+
+        Security rules (WHO may trigger the link):
+        - Owner can trigger for: admin, member, viewer
+        - Admin can trigger for: member, viewer only (NOT other admins)
+        - Cannot trigger for yourself (use change password feature instead)
+        - Cannot trigger for the owner
         """
         target_member = WorkspaceMember.objects.filter(
             workspace_id=workspace_id,
@@ -685,20 +880,80 @@ class WorkspaceMemberService:
         if not target_user:
             raise WorkspaceMemberNotFoundError()
 
-        target_user_email = target_user.email
-
-        with db_transaction.atomic():
-            target_user.set_password(new_password)
-            target_user.save(update_fields=['password', 'password_changed_at'])
-
         from users.services import UserService
 
-        UserService.send_password_changed_email(target_user, changed_by_admin=True)
+        UserService.send_admin_password_reset_email(target_user)
+
+        return {'message': _('Password reset link sent to %(email)s') % {'email': target_user.email}}
+
+    @staticmethod
+    def transfer_ownership(user, workspace_id: int, member_user_id: int) -> dict:
+        """
+        Transfer workspace ownership to another member (D29).
+
+        Business rules:
+        - Only the current owner can transfer
+        - The target must be a member of the same workspace (anything else
+          is a 404, indistinguishable from an unknown id)
+        - Cannot transfer to the current owner (the no-op case fails as a
+          non-transfer, not a silent success)
+
+        One transaction re-points Workspace.owner and swaps the two
+        membership roles; the former owner lands on admin, which unlocks
+        leave and account deletion for them. Both notification emails go
+        out after the commit (Pattern B).
+        """
+        with db_transaction.atomic():
+            try:
+                workspace = Workspace.objects.select_for_update().get(id=workspace_id)
+            except Workspace.DoesNotExist:
+                raise WorkspaceNotFoundError()
+
+            # Both member rows in one locked read, id-ascending, so a
+            # concurrent transfer can never deadlock on opposite lock orders.
+            locked_members = list(
+                WorkspaceMember.objects.select_for_update()
+                .select_related('user')
+                .filter(workspace_id=workspace_id, user_id__in=[user.id, member_user_id])
+                .order_by('id')
+            )
+            member_by_user_id = {member.user_id: member for member in locked_members}
+
+            owner_membership = member_by_user_id.get(user.id)
+            if not owner_membership or owner_membership.role != Role.OWNER:
+                raise WorkspacePermissionDeniedError()
+
+            target_member = member_by_user_id.get(member_user_id)
+            if not target_member:
+                raise WorkspaceMemberNotFoundError()
+
+            if target_member.role == Role.OWNER:
+                raise WorkspaceTransferToCurrentOwnerError()
+
+            new_owner = target_member.user
+            workspace_name = workspace.name
+
+            target_member.role = Role.OWNER
+            target_member.save()
+            owner_membership.role = Role.ADMIN
+            owner_membership.save()
+            workspace.owner = new_owner
+            workspace.save(update_fields=['owner'])
+
+        former_owner_name = user.full_name or user.email
+        new_owner_name = new_owner.full_name or new_owner.email
+
+        WorkspaceMemberService._send_ownership_new_owner_email(
+            new_owner.email, new_owner_name, workspace_name, former_owner_name
+        )
+        WorkspaceMemberService._send_ownership_former_owner_email(
+            user.email, former_owner_name, workspace_name, new_owner_name
+        )
 
         return {
-            'message': _('Password reset successfully'),
-            'user_id': target_user_id,
-            'email': target_user_email,
+            'message': _('Ownership transferred successfully'),
+            'user_id': member_user_id,
+            'former_owner_id': user.id,
         }
 
     @staticmethod
@@ -712,43 +967,6 @@ class WorkspaceMemberService:
                 'workspace_name': workspace.name,
                 'admin_name': admin_name,
                 'role': role,
-            },
-        )
-
-    @staticmethod
-    def _send_new_user_email(new_user, workspace, admin_name, role):
-        EmailService.send_email(
-            to=new_user.email,
-            subject=f'You were invited to {workspace.name} — Owlgarth Finances',
-            template_name='email/workspace_invitation_new',
-            context={
-                'user_name': new_user.full_name or new_user.email,
-                'workspace_name': workspace.name,
-                'admin_name': admin_name,
-                'role': role,
-                'email': new_user.email,
-            },
-        )
-
-    @staticmethod
-    def _send_new_user_set_password_email(new_user, workspace, admin_name, role):
-        # Same token minting as UserService.send_reset_password_email; the link
-        # is consumed by POST /api/auth/reset-password (works for users with an
-        # unusable password — no has_usable_password gate on that endpoint).
-        uidb64 = urlsafe_base64_encode(force_bytes(new_user.pk))
-        token = default_token_generator.make_token(new_user)
-        reset_url = f'{settings.FRONTEND_URL}/reset-password?uid={uidb64}&token={token}'
-        EmailService.send_email(
-            to=new_user.email,
-            subject=f'You were invited to {workspace.name} — Owlgarth Finances',
-            template_name='email/workspace_invitation_set_password',
-            context={
-                'user_name': new_user.full_name or new_user.email,
-                'workspace_name': workspace.name,
-                'admin_name': admin_name,
-                'role': role,
-                'email': new_user.email,
-                'reset_url': reset_url,
             },
         )
 
@@ -792,6 +1010,241 @@ class WorkspaceMemberService:
                 'admin_name': admin_name,
             },
         )
+
+    @staticmethod
+    def _send_ownership_new_owner_email(email, user_name, workspace_name, former_owner_name):
+        EmailService.send_email(
+            to=email,
+            subject=f'You are now the owner of {workspace_name} — Owlgarth Finances',
+            template_name='email/workspace_ownership_new_owner',
+            context={
+                'user_name': user_name,
+                'workspace_name': workspace_name,
+                'former_owner_name': former_owner_name,
+            },
+        )
+
+    @staticmethod
+    def _send_ownership_former_owner_email(email, user_name, workspace_name, new_owner_name):
+        EmailService.send_email(
+            to=email,
+            subject=f'{new_owner_name} is now the owner of {workspace_name} — Owlgarth Finances',
+            template_name='email/workspace_ownership_former_owner',
+            context={
+                'user_name': user_name,
+                'workspace_name': workspace_name,
+                'new_owner_name': new_owner_name,
+            },
+        )
+
+
+class WorkspaceInvitationService:
+    """Email invitation lifecycle (D22): create, list pending, resend, revoke, accept.
+
+    Only the token hash is stored (WorkspaceInvitation.hash_token); the raw
+    token exists solely inside the emailed accept link. Links die on
+    expires_at (INVITATION_EXPIRY_DAYS from creation, restarted on resend)
+    or on the accepted_at/revoked_at state stamps. Deleting the workspace
+    deletes its invitations (FK CASCADE).
+    """
+
+    @staticmethod
+    def _send_invitation_email(invitation, workspace, raw_token, admin_name):
+        """Render the invitation email carrying the raw accept link."""
+        accept_url = f'{settings.FRONTEND_URL}/invite?token={raw_token}'
+        EmailService.send_email(
+            to=invitation.email,
+            subject=f'You were invited to {workspace.name} — Owlgarth Finances',
+            template_name='email/workspace_invitation',
+            context={
+                'workspace_name': workspace.name,
+                'admin_name': admin_name,
+                'role': invitation.role,
+                'accept_url': accept_url,
+            },
+        )
+
+    @staticmethod
+    def _get_scoped_invitation(workspace_id: int, invitation_id: int) -> WorkspaceInvitation:
+        """Invitation row scoped to the workspace; a foreign or unknown id is 404."""
+        invitation = WorkspaceInvitation.objects.for_workspace(workspace_id).filter(id=invitation_id).first()
+        if not invitation:
+            raise WorkspaceInvitationNotFoundError()
+        return invitation
+
+    @staticmethod
+    @db_transaction.atomic
+    def create(admin_user, workspace, email: str, role: str) -> tuple[WorkspaceInvitation, str]:
+        """Create a pending invitation for an address that has no account.
+
+        Any still-active earlier invitation for the same (workspace, email)
+        is marked revoked first (superseded), so the newest link is the only
+        consumable one. Returns ``(invitation, raw_token)`` - the CALLER
+        emails the raw token after commit; it is not recoverable from the
+        stored hash.
+        """
+        if role not in WorkspaceMemberService.ASSIGNABLE_ROLES:
+            raise ValidationError(
+                _('Cannot assign role: %(role)s. Allowed: %(allowed)s')
+                % {'role': role, 'allowed': ', '.join(WorkspaceMemberService.ASSIGNABLE_ROLES)}
+            )
+
+        email = email.lower()
+        WorkspaceInvitation.objects.filter(
+            workspace=workspace,
+            email=email,
+            accepted_at__isnull=True,
+            revoked_at__isnull=True,
+        ).update(revoked_at=timezone.now())  # supersede prior actives
+
+        raw_token = WorkspaceInvitation.generate_token()
+        invitation = WorkspaceInvitation.objects.create(
+            workspace=workspace,
+            email=email,
+            role=role,
+            token_hash=WorkspaceInvitation.hash_token(raw_token),
+            invited_by=admin_user,
+            expires_at=timezone.now() + timedelta(days=INVITATION_EXPIRY_DAYS),
+        )
+        return invitation, raw_token
+
+    @staticmethod
+    def list_pending(workspace_id: int) -> list[WorkspaceInvitationOut]:
+        """Pending (unaccepted, unrevoked, unexpired) invitations, newest first."""
+        rows = WorkspaceInvitation.objects.for_workspace(workspace_id).filter(
+            accepted_at__isnull=True, revoked_at__isnull=True, expires_at__gt=timezone.now()
+        )
+        return [WorkspaceInvitationOut.model_validate(row) for row in rows]
+
+    @staticmethod
+    @db_transaction.atomic
+    def resend(admin_user, workspace_id: int, invitation_id: int) -> None:
+        """Re-send a pending invitation: rotate the token, restart the expiry.
+
+        An expired (but unaccepted, unrevoked) invitation can be re-sent;
+        accepted or revoked ones raise WorkspaceInvitationNotPendingError.
+        The email goes out after commit (Pattern A - on_commit inside the
+        atomic method).
+        """
+        invitation = WorkspaceInvitationService._get_scoped_invitation(workspace_id, invitation_id)
+        if invitation.accepted_at is not None or invitation.revoked_at is not None:
+            raise WorkspaceInvitationNotPendingError()
+
+        raw_token = WorkspaceInvitation.generate_token()
+        invitation.token_hash = WorkspaceInvitation.hash_token(raw_token)
+        invitation.expires_at = timezone.now() + timedelta(days=INVITATION_EXPIRY_DAYS)
+        invitation.save(update_fields=['token_hash', 'expires_at'])
+
+        admin_name = admin_user.full_name or admin_user.email
+        db_transaction.on_commit(
+            lambda: WorkspaceInvitationService._send_invitation_email(
+                invitation, invitation.workspace, raw_token, admin_name
+            )
+        )
+
+    @staticmethod
+    @db_transaction.atomic
+    def revoke(workspace_id: int, invitation_id: int) -> None:
+        """Revoke a pending invitation; the emailed link stops working at once.
+
+        Accepted or already-revoked invitations raise
+        WorkspaceInvitationNotPendingError. An expired invitation can still
+        be revoked (the stamp records the admin action on the row).
+        """
+        invitation = WorkspaceInvitationService._get_scoped_invitation(workspace_id, invitation_id)
+        if invitation.accepted_at is not None or invitation.revoked_at is not None:
+            raise WorkspaceInvitationNotPendingError()
+
+        invitation.revoked_at = timezone.now()
+        invitation.save(update_fields=['revoked_at'])
+
+    @staticmethod
+    @db_transaction.atomic
+    def accept(raw_token: str, password: str | None, full_name: str | None, acting_user=None) -> dict:
+        """Consume an invitation link (public flow - the token is the credential).
+
+        - Unknown address: create the account with the invitee's OWN
+          password (the only path that sets an initial password from the
+          request), add the member row, stamp accepted_at.
+        - Signed-in user whose email matches the invitation: attach them
+          to the workspace (no password involved).
+        - Signed-in user with a different email, or an anonymous request
+          for an address that registered in the meantime: clear domain
+          errors (400) that leave the invitation pending.
+
+        Unknown, expired, revoked, and already-accepted tokens all raise
+        WorkspaceInvitationInvalidError (one generic reply). The token
+        resolves through an unlocked lookup first (an unknown token
+        fails while holding no lock), then the WORKSPACE row is locked
+        and the invitation row re-locked and re-checked under it - the
+        same workspace-first order add_member and delete_workspace take,
+        so every transaction touching these rows acquires its locks in
+        one order and none can cycle.
+        """
+        token_hash = WorkspaceInvitation.hash_token(raw_token)
+
+        # Phase 1 - unlocked resolution: a bogus token fails without any lock.
+        invitation = WorkspaceInvitation.objects.filter(token_hash=token_hash).first()
+        if invitation is None:
+            raise WorkspaceInvitationInvalidError()
+
+        # Phase 2 - lock the workspace first: the same lock add_member holds
+        # across its supersede update and member-limit check, and the lock
+        # delete_workspace holds across the whole records sweep. Workspace
+        # before invitation everywhere - no two transactions can take these
+        # two locks in opposite orders and deadlock.
+        try:
+            workspace = Workspace.objects.select_for_update().get(id=invitation.workspace_id)
+        except Workspace.DoesNotExist:  # pragma: no cover - concurrent delete between the two reads
+            raise WorkspaceInvitationInvalidError()
+
+        # Phase 3 - re-read by token hash under the lock: the row may have
+        # been accepted, revoked, or expired while we waited, and a
+        # concurrent resend rotates the hash so the old link stops working.
+        invitation = WorkspaceInvitation.objects.select_for_update().filter(token_hash=token_hash).first()
+        if invitation is None:  # pragma: no cover - rotated/cascaded away while waiting on the workspace lock
+            raise WorkspaceInvitationInvalidError()
+        if (
+            invitation.accepted_at is not None
+            or invitation.revoked_at is not None
+            or invitation.expires_at <= timezone.now()
+        ):
+            raise WorkspaceInvitationInvalidError()
+
+        email = invitation.email
+        if acting_user is not None and acting_user.email != email:
+            raise WorkspaceInvitationEmailMismatchError(email=email)
+
+        existing_user = User.objects.filter(email=email).first()
+        if existing_user and acting_user is None:
+            raise WorkspaceInvitationAccountExistsError()
+
+        member_count = WorkspaceMember.objects.filter(workspace=workspace).count()
+        if member_count >= settings.WORKSPACE_MAX_MEMBERS:
+            raise WorkspaceMemberLimitReachedError()
+
+        if existing_user:
+            user = existing_user
+            new_member = WorkspaceMember.objects.create(workspace=workspace, user=user, role=invitation.role)
+            if user.current_workspace_id is None:
+                user.current_workspace = workspace
+                user.save(update_fields=['current_workspace'])
+        else:
+            if not password:
+                raise WorkspaceInvitationPasswordRequiredError()
+            user = User.objects.create_user(
+                email=email,
+                password=password,
+                full_name=full_name,
+                current_workspace_id=workspace.id,
+                is_active=True,
+            )
+            new_member = WorkspaceMember.objects.create(workspace=workspace, user=user, role=invitation.role)
+
+        invitation.accepted_at = timezone.now()
+        invitation.save(update_fields=['accepted_at'])
+
+        return {'workspace_id': workspace.id, 'user_id': user.id, 'member_id': new_member.id}
 
 
 def _v1_to_v2(blob: dict) -> dict:

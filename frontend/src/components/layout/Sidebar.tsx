@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -28,7 +27,6 @@ import { isMacLike, openPageSearch } from '../common/CommandPalette'
 import WorkspaceMark from '../workspace/WorkspaceMark'
 import UserMenu from './UserMenu'
 import WorkspaceSelector from './WorkspaceSelector'
-import WorkspaceSettingsPanel from './WorkspaceSettingsPanel'
 
 // The Activity destination covers all three list routes. NavLink's own
 // matching lights only the link's own path, so the Activity row styles
@@ -271,10 +269,7 @@ interface SidebarProps {
 
 export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const { t } = useTranslation('nav')
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const { workspace } = useWorkspace()
-
-  const handleOpenSettings = () => setIsSettingsOpen(true)
 
   return (
     <>
@@ -299,7 +294,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
 
         {/* Workspace selector — icon-only in the collapsed rail (responsive.md tablet spec) */}
         <div className={`shrink-0 mt-3 ${collapsed ? 'p-2' : 'p-3 space-y-3'}`}>
-          <WorkspaceSelector onOpenSettings={handleOpenSettings} collapsed={collapsed} />
+          <WorkspaceSelector collapsed={collapsed} />
         </div>
 
         {/* Nav links */}
@@ -324,18 +319,16 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
             <>
               <div className="border-t border-border mx-1 my-2" aria-hidden="true" />
               {/* The workspace's own footer row, wearing its mark (never an
-                  accounts glyph). Until the workspace page exists it opens
-                  the settings sheet, which opens with the overview - the
-                  members list stays reachable from there. */}
-              <button
-                type="button"
-                onClick={handleOpenSettings}
-                className={navRowClass(false)}
+                  accounts glyph), opening the workspace page. NavLink so the
+                  row lights up while any section of that page is open. */}
+              <NavLink
+                to="/workspace"
+                className={({ isActive }) => navRowClass(isActive)}
                 title={collapsed ? t('workspace') : undefined}
               >
                 <WorkspaceMark workspace={workspace} size={14} />
                 {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('workspace')}</span>}
-              </button>
+              </NavLink>
               <NavLink
                 to="/settings"
                 className={({ isActive }) => navRowClass(isActive)}
@@ -349,13 +342,6 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           <UserMenu collapsed={collapsed} />
         </div>
       </aside>
-
-      {workspace && (
-        <WorkspaceSettingsPanel
-          isOpen={isSettingsOpen}
-          onClose={() => setIsSettingsOpen(false)}
-        />
-      )}
     </>
   )
 }

@@ -4,12 +4,10 @@ Owlgarth Finances
 
 Hi {{ user_name }},
 
-{{ admin_name }} created an Owlgarth Finances account for you and added you as a {{ role }} to {{ workspace_name }}.
+{{ new_owner_name }} is now the owner of {{ workspace_name }}. You remain in the workspace with the admin role, and you can now leave the workspace or delete your account.
 
-Your login email is {{ email }}. Please ask {{ admin_name }} for your temporary password.
-
-Sign In
-{{ frontend_url }}/login
+Open Owlgarth Finances
+{{ frontend_url }}
 
 ——————————————————————————————————
 You're receiving this because you have an Owlgarth Finances account.

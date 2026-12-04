@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { LanguageProvider } from './i18n/LanguageContext'
 import { ThemeProvider } from './contexts/ThemeContext'
@@ -32,7 +32,8 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
-import WorkspaceMembersPage from './pages/WorkspaceMembersPage'
+import AcceptInvitationPage from './pages/AcceptInvitationPage'
+import WorkspacePage from './pages/WorkspacePage'
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
 import TermsPage from './pages/TermsPage'
 import ReConsentPage from './pages/ReConsentPage'
@@ -123,7 +124,11 @@ function AppContent() {
         <Route path="/new" element={<NewTransactionPage />} />
         <Route path="/receipts" element={<ReceiptsPage />} />
         <Route path="/receipts/:id" element={<ReceiptRecordRoute />} />
-        <Route path="/members" element={<WorkspaceMembersPage />} />
+        {/* The workspace's members are a section of the workspace page; the
+            old members route redirects there. Replace, not push - the old
+            address must not survive in history. */}
+        <Route path="/workspace" element={<WorkspacePage />} />
+        <Route path="/members" element={<Navigate to="/workspace?section=members" replace />} />
         <Route path="/bookmarks" element={<BookmarksPage />} />
         <Route path="/settings" element={<ProfilePage />} />
         <Route path="*" element={<NotFoundPage />} />
@@ -160,6 +165,10 @@ function App() {
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            {/* The invitation email links here (?token=...); public so an
+                anonymous invitee can create their account through it, and a
+                signed-in invitee can join with one tap. */}
+            <Route path="/invite" element={<AcceptInvitationPage />} />
             {/* Requires auth: email change token is validated against the logged-in user's ID.
                 Users opening the link in a new session must log in first, then re-click the link. */}
             <Route path="/confirm-email-change" element={<ProtectedRoute><ConfirmEmailChangePage /></ProtectedRoute>} />

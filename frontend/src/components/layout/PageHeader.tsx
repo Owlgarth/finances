@@ -1,10 +1,14 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, Search, User } from 'lucide-react'
+import { ChevronLeft, ChevronDown, Search, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { iconButtonClass } from '../common/formStyles'
+import { controlHeightClass, iconButtonClass } from '../common/formStyles'
 import { openPageSearch } from '../common/CommandPalette'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
+import WorkspaceMark from '../workspace/WorkspaceMark'
 import { useAccountMenu } from './AccountMenuContext'
+import WorkspaceSwitcherSheet from './WorkspaceSwitcherSheet'
 
 interface PageHeaderProps {
   /** Page title. UI text - callers pass a t()'d string. */
@@ -33,57 +37,95 @@ interface PageHeaderProps {
 const ROW_CLASS =
   'flex flex-wrap items-center justify-between gap-y-3 min-h-8 pointer-coarse:min-h-[44px] max-sm:min-h-12! mb-6'
 
+// The phone-only workspace strip: a full-width tap target under the title
+// line (flex-wrap puts a w-full child on its own line). Hidden from sm up,
+// where the sidebar's workspace selector takes over - CSS gating, never a
+// JS width branch, so nothing unmounts at the 640px crossing.
+const WORKSPACE_STRIP_CLASS =
+  `flex items-center gap-2 w-full min-w-0 px-2 rounded-sm text-left text-text hover:bg-surface-hover hover:text-text transition-colors ` +
+  `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus sm:hidden ${controlHeightClass}`
+
 export default function PageHeader({ title, breadcrumb, backTo, onBack, actions, showAccountActions }: PageHeaderProps) {
   const { t } = useTranslation('common')
+  const { t: tSettings } = useTranslation('settings')
   const navigate = useNavigate()
   const { open: openAccountMenu } = useAccountMenu()
+  const { workspace, workspaces } = useWorkspace()
+  const [switcherOpen, setSwitcherOpen] = useState(false)
+  // Switching only exists with something to switch to; a single workspace
+  // shows neither the strip nor the sheet.
+  const showWorkspaceSwitcher = workspace != null && workspaces.length >= 2
+  // Hoisted out of JSX: the settings translator is aliased, and an aliased
+  // t() call inside JSX position trips the literal-string lint.
+  const workspaceAria = workspace != null && showWorkspaceSwitcher
+    ? tSettings('workspaceSelector.workspaceAria', { name: workspace.name })
+    : undefined
 
   return (
-    <header className={ROW_CLASS}>
-      <div className="flex items-center gap-3 min-w-0">
-        {backTo && (
-          <button
-            type="button"
-            onClick={onBack ?? (() => navigate(backTo))}
-            aria-label={t('pageHeader.back')}
-            className={iconButtonClass}
-          >
-            <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
-          </button>
-        )}
-        {breadcrumb && (
-          <span className="font-mono text-[11px] text-text-muted truncate">{breadcrumb}</span>
-        )}
-        {breadcrumb && (
-          <span className="text-text-muted" aria-hidden="true">/</span>
-        )}
-        <h1 className="text-base font-semibold text-text">{title}</h1>
-      </div>
-      {showAccountActions && (
-        // Phone-only pair (hidden from sm up): same icon-button register
-        // as the back affordance, coarse-pointer width floor included.
-        <div className="flex items-center gap-2 sm:hidden">
-          <button
-            type="button"
-            onClick={openPageSearch}
-            aria-label={t('pageHeader.search')}
-            className={iconButtonClass}
-          >
-            <Search size={16} strokeWidth={1.5} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={openAccountMenu}
-            aria-label={t('pageHeader.profile')}
-            className={iconButtonClass}
-          >
-            <User size={16} strokeWidth={1.5} aria-hidden="true" />
-          </button>
+    <>
+      <header className={ROW_CLASS}>
+        <div className="flex items-center gap-3 min-w-0">
+          {backTo && (
+            <button
+              type="button"
+              onClick={onBack ?? (() => navigate(backTo))}
+              aria-label={t('pageHeader.back')}
+              className={iconButtonClass}
+            >
+              <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          )}
+          {breadcrumb && (
+            <span className="font-mono text-[11px] text-text-muted truncate">{breadcrumb}</span>
+          )}
+          {breadcrumb && (
+            <span className="text-text-muted" aria-hidden="true">/</span>
+          )}
+          <h1 className="text-base font-semibold text-text">{title}</h1>
         </div>
+        {showAccountActions && (
+          // Phone-only pair (hidden from sm up): same icon-button register
+          // as the back affordance, coarse-pointer width floor included.
+          <div className="flex items-center gap-2 sm:hidden">
+            <button
+              type="button"
+              onClick={openPageSearch}
+              aria-label={t('pageHeader.search')}
+              className={iconButtonClass}
+            >
+              <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={openAccountMenu}
+              aria-label={t('pageHeader.profile')}
+              className={iconButtonClass}
+            >
+              <User size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {showWorkspaceSwitcher && (
+          // After the phone action pair in DOM order so flex-wrap lines the
+          // strip up under the title row, above the page's own actions.
+          <button
+            type="button"
+            onClick={() => setSwitcherOpen(true)}
+            aria-label={workspaceAria}
+            className={WORKSPACE_STRIP_CLASS}
+          >
+            <WorkspaceMark workspace={workspace} />
+            <span className="flex-1 min-w-[2.5rem] truncate text-sm font-medium">{workspace.name}</span>
+            <ChevronDown size={14} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />
+          </button>
+        )}
+        {actions && (
+          <div className="flex gap-2 items-center max-sm:w-full max-sm:justify-end">{actions}</div>
+        )}
+      </header>
+      {showWorkspaceSwitcher && (
+        <WorkspaceSwitcherSheet open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
       )}
-      {actions && (
-        <div className="flex gap-2 items-center max-sm:w-full max-sm:justify-end">{actions}</div>
-      )}
-    </header>
+    </>
   )
 }

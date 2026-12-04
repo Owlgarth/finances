@@ -1,9 +1,14 @@
 """Tests for WorkspaceService and WorkspaceMemberService."""
 
+import re
 from datetime import date
+from types import SimpleNamespace
 
+from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.test import TestCase
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
 from accounts.factories import AccountFactory
 from accounts.models import Account
@@ -37,8 +42,18 @@ from workspaces.exceptions import (
     WorkspacePermissionDeniedError,
 )
 from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
-from workspaces.models import Workspace, WorkspaceMember
+from workspaces.models import Workspace, WorkspaceInvitation, WorkspaceMember
 from workspaces.services import WorkspaceMemberService, WorkspaceService
+
+
+def add_data(email, role='member'):
+    """add_member payload stand-in (only email and role exist post-D22)."""
+    return SimpleNamespace(email=email, role=role)
+
+
+# The capture class cannot cross an escaped '&', so a greedy match cannot
+# silently un-pin the autoescape regression (mirrors test_password_reset.py).
+RESET_URL_PATTERN = r'/reset-password\?uid=([^&\s]+)&token=([^\s]+)'
 
 
 class TestWorkspaceServiceCreateWorkspace(TestCase):
@@ -356,36 +371,29 @@ class TestWorkspaceMemberService(TestCase):
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
         existing_user = UserFactory()
 
-        class Data:
-            email = existing_user.email
-            role = 'member'
-            password = None
-            full_name = None
+        result = WorkspaceMemberService.add_member(admin, workspace.id, add_data(existing_user.email, 'member'))
 
-        result = WorkspaceMemberService.add_member(admin, workspace.id, Data())
-
-        self.assertNotIn('is_new_user', result)
-        self.assertEqual(result['user_id'], existing_user.id)
+        # Locale-independent: one message key, no ids on the wire (D22)
+        self.assertEqual(set(result), {'message'})
         self.assertTrue(WorkspaceMember.objects.filter(workspace=workspace, user=existing_user, role='member').exists())
 
-    def test_add_member_new_user(self):
-        """Test adding a new user (creates user with password)."""
+    def test_add_member_unknown_address_creates_invitation(self):
+        """Unknown address: invitation created, no account and no member row (D22)."""
         workspace = WorkspaceFactory()
         admin = UserFactory()
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
 
-        class Data:
-            email = 'newuser@example.com'
-            role = 'viewer'
-            password = 'testpass123'
-            full_name = 'New User'
+        result = WorkspaceMemberService.add_member(admin, workspace.id, add_data('newuser@example.com', 'viewer'))
 
-        result = WorkspaceMemberService.add_member(admin, workspace.id, Data())
-
-        self.assertNotIn('is_new_user', result)
-        new_member = WorkspaceMember.objects.get(id=result['member_id'])
-        self.assertEqual(new_member.user.email, 'newuser@example.com')
-        self.assertEqual(new_member.role, 'viewer')
+        self.assertEqual(set(result), {'message'})
+        self.assertFalse(User.objects.filter(email='newuser@example.com').exists())
+        invitation = WorkspaceInvitation.objects.filter(email='newuser@example.com').first()
+        self.assertIsNotNone(invitation)
+        self.assertEqual(invitation.workspace_id, workspace.id)
+        self.assertEqual(invitation.role, 'viewer')
+        self.assertFalse(
+            WorkspaceMember.objects.filter(workspace=workspace, user__email='newuser@example.com').exists()
+        )
 
     def test_add_member_duplicate_fails(self):
         """Test that adding duplicate member raises WorkspaceMemberAlreadyExistsError."""
@@ -395,14 +403,8 @@ class TestWorkspaceMemberService(TestCase):
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
         WorkspaceMemberFactory(workspace=workspace, user=existing_user, role='member')
 
-        class Data:
-            email = existing_user.email
-            role = 'viewer'
-            password = None
-            full_name = None
-
         with self.assertRaises(WorkspaceMemberAlreadyExistsError):
-            WorkspaceMemberService.add_member(admin, workspace.id, Data())
+            WorkspaceMemberService.add_member(admin, workspace.id, add_data(existing_user.email, 'viewer'))
 
         self.assertEqual(len(mail.outbox), 0)
 
@@ -420,40 +422,10 @@ class TestWorkspaceMemberService(TestCase):
 
         new_user = UserFactory()
 
-        class Data:
-            email = new_user.email
-            role = 'member'
-            password = None
-            full_name = None
-
         with self.assertRaises(WorkspaceMemberLimitReachedError):
-            WorkspaceMemberService.add_member(admin, workspace.id, Data())
+            WorkspaceMemberService.add_member(admin, workspace.id, add_data(new_user.email, 'member'))
 
         self.assertEqual(len(mail.outbox), 0)
-
-    def test_add_member_new_user_without_password(self):
-        """New user without password: created with unusable password (set via
-        create_user(None) through the set_password override) and unified result."""
-        workspace = WorkspaceFactory()
-        admin = UserFactory()
-        WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
-
-        class Data:
-            email = 'nopassword@example.com'
-            role = 'member'
-            password = None
-            full_name = None
-
-        result = WorkspaceMemberService.add_member(admin, workspace.id, Data())
-
-        self.assertNotIn('is_new_user', result)
-        self.assertEqual(set(result), {'message', 'user_id', 'member_id'})
-        new_user = User.objects.get(email='nopassword@example.com')
-        self.assertFalse(new_user.has_usable_password())
-        self.assertFalse(new_user.check_password('anything123'))
-        # set_password(None) went through the override → stamp present (harmless,
-        # but pins the choke-point behavior)
-        self.assertIsNotNone(new_user.password_changed_at)
 
     def test_add_existing_user_with_no_workspace_sets_current(self):
         """Adding an existing user with current_workspace=None sets it to the new workspace."""
@@ -462,13 +434,7 @@ class TestWorkspaceMemberService(TestCase):
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
         existing_user = UserFactory(current_workspace=None)
 
-        class Data:
-            email = existing_user.email
-            role = 'member'
-            password = None
-            full_name = None
-
-        WorkspaceMemberService.add_member(admin, workspace.id, Data())
+        WorkspaceMemberService.add_member(admin, workspace.id, add_data(existing_user.email, 'member'))
 
         existing_user.refresh_from_db()
         self.assertEqual(existing_user.current_workspace_id, workspace.id)
@@ -481,13 +447,7 @@ class TestWorkspaceMemberService(TestCase):
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
         existing_user = UserFactory(current_workspace=other_ws)
 
-        class Data:
-            email = existing_user.email
-            role = 'member'
-            password = None
-            full_name = None
-
-        WorkspaceMemberService.add_member(admin, workspace.id, Data())
+        WorkspaceMemberService.add_member(admin, workspace.id, add_data(existing_user.email, 'member'))
 
         existing_user.refresh_from_db()
         self.assertEqual(existing_user.current_workspace_id, other_ws.id)
@@ -605,22 +565,50 @@ class TestWorkspaceMemberService(TestCase):
 
         self.assertEqual(len(mail.outbox), 0)
 
-    def test_reset_password_success(self):
-        """Test successfully resetting a member's password."""
+    def test_reset_password_sends_link_email(self):
+        """reset_password emails the member a consumable reset link (D23).
+
+        The admin never sets a password: the emailed link is the existing
+        forgot-password token flow, and the email itself notifies the
+        member that an administrator requested the reset.
+        """
         workspace = WorkspaceFactory()
         owner = UserFactory()
-        member = UserFactory(password='oldpassword')
+        member = UserFactory()
         WorkspaceMemberFactory(workspace=workspace, user=owner, role='owner')
         WorkspaceMemberFactory(workspace=workspace, user=member, role='member')
+        member.set_password('oldpassword123')
+        member.save()
 
-        result = WorkspaceMemberService.reset_password(owner, workspace.id, member.id, 'newpassword123', 'owner')
+        result = WorkspaceMemberService.reset_password(owner, workspace.id, member.id, 'owner')
 
-        # Locale-independent: 'message' is gettext-translated at call time
-        self.assertEqual(set(result), {'message', 'user_id', 'email'})
-        self.assertEqual(result['user_id'], member.id)
-        self.assertEqual(result['email'], member.email)
+        # Locale-independent: the member's email is the interpolated %(email)s value
+        self.assertEqual(set(result), {'message'})
+        self.assertIn(member.email, result['message'])
+
+        # The reset email itself is the admin-requested notification
+        self.assertEqual(len(mail.outbox), 1)
+        email = mail.outbox[0]
+        self.assertEqual(email.to, [member.email])
+        self.assertIn('administrator', email.body)
+        html_body = email.alternatives[0][0] if email.alternatives else ''
+        self.assertIn('administrator', html_body)
+
+        # The emailed link is consumable: real uid, generator-validated token
+        match = re.search(RESET_URL_PATTERN, email.body)
+        self.assertIsNotNone(match)
+        self.assertNotIn('&amp;', email.body)
+        self.assertEqual(urlsafe_base64_encode(force_bytes(member.pk)), match.group(1))
+        self.assertTrue(default_token_generator.check_token(member, match.group(2)))
+        # The HTML alternative carries the same uid and token (its href keeps
+        # the valid-HTML &amp; escaping, so the raw URL is matched only in .txt)
+        html = email.alternatives[0][0] if email.alternatives else ''
+        self.assertIn(match.group(1), html)
+        self.assertIn(match.group(2), html)
+
+        # The member's password is untouched until they use the link
         member.refresh_from_db()
-        self.assertTrue(member.check_password('newpassword123'))
+        self.assertTrue(member.check_password('oldpassword123'))
 
     def test_reset_password_own_blocked(self):
         """Test that resetting own password raises WorkspaceMemberCannotResetOwnPasswordError."""
@@ -629,7 +617,7 @@ class TestWorkspaceMemberService(TestCase):
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
 
         with self.assertRaises(WorkspaceMemberCannotResetOwnPasswordError):
-            WorkspaceMemberService.reset_password(admin, workspace.id, admin.id, 'newpass', 'admin')
+            WorkspaceMemberService.reset_password(admin, workspace.id, admin.id, 'admin')
 
         self.assertEqual(len(mail.outbox), 0)
 
@@ -642,7 +630,7 @@ class TestWorkspaceMemberService(TestCase):
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
 
         with self.assertRaises(WorkspaceOwnerPasswordResetError):
-            WorkspaceMemberService.reset_password(admin, workspace.id, owner.id, 'newpass', 'admin')
+            WorkspaceMemberService.reset_password(admin, workspace.id, owner.id, 'admin')
 
         self.assertEqual(len(mail.outbox), 0)
 

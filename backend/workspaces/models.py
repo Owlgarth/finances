@@ -1,8 +1,12 @@
+import hashlib
+import secrets
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
 from common.models import WorkspaceScopedModel
+from common.querysets import WorkspaceScopedQuerySet
 
 
 class Role(models.TextChoices):
@@ -65,6 +69,67 @@ class WorkspaceMember(models.Model):
 
     def __str__(self):
         return f'{self.user.email} - {self.workspace.name} ({self.role})'
+
+
+class WorkspaceInvitation(models.Model):
+    """A pending email invitation to join a workspace (D22).
+
+    Operational, transient record: deliberately NOT a WorkspaceScopedModel
+    (no audit fields - invited_by plays the created_by role) and excluded
+    from GDPR export/import. The workspace FK CASCADEs, so deleting the
+    workspace deletes its invitations; invited_by is SET_NULL so an
+    invitation survives its inviter's account deletion.
+
+    Token handling: only ``token_hash`` (SHA-256 hex of the raw token) is
+    stored. The raw token exists solely inside the emailed accept link -
+    lookups hash the presented token, so the stored column alone cannot
+    mint a working link. Expiry is ``expires_at`` (7 days from creation,
+    restarted on resend); lifecycle state is ``accepted_at``/``revoked_at``.
+    """
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name='invitations')
+    # Target address, stored lowercase (the invite flow normalizes before create)
+    email = models.EmailField()
+    # Never 'owner': invitations are checked against the DB constraint too
+    role = models.CharField(max_length=20, choices=Role.choices)
+    # SHA-256 hex digest (64 chars) of the raw token carried by the email link
+    token_hash = models.CharField(max_length=64, unique=True)
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+',
+    )
+    expires_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = WorkspaceScopedQuerySet.as_manager()
+
+    class Meta:
+        db_table = 'workspace_invitations'
+        ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(role__in=[Role.ADMIN, Role.MEMBER, Role.VIEWER]),
+                name='invitation_role_assignable',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.email} - {self.workspace.name} ({self.role})'
+
+    @staticmethod
+    def hash_token(raw_token: str) -> str:
+        """The only stored form of an invitation token (the model's token column contract)."""
+        return hashlib.sha256(raw_token.encode()).hexdigest()
+
+    @staticmethod
+    def generate_token() -> str:
+        """Fresh URL-safe raw token (43 chars), emailed and never stored."""
+        return secrets.token_urlsafe(32)
 
 
 class UserWorkspaceSettings(WorkspaceScopedModel):

@@ -740,9 +740,10 @@ msgstr "usunąć"
 msgid "reset password of"
 msgstr "zresetować hasło"
 
-#: workspaces/services.py:621
-msgid "Password reset successfully"
-msgstr "Hasło zostało pomyślnie zresetowane"
+#: workspaces/services.py:685
+#, python-format
+msgid "Password reset link sent to %(email)s"
+msgstr "Link do resetowania hasła został wysłany do %(email)s"
 
 #: common/auth.py:54
 msgid "No active workspace. Please create or join a workspace."

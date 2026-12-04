@@ -70,6 +70,15 @@ class WorkspaceCreate(BaseModel):
     user's current one - creation from the settings sheet lists it while
     the user stays where they are. Default True keeps the historical
     auto-switch for existing clients.
+
+    ``copy_from_workspace_id`` (optional, 17.4): seed the new workspace
+    with another workspace's structure instead of the starter fixtures -
+    the source's enabled currencies (same order, first = primary), active
+    accounts at zero balance, budgets with currency sets and categories,
+    and each budget's current-period planned amounts. The caller must be
+    a member of the source workspace (unknown id and non-member both
+    answer 404). When present, ``currency_code``/``currency_codes`` are
+    ignored (the source's set wins).
     """
 
     name: str = Field(..., max_length=100)
@@ -78,6 +87,7 @@ class WorkspaceCreate(BaseModel):
     icon: IconKey | None = None
     color: ColorKey | None = None
     switch_to: bool = True
+    copy_from_workspace_id: int | None = None
 
     @field_validator('name')
     @classmethod
@@ -88,25 +98,43 @@ class WorkspaceCreate(BaseModel):
 
 
 class WorkspaceMemberAdd(BaseModel):
-    """Request to add a new member to workspace with direct account creation.
+    """Request to invite an email address to the workspace (D22).
 
-    password is optional. For a new user: when provided it becomes their
-    initial password (shared with them out-of-band); when omitted the new
-    user instead receives a set-password link by email. When adding an
-    existing user, password is ignored.
+    An address that already has an account is added to the workspace at
+    once; an unknown address gets an email invitation instead, and the
+    invitee sets their own password when accepting (no endpoint accepts
+    a password for a new account chosen by anyone else).
     """
 
     email: ValidatedEmail
-    password: str | None = Field(None, min_length=8, max_length=255)
     role: str = Field(..., pattern=r'^(admin|member|viewer)$')
-    full_name: str | None = Field(None, max_length=100)
 
-    @field_validator('password')
-    @classmethod
-    def password_not_blank(cls, v):
-        if v is not None and not v.strip():
-            raise ValueError(_('Password cannot be blank'))
-        return v
+
+class WorkspaceInvitationOut(BaseModel):
+    """Pending invitation row in the workspace's invitation list."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    workspace_id: int
+    email: str
+    role: str
+    invited_by_id: int | None = None
+    created_at: datetime
+    expires_at: datetime
+
+
+class WorkspaceInvitationAccept(BaseModel):
+    """Public accept payload (no auth; the raw token is the credential).
+
+    password is required only when the invitation's address has no
+    account yet - the invitee sets their OWN initial password. It must be
+    omitted when accepting while signed in (the account already exists).
+    """
+
+    token: str = Field(..., min_length=1, max_length=255)
+    password: str | None = Field(None, min_length=8, max_length=255)
+    full_name: str | None = Field(None, max_length=100)
 
 
 class WorkspaceMemberRoleUpdate(BaseModel):
@@ -115,10 +143,10 @@ class WorkspaceMemberRoleUpdate(BaseModel):
     role: str = Field(..., pattern=r'^(admin|member|viewer)$')
 
 
-class MemberPasswordReset(BaseModel):
-    """Request to reset a member's password (admin action)."""
+class WorkspaceOwnershipTransfer(BaseModel):
+    """Request to transfer workspace ownership to another member (D29)."""
 
-    new_password: str = Field(..., min_length=8, max_length=255)
+    member_user_id: int
 
 
 class WorkspaceMemberOut(BaseModel):

@@ -765,15 +765,35 @@ export interface WorkspaceMember {
 
 export interface AddMemberRequest {
   email: string;
-  password?: string;
   role: 'admin' | 'member' | 'viewer';
-  full_name?: string;
 }
 
+/** Message-only response for both branches (known account or invitation):
+ *  the backend answers identically either way, so no member keys exist. */
 export interface AddMemberResponse {
   message: string;
-  user_id: number;
-  member_id: number;
+}
+
+/** A pending email invitation (unknown address, not yet accepted). The
+ *  list endpoint serves pending rows only: unaccepted, unrevoked, unexpired. */
+export interface WorkspaceInvitation {
+  id: number;
+  workspace_id: number;
+  email: string;
+  role: Role;
+  invited_by_id: number | null;
+  created_at: string;
+  expires_at: string;
+}
+
+/** Public accept payload. password + full_name ride only on the anonymous
+ *  acceptance of an address that has no account yet (the invitee's OWN
+ *  password); a signed-in caller sends the token alone and the backend
+ *  attaches the signed-in account when the email matches. */
+export interface AcceptInvitationInput {
+  token: string;
+  password?: string;
+  full_name?: string;
 }
 
 // ============= Workspace Member Settings Types =============

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeftRight,
   Check,
@@ -12,7 +12,6 @@ import {
   RotateCw,
   Search,
   Settings,
-  Users,
   ZoomIn,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -33,7 +32,6 @@ import WorkspaceMark from '../workspace/WorkspaceMark'
 import CreateWorkspaceForm from './CreateWorkspaceForm'
 import LanguageModal from './LanguageModal'
 import ThemeToggleRow from './ThemeToggleRow'
-import WorkspaceSettingsPanel from './WorkspaceSettingsPanel'
 import { useAccountMenu } from './AccountMenuContext'
 import registry from '../../../../backend/common/languages.json'
 
@@ -49,14 +47,15 @@ const moreRowClass =
   'w-full min-h-[44px] px-4 flex items-center gap-3 text-sm text-left text-text transition-colors active:bg-surface-hover disabled:opacity-50'
 
 /**
- * Account menu sheet (phones): the workspace group (its page, members,
- * switching, create), pinned bookmarks, the user group (settings, theme,
- * language, zoom) and Log out last, under its own divider. Opened from
- * page headers' profile button through AccountMenuContext.
+ * Account menu sheet (phones): the workspace group (its page, switching,
+ * create), pinned bookmarks, the user group (settings, theme, language,
+ * zoom) and Log out last, under its own divider. Opened from page headers'
+ * profile button through AccountMenuContext.
  */
 export default function AccountMenuSheet() {
   const { t } = useTranslation('nav')
   const location = useLocation()
+  const navigate = useNavigate()
   const { logout } = useAuth()
   const { workspace, workspaces } = useWorkspace()
   const { switchingToId, switchTo } = useWorkspaceSwitch()
@@ -71,7 +70,6 @@ export default function AccountMenuSheet() {
   // Mirrors the stored zoom preference (utils/zoomLock) for the Switch.
   const [zoomLocked, setZoomLocked] = useState(isZoomDisabled)
   const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false)
-  const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = useState(false)
   // Language picker modal; the sheet closes itself before this opens.
   const [langOpen, setLangOpen] = useState(false)
   // The switch rows live in a collapsed region so the group's navigation
@@ -141,13 +139,14 @@ export default function AccountMenuSheet() {
             <SectionLabel>{t('workspace')}</SectionLabel>
             {/* The workspace's own page: the row IS the workspace (its mark
                 and name), so the row's accessible name names the page it
-                opens rather than repeating the raw text. */}
+                opens rather than repeating the raw text. Members are a
+                section of that page, so no separate members row follows. */}
             {workspace && (
               <button
                 type="button"
                 onClick={() => {
                   setMoreOpen(false)
-                  setWorkspaceSettingsOpen(true)
+                  navigate('/workspace')
                 }}
                 aria-label={t('workspacePageAria', { name: workspace.name })}
                 className={moreRowClass}
@@ -156,15 +155,6 @@ export default function AccountMenuSheet() {
                 <span className="truncate flex-1">{workspace.name}</span>
               </button>
             )}
-            <NavLink
-              to="/members"
-              className={({ isActive }) =>
-                `${moreRowClass} ${isActive ? 'font-medium bg-surface-hover' : ''}`
-              }
-            >
-              <Users size={16} strokeWidth={1.5} className="shrink-0" />
-              {t('members')}
-            </NavLink>
             {/* The toggle is a real button; the switch rows are its SIBLING
                 region (interactive content inside a button is invalid HTML),
                 hidden via the class so aria-controls stays resolvable while
@@ -333,13 +323,6 @@ export default function AccountMenuSheet() {
           closes the sheet first, so this is the only overlay layer while
           open. */}
       {langOpen && <LanguageModal onClose={() => setLangOpen(false)} />}
-
-      {workspace && (
-        <WorkspaceSettingsPanel
-          isOpen={workspaceSettingsOpen}
-          onClose={() => setWorkspaceSettingsOpen(false)}
-        />
-      )}
     </>
   )
 }

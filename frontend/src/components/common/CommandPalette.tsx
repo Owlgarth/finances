@@ -67,7 +67,7 @@ const STATIC_PAGES: StaticPageEntry[] = [
   // The nav catalog has no page label for Transfers (the sidebar doesn't link
   // there), so this one label ships in the palette's own namespace.
   { ns: 'common', labelKey: 'palette.transfers', to: '/transfers', icon: ArrowLeftRight, keywords: ['move money'] },
-  { ns: 'nav', labelKey: 'members', to: '/members', icon: Users },
+  { ns: 'nav', labelKey: 'members', to: '/workspace?section=members', icon: Users },
   { ns: 'nav', labelKey: 'settings', to: '/settings', icon: Settings, keywords: ['profile', 'preferences'] },
 ]
 

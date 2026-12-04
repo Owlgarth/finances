@@ -302,6 +302,14 @@ RATE_LIMIT_FORGOT_PASSWORD_PERIOD = int(os.getenv('RATE_LIMIT_FORGOT_PASSWORD_PE
 RATE_LIMIT_RESET_PASSWORD = int(os.getenv('RATE_LIMIT_RESET_PASSWORD', '5'))
 # Time window (seconds) for reset-password rate limiting
 RATE_LIMIT_RESET_PASSWORD_PERIOD = int(os.getenv('RATE_LIMIT_RESET_PASSWORD_PERIOD', '60'))
+# Max workspace-invitation accept attempts per IP within the period window (public endpoint)
+RATE_LIMIT_INVITATION_ACCEPT = int(os.getenv('RATE_LIMIT_INVITATION_ACCEPT', '5'))
+# Time window (seconds) for invitation accept rate limiting
+RATE_LIMIT_INVITATION_ACCEPT_PERIOD = int(os.getenv('RATE_LIMIT_INVITATION_ACCEPT_PERIOD', '60'))
+# Max accept attempts per invited address within the period window, regardless of source IP
+RATE_LIMIT_INVITATION_ACCEPT_ACCOUNT = int(os.getenv('RATE_LIMIT_INVITATION_ACCEPT_ACCOUNT', '5'))
+# Time window (seconds) for per-address invitation accept rate limiting
+RATE_LIMIT_INVITATION_ACCEPT_ACCOUNT_PERIOD = int(os.getenv('RATE_LIMIT_INVITATION_ACCEPT_ACCOUNT_PERIOD', '3600'))
 # Max data-import requests per IP within the period window
 RATE_LIMIT_DATA_IMPORT = int(os.getenv('RATE_LIMIT_DATA_IMPORT', '3'))
 # Time window (seconds) for data-import rate limiting

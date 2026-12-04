@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, type Path } from 'react-router-dom';
 import { ArrowLeft, Check, Loader2 } from 'lucide-react';
 import axios from 'axios';
 import { Trans, useTranslation } from 'react-i18next';
@@ -51,6 +51,20 @@ function registerErrorBody(error: unknown): string | null {
   return null;
 }
 
+/** The protected-route return target carried in router state (same shape
+ *  Login reads): an invitation accept page sends people here to create an
+ *  account first, and registration must land them back on that link.
+ *  Router state is app-written but untyped - accept only an in-app path
+ *  object ('/'-prefixed, not protocol-relative). */
+function returnToFromState(state: unknown): Partial<Path> | null {
+  if (typeof state !== 'object' || state === null) return null;
+  const from = (state as { from?: unknown }).from;
+  if (typeof from !== 'object' || from === null) return null;
+  const { pathname } = from as { pathname?: unknown };
+  if (typeof pathname !== 'string' || !pathname.startsWith('/') || pathname.startsWith('//')) return null;
+  return from as Partial<Path>;
+}
+
 export default function Register() {
   const { t } = useTranslation('auth');
   const { register, isAuthenticated, isLoading } = useAuth();
@@ -78,6 +92,12 @@ export default function Register() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [registerError, setRegisterError] = useState<RegisterError | null>(null);
+  const location = useLocation();
+  // Where a successful registration returns to: the invitation accept page
+  // that linked here (carried in router state), or the dashboard for
+  // direct visits. The already-authenticated guard below owns the
+  // navigation, so the value survives the whole two-step flow.
+  const from = returnToFromState(location.state);
 
   useEffect(() => {
     const loadLegalVersions = async () => {
@@ -160,7 +180,7 @@ export default function Register() {
   }
 
   if (!isLoading && isAuthenticated) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={from ?? '/'} replace />;
   }
 
   // Every step switch runs through here so the new heading receives focus.

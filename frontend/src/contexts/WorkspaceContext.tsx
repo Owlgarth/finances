@@ -22,6 +22,7 @@ interface WorkspaceContextValue {
     icon?: string | null,
     color?: string | null,
     switchTo?: boolean,
+    copyFromWorkspaceId?: number | null,
   ) => Promise<Workspace>;
   deleteWorkspace: (id: number) => Promise<void>;
   updateWorkspace: (data: { name: string; icon?: string | null; color?: string | null }) => Promise<Workspace>;
@@ -33,7 +34,10 @@ const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefi
 // deployment do not change on a workspace switch, so their caches stay valid.
 // `user-preferences` must specifically NOT be removed — it is observed at the
 // app root and its fallback would flash the font (UserPreferencesContext).
-const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extraction-config']);
+// Exported: a workspace LEAVE reuses the same keep-set predicate (the
+// workspace-scoped cache is equally stale after leaving), and the set must
+// have exactly one authored copy.
+export const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extraction-config']);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated } = useAuth();
@@ -122,7 +126,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: { name: string; currency_codes?: string[]; icon?: string | null; color?: string | null; switch_to?: boolean }) =>
+    mutationFn: (data: { name: string; currency_codes?: string[]; icon?: string | null; color?: string | null; switch_to?: boolean; copy_from_workspace_id?: number | null }) =>
       workspacesApi.create(data),
     onSuccess: (_created, variables) => {
       // A create that leaves the user in the current workspace (creating does
@@ -167,8 +171,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // Default true keeps today's behavior for callers that do not care:
     // only the create form sends false (creating must not switch by itself).
     switchTo: boolean = true,
+    copyFromWorkspaceId?: number | null,
   ): Promise<Workspace> => {
-    const ws = await createMutation.mutateAsync({ name, currency_codes: currencyCodes, icon, color, switch_to: switchTo });
+    const ws = await createMutation.mutateAsync({ name, currency_codes: currencyCodes, icon, color, switch_to: switchTo, copy_from_workspace_id: copyFromWorkspaceId });
     return ws;
   };
 
