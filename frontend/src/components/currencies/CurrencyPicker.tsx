@@ -32,6 +32,19 @@ const NO_SELECTION_LABEL = '\u00A0'
  *  (3-8 uppercase letters), so no currency row can ever match it. */
 const ADD_ACTION_VALUE = '__add__'
 
+/** Desktop panel class for modal hosts: the shared listboxPanelClass
+ *  treatment (dropdown tier, trigger-gap margin, hairline border, 280px
+ *  cap with internal scrolling) anchored inside the component's DOM, at
+ *  exactly the trigger's width - the modal hosts' triggers are
+ *  full-width, and a w-max panel could overflow the modal panel it has
+ *  to stay inside. A local string rather than listboxPanelClass plus an
+ *  appended width, so the element carries one width utility, never two
+ *  competing ones. */
+const ANCHORED_PANEL_CLASS =
+  'absolute z-dropdown mt-1 w-full ' +
+  'bg-surface border border-border rounded-sm ' +
+  'max-h-[280px] overflow-y-auto'
+
 /** One display group over the hook's FILTERED option list: the heading plus
  *  the rows with their flat indices into filteredOptions, so optionId, the
  *  highlight ring and activation stay aligned with the hook's index space
@@ -64,6 +77,13 @@ interface CurrencyPickerBase {
   id?: string
   /** Disable the trigger (e.g. the currency locked to the picked account). */
   disabled?: boolean
+  /** Desktop panel placement: anchored inside the component's DOM (the
+   *  Select/DatePicker idiom) instead of body-portaled at fixed
+   *  coordinates. For Modal hosts - a portaled panel paints behind the
+   *  modal's scrim, and a click on it lands on the modal wrapper and
+   *  dismisses the dialog. In-flow form hosts keep the default: their
+   *  scroll containers would clip an anchored panel. */
+  anchored?: boolean
   /** When set, the list ends with an "Add another currency..." action row:
    *  a pseudo-option (aria-selected false, its own activation branch) whose
    *  activation fires the callback and closes the panel - never a pick.
@@ -90,10 +110,14 @@ export type CurrencyPickerProps = CurrencyPickerBase &
  * the translated name, the English catalog name and the symbol, with
  * diacritics as typed. Single mode mirrors Select (pick closes, mono
  * trigger, error row); multi mode mirrors MultiSelect (toggle keeps the
- * panel open, count badge). Adaptive like both: a body-portaled panel at
- * fixed coordinates on desktop - every host is an in-flow form surface
- * whose scroll containers would clip an anchored panel - and a bottom
- * sheet on mobile. Callers pass their currency data and selection
+ * panel open, count badge). Adaptive like both: a bottom sheet on
+ * mobile, and on desktop a panel in one of two placements - the default
+ * floats body-portaled at fixed viewport coordinates (in-flow form
+ * hosts: their scroll containers would clip an anchored panel), while
+ * `anchored` renders it inside the component's DOM like Select's
+ * listbox (Modal hosts: a portaled panel would paint behind the modal's
+ * scrim and its next click would dismiss the dialog). Callers pass their
+ * currency data and selection
  * handlers; the naming, ordering and search live here. An optional trailing
  * add-currency action row (`onAdd`) lets a form host open its add sheet
  * from inside the list; the caller gates it on the manage-currencies
@@ -108,6 +132,7 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
     'aria-label': ariaLabel,
     id,
     disabled = false,
+    anchored = false,
     onAdd,
     error,
     className,
@@ -232,12 +257,13 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
     searchable: true,
     disabled,
     isMobile,
-    // Body-portaled placement at fixed coordinates: every host is an
-    // in-flow form surface (form pages' scroll bodies, the account form
-    // modal, the settings panel) whose scroll containers would clip an
-    // anchored panel. The hook closes the panel on any scroll so the
-    // coordinates never drift; the phone sheet path below is untouched.
-    floating: true,
+    // Panel placement follows the host: modal hosts pass `anchored` and
+    // get the in-tree placement (the hook then skips the fixed-coordinate
+    // capture and the scroll-close listener, and the panel moves with the
+    // trigger through the modal's own scrolling); every other host floats
+    // at fixed viewport coordinates because its scroll containers would
+    // clip an anchored panel. The phone sheet path below is unaffected.
+    floating: !anchored,
     matches: matchesSearch,
     initialHighlightIndex: firstSelectedIndex >= 0 ? firstSelectedIndex : 0,
     onActivate: activateIndex,
@@ -300,6 +326,68 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
     (multi === null ? 'font-mono ' : '') +
     (error ? 'bg-negative-bg border-negative ring-1 ring-negative ' : '') +
     (className ?? '')
+
+  // Desktop panel body, shared by both placements: the search input,
+  // keyboard nav + type-ahead, the filtered display groups with their
+  // dividers and headings (both aria-hidden - the rows carry the names,
+  // the heading carries the group), and the trailing add-currency action
+  // row.
+  const desktopPanelBody = (
+    <>
+      <PanelSearchInput
+        value={searchQuery}
+        onChange={(v) => handleSearchChange(v, true)}
+        onKeyDown={handleSearchKeyDown}
+        variant="dropdown"
+      />
+      {displayGroups.length === 0 ? (
+        <EmptyOptions variant="dropdown" />
+      ) : (
+        displayGroups.map((group, gi) => (
+          <Fragment key={gi}>
+            {gi > 0 && <div className="h-px bg-border my-1 mx-2" aria-hidden="true" />}
+            {group.heading !== null && (
+              <div
+                className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-text-muted/60"
+                aria-hidden="true"
+              >
+                {group.heading}
+              </div>
+            )}
+            {group.items.map((item) => (
+              <DropdownOptionRow
+                key={item.opt.value}
+                id={optionId(item.index)}
+                label={item.opt.label}
+                secondary={item.opt.secondary}
+                selected={isSelected(item.opt.value)}
+                highlighted={item.index === highlightedIndex}
+                onClick={() => activateIndex(item.index)}
+              />
+            ))}
+          </Fragment>
+        ))
+      )}
+      {/* The add-currency pseudo-option, under a divider so it reads as
+          an action, not a currency row: the hook's option id keeps
+          aria-activedescendant working, activation fires onAdd and
+          closes. It survives matchless search (it always matches), so
+          the row stays reachable in either placement. */}
+      {addActionIndex >= 0 && addActionLabel !== null && (
+        <Fragment>
+          <div className="h-px bg-border my-1 mx-2" aria-hidden="true" />
+          <DropdownOptionRow
+            id={optionId(addActionIndex)}
+            label={addActionLabel}
+            leading={<Plus size={12} className="text-text-muted shrink-0" />}
+            selected={false}
+            highlighted={addActionIndex === highlightedIndex}
+            onClick={() => activateIndex(addActionIndex)}
+          />
+        </Fragment>
+      )}
+    </>
+  )
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -406,11 +494,18 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
         </BottomSheet>
       )}
 
-      {/* Desktop panel: portaled dropdown with keyboard nav + type-ahead,
-          group headings and dividers between the groups (both aria-hidden -
-          the rows carry the names, the heading carries the group). z-popover
-          paints over the sticky bands the panel opens across; option ids
-          keep aria-activedescendant working across the portal. */}
+      {/* Desktop panel: one body, two placements. Floating (default): a
+          body-portaled dropdown at fixed viewport coordinates captured at
+          the open edge; z-popover paints over the sticky bands the panel
+          opens across, and option ids keep aria-activedescendant working
+          across the portal. Anchored (Modal hosts): rendered inside the
+          component's DOM like Select's listbox - a portaled panel would
+          paint behind the modal's scrim, and its next click would land on
+          the modal wrapper and dismiss the dialog. Anchored, the dropdown
+          tier still paints above the modal's own content because the
+          modal wrapper's tier owns the contest against the scrim, and the
+          panel moves with its trigger through the modal's own scrolling
+          instead of closing on it. */}
       {open && !isMobile && floatingPanelStyle && (
         createPortal(
           <div
@@ -421,59 +516,20 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
             className={`${listboxPanelClass} z-popover`}
             style={floatingPanelStyle}
           >
-            <PanelSearchInput
-              value={searchQuery}
-              onChange={(v) => handleSearchChange(v, true)}
-              onKeyDown={handleSearchKeyDown}
-              variant="dropdown"
-            />
-            {displayGroups.length === 0 ? (
-              <EmptyOptions variant="dropdown" />
-            ) : (
-              displayGroups.map((group, gi) => (
-                <Fragment key={gi}>
-                  {gi > 0 && <div className="h-px bg-border my-1 mx-2" aria-hidden="true" />}
-                  {group.heading !== null && (
-                    <div
-                      className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-text-muted/60"
-                      aria-hidden="true"
-                    >
-                      {group.heading}
-                    </div>
-                  )}
-                  {group.items.map((item) => (
-                    <DropdownOptionRow
-                      key={item.opt.value}
-                      id={optionId(item.index)}
-                      label={item.opt.label}
-                      secondary={item.opt.secondary}
-                      selected={isSelected(item.opt.value)}
-                      highlighted={item.index === highlightedIndex}
-                      onClick={() => activateIndex(item.index)}
-                    />
-                  ))}
-                </Fragment>
-              ))
-            )}
-            {/* The add-currency pseudo-option, under a divider: the hook's
-                option id keeps aria-activedescendant working, activation
-                fires onAdd and closes. */}
-            {addActionIndex >= 0 && addActionLabel !== null && (
-              <Fragment>
-                <div className="h-px bg-border my-1 mx-2" aria-hidden="true" />
-                <DropdownOptionRow
-                  id={optionId(addActionIndex)}
-                  label={addActionLabel}
-                  leading={<Plus size={12} className="text-text-muted shrink-0" />}
-                  selected={false}
-                  highlighted={addActionIndex === highlightedIndex}
-                  onClick={() => activateIndex(addActionIndex)}
-                />
-              </Fragment>
-            )}
+            {desktopPanelBody}
           </div>,
           document.body,
         )
+      )}
+      {open && !isMobile && anchored && (
+        <div
+          role="listbox"
+          aria-multiselectable={multi !== null ? true : undefined}
+          aria-label={resolvedSheetTitle ?? t('currencyPicker.defaultSheetLabel')}
+          className={ANCHORED_PANEL_CLASS}
+        >
+          {desktopPanelBody}
+        </div>
       )}
 
       {error && (

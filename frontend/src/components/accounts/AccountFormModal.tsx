@@ -260,6 +260,7 @@ export default function AccountFormModal({ open, onClose, account }: Props) {
                 placeholder={t('fields.currencyPlaceholder')}
                 aria-label={t('fields.currencyAria')}
                 onAdd={canManageCurrencies ? () => setAddCurrencyOpen(true) : undefined}
+                anchored
                 className="w-full"
               />
             </div>

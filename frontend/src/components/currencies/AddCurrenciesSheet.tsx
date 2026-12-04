@@ -138,6 +138,7 @@ export default function AddCurrenciesSheet({ mode = 'multi', onPicked, onClose }
               placeholder={t('currencies.selectPlaceholder')}
               aria-label={t('currencies.addPickerAria')}
               disabled={pickMutation.isPending}
+              anchored
               className="w-full"
             />
           ) : (
@@ -154,6 +155,7 @@ export default function AddCurrenciesSheet({ mode = 'multi', onPicked, onClose }
                 placeholder={t('currencies.selectPlaceholder')}
                 aria-label={t('currencies.addPickerAria')}
                 disabled={addMutation.isPending}
+                anchored
                 className="w-full"
               />
               <button
