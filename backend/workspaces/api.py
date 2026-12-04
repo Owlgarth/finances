@@ -11,6 +11,7 @@ from currencies.schemas import (
     CurrencyUsageOut,
     EnableCurrencyIn,
     EnabledCurrenciesOrderIn,
+    EnabledCurrencyHideIn,
     EnabledCurrencyOut,
 )
 from currencies.services import CurrencyCatalogService
@@ -44,13 +45,17 @@ def list_enabled_currencies(request: HttpRequest):
 
     Each row carries a ``usage`` summary (counts plus the budgets whose
     currency set holds the code) so the settings section renders its usage
-    lines from this one request (D65).
+    lines from this one request (D65), and ``is_hidden`` (D67) so the
+    section can show the hidden state and pickers can keep hidden
+    currencies out of new-record offers.
     """
     workspace_id = request.auth.current_workspace_id
-    currencies = CurrencyCatalogService.list_enabled(workspace_id)
+    rows = CurrencyCatalogService.list_enabled_rows(workspace_id)
+    currencies = [row.currency for row in rows]
     usage_by_id = CurrencyCatalogService.usage_by_currency(workspace_id, currencies)
-    for currency in currencies:
-        currency.usage = usage_by_id[currency.id]
+    for row in rows:
+        row.currency.usage = usage_by_id[row.currency.id]
+        row.currency.is_hidden = row.is_hidden
     return currencies
 
 
@@ -119,6 +124,30 @@ def reorder_enabled_currencies(request: HttpRequest, data: EnabledCurrenciesOrde
     workspace_id = request.auth.current_workspace_id
     require_role(user, workspace_id, ADMIN_ROLES)
     return CurrencyCatalogService.set_enabled_order(user, workspace_id, data.currency_codes)
+
+
+@router.patch(
+    '/enabled-currencies/{code}',
+    response={200: EnabledCurrencyOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def set_enabled_currency_hidden(request: HttpRequest, code: str, data: EnabledCurrencyHideIn):
+    """Hide or un-hide an enabled currency for the current workspace (owner or admin).
+
+    Hiding only changes what pickers offer for NEW records (D67) - records
+    using the currency keep working. Hiding the position-first row (the
+    workspace's main currency) is rejected with 400 main_currency_hidden;
+    un-hiding any row is always allowed, and making a hidden currency main
+    via the reorder endpoint clears the flag. Returns the row with its
+    fresh usage summary.
+    """
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, ADMIN_ROLES)
+    currency = CurrencyCatalogService.set_hidden(user, workspace_id, code, data.is_hidden)
+    currency.usage = CurrencyCatalogService.usage(workspace_id, code)
+    currency.is_hidden = data.is_hidden
+    return currency
 
 
 # =============================================================================

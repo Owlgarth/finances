@@ -48,14 +48,24 @@ class CurrencyUsageOut(BaseModel):
 
 
 class EnabledCurrencyOut(CurrencyCatalogOut):
-    """One workspace-enabled currency row with its usage summary.
+    """One workspace-enabled currency row with its usage summary and hidden flag.
 
-    The list endpoint stamps the summary as a transient attribute on each
-    Currency instance it already returns (from_attributes picks it up),
-    so the settings section renders usage lines from one request.
+    The list endpoint stamps the usage summary as a transient attribute on
+    each Currency instance it already returns (from_attributes picks it up),
+    so the settings section renders usage lines from one request; the same
+    stamp carries ``is_hidden`` (D67) from the enablement row - the field is
+    meaningful only on enabled-currency rows, so it lives here and not on
+    CurrencyCatalogOut (the POST/PUT responses keep the catalog shape).
     """
 
     usage: CurrencyUsageOut
+    is_hidden: bool
+
+
+class EnabledCurrencyHideIn(BaseModel):
+    """Schema for hiding or un-hiding an enabled currency (D67)."""
+
+    is_hidden: bool
 
 
 class EnableCurrencyIn(BaseModel):

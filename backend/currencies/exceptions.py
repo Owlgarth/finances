@@ -39,6 +39,11 @@ class CurrencyOrderMismatchError(ValidationError):
     default_code = 'currency_order_mismatch'
 
 
+class MainCurrencyHiddenError(ValidationError):
+    default_message = gettext_lazy('The workspace main currency cannot be hidden')
+    default_code = 'main_currency_hidden'
+
+
 def _reference_label(kind: str, count: int) -> str:
     """Locale-correct plural label for a reference kind (literal msgid pairs
     so xgettext collects them; unknown kinds fall back to the raw key).

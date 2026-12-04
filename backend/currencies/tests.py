@@ -13,6 +13,7 @@ from currencies.exceptions import (
     CurrencyOrderMismatchError,
     DuplicateCurrencyError,
     LastCurrencyError,
+    MainCurrencyHiddenError,
     UnknownCurrencyError,
 )
 from currencies.factories import CustomCurrencyFactory, WorkspaceCurrencyFactory
@@ -515,6 +516,64 @@ class TestCurrencyOrderService(TestCase):
             CurrencyCatalogService.set_enabled_order(self.user, self.workspace.id, [])
 
 
+class TestCurrencyHideService(TestCase):
+    """Tests for set_hidden and its reorder interplay (D67)."""
+
+    def setUp(self):
+        self.user = UserFactory()
+        self.workspace = WorkspaceFactory()
+
+    def test_set_hidden_round_trip(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', True)
+        row = WorkspaceCurrency.objects.get(workspace=self.workspace, currency__code='EUR')
+        self.assertTrue(row.is_hidden)
+        # The main row is untouched.
+        main = WorkspaceCurrency.objects.get(workspace=self.workspace, currency__code='PLN')
+        self.assertFalse(main.is_hidden)
+
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', False)
+        row.refresh_from_db()
+        self.assertFalse(row.is_hidden)
+
+    def test_hide_main_currency_rejected(self):
+        """The position-0 row is the workspace's main currency - it cannot hide."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+
+        with self.assertRaises(MainCurrencyHiddenError):
+            CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'PLN', True)
+
+        # Rejected before any write: the main row stays visible.
+        row = WorkspaceCurrency.objects.get(workspace=self.workspace, currency__code='PLN')
+        self.assertFalse(row.is_hidden)
+
+    def test_hide_not_enabled_raises(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+
+        with self.assertRaises(CurrencyNotEnabledError):
+            CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'GBP', True)
+
+    def test_set_enabled_order_to_front_clears_hidden(self):
+        """Making a hidden currency main shows it first (D67): position 0
+        loses the flag; the other hidden row keeps it."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'USD')
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', True)
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'USD', True)
+
+        result = CurrencyCatalogService.set_enabled_order(self.user, self.workspace.id, ['EUR', 'PLN', 'USD'])
+
+        self.assertEqual([c.code for c in result], ['EUR', 'PLN', 'USD'])
+        rows = {wc.currency.code: wc.is_hidden for wc in WorkspaceCurrency.objects.filter(workspace=self.workspace)}
+        self.assertFalse(rows['EUR'])
+        self.assertTrue(rows['USD'])
+        self.assertFalse(rows['PLN'])
+
+
 class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
     """Tests for GET /api/currencies and /api/workspaces/enabled-currencies as admin/owner."""
 
@@ -794,11 +853,135 @@ class TestCurrencyRolePermissions(AuthMixin, APIClientMixin, TestCase):
         self.put('/api/workspaces/enabled-currencies', {'currency_codes': ['USD']}, **self.auth_headers())
         self.assertStatus(403)
 
+    def test_member_cannot_hide(self):
+        WorkspaceCurrencyFactory(workspace=self.workspace)
+        self.patch('/api/workspaces/enabled-currencies/USD', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(403)
+
     def test_member_can_view(self):
         self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
         self.assertStatus(200)
         self.get('/api/currencies', **self.auth_headers())
         self.assertStatus(200)
+
+
+class TestCurrencyHideAdminPermissions(AuthMixin, APIClientMixin, TestCase):
+    """Admins manage the hidden flag like the other enablement writes."""
+
+    user_role = 'admin'
+
+    def test_admin_can_hide_and_unhide(self):
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+
+        data = self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertTrue(data['is_hidden'])
+
+        data = self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': False}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertFalse(data['is_hidden'])
+
+
+class TestCurrencyHideAPI(AuthMixin, APIClientMixin, TestCase):
+    """Tests for PATCH /api/workspaces/enabled-currencies/{code} (D67)."""
+
+    def _enable_pln_eur(self):
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+
+    def test_hide_and_unhide_currency(self):
+        self._enable_pln_eur()
+
+        data = self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['code'], 'EUR')
+        self.assertTrue(data['is_hidden'])
+        # The response row carries the usage summary like every list row.
+        self.assertIn('usage', data)
+
+        listed = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        by_code = {row['code']: row['is_hidden'] for row in listed}
+        self.assertTrue(by_code['EUR'])
+        self.assertFalse(by_code['PLN'])
+
+        data = self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': False}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertFalse(data['is_hidden'])
+
+    def test_hide_main_currency_returns_400(self):
+        self._enable_pln_eur()
+
+        data = self.patch('/api/workspaces/enabled-currencies/PLN', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(400)
+        self.assertIn('main currency', data['detail'])
+
+        # Un-hiding the main row is a no-op that succeeds.
+        self.patch('/api/workspaces/enabled-currencies/PLN', {'is_hidden': False}, **self.auth_headers())
+        self.assertStatus(200)
+
+    def test_hide_not_enabled_returns_404(self):
+        self.patch('/api/workspaces/enabled-currencies/GBP', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(404)
+
+    def test_reorder_to_front_clears_hidden_flag(self):
+        self._enable_pln_eur()
+        self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(200)
+
+        data = self.put(
+            '/api/workspaces/enabled-currencies',
+            {'currency_codes': ['EUR', 'PLN']},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual([row['code'] for row in data], ['EUR', 'PLN'])
+
+        listed = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        by_code = {row['code']: row['is_hidden'] for row in listed}
+        self.assertEqual([row['code'] for row in listed], ['EUR', 'PLN'])
+        self.assertFalse(by_code['EUR'])
+        self.assertFalse(by_code['PLN'])
+
+    def test_hidden_currency_still_accepted_on_transaction_edit(self):
+        """D67 regression: hiding changes nothing in the write paths - an
+        existing transaction on a hidden currency still edits fine."""
+        from accounts.factories import AccountFactory
+
+        self._enable_pln_eur()
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        account = AccountFactory(workspace=self.workspace, currency=eur)
+        created = self.post(
+            '/api/transactions',
+            {
+                'date': '2026-07-15',
+                'description': 'Euro expense',
+                'type': 'expense',
+                'amount': '20.00',
+                'account_id': account.id,
+            },
+            **self.auth_headers(),
+        )
+        self.assertStatus(201)
+        self.assertEqual(created['currency_code'], 'EUR')
+
+        self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(200)
+
+        data = self.put(
+            f'/api/transactions/{created["id"]}',
+            {
+                'date': '2026-07-15',
+                'description': 'Euro expense edited',
+                'type': 'expense',
+                'amount': '25.00',
+                'account_id': account.id,
+            },
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['currency_code'], 'EUR')
+        self.assertEqual(data['description'], 'Euro expense edited')
 
 
 class TestRegistrationCurrencyCode(APIClientMixin, TestCase):
@@ -875,3 +1058,76 @@ class TestCreateWorkspaceEndpointCurrency(AuthMixin, APIClientMixin, TestCase):
         codes = ['ZZ' + chr(ord('A') + idx) for idx in range(21)]
         self.post('/api/workspaces', {'name': 'Big WS', 'currency_codes': codes}, **self.auth_headers())
         self.assertStatus(422)
+
+
+class TestHiddenCurrencyExportImport(AuthMixin, TestCase):
+    """The hidden flag rides the GDPR export and survives the import (D67)."""
+
+    def _enable_pln_eur(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+
+    def test_export_carries_hidden_flag(self):
+        from users.services import UserService
+
+        self._enable_pln_eur()
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', True)
+
+        export = UserService.export_all_data(self.user)
+        rows = {row['code']: row for row in export['workspaces'][0]['enabled_currencies']}
+        self.assertTrue(rows['EUR']['is_hidden'])
+        self.assertFalse(rows['PLN']['is_hidden'])
+
+    def test_import_round_trips_hidden_flag(self):
+        from core.schemas import FullImportIn
+        from users.services import UserService
+        from workspaces.models import Workspace
+
+        self._enable_pln_eur()
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', True)
+
+        export = UserService.export_all_data(self.user)
+        # A real export carries the source workspace's name and the importing
+        # user is its member, so the default conflict_strategy='rename' would
+        # land the restore under a renamed copy - rewrite to a fresh name so
+        # the lookup stays deterministic.
+        export['workspaces'][0]['workspace_name'] = 'Restored Workspace'
+
+        result = UserService.import_all_data(self.user, FullImportIn(data=export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Restored Workspace')
+        rows = {wc.currency.code: wc.is_hidden for wc in WorkspaceCurrency.objects.filter(workspace=ws)}
+        self.assertTrue(rows['EUR'])
+        self.assertFalse(rows['PLN'])
+
+    def test_import_without_key_defaults_visible(self):
+        """Older v3 files predate the key: rows import visible (False)."""
+        from core.schemas import FullImportIn
+        from users.services import UserService
+        from workspaces.models import Workspace
+
+        payload = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [
+                        {'code': 'PLN'},
+                        {'code': 'EUR', 'is_hidden': True},
+                        {'code': 'USD'},  # no key at all -> False
+                    ],
+                    'accounts': [],
+                    'budgets': [],
+                }
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, FullImportIn(data=payload))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        rows = {wc.currency.code: wc.is_hidden for wc in WorkspaceCurrency.objects.filter(workspace=ws)}
+        self.assertFalse(rows['PLN'])
+        self.assertTrue(rows['EUR'])
+        self.assertFalse(rows['USD'])

@@ -9,6 +9,7 @@ from currencies.exceptions import (
     CurrencyOrderMismatchError,
     DuplicateCurrencyError,
     LastCurrencyError,
+    MainCurrencyHiddenError,
     UnknownCurrencyError,
 )
 from currencies.models import Currency, WorkspaceCurrency
@@ -61,6 +62,21 @@ class CurrencyCatalogService:
         return Currency.objects.filter(Q(workspace__isnull=True) | Q(workspace_id=workspace_id)).order_by('code')
 
     @staticmethod
+    def list_enabled_rows(workspace_id: int) -> list[WorkspaceCurrency]:
+        """List the workspace's WorkspaceCurrency enablement rows in display order.
+
+        The ordered rows behind list_enabled: endpoints that also need
+        per-row enablement state (is_hidden) read it here in the same
+        single query instead of a second per-currency lookup. Position 0
+        is the workspace's primary currency (see list_enabled).
+        """
+        return list(
+            WorkspaceCurrency.objects.filter(workspace_id=workspace_id)
+            .select_related('currency')
+            .order_by('position', 'id')
+        )
+
+    @staticmethod
     def list_enabled(workspace_id: int) -> list[Currency]:
         """List the currencies enabled for a workspace, in the workspace's order.
 
@@ -72,12 +88,7 @@ class CurrencyCatalogService:
         consumes this order for every currency dropdown and derives its
         primary fallback from the first entry.
         """
-        return [
-            wc.currency
-            for wc in WorkspaceCurrency.objects.filter(workspace_id=workspace_id)
-            .select_related('currency')
-            .order_by('position', 'id')
-        ]
+        return [row.currency for row in CurrencyCatalogService.list_enabled_rows(workspace_id)]
 
     @staticmethod
     def usage(workspace_id: int, code: str) -> dict:
@@ -298,5 +309,38 @@ class CurrencyCatalogService:
             raise CurrencyOrderMismatchError()
         for position, code in enumerate(codes):
             row_by_code[code].position = position
-        WorkspaceCurrency.objects.bulk_update(rows, ['position'])
+        if codes:
+            # Making a hidden currency main shows it first (D67): whichever
+            # row lands at position 0 loses the hidden flag.
+            row_by_code[codes[0]].is_hidden = False
+        WorkspaceCurrency.objects.bulk_update(rows, ['position', 'is_hidden'])
         return CurrencyCatalogService.list_enabled(workspace_id)
+
+    @staticmethod
+    @db_transaction.atomic
+    def set_hidden(user, workspace_id: int, code: str, is_hidden: bool) -> Currency:
+        """Hide or un-hide an enabled currency (D67).
+
+        Hiding changes NOTHING in the write paths: enablement membership
+        (not visibility) is what validates record currencies, so a hidden
+        currency's accounts, transactions, plans, rules and budgets keep
+        working - hiding only removes it from what pickers offer for NEW
+        records. The position-0 row (the workspace's main currency,
+        first of the stored order) cannot be hidden; making a hidden
+        currency main via set_enabled_order clears the flag there.
+        Un-hiding any row is always allowed.
+        """
+        enablement = (
+            WorkspaceCurrency.objects.filter(workspace_id=workspace_id, currency__code=code)
+            .select_related('currency')
+            .first()
+        )
+        if not enablement:
+            raise CurrencyNotEnabledError(code)
+        if is_hidden:
+            primary = WorkspaceCurrency.objects.filter(workspace_id=workspace_id).first()
+            if primary is not None and primary.id == enablement.id:
+                raise MainCurrencyHiddenError()
+        enablement.is_hidden = is_hidden
+        enablement.save(update_fields=['is_hidden'])
+        return enablement.currency
