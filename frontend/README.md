@@ -26,7 +26,7 @@ frontend/
 │   │   ├── client.ts         # Axios instance + typed API modules
 │   │   └── queryClient.ts    # App-wide QueryClient (own module - no import cycles)
 │   ├── components/
-│   │   ├── layout/           # MainLayout, Sidebar, BottomNav (mobile), AccountMenuSheet (mobile account menu) + AccountMenuContext (its open-request channel), ActivityTabs (the Activity tab row), ActivityReceiptsButton (the Receipts button at that row's end, with the ready count), UserMenu, LanguageModal (language picker), WorkspaceSelector, ThemeToggleRow, WorkspaceSettingsPanel, CreateWorkspaceForm, PageHeader, FormPage, SplitView, DetailPanel
+│   │   ├── layout/           # MainLayout, Sidebar, BottomNav (mobile), AccountMenuSheet (mobile account menu) + AccountMenuContext (its open-request channel), ActivityTabs (the Activity tab row), ActivityReceiptsButton (the Receipts button at that row's end, with the ready count), UserMenu, LanguageModal (language picker), WorkspaceSelector, WorkspaceSwitcherSheet (the phone header's switcher sheet), ThemeToggleRow, CreateWorkspaceForm, PageHeader, FormPage, SplitView, DetailPanel
 │   │   ├── common/           # Modal, Select, ConfirmDialog, OverflowMenu (the in-row action menu: anchored panel, opt-in floating body-portal for clipping hosts), Pagination, SwipeRow (left-swipe action reveal for touch rows), IconColorPicker (appearance-registry icon + color picker), TagInput (the tag multi-input with color dots), formStyles, DateQuickPick, Disclosure, EditableField, LinkedRow, UndoToast, NotFoundState (the shared not-found state for a record the workspace lacks)…
 │   │   ├── auth/             # AuthLayout (the public auth pages' shell: wordmark above, the form as a card from 640px and frameless below it - one tree gated by sm: classes, so nothing unmounts at the crossing - and a footer with the signed-out language picker and legal links), FormError (the inline form-level error block: message + optional recovery Link action, rendered above the submit button), PasswordField (password input with the built-in Show/Hide reveal and password-manager autoComplete, on the shared control classes)
 │   │   ├── accounts/         # AccountFormModal (kind option cards with label + hint, the default switch with its first-account-in-currency note), SetBalanceModal, AccountRemoveSheet (the remove sheet: usage census first - delete behind a short confirm when record-free, the counts and Archive with a 5-second Undo toast naming the default handover otherwise), accountKinds (ACCOUNT_KINDS: the five kinds' icon/label/hint registry), accountOptions (useAccountOptions: the shared account-picker rows - stored glyph or kind icon leading, plain name, balance secondary, the form currency's default account first, opt-in "No account" sentinel last)
@@ -38,7 +38,7 @@ frontend/
 │   │   ├── filters/          # FiltersTrigger (phone Filters entry), FilterSheet (two-level phone bottom sheet), FilterChipsBar (640+ toolbar), DateRangeEditor, MultiChoiceEditor, AmountRangeEditor, SingleChoiceEditor (container-agnostic editor bodies)
 │   │   ├── transactions/     # TransactionsTable, TransactionAddRow, TransactionRecord, TransferRecord, TransactionFormFields, TransferFormFields, PlannedFormFields, RecurringFormFields, PayPlannedForm, PlannedRecord, PlannedStatusChip, PlannedCreatePanel, RecurringFormPanel, recordParts (FieldEditorShell + Section shared by the three records), FavoriteChips (quick-fill chips on /new), FavoriteFormModal (favorite create/edit prompt), AmountField, TransactionItemsEditor, TransactionItemsList, TransactionAttachments
 │   │   ├── receipts/         # ScanReceiptButton (the capture button: a hidden multiple file input behind a real button, no `capture` attribute, per-file progress while uploading), ReceiptReading (the queued/reading view: the photo strip, the three-step list, Done, Scan another, Fill it in by hand now), ReceiptImage (the photo: strip, full view, file tile; one object URL per blob, minted and revoked) + ReceiptImageViewer (the zoom/pan/rotate viewer), ReceiptRow (one list row, a link to the receipt), ReceiptQueueColumn (the three-pane queue column, a count with a menu from 1024 to 1279), DropUploadZone (the page as a drop target for images and PDFs), ReceiptReadyNotice (the first-ready toast, mounted in MainLayout), ReceiptCheck (the check screen), CheckField (the "Check this" wrapper), ReceiptItems (read line items, inline row editor, subtotals and reconciliation), ReceiptManual (hand entry for waiting and failed), AttachmentReadResult (the inline Extract items result on a saved transaction), ReceiptFormHost (the state-to-view switch, shared by the full page and the three-pane form), ReceiptPaneGuardContext (the three-pane leave guard)
-│   │   ├── workspace/        # WorkspaceMark (a workspace's identity tile: stored icon or its initial in a palette color - a stored color wins, no color derives from the id), WorkspaceOverview (the workspace settings sheet's overview: role/member/account/budget link rows)
+│   │   ├── workspace/        # WorkspaceMark (a workspace's identity tile: stored icon or its initial in a palette color - a stored color wins, no color derives from the id), WorkspaceOverview (the workspace page's overview: role/member/account/budget link rows), the workspace page's section components (general, members, invitations, danger) + workspaceSections (the section registry)
 │   │   ├── modals/budgets/   # PeriodFormModal (custom-period add/edit)
 │   │   ├── modals/bookmarks/ # BookmarkFormModal (create/edit/update-in-place bookmarks)
 │   │   ├── profile/          # Settings/profile sections
@@ -57,6 +57,7 @@ frontend/
 │   │   ├── useBookmarkSummaries.ts  # useBookmarkSummaryLookups - the workspace facet lists + denormalized names the plain-view summaries read (utils/bookmarkSummary consumes them)
 │   │   ├── useOpenedFromBookmark.ts # The bookmark the current view was opened from, latched at arrival (a REPLACE URL write keeps the latch, a fresh history entry re-reads its state) so the pages' update-in-place offer survives their own URL writes
 │   │   ├── useWorkspaceSettings.ts  # Per-workspace page defaults - useWorkspaceSettings + useUpdateWorkspaceSettings (the member-settings blob query + delta PATCH)
+│   │   ├── useWorkspaceInvitations.ts # The workspace's pending email invitations - the list query + resend/revoke mutations with their invalidations and toasts in one module (workspace-scoped `['workspace-invitations', workspaceId]` key)
 │   │   ├── useMainCurrency.ts       # One main-currency field host's state (register, workspace creation, account reset): `{main, extras}` seeded with the standing PLN default, upgraded to the likeliest region+language suggestion once the source list holds one (a render-adjust, never an effect), frozen by a user-picked guard; hosts serialize `[main, ...extras]` as `currency_codes` (index 0 stays the main)
 │   │   ├── usePublicCurrencies.ts   # The public ISO catalog for signed-out surfaces (the register form): a plain query over `currenciesApi.publicCatalog` - nothing mutates it and the server caches the response for a day, so no focus-refetch or keep-set wiring
 │   │   ├── usePermissions.ts        # Role-based permission checks
@@ -71,7 +72,7 @@ frontend/
 │   │   ├── useRecurringRuleDelete.ts # The shared rule delete (optionally with its pending planned rows): request, invalidations and toasts live here; every host (list, rule page, rule panel) passes its own ending - closing the confirm, leaving the deleted rule's route - as mutate's per-call callbacks
 │   │   ├── useActivityScope.ts      # Shared Activity scope chrome for the three list routes - the "Activity" title plus the scope breadcrumb (exact-calendar-month label + sole filtered account name, joined " / "), derived from the URL like the pages' export handlers
 │   │   ├── useListboxPanel.ts       # Shared Select/MultiSelect/PeriodPicker panel state + keyboard nav, plus the opt-in floating mode (body-portaled fixed-position panel for triggers inside clipping scroll containers)
-│   │   ├── useWorkspaceSwitch.tsx   # Shared workspace-switch handler (workspace selector dropdown + account menu sheet); a successful switch lands the app somewhere that exists (utils/workspaceLanding) and raises a "Now in ..." notice with a Switch back action, and clears the old workspace's /new draft (a failed switch leaves it in place)
+│   │   ├── useWorkspaceSwitch.tsx   # Shared workspace-switch handler (workspace selector dropdown, account menu sheet, phone header's WorkspaceSwitcherSheet); a successful switch lands the app somewhere that exists (utils/workspaceLanding) and raises a "Now in ..." notice with a Switch back action, and clears the old workspace's /new draft (a failed switch leaves it in place)
 │   │   ├── useMediaQuery.ts         # Responsive breakpoint detection
 │   │   ├── useBreakpoint.ts         # Device-tier truth (isMobile/isTablet/isDesktop/isWide, Tailwind-snapped; isWide overlaps isDesktop from 1280px - responsive.md's tier table predates it, the hook's comment is the interim contract) + useIsTouch (pointer: coarse)
 │   │   ├── useKeyboardInset.ts      # On-screen keyboard overlap via visualViewport (iOS never resizes the layout viewport) - lifts BottomSheet and FormPage's sticky footer
@@ -120,8 +121,9 @@ routes, auth/legal routes and a 404 catch-all. Every page opens with the shared
 |------|-----------|-------------|
 | `/login`, `/register` | Login, Register | Auth; registration is two steps (1: email, password, legal consent - a taken-email rejection bounces back here with the server's message and sign-in/reset links; 2: main currency via `MainCurrencyField` over the public catalog + workspace name + optional sample data); landing on Home is the success confirmation; a `/login` visit bounced from a protected route carries the destination in router state (validated to an in-app path, never a URL param) and returns the user there after sign-in - direct visits land on `/` |
 | `/forgot-password` | ForgotPasswordPage | Public; requests a password-reset email and shows the same confirmation for every address (anti-enumeration), with distinct copy only for the 429 |
-| `/reset-password` | ResetPasswordPage | Public; sets a new password from the reset email's `?uid=` + `?token=` link (also the workspace-invitation set-password link); a bad or expired link shows the page's own copy, and success navigates to `/login` with a "Password changed" notice (`replace` - the token is single-use) |
+| `/reset-password` | ResetPasswordPage | Public; sets a new password from the reset email's `?uid=` + `?token=` link; a bad or expired link shows the page's own copy, and success navigates to `/login` with a "Password changed" notice (`replace` - the token is single-use) |
 | `/verify-email` | VerifyEmailPage | Public; consumes the email-verification `?token=` link (verifying/success/error states, plus a resend form); refreshes the logged-in user only when a session already exists |
+| `/invite` | AcceptInvitationPage | Public; consumes an emailed workspace invitation's `?token=` link: an anonymous invitee creates their account (the invitation's address preset, their own password, optional name), a signed-in invitee whose address matches joins with one tap, and a signed-in mismatch or a registered-but-signed-out address gets the server's recovery message (sign in and reopen the link - the auth pages carry the invitation continuation in router state and land back here); dead links (unknown, expired, revoked, already accepted) all render the same generic state (anti-enumeration) |
 | `/confirm-email-change` | ConfirmEmailChangePage | Consumes the email-change `?token=` link; requires auth - the token is validated against the logged-in user's ID, so a fresh session lands on login and must re-click the link |
 | `/reconsent` | ReConsentPage | Requires auth; consent gate shown when terms/privacy were updated - states which document is outdated and requires accepting both before proceeding |
 | `/privacy` | PrivacyPolicyPage | Public; Privacy Policy rendered through the shared `LegalDocPage` shell (`legalApi.getPrivacy`) |
@@ -146,7 +148,7 @@ routes, auth/legal routes and a 404 catch-all. Every page opens with the shared
 | `/receipts` | ReceiptsPage | Writers only; a viewer is redirected to `/`. The workspace's stored receipts in three groups, Ready to check, In progress and Needs your help, with empty groups left out; a scanner-state chip; the line that receipts stay until they are saved or deleted; "Scan receipt" in the header. Rows open a receipt at `/receipts/:id`. Below 1024px a single list; at 1024px and up, the three-pane host of `/receipts/:id`. The whole page accepts images and PDFs dropped onto it, with per-file progress. Reached from the Receipts button at the end of the Activity tab row, the dot on the add button and the row on Home, which hide when extraction is not configured unless receipts are already stored |
 | `/receipts/:id` | ReceiptPage / ReceiptsPage | One receipt by its state: a full page below 1024px and three panes at 1024px and up (queue, photo, form; one route, the element branches on tier, as the transaction record does). `queued` and `reading` show the reading view, `ready` the check screen, `waiting` and `failed` hand entry. An unknown id shows a not-found state; a `saved` receipt redirects to its transaction; a viewer is redirected to `/` |
 | `/new` | NewTransactionPage | Full-page create flow for transactions and transfers (FormPage shell; the URL seeds `?type=`, `?account=`, `?copy=` (transaction copy), `?copy_transfer=` (transfer repeat - pair + description prefilled, amounts and date cleared) and `?favorite=` (a favorite id - a BottomNav hold pick - whose values fill the form; dormant under copy/transfer seeds like the draft restore), read once at mount): a favorites chips row above the type control (transaction mode only; a tap applies the favorite - the amount only when the favorite carries one; renders nothing while the list is empty), a three-segment type control (Expense / Income / Transfer) with the amount and date rows shared across types - switching type keeps both - then description combobox (a suggestion pick prefills the untouched category/budget/account fields from its last-used values and offers the last amount as a tap-to-fill "Last: X" hint), account + category, Budget row (multi-budget workspaces) and one "More details" disclosure (note, tags, a "Save as favorite" action opening the favorite prompt, items, other-currency, balance-adjustment switch) in the G5.1 field order; scan-receipt header action (the shared `ScanReceiptButton`, shown while extraction is configured and never in transfer mode: the photo is stored first and read in the background, and the page moves to the receipt at `/receipts/:id`, or to `/receipts` when several files were picked; the `?scan=1` app-shortcut deep link focuses it once usable, silently degrading when it never becomes usable); unsaved scalar values draft to localStorage per user + workspace (24-hour expiry; the key waits for the workspace so the first seeding pass consumes the restore) and reappear with a notice + Discard - dormant under `?copy=`/`?copy_transfer=`/`?favorite=`, line items never drafted, and logout or a workspace switch clears them; sticky footer with "Save and add another" + "Save transaction" ("Save transfer" in transfer mode); closing with unsaved changes asks to confirm; viewers are redirected to `/` |
-| `/members` | WorkspaceMembersPage | Member management |
+| `/workspace` | WorkspacePage | One home for everything shared in a workspace: overview (`WorkspaceOverview` - role/member/account/budget link rows) when no section is selected, then the URL sections General (name, icon/color), Currencies (admin+), Members, Invitations (admin+: `InviteForm` plus `PendingInvitations` with resend - which rotates the link and restarts the 7-day expiry - and revoke) and Danger (delete); `?section=` is read-only (written only by the section links; an unknown or unpermitted key resolves per tier - the section list on phones, the overview on wide screens); the phones' section list mirrors the settings page's shape; the "For everyone in {name}" subtitle says whose settings these are - personal settings stay in Settings; `/members` redirects here with `?section=members` (`replace`, so the old address never survives in history); reached from the sidebar footer's Workspace row, the workspace selector's settings row, the account menu sheet's workspace row and the command palette's Members entry |
 | `/bookmarks` | BookmarksPage | Manage personal bookmarks: up/down chevron reorder (the order the sidebar, account menu sheet and phone chips follow), a Pinned marker chip with a Pin/Unpin row-menu action (pinned is the one visibility setting - pinned rows render in the sidebar/account menu sheet and the phone chips, unpinned stay here), Edit (opens the modal; the editable facets - name, icon/color, and within-kind currency/params - edit in place, kind and target entity stay fixed) and Delete (immediate, arming a 5-second Undo toast that recreates the row at its captured position); every row is a link to its saved view showing glyph, name and a plain-language summary of what the view holds; no sidebar slot - entry via the Manage row of the sidebar bookmarks section or the account menu sheet's; creation happens on the source pages (budget detail header, account page Save view menu, Transactions/Planned/Transfers Save view menu - the 640+ toolbar popover or the phone sheet's save section); the budget detail header's button edits the matching bookmark (viewed budget+currency) when one exists, offering create otherwise |
 | `/settings` | ProfilePage | The settings hub as seven URL sections (`?section=profile\|security\|preferences\|lists\|favorites\|data\|danger`; no param shows Profile on the 640px+ side list and the phone's section list; an unknown key falls back the same way): Profile (name, email), Security (password + 2FA), Preferences (language, theme, number format, first day of week, font, density, plus the browser-local "This device" rows), Lists (the per-workspace view defaults), Favorites (the personal quick fills - reorder, edit, delete; created on `/new`), Data (export, import, legacy import) and Danger zone (reset, delete). Every preference is an autosaving `EditableField` row - no Save button; a choice saves on pick, a "Saved" line confirms under the row once the cache serves the new value. Phones open one section at a time under a back arrow (each list row carries a one-line summary); the muted app-version line sits below the content and is hidden while a phone shows a single section (from `VITE_APP_VERSION`) |
 | `*` | NotFoundPage | 404 catch-all for unknown paths |
@@ -172,9 +174,9 @@ showing name + balance, the currency code only in multi-currency workspaces;
 balances reuse the `['current-balances']` cache
 entry), a personal bookmarks section (the user's pinned
 bookmarks, with a Manage link to `/bookmarks`),
-and a footer with a Workspace row (the workspace's `WorkspaceMark`; opens
-`WorkspaceSettingsPanel`) and the Settings row above the user menu; the workspace
-selector's gear opens `WorkspaceSettingsPanel`; in the collapsed rail the
+and a footer with a Workspace row (the workspace's `WorkspaceMark`; links to
+`/workspace`) and the Settings row above the user menu; the workspace
+selector's settings row navigates to `/workspace`; in the collapsed rail the
 labels and sub-rows hide and the icons carry title tooltips),
 `BottomNav` (mobile shell: bottom bar with Home/Activity/Accounts/Budgets tabs
 around a
@@ -188,7 +190,8 @@ Receipts button),
 `AccountMenuSheet` (the mobile account menu, opened from the page-header
 profile button through `AccountMenuContext`'s monotonic open-tick: search
 at the top, then the workspace group - the workspace's own row (its
-`WorkspaceMark` and name; opens `WorkspaceSettingsPanel`), Members, a
+`WorkspaceMark` and name; navigates to `/workspace` - members are a
+section of that page, so no separate members row follows), a
 collapsed Switch-workspace disclosure (one marked row + `RoleBadge` per
 workspace, shown from two workspaces up) and a create-workspace row -, a
 bookmarks section (the same pinned entries + Manage link as the
@@ -201,19 +204,22 @@ the desktop UserMenu dropdown and the mobile account menu sheet), `LanguageModal
 one checked; opened by the "Language" row in the desktop UserMenu dropdown and
 the mobile account menu sheet, each closing itself first so the modal is the only
 overlay; a tap applies the switch immediately, then a fire-and-forget
-preferences PATCH persists it when authenticated), `WorkspaceSettingsPanel`
-(workspace settings modal opening with a "For everyone in {name}" line and the
-`WorkspaceOverview` card - role, members, accounts, budgets as link rows whose
-navigation closes the sheet -, then workspace rename + icon/color/delete and the
-admin-gated `CurrenciesSettingsSection`; opened from the workspace selector's
-gear, the sidebar footer row and the account menu sheet's workspace row - the
-personal per-workspace page defaults it used to host
-moved to Settings > Lists as `WorkspaceDefaultsSection`),
+preferences PATCH persists it when authenticated), `WorkspaceSwitcherSheet`
+(the phone header's switcher sheet, opened from the workspace strip in
+`PageHeader`: one row per workspace with its `WorkspaceMark`, name, role and
+member count, the current one checked, then rows for the workspace's
+`/workspace` page and the create flow; stays mounted so the slide-down exit
+animation can play),
 and `CreateWorkspaceForm` (mount-per-use create-workspace
 modal - name + main-currency choice via `MainCurrencyField` (the shared
 field over the global catalog; custom rows ride in unpickable) + the
 `IconColorPicker` appearance pair, opening with two explanation
 sentences (what a workspace is; when a budget is the right answer instead);
+a user who already has a workspace first picks a starting point - empty
+books, or a copy of the current one (its currencies, active accounts at
+zero balance, budgets with categories and current-period plans; the
+copied set wins over the currency picker, which steps aside while
+copying), while the first workspace keeps the plain form;
 creating never switches workspaces on its own - the created notice offers a
 "Switch to it now" action that moves the user through the shared switch
 handler -
@@ -227,7 +233,9 @@ when the row tap that opened them can be unwound, deep links keep the PUSH), a
 context breadcrumb in the metadata register, the title, and
 right-aligned `actions`; `showAccountActions` adds the phone-only search +
 profile pair (`sm:hidden`) opening the command palette and the account menu
-sheet; the row's min-height floors serve the 44px
+sheet; below sm the header also carries the workspace strip (the current
+workspace's `WorkspaceMark` + name, rendered from two workspaces up, wrapped
+under the title row), which opens `WorkspaceSwitcherSheet`; the row's min-height floors serve the 44px
 coarse-pointer and 48px phone controls), `FormPage` (full-page form shell: a
 title row whose back affordance calls `onClose` - the caller owns any
 unsaved-changes confirmation - a scrolling body, and a sticky footer whose
@@ -627,16 +635,24 @@ reports unsaved edits, every way out asks first). The interaction rules of the f
 are in `design/patterns.md` section 14 and the mobile behavior in `docs/mobile-ux.md`.
 
 **Workspace** (`components/workspace/`): `WorkspaceMark` (a workspace's identity
-tile, worn by the sidebar footer row, the selector's collapsed-rail button and the
-account menu's workspace rows: a stored registry icon renders through `RecordGlyph`
+tile, worn by the sidebar footer row, the selector's collapsed-rail button, the
+phone header's workspace strip and the account menu's workspace rows: a stored
+registry icon renders through `RecordGlyph`
 when one is set, otherwise the initial in a palette color - a stored color wins
 over the deterministic id-derived pick - and a null workspace renders an empty
 muted tile so hosts keep their footprint; decorative, every host carries the
-name as text or an aria-label) and `WorkspaceOverview` (the workspace settings
-sheet's overview grid: role, member, account and budget counts as link rows over
+name as text or an aria-label) and `WorkspaceOverview` (the workspace page's
+overview grid: role, member, account and budget counts as link rows over
 `GET /workspaces/current/summary`, counts in JetBrains Mono, a skeleton while
 loading, and rows that render as plain links without figures if the query stalls -
-the navigation is the point, the counts are enrichment).
+the navigation is the point, the counts are enrichment). The workspace page's
+section components live beside them: `WorkspaceGeneralSection` (rename +
+icon/color), `WorkspaceMembersSection` (the members list and its action sheet -
+edit role, send a password reset link, disable 2FA, remove - plus the invite
+form), `InviteForm` and `PendingInvitations` (the admin-gated invitation
+surface: invite by email, resend - which rotates the link - and revoke),
+`WorkspaceDangerSection` (workspace deletion), and `workspaceSections.ts` (the
+section registry behind `/workspace?section=`).
 
 ## Contexts
 
@@ -684,6 +700,7 @@ interface WorkspaceContextType {
     icon?: string | null,
     color?: string | null,
     switchTo?: boolean,
+    copyFromWorkspaceId?: number | null,
   ) => Promise<Workspace>;
   deleteWorkspace: (id: number) => Promise<void>;
   updateWorkspace: (data: { name: string; icon?: string | null; color?: string | null }) => Promise<Workspace>;
@@ -780,7 +797,8 @@ const api = axios.create({
 |--------|---------|
 | `authApi` | Login, register, current user, preferences (incl. language / number-format), GDPR export/import + legacy import |
 | `workspacesApi` | Workspace management |
-| `workspaceMembersApi` | Member management |
+| `workspaceMembersApi` | Member management - invite by email, roles, removal, leave, the password reset link, 2FA reset, ownership transfer |
+| `workspaceInvitationsApi` | Workspace invitations - list pending, resend (rotates the token), revoke (the public accept is `authApi.acceptInvitation`) |
 | `workspaceSettingsApi` | Member settings - the user's per-workspace settings blob (page defaults + Home layout; GET returns the full blob; PATCH sends only the changed page keys) |
 | `currenciesApi` | Catalog + enabled currencies (enable/disable/custom/reorder) |
 | `accountsApi` | Accounts, archive, computed balance |

@@ -7,7 +7,7 @@ The detailed, authoritative frontend documentation lives next to the code:
 - **[frontend/README.md](../frontend/README.md)** - project structure, pages &
   routes (Dashboard · Accounts · Budgets · Transactions · Planned · Transfers ·
   the `/new` create flow · Receipts (`/receipts`, and `/receipts/:id` through
-  `ReceiptRecordRoute`) · Bookmarks · Members · Settings), components, contexts, hooks
+  `ReceiptRecordRoute`) · Bookmarks · the `/workspace` workspace page · Settings), components, contexts, hooks
   (`useDomain`, `usePermissions`), the typed `api/client.ts` modules, core
   TypeScript types, query-key and mutation conventions, translation tooling,
   and styling.

@@ -319,11 +319,14 @@ row as the rule's first occurrence instead of duplicating it.
 Create/switch workspaces; the owner can rename or delete a workspace (deletion removes
 all financial records in PROTECT-safe order, including stored receipt files and the
 photos of unsaved receipts).
-Owners/admins add members and manage lower-role members' roles and passwords.
-When adding a brand-new member the password is optional: with one it becomes their
-initial password (shared out-of-band); without one the invitee receives an invitation
-email with a set-password link (the standard reset flow). The response is the same
-whether the invitee already had an account (anti-enumeration).
+Owners/admins invite members by email and manage lower-role members' roles and
+passwords (a reset sends the member a single-use link; the admin never sets a password).
+A registered address joins the workspace at once; an unknown address receives an
+invitation email whose link the invitee accepts with their own password (a pending
+invitation can be resent - the old link stops working - or revoked). The response is
+the same whether the address already had an account (anti-enumeration).
+The owner can transfer ownership to another member; the former owner becomes an admin,
+unlocking leave and account deletion.
 
 ## Reports
 

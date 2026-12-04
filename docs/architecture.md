@@ -44,6 +44,10 @@ Money-holding **accounts** are the centre of gravity. Budgets *plan* money; acco
 Workspace (top-level container)
 │
 ├── WorkspaceMember          (user access + role)
+├── WorkspaceInvitation      (pending email invitation to join - a transient operational
+│                             record, deliberately NOT a WorkspaceScopedModel and absent
+│                             from the GDPR export; only the SHA-256 token hash is
+│                             stored, deleted with its workspace)
 ├── WorkspaceCurrency        (which catalog currencies are enabled here; stored
 │                             position orders them - first = workspace primary;
 │                             an is_hidden row stays out of new-record pickers,
@@ -140,7 +144,12 @@ qualified pairs).
   sample data. `switch_to=false` in the payload creates the workspace
   WITHOUT making it the user's current one (default `true` keeps the
   historical auto-switch); the app's create form sends `false` and offers
-  the switch from the created notice instead.
+  the switch from the created notice instead. `copy_from_workspace_id`
+  seeds the new workspace from another workspace's structure instead of
+  the starter fixtures (its currencies in order, active accounts at zero
+  balance, budgets with categories and current-period plans); the caller
+  must be a member of the source workspace, and no money records or
+  members are copied.
 - **Switching**: `POST /api/workspaces/{id}/switch` changes the active workspace.
 - **Overview**: `GET /api/workspaces/current/summary` returns the current
   workspace's member/account/budget counts for the workspace overview
@@ -431,6 +440,7 @@ const { data } = useQuery({
 |-------|---------|
 | `users_user` | User accounts |
 | `workspaces_workspace` / `_workspacemember` | Workspaces + membership/roles |
+| `workspace_invitations` | Pending email invitations to join a workspace (transient: deleted with its workspace, absent from the GDPR export; stores only the token hash) |
 | `currencies_currency` / `workspaces_workspacecurrency` | Global catalog + per-workspace enablement |
 | `accounts_account` | Money-holding accounts |
 | `budgeting_budget` / `_period` / `_categorybudget` / `budget_currencies` | Budgets, periods (cadence-derived or custom), planned amounts, per-budget currency sets |
