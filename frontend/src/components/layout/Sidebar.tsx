@@ -10,7 +10,6 @@ import {
   ListPlus,
   Search,
   Settings,
-  Users,
   Wallet,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +25,7 @@ import { formatAmount } from '../../utils/format'
 import { BookmarkGlyph } from '../bookmarks/bookmarkMeta'
 import { recordGlyph } from '../common/IconColorPicker'
 import { isMacLike, openPageSearch } from '../common/CommandPalette'
+import WorkspaceMark from '../workspace/WorkspaceMark'
 import UserMenu from './UserMenu'
 import WorkspaceSelector from './WorkspaceSelector'
 import WorkspaceSettingsPanel from './WorkspaceSettingsPanel'
@@ -323,14 +323,19 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           {workspace && (
             <>
               <div className="border-t border-border mx-1 my-2" aria-hidden="true" />
-              <NavLink
-                to="/members"
-                className={({ isActive }) => navRowClass(isActive)}
-                title={collapsed ? t('members') : undefined}
+              {/* The workspace's own footer row, wearing its mark (never an
+                  accounts glyph). Until the workspace page exists it opens
+                  the settings sheet, which opens with the overview - the
+                  members list stays reachable from there. */}
+              <button
+                type="button"
+                onClick={handleOpenSettings}
+                className={navRowClass(false)}
+                title={collapsed ? t('workspace') : undefined}
               >
-                <Users size={14} className="shrink-0" />
-                {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('members')}</span>}
-              </NavLink>
+                <WorkspaceMark workspace={workspace} size={14} />
+                {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('workspace')}</span>}
+              </button>
               <NavLink
                 to="/settings"
                 className={({ isActive }) => navRowClass(isActive)}

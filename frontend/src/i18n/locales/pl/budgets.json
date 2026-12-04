@@ -4,7 +4,7 @@
   "backToList": "Wróć do budżetów",
   "newBudget": "Nowy budżet",
   "noBudgetsYet": "Brak budżetów.",
-  "definition": "Budżet to plan wydatków: zestaw kategorii, dla każdej z nich zaplanowana jest kwota na miesiąc (lub inny okres). Transakcja wlicza się do budżetu przez swoją kategorię.",
+  "definition": "Budżet to plan wydatków wewnątrz tego obszaru roboczego: zestaw kategorii, dla każdej z nich zaplanowana jest kwota na miesiąc (lub inny okres). Transakcja wlicza się do budżetu przez swoją kategorię.",
   "setUpBudget": "Skonfiguruj swój budżet",
   "showArchived": "Pokaż zarchiwizowane budżety",
   "cadence": {

@@ -663,6 +663,16 @@ export interface Workspace {
   default_budget_id?: number | null;
   created_at: string;
   user_role?: Role;
+  /** Stamped by the backend on the list and current endpoints; null (absent)
+   *  where the calling path does not count members (create, update). */
+  member_count?: number | null;
+}
+
+/** Member/account/budget counts for the current workspace (the overview). */
+export interface WorkspaceSummary {
+  member_count: number;
+  account_count: number;
+  budget_count: number;
 }
 
 export interface LoginRequest {

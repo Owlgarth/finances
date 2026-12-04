@@ -10,6 +10,7 @@ import Modal from '../common/Modal'
 import { currenciesApi } from '../../api/client'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useIsTouch } from '../../hooks/useBreakpoint'
+import { useWorkspaceSwitch } from '../../hooks/useWorkspaceSwitch'
 import { getApiErrorMessage } from '../../utils/errors'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
@@ -17,18 +18,29 @@ interface CreateWorkspaceFormProps {
   onClose: () => void
 }
 
+/** How long the created notice holds its switch action (the switch notice's
+ *  duration - both toasts offer one inline action button). */
+const CREATED_NOTICE_MS = 6000
+
+/** One created notice at a time: a second create replaces the previous
+ *  notice instead of stacking. */
+const CREATED_NOTICE_TOAST_ID = 'workspace-created'
+
 /**
  * Create-workspace modal. Mount-per-use: the caller renders this component
  * ONLY while the flow is open - that conditional render is the open/close
  * mechanism, so the useState initializers re-run on every open and the
  * ['PLN'] preselection resets without a manual clear pass. All dismissals
  * (Close button, scrim, Escape) route through the Modal's overlay stack into
- * `onClose`; on success the backend switches the user into the new workspace,
- * so closing is the only cleanup the form owes.
+ * `onClose`. Creating never switches workspaces on its own: the created
+ * notice carries a "switch to it now" action that moves the user through the
+ * shared switch handler, so the switch's landing and switch-back notice
+ * apply; until then the app stays exactly where it was.
  */
 export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProps) {
   const { t } = useTranslation('settings')
   const { createWorkspace } = useWorkspace()
+  const { switchTo } = useWorkspaceSwitch()
   // No autofocus on touch - don't yank the keyboard up over a fresh sheet.
   const isTouch = useIsTouch()
   const [name, setName] = useState('')
@@ -72,8 +84,29 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
     if (currencyCodes.length === 0) return
     setIsSubmitting(true)
     try {
-      await createWorkspace(name.trim(), currencyCodes, icon, color)
-      toast.success(t('createWorkspace.created'))
+      // Creating stays in the current workspace; the notice below offers the
+      // switch. The response is the workspace just created (id, name) - the
+      // payload the switch action needs.
+      const created = await createWorkspace(name.trim(), currencyCodes, icon, color, false)
+      // The UndoToast idiom: the action button rides inside the message span
+      // (the library has no action option), the caller keeps the id and
+      // dismisses it when the action runs.
+      toast(
+        <span className="flex items-center">
+          <span>{t('createWorkspace.created')}</span>
+          <button
+            type="button"
+            onClick={() => {
+              toast.dismiss(CREATED_NOTICE_TOAST_ID)
+              void switchTo(created)
+            }}
+            className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
+          >
+            {t('createWorkspace.switchNow')}
+          </button>
+        </span>,
+        { id: CREATED_NOTICE_TOAST_ID, duration: CREATED_NOTICE_MS },
+      )
       onClose()
     } catch (error) {
       toast.error(getApiErrorMessage(error, t('createWorkspace.failed')))
@@ -95,6 +128,13 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
     // currency list; the height cap keeps long catalogs scrollable.
     <Modal open onClose={onClose} title={t('createWorkspace.title')} className="p-6 max-h-[85vh] overflow-y-auto">
       <div className="space-y-4">
+        {/* What a workspace IS and when a budget is the right answer instead -
+            said before the first field, so the decision to create at all is
+            an informed one. */}
+        <div className="space-y-2">
+          <p className="text-sm text-text-muted">{t('createWorkspace.explanation')}</p>
+          <p className="text-sm text-text-muted">{t('createWorkspace.whenBudget')}</p>
+        </div>
         <div>
           <label htmlFor="create-workspace-name" className={labelClass}>{t('createWorkspace.nameLabel')}</label>
           <input
