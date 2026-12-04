@@ -15,7 +15,8 @@ from categories.factories import CategoryFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.services import CurrencyCatalogService
 from planned_transactions.factories import PlannedTransactionFactory
-from transactions.factories import TransactionFactory, TransactionItemFactory
+from transactions.factories import ReceiptCaptureFactory, TransactionFactory, TransactionItemFactory
+from transactions.models import ReceiptCapture
 from transfers.factories import TransferFactory
 
 
@@ -1997,4 +1998,129 @@ class TestBalanceHistory(ReportsTestCase):
 
     def test_balance_history_without_auth_fails(self):
         self.get('/api/reports/balance-history')
+        self.assertStatus(401)
+
+
+class TestHomeAttention(ReportsTestCase):
+    """The home attention summary: counts only, no rows.
+
+    Dates are clock-RELATIVE - every fixture date derives from the real
+    timezone.now() - so the current-calendar-month window holds the right
+    rows no matter when the suite runs.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.now().date()
+        self.this_month = self.today.replace(day=1)
+        self.next_month = (self.this_month + timedelta(days=32)).replace(day=1)
+
+    def _expense(self, day, **kwargs):
+        defaults = {
+            'account': self.checking,
+            'workspace': self.workspace,
+            'date': day,
+            'amount': Decimal('10.00'),
+            'type': 'expense',
+            'created_by': self.user,
+        }
+        defaults.update(kwargs)
+        return TransactionFactory(**defaults)
+
+    def _planned(self, **kwargs):
+        defaults = {
+            'account': self.checking,
+            'workspace': self.workspace,
+            'currency': self.pln,
+            'planned_date': self.today - timedelta(days=1),
+            'status': 'pending',
+            'type': 'expense',
+            'created_by': self.user,
+        }
+        defaults.update(kwargs)
+        return PlannedTransactionFactory(**defaults)
+
+    def _get(self):
+        data = self.get('/api/reports/home-attention', **self.auth_headers())
+        self.assertStatus(200)
+        return data
+
+    def test_empty_workspace_returns_zeros_and_null_date(self):
+        """No transactions, plans or receipts: every count is 0 and the date null."""
+        data = self._get()
+        self.assertEqual(
+            data,
+            {
+                'uncategorized_count': 0,
+                'overdue_planned_count': 0,
+                'last_transaction_date': None,
+                'receipts_to_check': 0,
+            },
+        )
+
+    def test_uncategorized_count_covers_only_current_month_expenses(self):
+        self._expense(self.this_month.replace(day=3))  # counted
+        self._expense(self.this_month - timedelta(days=1))  # last month: out of window
+        self._expense(self.next_month)  # next month: out of window
+        self._expense(self.this_month.replace(day=4), type='income')  # income never counts
+        self._expense(self.this_month.replace(day=5), category=self.groceries)  # categorized
+
+        data = self._get()
+        self.assertEqual(data['uncategorized_count'], 1)
+
+    def test_transaction_with_items_all_categorized_not_counted(self):
+        """The done criterion: item-level categories cover the row even with no
+        transaction-level category, while an all-uncategorized sibling still counts."""
+        covered = self._expense(self.this_month.replace(day=2))
+        TransactionItemFactory(transaction=covered, position=0, category=self.groceries, line_total=covered.amount)
+        uncategorized = self._expense(self.this_month.replace(day=3))
+        TransactionItemFactory(transaction=uncategorized, position=0)  # category NULL: inherits nothing
+
+        data = self._get()
+        self.assertEqual(data['uncategorized_count'], 1)
+
+    def test_mixed_transaction_counts_as_categorized(self):
+        """One categorized item among uncategorized ones already makes the row
+        categorized - narrower than the budget summary's item-side D47 count."""
+        mixed = self._expense(self.this_month.replace(day=2))
+        TransactionItemFactory(transaction=mixed, position=0, category=self.groceries, line_total=Decimal('6.00'))
+        TransactionItemFactory(transaction=mixed, position=1, line_total=Decimal('4.00'))
+
+        data = self._get()
+        self.assertEqual(data['uncategorized_count'], 0)
+
+    def test_overdue_planned_counts_pending_before_today(self):
+        self._planned()  # yesterday, pending: counted
+        self._planned(planned_date=self.today)  # today itself is not overdue
+        self._planned(planned_date=self.today + timedelta(days=1))  # future
+        self._planned(planned_date=self.today - timedelta(days=2), status='done')
+        self._planned(planned_date=self.today - timedelta(days=3), status='cancelled')
+
+        data = self._get()
+        self.assertEqual(data['overdue_planned_count'], 1)
+
+    def test_last_transaction_date_is_newest_any_type(self):
+        """Any type counts: income and an adjustment are the newest rows here."""
+        self._expense(self.today - timedelta(days=10))
+        self._expense(self.today - timedelta(days=2), type='income')
+        self._expense(self.today, type='adjustment')
+
+        data = self._get()
+        self.assertEqual(data['last_transaction_date'], self.today.isoformat())
+
+    def test_receipts_to_check_counts_ready_receipts_only(self):
+        """13.3's entry-point count: ready open receipts, every other state excluded."""
+        ReceiptCaptureFactory(workspace=self.workspace, state=ReceiptCapture.READY)
+        ReceiptCaptureFactory(workspace=self.workspace, state=ReceiptCapture.READY)
+        ReceiptCaptureFactory(workspace=self.workspace, state=ReceiptCapture.QUEUED)
+        ReceiptCaptureFactory(workspace=self.workspace, state=ReceiptCapture.READING)
+        ReceiptCaptureFactory(workspace=self.workspace, state=ReceiptCapture.FAILED)
+        # Saved hands its file to the attachment: file_key='' (DB check constraint).
+        ReceiptCaptureFactory(workspace=self.workspace, state=ReceiptCapture.SAVED, file_key='')
+
+        data = self._get()
+        self.assertEqual(data['receipts_to_check'], 2)
+
+    def test_home_attention_without_auth_fails(self):
+        self.get('/api/reports/home-attention')
         self.assertStatus(401)

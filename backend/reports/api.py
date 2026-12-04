@@ -12,6 +12,7 @@ from reports.schemas import (
     BudgetSummaryResponse,
     CashFlowResponse,
     CurrentBalancesResponse,
+    HomeAttentionResponse,
     PeriodPaceResponse,
 )
 from reports.services import ReportService
@@ -66,3 +67,10 @@ def period_pace(
     """Spending pace for a budget period: cumulative actuals per day, with an optional comparison series."""
     workspace_id = request.auth.current_workspace_id
     return ReportService.get_period_pace(workspace_id, budget_id, period_id, compare)
+
+
+@router.get('/home-attention', response={200: HomeAttentionResponse}, auth=WorkspaceJWTAuth())
+def home_attention(request):
+    """Home attention counts: uncategorized expenses, overdue plans, last transaction date, receipts to check."""
+    workspace_id = request.auth.current_workspace_id
+    return ReportService.get_home_attention(workspace_id)

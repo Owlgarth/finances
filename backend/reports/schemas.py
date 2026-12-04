@@ -210,3 +210,20 @@ class BalanceHistoryResponse(BaseModel):
     months: list[date]
     accounts: list[BalanceHistoryAccount]
     totals: dict[str, list[Decimal]]
+
+
+class HomeAttentionResponse(BaseModel):
+    """The Home screen's attention counts - counts only, no rows.
+
+    `uncategorized_count` covers expense transactions of the current
+    calendar month with no category on themselves or on any item;
+    `overdue_planned_count` counts pending planned items dated before
+    today; `last_transaction_date` is the newest transaction's date (any
+    type, null when the workspace has none); `receipts_to_check` counts
+    open receipts in the `ready` state (13.3).
+    """
+
+    uncategorized_count: int
+    overdue_planned_count: int
+    last_transaction_date: date | None = None
+    receipts_to_check: int

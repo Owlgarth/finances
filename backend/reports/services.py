@@ -4,15 +4,17 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db.models import Case, DateField, DecimalField, F, Q, Sum, Value, When
+from django.db.models import Case, DateField, DecimalField, F, Max, Q, Sum, Value, When
 from django.db.models.functions import Coalesce, Trunc
 from django.utils import timezone
 
 from accounts.services import AccountService
 from budgeting.models import CategoryBudget
 from budgeting.services import BudgetService, PeriodService
+from planned_transactions.models import PlannedTransaction
 from planned_transactions.services import PlannedTransactionService
-from transactions.models import Transaction, TransactionItem
+from transactions.models import ReceiptCapture, Transaction, TransactionItem
+from transactions.receipts import ReceiptService
 from transactions.services import EFFECTIVE_TOTAL, TransactionService
 from transfers.models import Transfer
 
@@ -594,4 +596,51 @@ class ReportService:
                 }
                 for code in currency_codes
             },
+        }
+
+    @staticmethod
+    def get_home_attention(workspace_id: int) -> dict:
+        """The Home screen's attention counts - counts only, no rows.
+
+        uncategorized_count: expense transactions of the current calendar
+        month carrying no category on themselves or on ANY item - one
+        categorized item (or a transaction-level category) already makes
+        the row categorized, so only fully uncategorized expenses ask for
+        attention here (deliberately narrower than the budget summary's
+        D47 item-side figure, which counts a mixed transaction's
+        uncategorized part). overdue_planned_count: pending planned items
+        dated before today - today itself is not overdue.
+        last_transaction_date: the newest transaction's date, any type,
+        null when the workspace has none. receipts_to_check: open receipts
+        in the `ready` state - a parser result waiting to be checked
+        (13.3's entry-point count, via ReceiptService.counts).
+        """
+        today = timezone.now().date()
+        current_month = today.replace(day=1)
+        next_month = (current_month + timedelta(days=32)).replace(day=1)
+
+        uncategorized_count = (
+            Transaction.objects.for_workspace(workspace_id)
+            .filter(type='expense', date__gte=current_month, date__lt=next_month, category__isnull=True)
+            # exclude() spans the items join as NOT EXISTS: the row drops
+            # out the moment one item carries an explicit category, while
+            # an item-less transaction stays counted.
+            .exclude(items__category__isnull=False)
+            .count()
+        )
+        overdue_planned_count = (
+            PlannedTransaction.objects.for_workspace(workspace_id)
+            .filter(status='pending', planned_date__lt=today)
+            .count()
+        )
+        last_transaction_date = Transaction.objects.for_workspace(workspace_id).aggregate(last_date=Max('date'))[
+            'last_date'
+        ]
+        receipts_to_check = ReceiptService.counts(workspace_id).get(ReceiptCapture.READY, 0)
+
+        return {
+            'uncategorized_count': uncategorized_count,
+            'overdue_planned_count': overdue_planned_count,
+            'last_transaction_date': last_transaction_date,
+            'receipts_to_check': receipts_to_check,
         }
