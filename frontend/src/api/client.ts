@@ -390,43 +390,61 @@ export const budgetsApi = {
 };
 
 // ============= Bookmarks API =============
-/** Editable bookmark fields (update payload). Icon holds a registry key from
+/** Full-replace update payload (PUT /bookmarks/{id}): name/icon/color plus
+    the editable target facets - params for the list kinds and currency_code
+    for budget bookmarks. Full replace means every key is always sent
+    (params: {} for budget/account rows); the kind and the budget or
+    account themselves are not editable. Icon holds a registry key from
     components/bookmarks/bookmarkMeta.tsx; color holds a swatch KEY from
     BOOKMARK_COLOR_KEYS (index.css --bookmark-c-<key> variables), never hex. */
 export interface BookmarkInput {
   name: string;
   icon: string | null;
   color: string | null;
+  currency_code: string | null;
+  params: Record<string, string>;
 }
 
-/** Full create payload. The target (kind + budget_id/currency_code/params) is
-    immutable after create - later edits go through BookmarkInput only. */
+/** Full create payload. The target shape per kind: budget bookmarks carry
+    budget_id + currency_code and no params, account bookmarks account_id
+    and no params, list bookmarks params (possibly empty - a plain page
+    link). A date range exactly equal to the current week/month/year is
+    saved inside params as `range` instead of concrete from/to dates. */
 export interface BookmarkCreateInput {
-  kind: 'budget' | 'transactions' | 'planned';
+  kind: 'budget' | 'transactions' | 'planned' | 'transfers' | 'account';
   name: string;
   icon?: string | null;
   color?: string | null;
   budget_id?: number;
+  account_id?: number;
   currency_code?: string;
-  /** Saved URL query params of the transactions/planned pages ('page' omitted). */
+  /** Saved URL query params of the list pages ('page' omitted). */
   params?: Record<string, string>;
 }
 
 export const bookmarksApi = {
-  /** All of the user's bookmarks in the current workspace (active + archived),
-      ordered by position; consumers filter client-side. */
+  /** All of the user's bookmarks in the current workspace, ordered by
+      position; consumers filter client-side (is_pinned drives visibility). */
   list: (): Promise<Bookmark[]> =>
     api.get<Bookmark[]>('/bookmarks').then(res => res.data),
   create: (data: BookmarkCreateInput): Promise<Bookmark> =>
     api.post<Bookmark>('/bookmarks', data).then(res => res.data),
-  /** Full-replace of name/icon/color - the target fields are not editable. */
+  /** Full-replace of the editable fields (see BookmarkInput) - the kind and
+      the budget or account stay fixed. */
   update: (id: number, data: BookmarkInput): Promise<Bookmark> =>
     api.put<Bookmark>(`/bookmarks/${id}`, data).then(res => res.data),
-  setVisibility: (id: number, data: { is_active?: boolean; is_archived?: boolean }): Promise<Bookmark> =>
+  /** Partial pinned update - pinned is the one visibility setting. */
+  setVisibility: (id: number, data: { is_pinned?: boolean }): Promise<Bookmark> =>
     api.patch<Bookmark>(`/bookmarks/${id}/visibility`, data).then(res => res.data),
   /** Atomic neighbor swap; returns the moved bookmark - callers invalidate the list. */
   move: (id: number, direction: 'up' | 'down'): Promise<Bookmark> =>
     api.post<Bookmark>(`/bookmarks/${id}/move`, { direction }).then(res => res.data),
+  /** Atomically replaces the list order with the given full id list (the
+      manage page's Undo restore). The ids must be exactly the user's own
+      full bookmark set in the current workspace - anything else is a 400
+      order_mismatch; an empty list is a 422. Callers invalidate the list. */
+  setOrder: (ids: number[]): Promise<void> =>
+    api.put('/bookmarks/order', { ids }).then(() => undefined),
   delete: (id: number): Promise<void> =>
     api.delete(`/bookmarks/${id}`).then(() => undefined),
 };

@@ -295,8 +295,14 @@ export function buildDefaultsLatch(
  *  weekRange(now, startDay) -> 'week'; == yearRange(now) -> 'year'; a
  *  custom range (last month, last 30 days, hand-edited bounds) -> 'all'.
  *  Exact string equality is the DATE_PRESETS chip-activation rule - any
- *  edited bound matches nothing by construction. */
-function reverseResolveRange(from: string, to: string, calendarStartDay: number): RangePreset {
+ *  edited bound matches nothing by construction.
+ *
+ *  Also the save-side preset check for bookmarks (dates that move): a
+ *  view whose from/to exactly equal this week/month/year is stored as that
+ *  `range` preset instead of concrete dates. 'all' there means "not a
+ *  preset" - the caller distinguishes empty bounds (nothing to store)
+ *  from a custom range (keep the concrete dates). */
+export function reverseResolveRange(from: string, to: string, calendarStartDay: number): RangePreset {
   if (from === '' && to === '') return 'all'
   const now = new Date()
   const month = monthRange(now.getFullYear(), now.getMonth())

@@ -495,12 +495,17 @@ export interface RecurringTransaction {
 /**
  * Personal quick-access bookmark (one user's rows per workspace). Budget
  * bookmarks capture a budget + currency view (no period - periods rot);
- * filter bookmarks capture the page's URL query params verbatim as a dict
- * of single strings (CSV lists inside one value, as the pages write them).
+ * account bookmarks capture an account page (no params); filter bookmarks
+ * capture the page's URL query params verbatim as a dict of single strings
+ * (CSV lists inside one value, as the pages write them). A date range that
+ * exactly matches the current week/month/year is saved as a `range` preset
+ * (week/month/year) instead of concrete from/to dates, so the bookmark
+ * moves with the calendar; utils/bookmarks.ts resolves it to dates at
+ * read time. Field set mirrors the backend's BookmarkOut.
  */
 export interface Bookmark {
   id: number;
-  kind: 'budget' | 'transactions' | 'planned';
+  kind: 'budget' | 'transactions' | 'planned' | 'transfers' | 'account';
   name: string;
   /** Registry key from components/bookmarks/bookmarkMeta.tsx; null = fallback glyph. */
   icon: string | null;
@@ -508,15 +513,17 @@ export interface Bookmark {
   color: string | null;
   /** Sparse ordering - the manage page's up/down order, never renumbered. */
   position: number;
-  /** Sidebar/More-sheet visibility (the row stays on the manage page when off). */
-  is_active: boolean;
-  /** Hidden everywhere except the manage page's Archived section. */
-  is_archived: boolean;
+  /** The one visibility setting: pinned rows show in the sidebar and the
+   *  phone surfaces, in this order; the rest stay on the Bookmarks page. */
+  is_pinned: boolean;
   /** budget_id + currency_code are set iff kind = 'budget'. */
   budget_id: number | null;
   budget_name: string | null;
+  /** account_id + account_name are set iff kind = 'account'. */
+  account_id: number | null;
+  account_name: string | null;
   currency_code: string | null;
-  /** Saved filter params, used iff kind != 'budget' ({} = plain page link). */
+  /** Saved filter params, used iff kind is a list kind ({} = plain page link). */
   params: Record<string, string>;
 }
 

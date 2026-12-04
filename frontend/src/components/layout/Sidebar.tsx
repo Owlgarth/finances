@@ -16,9 +16,12 @@ import {
 import { useTranslation } from 'react-i18next'
 import { reportsApi } from '../../api/client'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useVisibleBookmarks } from '../../hooks/useBookmarks'
+import { useBookmarkSummaryLookups } from '../../hooks/useBookmarkSummaries'
 import { useAccounts, useBudgets, useMultiCurrency } from '../../hooks/useDomain'
-import { bookmarkIsActive, bookmarkTargetPath } from '../../utils/bookmarks'
+import { bookmarkIsActive, bookmarkLinkState, bookmarkTargetPath } from '../../utils/bookmarks'
+import { describeView } from '../../utils/bookmarkSummary'
 import { formatAmount } from '../../utils/format'
 import { BookmarkGlyph } from '../bookmarks/bookmarkMeta'
 import { recordGlyph } from '../common/IconColorPicker'
@@ -64,8 +67,14 @@ function subRowClass(active: boolean): string {
 // precedent gates them at the mount instead.
 function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const { t } = useTranslation('nav')
+  // The bookmarks-ns translator feeds the plain-words summaries (it is
+  // never called in JSX directly - the linter only recognizes the
+  // unaliased t() callee, so every aliased call is hoisted to a const).
+  const { t: tBookmarks } = useTranslation('bookmarks')
   const location = useLocation()
   const { any: anyBookmarks, visible: visibleBookmarks } = useVisibleBookmarks()
+  const summaryLookups = useBookmarkSummaryLookups()
+  const { calendarStartDay } = useUserPreferences()
   const multiCurrency = useMultiCurrency()
   // Same key as the Dashboard/Accounts balances view: saves elsewhere in
   // the app invalidate the ['current-balances'] prefix, so this entry
@@ -196,25 +205,42 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
                 {t('bookmarks')}
               </div>
             )}
-            {visibleBookmarks.map((b) => (
-              <NavLink
-                key={b.id}
-                to={bookmarkTargetPath(b)}
-                className={() =>
-                  `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
-                  ${bookmarkIsActive(b, location)
-                    ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-                    : 'text-text-muted hover:bg-surface-hover hover:text-text'
-                  }`
-                }
-                title={collapsed ? b.name : undefined}
-              >
-                <BookmarkGlyph bookmark={b} size={14} />
-                {!collapsed && (
-                  <span className="font-mono text-xs uppercase tracking-wider truncate">{b.name}</span>
-                )}
-              </NavLink>
-            ))}
+            {visibleBookmarks.map((b) => {
+              // The plain-words summary as the row tooltip: what the bookmark opens,
+              // in words. A collapsed row carries its name too - the glyph
+              // alone shows nothing else.
+              const summary = describeView(
+                b.kind,
+                b.params,
+                {
+                  ...summaryLookups,
+                  budgetName: b.budget_name,
+                  accountName: b.account_name,
+                  currencyCode: b.currency_code,
+                },
+                tBookmarks,
+              )
+              return (
+                <NavLink
+                  key={b.id}
+                  to={bookmarkTargetPath(b, calendarStartDay)}
+                  state={bookmarkLinkState(b)}
+                  className={() =>
+                    `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
+                    ${bookmarkIsActive(b, location, calendarStartDay)
+                      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
+                      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+                    }`
+                  }
+                  title={collapsed ? `${b.name} · ${summary}` : summary}
+                >
+                  <BookmarkGlyph bookmark={b} size={14} />
+                  {!collapsed && (
+                    <span className="font-mono text-xs uppercase tracking-wider truncate">{b.name}</span>
+                  )}
+                </NavLink>
+              )
+            })}
             <NavLink
               to="/bookmarks"
               className={({ isActive }) =>

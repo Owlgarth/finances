@@ -5,8 +5,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import toast from 'react-hot-toast'
 import { Ban, CalendarClock, Copy, Download, Loader2, Pause, Play, Plus, Pencil, Repeat, SlidersHorizontal, Trash2, CheckCircle } from 'lucide-react'
 import { plannedTransactionsApi, recurringTransactionsApi, type PlannedTransactionOrdering } from '../api/client'
-import type { PlannedTransaction, RecurringTransaction, UserWorkspaceSettings } from '../types'
+import type { Bookmark, PlannedTransaction, RecurringTransaction, UserWorkspaceSettings } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, usePlannedTransaction, useRecurringTransaction, useWorkspaceCategories } from '../hooks/useDomain'
+import { useBookmarks } from '../hooks/useBookmarks'
 import { useRecurringRuleDelete } from '../hooks/useRecurringRuleDelete'
 import { usePayPlannedForm, usePlannedPayment } from '../hooks/usePlannedPayment'
 import { usePermissions } from '../hooks/usePermissions'
@@ -20,7 +21,8 @@ import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
 import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
 import { amountParam, createUpdateParams, intListParam, intParam, useStalePageReset } from '../utils/params'
-import { paramsFromSearchParams } from '../utils/bookmarks'
+import { findMatchingBookmark, paramsFromSearchParams } from '../utils/bookmarks'
+import { useOpenedFromBookmark } from '../hooks/useOpenedFromBookmark'
 import { isCalendarMonth, shiftMonth } from '../utils/dates'
 import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
 import { activeFilterCount, budgetChangePatch, buildPlannedFilters, clearAllFilters, type FilterDef, type FilterLookups, type PlannedFilterValues } from '../utils/listFilters'
@@ -50,6 +52,7 @@ import DateRangeEditor from '../components/filters/DateRangeEditor'
 import MultiChoiceEditor from '../components/filters/MultiChoiceEditor'
 import AmountRangeEditor from '../components/filters/AmountRangeEditor'
 import ActivityTabs from '../components/layout/ActivityTabs'
+import SavedViewChips from '../components/bookmarks/SavedViewChips'
 import PageHeader from '../components/layout/PageHeader'
 import DetailPanel from '../components/layout/DetailPanel'
 import SplitView from '../components/layout/SplitView'
@@ -415,6 +418,10 @@ export default function Planned() {
       <div className="flex items-center gap-2 mb-3">
         <ActivityTabs />
       </div>
+      {/* Saved-view chips: phone navigation chrome like the tab row, so it
+          stays above the arrival gate (it reads the bookmarks query, not
+          the defaults). */}
+      <SavedViewChips kind="planned" />
 
       {defaultsLoading ? (
         // Under the 300ms threshold the gated region simply holds - a blank
@@ -450,7 +457,6 @@ interface PlannedContentProps {
 
 function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
   const { t } = useTranslation('planned')
-  const { t: tBookmarks } = useTranslation('bookmarks')
   const { t: tCommon } = useTranslation('common')
   // Shared filter strings live in the transactions namespace (the
   // established cross-page home); all namespaces are eagerly loaded, so a
@@ -482,8 +488,6 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
 
   // Resolved in the body, not inside the JSX: the literal-string lint only
   // recognizes the unaliased t() callee, in attributes and children alike.
-  const addBookmarkTitle = tBookmarks('addPlannedAria')
-  const addLabel = tBookmarks('addLabel')
   const byBudgetAria = tTx('listFilters.byBudgetAria')
   const byCategoryAria = tTx('listFilters.byCategoryAria')
 
@@ -504,9 +508,6 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
   // Skip asks first, like delete: the icon sits beside one-tap actions, and
   // a stray tap must not change an item's status.
   const [skipping, setSkipping] = useState<PlannedTransaction | null>(null)
-  // Bookmark capture of the planned view's filters (mount-per-use modal):
-  // target derives from the URL at open time; renders only in view=planned.
-  const [pageBookmarkOpen, setPageBookmarkOpen] = useState(false)
 
   // Recurring view state: the list's delete confirm. The rule form lives on
   // its own page and keeps its own state.
@@ -543,6 +544,29 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
 
   // Filter state lives in the URL: shareable, bookmarkable, back-button friendly.
   const [searchParams, setSearchParams] = useSearchParams()
+
+  // Bookmark capture/edit/update of the planned view's filters
+  // (mount-per-use modal; renders only in view=planned). The session mode
+  // latches at click time from the derived match below: a mid-open list
+  // refetch can flip the live match, and a render-site ternary would swap
+  // a mounted form between create and edit mid-session. Latching freezes
+  // the session; the close-then-reopen remount re-seeds the form either
+  // way.
+  const [bookmarkModal, setBookmarkModal] =
+    useState<
+      { mode: 'create' } | { mode: 'edit'; bookmark: Bookmark } | { mode: 'update'; bookmark: Bookmark } | null
+    >(null)
+  const { data: bookmarks = [] } = useBookmarks()
+  // The bookmark whose saved view the current URL IS (exact match, page
+  // param ignored). Drives the save menu's edit row and the modal's
+  // session mode; recomputed on every params change, so it follows the
+  // filters live.
+  const matchedBookmark = findMatchingBookmark(bookmarks, 'planned', paramsFromSearchParams(searchParams), calendarStartDay)
+  // The bookmark this view was opened from (a bookmark link carries its id
+  // in router state). Once the filters drift from its saved view, the menu
+  // offers updating it in place - seeding the form from the live params.
+  const openedFromBookmark = useOpenedFromBookmark(bookmarks)
+
   // At 1024+ this page hosts an item's panel (its record or the pay form).
   // The open
   // item is the PATH, so bookmarks and saved defaults, which capture query
@@ -1175,6 +1199,25 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
     )
   }
 
+  // The Save view menu's spec, shared verbatim by the 640+ toolbar slot
+  // and the phone sheet's saveView prop below.
+  const saveViewSpec = {
+    defaults: {
+      label: t('saveDefaults'),
+      hint: t('saveDefaultsHint'),
+      pending: updateSettings.isPending,
+      pendingLabel: t('saveDefaultsPending'),
+      onSelect: handleSaveDefaults,
+    },
+    matched: matchedBookmark,
+    openedFrom: openedFromBookmark,
+    actions: {
+      onCreate: () => setBookmarkModal({ mode: 'create' }),
+      onEdit: (bookmark: Bookmark) => setBookmarkModal({ mode: 'edit', bookmark }),
+      onUpdate: (bookmark: Bookmark) => setBookmarkModal({ mode: 'update', bookmark }),
+    },
+  }
+
   // Filter facets only - ordering, page and page size do not change membership.
   const filterKey = [statusFilter, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo].join('|')
   // Keep-or-close reconcile for the open panel: a filter change (or an
@@ -1298,14 +1341,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
               className="w-48 shrink-0"
             />
           }
-          saveView={{
-            onSaveDefaults: handleSaveDefaults,
-            saveDefaultsLabel: t('saveDefaults'),
-            saveDefaultsPending: updateSettings.isPending,
-            saveDefaultsPendingLabel: t('saveDefaultsPending'),
-            onSaveBookmark: () => setPageBookmarkOpen(true),
-            bookmarkLabel: addLabel,
-          }}
+          saveView={saveViewSpec}
         />
       )}
 
@@ -1653,28 +1689,20 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
             options: sortOptions,
             onChange: (v) => updateParams({ ordering: v === DEFAULT_SORT ? null : v }),
           }}
-          onSaveDefaults={handleSaveDefaults}
-          saveDefaultsPending={updateSettings.isPending}
-          saveDefaultsLabel={t('saveDefaults')}
-          saveDefaultsPendingLabel={t('saveDefaultsPending')}
-          bookmark={{
-            label: addLabel,
-            ariaLabel: addBookmarkTitle,
-            // Close the sheet FIRST, then open the modal - one handler, one
-            // commit; the params are already on the URL, so nothing is lost.
-            onOpen: () => {
-              setSheetOpen(false)
-              setPageBookmarkOpen(true)
-            },
-          }}
+          saveView={saveViewSpec}
           total={data?.total ?? 0}
           footerNoun={t('sheetNoun', { count: data?.total ?? 0 })}
         />
       )}
-      {pageBookmarkOpen && (
+      {bookmarkModal && (
         <BookmarkFormModal
-          pageContext={{ kind: 'planned', params: paramsFromSearchParams(searchParams) }}
-          onClose={() => setPageBookmarkOpen(false)}
+          // Update mode rides the same pageContext: bookmark + context
+          // together means the form seeds and saves from the live view.
+          pageContext={bookmarkModal.mode !== 'edit'
+            ? { kind: 'planned', params: paramsFromSearchParams(searchParams) }
+            : null}
+          bookmark={bookmarkModal.mode === 'create' ? null : bookmarkModal.bookmark}
+          onClose={() => setBookmarkModal(null)}
         />
       )}
     </>

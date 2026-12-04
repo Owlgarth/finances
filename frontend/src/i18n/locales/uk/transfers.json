@@ -9,7 +9,8 @@
     "dateLabel": "Дата"
   },
   "noMatch": "Жоден переказ не відповідає фільтрам.",
-  "saveDefaults": "Зберегти як типові",
+  "saveDefaults": "Зберегти як типовий перегляд",
+  "saveDefaultsHint": "Відкривається щоразу, коли ви відкриваєте «Перекази»",
   "saveDefaultsPending": "Збереження…",
   "sheetNoun_one": "переказ",
   "sheetNoun_few": "перекази",

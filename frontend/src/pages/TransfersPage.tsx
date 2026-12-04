@@ -5,8 +5,10 @@ import toast from 'react-hot-toast'
 import { ArrowLeftRight, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { transfersApi } from '../api/client'
-import type { Transfer, UserWorkspaceSettings } from '../types'
+import type { Bookmark, Transfer, UserWorkspaceSettings } from '../types'
 import { useAccounts } from '../hooks/useDomain'
+import { useBookmarks } from '../hooks/useBookmarks'
+import { useOpenedFromBookmark } from '../hooks/useOpenedFromBookmark'
 import { usePermissions } from '../hooks/usePermissions'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
@@ -33,10 +35,13 @@ import DateQuickPick from '../components/common/DateQuickPick'
 import { FiltersTrigger } from '../components/filters/FiltersTrigger'
 import FilterSheet from '../components/filters/FilterSheet'
 import FilterChipsBar from '../components/filters/FilterChipsBar'
+import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
+import { findMatchingBookmark, paramsFromSearchParams } from '../utils/bookmarks'
 import DateRangeEditor from '../components/filters/DateRangeEditor'
 import SingleChoiceEditor from '../components/filters/SingleChoiceEditor'
 import type { ChoiceOption } from '../components/filters/MultiChoiceEditor'
 import ActivityTabs from '../components/layout/ActivityTabs'
+import SavedViewChips from '../components/bookmarks/SavedViewChips'
 import PageHeader from '../components/layout/PageHeader'
 import DetailPanel from '../components/layout/DetailPanel'
 import SplitView from '../components/layout/SplitView'
@@ -170,6 +175,10 @@ export default function TransfersPage() {
       <div className="flex items-center gap-2 mb-3">
         <ActivityTabs />
       </div>
+      {/* Saved-view chips: phone navigation chrome like the tab row, so it
+          stays above the arrival gate (it reads the bookmarks query, not
+          the defaults). */}
+      <SavedViewChips kind="transfers" />
 
       {defaultsLoading ? (
         // Under the 300ms threshold the gated region simply holds - a blank
@@ -240,6 +249,23 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   const rawTo = searchParams.get('to')
   const page = intParam(searchParams, 'page') ?? 1
   const updateParams = createUpdateParams(setSearchParams)
+
+  // Bookmark capture/edit/update of the current filter view (mount-per-use
+  // modal) - the transfers kind saves the date range and account facets.
+  // The session mode latches at click time, exactly as on the sibling
+  // lists: a mid-open list refetch can flip the live match, and latching
+  // freezes the session; the close-then-reopen remount re-seeds the form.
+  const [bookmarkModal, setBookmarkModal] =
+    useState<
+      { mode: 'create' } | { mode: 'edit'; bookmark: Bookmark } | { mode: 'update'; bookmark: Bookmark } | null
+    >(null)
+  const { data: bookmarks = [] } = useBookmarks()
+  // The bookmark whose saved view the current URL IS (exact match, page
+  // param ignored), and the bookmark this view was opened from (a bookmark
+  // link carries its id in router state). The opened-from pair drives the
+  // menu's update-in-place offer once the filters drift.
+  const matchedBookmark = findMatchingBookmark(bookmarks, 'transfers', paramsFromSearchParams(searchParams), calendarStartDay)
+  const openedFromBookmark = useOpenedFromBookmark(bookmarks)
 
   // Session defaults, restoredSearch pattern generalized to the one facet
   // this page can default (range): the lazy initializer computes the latch
@@ -334,6 +360,25 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
         : d.summarize(filterValues, filterLookups),
       onRemove: () => updateParams(d.clear()),
     }))
+
+  // The Save view menu's spec, shared verbatim by the 640+ toolbar slot
+  // and the phone sheet's saveView prop below.
+  const saveViewSpec = {
+    defaults: {
+      label: t('saveDefaults'),
+      hint: t('saveDefaultsHint'),
+      pending: saveDefaultsPending,
+      pendingLabel: t('saveDefaultsPending'),
+      onSelect: onSaveDefaults,
+    },
+    matched: matchedBookmark,
+    openedFrom: openedFromBookmark,
+    actions: {
+      onCreate: () => setBookmarkModal({ mode: 'create' }),
+      onEdit: (bookmark: Bookmark) => setBookmarkModal({ mode: 'edit', bookmark }),
+      onUpdate: (bookmark: Bookmark) => setBookmarkModal({ mode: 'update', bookmark }),
+    },
+  }
 
   // One-shot defaults materialization (useStalePageReset shape: the URL
   // write goes through the closure-wrapped updateParams, never the raw
@@ -517,11 +562,10 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
 
       {/* 640+ toolbar: stepper (its label opens the date editor popover),
           applied chips (a chip opens its filter's editor), Add filter, and
-          the Save view menu - no bookmark/search/sort members on this page
-          (no bookmark kind exists for transfers, and the wire contract has
-          no search or ordering params), so the Save view menu carries the
-          save-default action alone. Hidden below 640, where the sheet
-          above is the filter surface. */}
+          the Save view menu - no search/sort members on this page (the wire
+          contract has no search or ordering params), so the Save view menu
+          carries the save-default and bookmark rows. Hidden below 640,
+          where the sheet above is the filter surface. */}
       <FilterChipsBar
         filters={filterDefs}
         values={filterValues}
@@ -539,12 +583,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
             editorOpen={dateEditorOpen}
           />
         )}
-        saveView={{
-          onSaveDefaults,
-          saveDefaultsLabel: t('saveDefaults'),
-          saveDefaultsPending,
-          saveDefaultsPendingLabel: t('saveDefaultsPending'),
-        }}
+        saveView={saveViewSpec}
       />
 
       {/* The list and its pagination always ride the split's list slot;
@@ -683,8 +722,9 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
       />
 
       {/* Phone filter sheet: date + account only (this page's wire contract
-          has no search or ordering params, and no bookmark kind), so no sort
-          row and no bookmark action. */}
+          has no search or ordering params), so no sort row; the Save view
+          menu rows ride the sheet's save section like on the sibling
+          lists. */}
       {isMobile && (
         <FilterSheet
           open={sheetOpen}
@@ -695,12 +735,20 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
           filterLabel={filterLabel}
           updateParams={updateParams}
           renderEditor={renderFilterEditor}
-          onSaveDefaults={onSaveDefaults}
-          saveDefaultsPending={saveDefaultsPending}
-          saveDefaultsLabel={t('saveDefaults')}
-          saveDefaultsPendingLabel={t('saveDefaultsPending')}
+          saveView={saveViewSpec}
           total={data?.total ?? 0}
           footerNoun={t('sheetNoun', { count: data?.total ?? 0 })}
+        />
+      )}
+      {bookmarkModal && (
+        <BookmarkFormModal
+          // Update mode rides the same pageContext: bookmark + context
+          // together means the form seeds and saves from the live view.
+          pageContext={bookmarkModal.mode !== 'edit'
+            ? { kind: 'transfers', params: paramsFromSearchParams(searchParams) }
+            : null}
+          bookmark={bookmarkModal.mode === 'create' ? null : bookmarkModal.bookmark}
+          onClose={() => setBookmarkModal(null)}
         />
       )}
     </>

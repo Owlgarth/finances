@@ -4,7 +4,10 @@ from django.db import transaction as db_transaction
 from django.db.models import Max, Q
 from django.utils.translation import gettext as _
 
+from accounts.models import Account
 from bookmarks.exceptions import (
+    BookmarkAccountNotFoundError,
+    BookmarkAccountTargetRequiredError,
     BookmarkBudgetNotFoundError,
     BookmarkBudgetTargetRequiredError,
     BookmarkCurrencyNotEnabledError,
@@ -12,8 +15,9 @@ from bookmarks.exceptions import (
     BookmarkFilterTargetNotAllowedError,
     BookmarkInvalidTargetError,
     BookmarkNotFoundError,
+    BookmarkOrderMismatchError,
 )
-from bookmarks.models import Bookmark, BookmarkKind
+from bookmarks.models import BOOKMARK_PARAM_KINDS, Bookmark, BookmarkKind
 from bookmarks.schemas import BookmarkCreate, BookmarkUpdate, BookmarkVisibility
 from budgeting.models import Budget
 from common.exceptions import ValidationError
@@ -38,15 +42,19 @@ class BookmarkService:
             raise BookmarkDuplicateNameError()
 
     @staticmethod
-    def _validate_target(workspace_id: int, data: BookmarkCreate) -> Budget | None:
-        """Validate kind/field coherence; resolve the budget FK for kind=budget.
+    def _validate_target(workspace_id: int, data: BookmarkCreate) -> 'tuple[Budget | None, Account | None]':
+        """Validate kind/field coherence; resolve the target FK.
 
-        For budget bookmarks the budget must belong to the workspace and the
+        Budget bookmarks: the budget must belong to the workspace and the
         currency must be enabled in the workspace. The currency is
         deliberately NOT checked against the budget's own currency set: the
         design contract keeps the check loose so a stale bookmark degrades
         gracefully on the page instead of being rejected at save time.
-        Returns the resolved Budget, or None for filter kinds.
+        Account bookmarks: the account must belong to the workspace;
+        archived accounts stay bookmarkable (mirroring inactive budgets).
+        List bookmarks (transactions/planned/transfers) carry params only.
+        Returns the resolved (Budget, Account) - None where the kind has
+        none.
 
         Runs before the name-duplicate check: a target error is the more
         specific mistake (resolution order is a UX contract).
@@ -62,11 +70,50 @@ class BookmarkService:
             enabled_codes = {currency.code for currency in CurrencyCatalogService.list_enabled(workspace_id)}
             if data.currency_code not in enabled_codes:
                 raise BookmarkCurrencyNotEnabledError()
-            return budget
+            return budget, None
 
-        if data.budget_id is not None or data.currency_code is not None:
+        if data.kind == BookmarkKind.ACCOUNT:
+            if data.account_id is None:
+                raise BookmarkAccountTargetRequiredError()
+            if data.params:
+                raise BookmarkInvalidTargetError(_('Account bookmarks cannot carry filter params'))
+            if data.budget_id is not None or data.currency_code is not None:
+                # Only budget bookmarks reference a budget or currency - the
+                # create validation, not the DB constraint (an unguarded row
+                # would 500 on bookmark_filter_kind_targetless).
+                raise BookmarkFilterTargetNotAllowedError()
+            account = Account.objects.for_workspace(workspace_id).filter(id=data.account_id).first()
+            if not account:
+                raise BookmarkAccountNotFoundError()
+            return None, account
+
+        if data.budget_id is not None or data.currency_code is not None or data.account_id is not None:
             raise BookmarkFilterTargetNotAllowedError()
-        return None
+        return None, None
+
+    @staticmethod
+    def _validate_update_target(bookmark: Bookmark, data: BookmarkUpdate) -> None:
+        """Apply the create validations to an update's editable target (D75).
+
+        The stored kind and target entity stay fixed; only the facets the
+        kind actually carries are writable. A budget bookmark must keep a
+        currency (BookmarkBudgetTargetRequiredError) and must not carry
+        params; an account bookmark has no editable target at all; a list
+        bookmark must not carry a currency (the create rule - only budget
+        bookmarks reference a currency).
+        """
+        if bookmark.kind == BookmarkKind.BUDGET:
+            if data.currency_code is None:
+                raise BookmarkBudgetTargetRequiredError()
+            if data.params:
+                raise BookmarkInvalidTargetError(_('Budget bookmarks cannot carry filter params'))
+            return
+
+        if bookmark.kind == BookmarkKind.ACCOUNT and data.params:
+            # Kind-specific mistake before the generic currency rule.
+            raise BookmarkInvalidTargetError(_('Account bookmarks cannot carry filter params'))
+        if data.currency_code is not None:
+            raise BookmarkFilterTargetNotAllowedError()
 
     @staticmethod
     def get(user, workspace_id: int, bookmark_id: int) -> Bookmark:
@@ -98,12 +145,12 @@ class BookmarkService:
     def create(user, workspace_id: int, data: BookmarkCreate) -> Bookmark:
         """Create a bookmark (target validated per kind, CI-unique name, next position).
 
-        Budget bookmarks always store params == {} - the service-layer half of
-        the coherence contract (the DB constraint covers only kind/budget/
-        currency; JSONField equality against {} is not cleanly expressible
-        there, per the task-1 model docstring).
+        Target-kind bookmarks (budget, account) always store params == {} -
+        the service-layer half of the coherence contract (the DB constraints
+        cover only kind/target-FK/currency; JSONField equality against {} is
+        not cleanly expressible there, per the model docstring).
         """
-        budget = BookmarkService._validate_target(workspace_id, data)
+        budget, account = BookmarkService._validate_target(workspace_id, data)
         BookmarkService._check_ci_duplicate(user, workspace_id, data.name)
 
         return Bookmark.objects.create(
@@ -115,8 +162,9 @@ class BookmarkService:
             color=data.color,
             position=BookmarkService._next_position(user, workspace_id),
             budget=budget,
+            account=account,
             currency_code=data.currency_code,
-            params=data.params if budget is None else {},
+            params=data.params if budget is None and account is None else {},
             created_by=user,
             updated_by=user,
         )
@@ -124,23 +172,33 @@ class BookmarkService:
     @staticmethod
     @db_transaction.atomic
     def update(user, workspace_id: int, bookmark_id: int, data: BookmarkUpdate) -> Bookmark:
-        """Full-replace the editable fields (name/icon/color).
+        """Full-replace the editable fields: name/icon/color plus the kind's
+        editable target facet (D75).
 
         icon/color are direct assignments, so an omitted key stores the
         schema default (None) - it CLEARS the field; that is the documented
-        full-replace behavior, pinned by test. Target fields (kind, budget,
-        currency_code, params, position) are immutable after create - the
-        update schema has no such fields, and recreating the bookmark is the
-        documented way to change the target.
+        full-replace behavior, pinned by test. The target is editable within
+        the kind: params for list bookmarks (omitted key stores {} - a plain
+        page link), currency_code for budget bookmarks (omitted key fails
+        the create validation - a budget bookmark always carries a
+        currency). Kind and the budget or account stay fixed: the schema has
+        no members for them, and recreating the bookmark is the documented
+        way to change the kind or target entity.
         """
         bookmark = BookmarkService.get(user, workspace_id, bookmark_id)
 
         if data.name.lower() != bookmark.name.lower():
             BookmarkService._check_ci_duplicate(user, workspace_id, data.name, exclude_id=bookmark_id)
 
+        BookmarkService._validate_update_target(bookmark, data)
+
         bookmark.name = data.name
         bookmark.icon = data.icon
         bookmark.color = data.color
+        if bookmark.kind == BookmarkKind.BUDGET:
+            bookmark.currency_code = data.currency_code
+        elif bookmark.kind in BOOKMARK_PARAM_KINDS:
+            bookmark.params = data.params
         bookmark.updated_by = user
         bookmark.save()
         return bookmark
@@ -148,11 +206,12 @@ class BookmarkService:
     @staticmethod
     @db_transaction.atomic
     def set_visibility(user, workspace_id: int, bookmark_id: int, data: BookmarkVisibility) -> Bookmark:
-        """Partial update of the two visibility toggles (exclude_unset semantics).
+        """Partial update of the pinned toggle (exclude_unset semantics).
 
-        An omitted toggle is left unchanged - sending False is a real write,
-        not an omission. The toggles are independent: archiving never touches
-        is_active and vice versa.
+        An omitted flag is left unchanged - sending False is a real write,
+        not an omission. Pinned is the one visibility setting (D73): pinned
+        rows render in the sidebar and More menu; unpinned rows stay on the
+        manage page only.
         """
         bookmark = BookmarkService.get(user, workspace_id, bookmark_id)
         for field, value in data.model_dump(exclude_unset=True).items():
@@ -227,6 +286,31 @@ class BookmarkService:
             row.updated_by = user
             row.save(update_fields=['position', 'updated_by', 'updated_at'])
         return current
+
+    @staticmethod
+    @db_transaction.atomic
+    def set_order(user, workspace_id: int, ids: 'list[int]') -> 'list[Bookmark]':
+        """Rewrite the user's bookmark order from an explicit id list.
+
+        The payload must be exactly the user's own bookmark set in the
+        workspace: same members, no duplicates, any order (the currencies
+        set_enabled_order full-set contract). The permutation check raises
+        before any write, so a bad payload can never disturb the stored
+        order, and catches every failure shape structurally - unknown,
+        missing, extra, duplicate. Positions are rewritten 0..n-1 in one
+        atomic block; ordering never assumes contiguity. No row locks:
+        reorder is rare and worst case last-write-wins; a stale concurrent
+        create lands a duplicate position, which the id tiebreak resolves
+        deterministically.
+        """
+        rows = list(Bookmark.objects.for_workspace(workspace_id).filter(user=user).order_by('position', 'id'))
+        if len(ids) != len(rows) or set(ids) != {row.id for row in rows}:
+            raise BookmarkOrderMismatchError()
+        row_by_id = {row.id: row for row in rows}
+        for position, bookmark_id in enumerate(ids):
+            row_by_id[bookmark_id].position = position
+        Bookmark.objects.bulk_update(rows, ['position'])
+        return BookmarkService.list(user, workspace_id)
 
     @staticmethod
     @db_transaction.atomic

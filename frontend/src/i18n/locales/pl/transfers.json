@@ -9,7 +9,8 @@
     "dateLabel": "Data"
   },
   "noMatch": "Żaden przelew nie pasuje do filtrów.",
-  "saveDefaults": "Zapisz jako domyślne",
+  "saveDefaults": "Zapisz jako domyślny widok",
+  "saveDefaultsHint": "Otwiera się przy każdym otwarciu strony Przelewy",
   "saveDefaultsPending": "Zapisywanie…",
   "sheetNoun_one": "przelew",
   "sheetNoun_few": "przelewy",

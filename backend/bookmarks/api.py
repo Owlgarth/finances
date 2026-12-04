@@ -6,6 +6,7 @@ from ninja import Router, Status
 from bookmarks.schemas import (
     BookmarkCreate,
     BookmarkMove,
+    BookmarkOrderIn,
     BookmarkOut,
     BookmarkUpdate,
     BookmarkVisibility,
@@ -35,23 +36,47 @@ def create_bookmark(request: HttpRequest, data: BookmarkCreate):
 
     400 covers service validations: duplicate name (case-insensitive per user
     + workspace) and structural invalid-target cases (budget kind without
-    budget + currency, filter kind carrying either). 404 covers the
-    resource-reference lookups: budget outside this workspace, currency not
-    enabled in this workspace. Schema violations (unknown kind, over-length
-    name) are Django Ninja 422s.
+    budget + currency, account kind without account, target kind carrying
+    params, list kind carrying a target field). 404 covers the
+    resource-reference lookups: budget or account outside this workspace,
+    currency not enabled in this workspace. Schema violations (unknown kind,
+    over-length name) are Django Ninja 422s.
     """
     user = request.auth
     workspace_id = request.auth.current_workspace_id
     return Status(201, BookmarkService.create(user, workspace_id, data))
 
 
+# Flat routes register BEFORE the parameterized /{bookmark_id} routes -
+# registration order is the only mechanism (workspaces/api.py precedent):
+# PUT /order must not resolve into PUT /{bookmark_id}.
+@router.put('/order', response={200: list[BookmarkOut], 400: DetailOut}, auth=WorkspaceJWTAuth())
+def set_bookmarks_order(request: HttpRequest, data: BookmarkOrderIn):
+    """Reorder the user's bookmarks from the full id list in the new order.
+
+    ``ids`` must list exactly the current user's bookmarks in the workspace
+    (same set, any order; anything else is a 400 order_mismatch). Returns
+    the reordered list - Undo restores the previous order by replaying it.
+    Personal resource: every role, including viewers, manages only their own
+    bookmarks - no role gate. Schema violations (empty list) are Django
+    Ninja 422s.
+    """
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    return BookmarkService.set_order(user, workspace_id, data.ids)
+
+
 @router.put('/{bookmark_id}', response={200: BookmarkOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
 def update_bookmark(request: HttpRequest, bookmark_id: int, data: BookmarkUpdate):
-    """Full-replace update of name, icon and color.
+    """Full-replace update of name, icon, color plus the kind's editable
+    target facet (D75).
 
-    The target (kind, budget, currency, params) is immutable after create -
-    the schema accepts only the three presentation fields; recreate the
-    bookmark to change its target. 400: duplicate name.
+    The kind and the target entity (budget or account) stay fixed - the
+    schema has no members for them; recreate the bookmark to change those.
+    Within the kind: params is editable for list bookmarks and currency_code
+    for budget bookmarks, with the create validations. 400: duplicate name
+    and invalid-target cases (budget bookmark without a currency, params on
+    a target-kind bookmark, currency on a list bookmark).
     """
     user = request.auth
     workspace_id = request.auth.current_workspace_id
@@ -64,11 +89,12 @@ def update_bookmark(request: HttpRequest, bookmark_id: int, data: BookmarkUpdate
     auth=WorkspaceJWTAuth(),
 )
 def set_bookmark_visibility(request: HttpRequest, bookmark_id: int, data: BookmarkVisibility):
-    """Partial update of is_active (sidebar / More visibility) and/or is_archived.
+    """Partial update of is_pinned - the one visibility setting (D73).
 
-    Both flags optional; an omitted flag keeps its stored value
+    The flag is optional; omitted it keeps its stored value
     (exclude_unset semantics - an empty body is a no-op that returns the
-    bookmark unchanged).
+    bookmark unchanged). Pinned rows render in the sidebar and More menu;
+    unpinned rows stay on the manage page.
     """
     user = request.auth
     workspace_id = request.auth.current_workspace_id
@@ -94,7 +120,8 @@ def move_bookmark(request: HttpRequest, bookmark_id: int, data: BookmarkMove):
 
 @router.delete('/{bookmark_id}', response={204: None, 404: DetailOut}, auth=WorkspaceJWTAuth())
 def delete_bookmark(request: HttpRequest, bookmark_id: int):
-    """Delete a bookmark permanently (archiving is the reversible alternative)."""
+    """Delete a bookmark permanently (the manage page's Undo replays the
+    order/creation client-side; the server keeps no trash bin)."""
     user = request.auth
     workspace_id = request.auth.current_workspace_id
     BookmarkService.delete(user, workspace_id, bookmark_id)
