@@ -41,6 +41,14 @@ function niceMax(max: number): number {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * exp
 }
 
+/** Tick step on the same 1/2/5 × 10^k ladder as niceMax's maximum, sized so
+ *  a chart gets four or five ticks and every tick lands on a round number. */
+function niceStep(max: number): number {
+  const exp = 10 ** Math.floor(Math.log10(max))
+  const f = max / exp
+  return (f <= 1 ? 0.2 : f <= 2 ? 0.5 : f <= 5 ? 1 : 2) * exp
+}
+
 interface TipState {
   x: number
   y: number
@@ -342,7 +350,10 @@ function PeriodColumns({ periods, currency, currentPeriodId, cadence, loading }:
   if (peak <= 0) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noFigures')}</p>
 
   const max = niceMax(Math.max(peak, 1))
-  const ticks = [1, 2, 3, 4].map((i) => (max / 4) * i)
+  // Quarters of a round maximum are not round (1250, 3750 on a 5K axis); the
+  // step rides the same ladder as the maximum, so every tick is round.
+  const step = niceStep(max)
+  const ticks = Array.from({ length: Math.round(max / step) }, (_, i) => (i + 1) * step)
   const PLOT_H = 150
 
   return (
