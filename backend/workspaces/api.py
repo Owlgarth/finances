@@ -212,6 +212,12 @@ def create_workspace_endpoint(request: HttpRequest, data: WorkspaceCreate):
     ``currency_codes`` (optional, first = primary) is enabled verbatim when
     sent; otherwise ``currency_code`` plus silent defaults. Unknown codes in
     an explicit list return 404 (unknown_currency).
+
+    ``copy_from_workspace_id`` (optional, 17.4) seeds the workspace from
+    another workspace's structure instead of the starter fixtures; the
+    caller must be a member of the source workspace - unknown id and
+    non-member both answer 404 (workspace_not_found). No money records or
+    members are copied.
     """
     workspace = WorkspaceService.create_workspace(
         user=request.auth,
@@ -222,6 +228,7 @@ def create_workspace_endpoint(request: HttpRequest, data: WorkspaceCreate):
         icon=data.icon,
         color=data.color,
         switch_to=data.switch_to,
+        copy_from_workspace_id=data.copy_from_workspace_id,
     )
     return Status(201, WorkspaceService._to_response(workspace, Role.OWNER))
 

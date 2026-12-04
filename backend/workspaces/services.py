@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import timedelta
+from decimal import Decimal
 from typing import get_args
 
 from django.conf import settings
@@ -12,10 +13,12 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from accounts.models import Account, AccountType
-from budgeting.models import Budget, BudgetCurrency, Cadence
+from budgeting.models import Budget, BudgetCurrency, Cadence, CategoryBudget, Period
+from categories.models import Category
 from common.email import EmailService
 from common.exceptions import ValidationError
 from currencies.exceptions import UnknownCurrencyError
+from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
 from workspaces.demo_fixtures import create_demo_fixtures, create_starter_fixtures
 from workspaces.exceptions import (
@@ -76,6 +79,185 @@ INVITATION_EXPIRY_DAYS = 7
 
 class WorkspaceService:
     @staticmethod
+    def _resolve_copy_source(user, copy_from_workspace_id: int) -> Workspace:
+        """Source workspace for a copy-create; the caller must be a member.
+
+        An unknown id and a workspace the user is not a member of answer
+        the same WorkspaceNotFoundError - a foreign workspace is
+        indistinguishable from a missing one (no cross-workspace leak).
+        """
+        member = (
+            WorkspaceMember.objects.filter(workspace_id=copy_from_workspace_id, user_id=user.id)
+            .select_related('workspace')
+            .first()
+        )
+        if not member:
+            raise WorkspaceNotFoundError()
+        return member.workspace
+
+    @staticmethod
+    def _copy_from_workspace(user, source: Workspace, workspace: Workspace) -> None:
+        """Seed a freshly created workspace with the source's structure.
+
+        Enables the source's currencies in the source's stored order
+        (first = primary), replicating workspace-owned custom currency
+        rows first - they are invisible outside their own workspace.
+        Then copies, in order: active accounts with ZERO opening balances
+        (names, types, appearance, display order, per-currency default
+        flags), every budget with its ordered currency set and all its
+        categories, and each budget's current period (the one covering
+        today, else its newest) with that period's planned amounts.
+
+        Never copied: money records (transactions, transfers, planned
+        items, recurring rules), tags, bookmarks, favorites, members.
+        The source's per-workspace unique names cannot collide in the
+        empty target. Runs inside create_workspace's atomic block - no
+        decorator of its own.
+        """
+        currency_by_code: dict[str, Currency] = {}
+        for row in CurrencyCatalogService.list_enabled_rows(source.id):
+            source_currency = row.currency
+            if source_currency.workspace_id is not None:
+                Currency.objects.get_or_create(
+                    workspace_id=workspace.id,
+                    code=source_currency.code,
+                    defaults={
+                        'name': source_currency.name,
+                        'symbol': source_currency.symbol,
+                        'decimals': source_currency.decimals,
+                        'is_custom': True,
+                    },
+                )
+            currency_by_code[source_currency.code] = CurrencyCatalogService.enable(
+                user, workspace.id, source_currency.code
+            )
+
+        # Accounts: active ones only, balances zeroed - the copy is a
+        # structure seed, not a balance migration.
+        source_accounts = (
+            Account.objects.for_workspace(source.id)
+            .filter(is_archived=False)
+            .select_related('currency')
+            .order_by('display_order', 'name', 'id')
+        )
+        for account in source_accounts:
+            Account.objects.create(
+                workspace=workspace,
+                name=account.name,
+                type=account.type,
+                currency=currency_by_code[account.currency.code],
+                opening_balance=Decimal('0.00'),
+                is_default_for_currency=account.is_default_for_currency,
+                display_order=account.display_order,
+                color=account.color,
+                icon=account.icon,
+                created_by=user,
+                updated_by=user,
+            )
+
+        budget_pairs: list[tuple[Budget, Budget]] = []
+        category_by_source_id: dict[int, Category] = {}
+        source_budgets = (
+            Budget.objects.for_workspace(source.id)
+            .prefetch_related('currencies__currency', 'categories')
+            .order_by('display_order', 'name', 'id')
+        )
+        for source_budget in source_budgets:
+            new_budget = Budget.objects.create(
+                workspace=workspace,
+                name=source_budget.name,
+                description=source_budget.description,
+                color=source_budget.color,
+                icon=source_budget.icon,
+                is_active=source_budget.is_active,
+                display_order=source_budget.display_order,
+                cadence=source_budget.cadence,
+                cadence_weeks=source_budget.cadence_weeks,
+                cadence_anchor=source_budget.cadence_anchor,
+                month_start_day=source_budget.month_start_day,
+                created_by=user,
+                updated_by=user,
+            )
+            BudgetCurrency.objects.bulk_create(
+                [
+                    BudgetCurrency(
+                        budget=new_budget,
+                        currency=currency_by_code[bc.currency.code],
+                        position=bc.position,
+                    )
+                    for bc in source_budget.currencies.all()
+                ]
+            )
+            for source_category in source_budget.categories.all():
+                new_category = Category.objects.create(
+                    workspace=workspace,
+                    budget=new_budget,
+                    name=source_category.name,
+                    is_archived=source_category.is_archived,
+                    color=source_category.color,
+                    icon=source_category.icon,
+                    display_order=source_category.display_order,
+                    created_by=user,
+                    updated_by=user,
+                )
+                category_by_source_id[source_category.id] = new_category
+            budget_pairs.append((source_budget, new_budget))
+
+        # Periods: per budget the one covering today, else its newest
+        # (unique (budget, start_date) keeps "newest" deterministic). A
+        # budget with no periods yet contributes none. All source periods
+        # in one query, grouped newest-first.
+        source_budget_ids = [source_budget.id for source_budget, _ in budget_pairs]
+        periods_by_budget: dict[int, list[Period]] = {}
+        if source_budget_ids:
+            for period in Period.objects.filter(budget_id__in=source_budget_ids).order_by('-start_date'):
+                periods_by_budget.setdefault(period.budget_id, []).append(period)
+
+        today = timezone.now().date()
+        chosen: list[tuple[Period, Budget]] = []
+        for source_budget, new_budget in budget_pairs:
+            periods = periods_by_budget.get(source_budget.id, [])
+            source_period = next(
+                (p for p in periods if p.start_date <= today <= p.end_date),
+                periods[0] if periods else None,
+            )
+            if source_period is not None:
+                chosen.append((source_period, new_budget))
+
+        # Planned amounts of the chosen periods, one query for the lot.
+        plans_by_period: dict[int, list[CategoryBudget]] = {}
+        chosen_period_ids = [source_period.id for source_period, _ in chosen]
+        if chosen_period_ids:
+            for plan in CategoryBudget.objects.filter(period_id__in=chosen_period_ids).select_related('currency'):
+                plans_by_period.setdefault(plan.period_id, []).append(plan)
+
+        for source_period, new_budget in chosen:
+            new_period = Period.objects.create(
+                budget=new_budget,
+                workspace_id=workspace.id,
+                name=source_period.name,
+                start_date=source_period.start_date,
+                end_date=source_period.end_date,
+                is_custom=source_period.is_custom,
+                created_by=user,
+                updated_by=user,
+            )
+            CategoryBudget.objects.bulk_create(
+                [
+                    CategoryBudget(
+                        period=new_period,
+                        workspace_id=workspace.id,
+                        category_id=category_by_source_id[plan.category_id].id,
+                        currency_id=currency_by_code[plan.currency.code].id,
+                        amount=plan.amount,
+                        created_by=user,
+                        updated_by=user,
+                    )
+                    for plan in plans_by_period.get(source_period.id, [])
+                ]
+            )
+
+    @staticmethod
     @db_transaction.atomic
     def create_workspace(
         user,
@@ -86,6 +268,7 @@ class WorkspaceService:
         icon: str | None = None,
         color: str | None = None,
         switch_to: bool = True,
+        copy_from_workspace_id: int | None = None,
     ) -> Workspace:
         """
         Creates a workspace with full initial setup:
@@ -103,68 +286,87 @@ class WorkspaceService:
         - ``icon``/``color`` are registry appearance keys (schema-validated)
           stored verbatim on the row; null = no appearance set
 
+        With ``copy_from_workspace_id`` (17.4) the starter fixtures (Main
+        account, General budget, starter categories) are replaced by the
+        source workspace's structure: its enabled currencies in the
+        source's order (first = primary, custom rows replicated), active
+        accounts at zero balance, budgets with currency sets and
+        categories, and each budget's current-period planned amounts. The
+        caller must be a member of the source workspace - unknown id and
+        non-member both raise WorkspaceNotFoundError (no cross-workspace
+        leak). No money records or members are copied. The copy takes
+        precedence over ``create_demo``, and ``currency_code``/
+        ``currency_codes`` are ignored (the source's set wins).
+
         An unknown code inside an explicit ``currency_codes`` list raises
         UnknownCurrencyError (explicit choices are respected strictly). An
         unknown DEFAULT extra is skipped silently: defaults are a convenience,
         never a precondition for workspace creation.
         """
+        copy_source = None
+        if copy_from_workspace_id is not None:
+            copy_source = WorkspaceService._resolve_copy_source(user, copy_from_workspace_id)
+
         workspace = Workspace.objects.create(name=name, owner=user, icon=icon, color=color)
         WorkspaceMember.objects.create(workspace=workspace, user=user, role=Role.OWNER)
 
-        # Explicit list wins and is used verbatim (deduped, first = primary).
-        # The schema enforces min_length=1; the truthiness check also shields
-        # direct service callers from an empty list (falls back to the
-        # single-code path instead of IndexError).
-        if currency_codes:
-            codes = list(dict.fromkeys(currency_codes))
-            strict = True
+        if copy_source is not None:
+            WorkspaceService._copy_from_workspace(user, copy_source, workspace)
         else:
-            codes = list(dict.fromkeys([currency_code, *DEFAULT_WORKSPACE_EXTRA_CURRENCIES]))
-            strict = False
-
-        # Sequential enables append at max+1, so codes[0] (the primary)
-        # lands at position 0 - list_enabled's first entry, the default
-        # in every currency dropdown.
-        primary_currency = CurrencyCatalogService.enable(user, workspace.id, codes[0])
-        for code in codes[1:]:
-            if strict:
-                CurrencyCatalogService.enable(user, workspace.id, code)
+            # Explicit list wins and is used verbatim (deduped, first = primary).
+            # The schema enforces min_length=1; the truthiness check also shields
+            # direct service callers from an empty list (falls back to the
+            # single-code path instead of IndexError).
+            if currency_codes:
+                codes = list(dict.fromkeys(currency_codes))
+                strict = True
             else:
-                try:
+                codes = list(dict.fromkeys([currency_code, *DEFAULT_WORKSPACE_EXTRA_CURRENCIES]))
+                strict = False
+
+            # Sequential enables append at max+1, so codes[0] (the primary)
+            # lands at position 0 - list_enabled's first entry, the default
+            # in every currency dropdown.
+            primary_currency = CurrencyCatalogService.enable(user, workspace.id, codes[0])
+            for code in codes[1:]:
+                if strict:
                     CurrencyCatalogService.enable(user, workspace.id, code)
-                except UnknownCurrencyError:
-                    # Best-effort silent extras (EUR/USD are seeded globals;
-                    # this branch is pure defense against a partial catalog)
-                    # must never block workspace creation.
-                    continue
+                else:
+                    try:
+                        CurrencyCatalogService.enable(user, workspace.id, code)
+                    except UnknownCurrencyError:
+                        # Best-effort silent extras (EUR/USD are seeded globals;
+                        # this branch is pure defense against a partial catalog)
+                        # must never block workspace creation.
+                        continue
 
-        Account.objects.create(
-            workspace=workspace,
-            name='Main',
-            type=AccountType.BANK,
-            currency=primary_currency,
-            is_default_for_currency=True,
-            created_by=user,
-            updated_by=user,
-        )
-        budget = Budget.objects.create(
-            workspace=workspace,
-            name='General',
-            cadence=Cadence.MONTHLY,
-            created_by=user,
-            updated_by=user,
-        )
-        BudgetCurrency.objects.create(
-            budget=budget,
-            currency=primary_currency,
-            position=0,
-        )
+            Account.objects.create(
+                workspace=workspace,
+                name='Main',
+                type=AccountType.BANK,
+                currency=primary_currency,
+                is_default_for_currency=True,
+                created_by=user,
+                updated_by=user,
+            )
+            budget = Budget.objects.create(
+                workspace=workspace,
+                name='General',
+                cadence=Cadence.MONTHLY,
+                created_by=user,
+                updated_by=user,
+            )
+            BudgetCurrency.objects.create(
+                budget=budget,
+                currency=primary_currency,
+                position=0,
+            )
 
-        if create_demo:
-            create_demo_fixtures(workspace_id=workspace.id, user_id=user.id)
-        else:
-            # A fresh workspace is empty but usable: starter categories + current period.
-            create_starter_fixtures(workspace_id=workspace.id, user_id=user.id)
+            if create_demo:
+                create_demo_fixtures(workspace_id=workspace.id, user_id=user.id)
+            else:
+                # A fresh workspace is empty but usable: starter categories + current period.
+                create_starter_fixtures(workspace_id=workspace.id, user_id=user.id)
 
         if switch_to:
             user.current_workspace = workspace

@@ -70,6 +70,15 @@ class WorkspaceCreate(BaseModel):
     user's current one - creation from the settings sheet lists it while
     the user stays where they are. Default True keeps the historical
     auto-switch for existing clients.
+
+    ``copy_from_workspace_id`` (optional, 17.4): seed the new workspace
+    with another workspace's structure instead of the starter fixtures -
+    the source's enabled currencies (same order, first = primary), active
+    accounts at zero balance, budgets with currency sets and categories,
+    and each budget's current-period planned amounts. The caller must be
+    a member of the source workspace (unknown id and non-member both
+    answer 404). When present, ``currency_code``/``currency_codes`` are
+    ignored (the source's set wins).
     """
 
     name: str = Field(..., max_length=100)
@@ -78,6 +87,7 @@ class WorkspaceCreate(BaseModel):
     icon: IconKey | None = None
     color: ColorKey | None = None
     switch_to: bool = True
+    copy_from_workspace_id: int | None = None
 
     @field_validator('name')
     @classmethod
