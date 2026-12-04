@@ -439,6 +439,12 @@ export const bookmarksApi = {
   /** Atomic neighbor swap; returns the moved bookmark - callers invalidate the list. */
   move: (id: number, direction: 'up' | 'down'): Promise<Bookmark> =>
     api.post<Bookmark>(`/bookmarks/${id}/move`, { direction }).then(res => res.data),
+  /** Atomically replaces the list order with the given full id list (the
+      manage page's Undo restore). The ids must be exactly the user's own
+      full bookmark set in the current workspace - anything else is a 400
+      order_mismatch; an empty list is a 422. Callers invalidate the list. */
+  setOrder: (ids: number[]): Promise<void> =>
+    api.put('/bookmarks/order', { ids }).then(() => undefined),
   delete: (id: number): Promise<void> =>
     api.delete(`/bookmarks/${id}`).then(() => undefined),
 };
