@@ -275,6 +275,13 @@ invalidates every refresh token issued before the change. 2FA secrets are
 Fernet-encrypted with a dedicated `TWO_FACTOR_ENCRYPTION_KEY` (empty → legacy
 `SECRET_KEY`-derived key), and TOTP codes are single-use (timestep replay guard).
 
+One read runs entirely outside these layers: the public currency catalog
+(`GET /api/currencies/public-catalog`) serves the global ISO 4217 rows without
+authentication - code, name, symbol and decimals only, never custom currencies -
+so the signed-out registration picker has its options. It is rate-limited per IP
+(`RATE_LIMIT_PUBLIC_CATALOG(_PERIOD)`) and served with
+`Cache-Control: public, max-age=86400`.
+
 ## Frontend Architecture
 
 ### Directory Structure
@@ -285,12 +292,16 @@ frontend/src/
 ├── components/
 │   ├── layout/             # MainLayout, Sidebar (Home/Activity/Accounts/Budgets + Workspace/Settings footer), BottomNav + AccountMenuSheet (mobile), UserMenu, LanguageModal
 │   ├── common/             # Modal, Select, ConfirmDialog, formStyles, Pagination…
+│   ├── auth/               # AuthLayout (the public auth pages' shell + signed-out
+│   │                       #   language picker), FormError (inline form-level error
+│   │                       #   block), PasswordField (Show/Hide reveal input)
 │   ├── accounts/           # Account/SetBalance modals
 │   ├── bookmarks/          # bookmarkMeta (bookmark icon + color registry),
 │   │                       #   SaveViewMenu (the save/update-view menu rows),
 │   │                       #   SavedViewChips (the phone saved-view chip row)
-│   ├── currencies/         # CurrencyPicker (local-name currency listbox), CurrencySetField
-│   │                       #   (pre-auth ordered set picker), CurrenciesSettingsSection
+│   ├── currencies/         # CurrencyPicker (local-name currency listbox), MainCurrencyField
+│   │                       #   (the main-currency radio+chips field over the public
+│   │                       #   or global catalog), CurrenciesSettingsSection
 │   ├── budgets/            # PeriodPicker (period listbox), PeriodCard (periods page),
 │   │                       #   BudgetCard (list-page card) + BudgetOutsideLines (the
 │   │                       #   under-ledger uncategorized/income lines),
@@ -377,7 +388,8 @@ frontend/src/
 │                           #   create page for transactions and transfers),
 │                           #   Bookmarks,
 │                           #   Members, Settings, plus auth/legal pages (Login, Register,
-│                           #   VerifyEmail, ConfirmEmailChange, ReConsent,
+│                           #   ForgotPassword, ResetPassword, VerifyEmail,
+│                           #   ConfirmEmailChange, ReConsent,
 │                           #   PrivacyPolicy, Terms, NotFound)
 ├── utils/                  # format, errors, pageSize, params, transactionItems,
 │                           #   attachments, imageResize (photo downscale before
