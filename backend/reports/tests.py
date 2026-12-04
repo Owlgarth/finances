@@ -1323,3 +1323,391 @@ class TestCashFlow(ReportsTestCase):
     def test_cash_flow_without_auth_fails(self):
         self.get('/api/reports/cash-flow')
         self.assertStatus(401)
+
+
+class TestPeriodPace(ReportsTestCase):
+    """The period-pace report: cumulative budget actuals per day, with an
+    optional previous / year-earlier comparison series.
+
+    Fixed 2026 dates like the summary/history suites: the endpoint takes
+    explicit budget/period ids and July 2026 is permanently past, so
+    min(today, end) is always the period end and every fixed-date series is
+    complete - except the truncation test, which derives its period from
+    the real timezone.now().
+    """
+
+    def test_pace_cumulative_accumulates_per_day_and_matches_summary(self):
+        usd = CurrencyCatalogService.get_enabled(self.workspace.id, 'USD')
+        CategoryBudget.objects.create(
+            period=self.period,
+            workspace_id=self.workspace.id,
+            category=self.groceries,
+            currency=self.pln,
+            amount=Decimal('1000.00'),
+            created_by=self.user,
+        )
+        CategoryBudget.objects.create(
+            period=self.period,
+            workspace_id=self.workspace.id,
+            category=self.transport,
+            currency=self.pln,
+            amount=Decimal('300.00'),
+            created_by=self.user,
+        )
+        CategoryBudget.objects.create(
+            period=self.period,
+            workspace_id=self.workspace.id,
+            category=self.groceries,
+            currency=usd,
+            amount=Decimal('100.00'),
+            created_by=self.user,
+        )
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 7, 5),
+            amount=Decimal('300.00'),
+            type='expense',
+        )
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.transport,
+            date=date(2026, 7, 12),
+            amount=Decimal('250.00'),
+            type='expense',
+        )
+        _covered_transaction(
+            account=self.dollars,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 7, 8),
+            amount=Decimal('40.00'),
+            type='expense',
+        )
+        # A legacy under-summed row counts by item sum, not amount (D8).
+        legacy = TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 7, 20),
+            amount=Decimal('400.00'),
+            type='expense',
+        )
+        TransactionItemFactory(transaction=legacy, position=0, name='Apples', line_total=Decimal('150.00'))
+        TransactionItemFactory(transaction=legacy, position=1, name='Bus ticket', line_total=Decimal('100.00'))
+        # Everything below must leave the series flat where it lands.
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 6),
+            amount=Decimal('99.00'),
+            type='income',
+        )
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 9),
+            amount=Decimal('-25.00'),
+            type='adjustment',
+        )
+        other_category = CategoryFactory(
+            budget=BudgetFactory(workspace=self.workspace), workspace=self.workspace, name='Other'
+        )
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=other_category,
+            date=date(2026, 7, 15),
+            amount=Decimal('70.00'),
+            type='expense',
+        )
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            date=date(2026, 7, 25),
+            amount=Decimal('30.00'),
+            type='expense',
+        )
+
+        summary = self.get(
+            f'/api/reports/budget-summary?budget_id={self.budget.id}&period_id={self.period.id}',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        data = self.get(
+            f'/api/reports/period-pace?budget_id={self.budget.id}&period_id={self.period.id}',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+
+        self.assertEqual(data['budget']['id'], self.budget.id)
+        self.assertEqual(data['period']['id'], self.period.id)
+        self.assertEqual(data['compare'], 'previous')  # D36 default
+        self.assertIsNone(data['comparison_period'])  # no June period in this test
+        self.assertEqual(sorted(data['currencies']), ['PLN', 'USD'])
+
+        pln = data['currencies']['PLN']
+        self.assertEqual(pln['planned'], '1300.00')
+        self.assertEqual(pln['days'], 31)
+        self.assertEqual(len(pln['cumulative']), 31)
+        self.assertIsNone(pln['compare_cumulative'])
+        self.assertEqual(pln['cumulative'][4], '300.00')  # Jul 5
+        self.assertEqual(pln['cumulative'][5], '300.00')  # Jul 6 income ignored
+        self.assertEqual(pln['cumulative'][8], '300.00')  # Jul 9 adjustment ignored
+        self.assertEqual(pln['cumulative'][11], '550.00')  # Jul 12
+        self.assertEqual(pln['cumulative'][14], '550.00')  # Jul 15 other-budget category ignored
+        self.assertEqual(pln['cumulative'][19], '800.00')  # Jul 20 item sums, not the 400 amount
+        self.assertEqual(pln['cumulative'][24], '800.00')  # Jul 25 uncategorized ignored
+        # Done criterion: the last cumulative value equals the summary's
+        # actual total for the same period and currency.
+        self.assertEqual(pln['cumulative'][-1], summary['totals']['PLN']['actual'])
+
+        usd_pace = data['currencies']['USD']
+        self.assertEqual(usd_pace['planned'], '100.00')
+        self.assertEqual(usd_pace['cumulative'][6], '0.00')
+        self.assertEqual(usd_pace['cumulative'][7], '40.00')  # Jul 8
+        self.assertEqual(usd_pace['cumulative'][-1], summary['totals']['USD']['actual'])
+
+    def test_pace_missing_previous_period_returns_null(self):
+        # May exists (with plan and actuals), June does not: the previous
+        # lookup - the period ending June 30 - must miss, not fall back to
+        # May. A fallback bug would surface as a non-null series here.
+        may = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 5, 15))
+        CategoryBudget.objects.create(
+            period=may,
+            workspace_id=self.workspace.id,
+            category=self.groceries,
+            currency=self.pln,
+            amount=Decimal('500.00'),
+            created_by=self.user,
+        )
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 5, 20),
+            amount=Decimal('120.00'),
+            type='expense',
+        )
+        CategoryBudget.objects.create(
+            period=self.period,
+            workspace_id=self.workspace.id,
+            category=self.groceries,
+            currency=self.pln,
+            amount=Decimal('1000.00'),
+            created_by=self.user,
+        )
+
+        data = self.get(
+            f'/api/reports/period-pace?budget_id={self.budget.id}&period_id={self.period.id}',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['compare'], 'previous')
+        self.assertIsNone(data['comparison_period'])
+        for pace in data['currencies'].values():
+            self.assertIsNone(pace['compare_cumulative'])
+
+    def test_pace_previous_period_series_by_day_index(self):
+        june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 6, 5),
+            amount=Decimal('200.00'),
+            type='expense',
+        )
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 6, 25),
+            amount=Decimal('50.00'),
+            type='expense',
+        )
+        _covered_transaction(
+            account=self.dollars,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 7, 8),
+            amount=Decimal('40.00'),
+            type='expense',
+        )
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 7, 5),
+            amount=Decimal('300.00'),
+            type='expense',
+        )
+
+        data = self.get(
+            f'/api/reports/period-pace?budget_id={self.budget.id}&period_id={self.period.id}',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+
+        self.assertEqual(data['comparison_period']['id'], june.id)
+        self.assertEqual(data['comparison_period']['name'], 'June 2026')
+        self.assertEqual(data['comparison_period']['start_date'], '2026-06-01')
+        self.assertEqual(data['comparison_period']['end_date'], '2026-06-30')
+
+        pln = data['currencies']['PLN']
+        self.assertEqual(len(pln['compare_cumulative']), 30)  # June's own length
+        self.assertEqual(pln['compare_cumulative'][4], '200.00')  # Jun 5
+        self.assertEqual(pln['compare_cumulative'][24], '250.00')  # Jun 25
+        self.assertEqual(pln['compare_cumulative'][-1], '250.00')
+        self.assertEqual(pln['cumulative'][4], '300.00')  # the current series is untouched
+
+        # June has no USD records: the comparison series zero-fills per day
+        # so the gap stays visible.
+        usd_pace = data['currencies']['USD']
+        self.assertEqual(usd_pace['compare_cumulative'], ['0.00'] * 30)
+        self.assertEqual(usd_pace['cumulative'][7], '40.00')
+
+    def test_pace_last_year_compares_same_dates_year_earlier(self):
+        last_july = PeriodService.get_or_create_for_date(self.user, self.budget, date(2025, 7, 15))
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2025, 7, 10),
+            amount=Decimal('220.00'),
+            type='expense',
+        )
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 7, 5),
+            amount=Decimal('300.00'),
+            type='expense',
+        )
+
+        data = self.get(
+            f'/api/reports/period-pace?budget_id={self.budget.id}&period_id={self.period.id}&compare=last_year',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+
+        self.assertEqual(data['compare'], 'last_year')
+        self.assertEqual(data['comparison_period']['id'], last_july.id)
+        self.assertEqual(data['comparison_period']['start_date'], '2025-07-01')
+        self.assertEqual(data['comparison_period']['end_date'], '2025-07-31')
+
+        pln = data['currencies']['PLN']
+        self.assertEqual(len(pln['compare_cumulative']), 31)
+        self.assertEqual(pln['compare_cumulative'][9], '220.00')  # Jul 10 2025
+        self.assertEqual(pln['compare_cumulative'][-1], '220.00')
+
+    def test_pace_last_year_missing_returns_null(self):
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 7, 5),
+            amount=Decimal('300.00'),
+            type='expense',
+        )
+
+        data = self.get(
+            f'/api/reports/period-pace?budget_id={self.budget.id}&period_id={self.period.id}&compare=last_year',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertIsNone(data['comparison_period'])
+        self.assertIsNone(data['currencies']['PLN']['compare_cumulative'])
+
+    def test_pace_compare_none_skips_comparison(self):
+        PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=self.groceries,
+            date=date(2026, 7, 5),
+            amount=Decimal('300.00'),
+            type='expense',
+        )
+
+        data = self.get(
+            f'/api/reports/period-pace?budget_id={self.budget.id}&period_id={self.period.id}&compare=none',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['compare'], 'none')
+        self.assertIsNone(data['comparison_period'])
+        self.assertIsNone(data['currencies']['PLN']['compare_cumulative'])
+
+    def test_pace_current_period_truncates_at_today(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        pace_category = CategoryFactory(budget=budget, workspace=self.workspace, name='Pace')
+        today = timezone.now().date()
+        current = PeriodService.get_or_create_for_date(self.user, budget, today)
+        previous = PeriodService.get_or_create_for_date(self.user, budget, current.start_date - timedelta(days=1))
+        _covered_transaction(
+            account=self.checking,
+            workspace=self.workspace,
+            category=pace_category,
+            date=current.start_date,
+            amount=Decimal('60.00'),
+            type='expense',
+        )
+        if current.start_date < today:
+            _covered_transaction(
+                account=self.checking,
+                workspace=self.workspace,
+                category=pace_category,
+                date=today,
+                amount=Decimal('15.00'),
+                type='expense',
+            )
+
+        data = self.get(
+            f'/api/reports/period-pace?budget_id={budget.id}&period_id={current.id}',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+
+        pln = data['currencies']['PLN']
+        self.assertEqual(pln['days'], (current.end_date - current.start_date).days + 1)
+        # Series stops at today, not at the period end.
+        self.assertEqual(len(pln['cumulative']), (today - current.start_date).days + 1)
+        self.assertEqual(pln['cumulative'][-1], '75.00' if current.start_date < today else '60.00')
+        # The comparison series is the full previous period by day index.
+        self.assertEqual(data['comparison_period']['id'], previous.id)
+        self.assertEqual(len(pln['compare_cumulative']), (previous.end_date - previous.start_date).days + 1)
+
+    def test_pace_unknown_budget_or_period_404(self):
+        self.get(
+            f'/api/reports/period-pace?budget_id=999999&period_id={self.period.id}',
+            **self.auth_headers(),
+        )
+        self.assertStatus(404)
+        self.get(
+            f'/api/reports/period-pace?budget_id={self.budget.id}&period_id=999999',
+            **self.auth_headers(),
+        )
+        self.assertStatus(404)
+        # A period of another budget is indistinguishable from a missing one.
+        other_budget = BudgetFactory(workspace=self.workspace)
+        other_period = PeriodService.get_or_create_for_date(self.user, other_budget, date(2026, 7, 15))
+        self.get(
+            f'/api/reports/period-pace?budget_id={self.budget.id}&period_id={other_period.id}',
+            **self.auth_headers(),
+        )
+        self.assertStatus(404)
+
+    def test_pace_invalid_compare_422(self):
+        self.get(
+            f'/api/reports/period-pace?budget_id={self.budget.id}&period_id={self.period.id}&compare=next',
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+
+    def test_pace_without_auth_fails(self):
+        self.get('/api/reports/period-pace?budget_id=1&period_id=1')
+        self.assertStatus(401)

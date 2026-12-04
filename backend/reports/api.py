@@ -1,13 +1,23 @@
 """Django-Ninja API endpoints for reports app."""
 
+from typing import Literal
+
 from ninja import Query, Router
 
 from common.auth import WorkspaceJWTAuth
 from core.schemas import DetailOut
-from reports.schemas import BudgetHistoryResponse, BudgetSummaryResponse, CashFlowResponse, CurrentBalancesResponse
+from reports.schemas import (
+    BudgetHistoryResponse,
+    BudgetSummaryResponse,
+    CashFlowResponse,
+    CurrentBalancesResponse,
+    PeriodPaceResponse,
+)
 from reports.services import ReportService
 
 router = Router(tags=['Reports'])
+
+PaceCompare = Literal['previous', 'last_year', 'none']
 
 
 @router.get('/budget-summary', response={200: BudgetSummaryResponse, 404: DetailOut}, auth=WorkspaceJWTAuth())
@@ -36,3 +46,15 @@ def cash_flow(request, months: int = Query(6, ge=1, le=24)):
     """Monthly income/spending/net per currency for the last `months` calendar months, oldest first."""
     workspace_id = request.auth.current_workspace_id
     return ReportService.get_cash_flow(workspace_id, months)
+
+
+@router.get('/period-pace', response={200: PeriodPaceResponse, 404: DetailOut}, auth=WorkspaceJWTAuth())
+def period_pace(
+    request,
+    budget_id: int = Query(...),
+    period_id: int = Query(...),
+    compare: PaceCompare = Query('previous'),
+):
+    """Spending pace for a budget period: cumulative actuals per day, with an optional comparison series."""
+    workspace_id = request.auth.current_workspace_id
+    return ReportService.get_period_pace(workspace_id, budget_id, period_id, compare)

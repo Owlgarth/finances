@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -148,3 +149,38 @@ class CashFlowResponse(BaseModel):
     """Monthly income/spending/net per currency, oldest first."""
 
     months: list[CashFlowMonth]
+
+
+class PeriodPacePeriod(BaseModel):
+    """The pace report's period (or comparison period) descriptor."""
+
+    id: int
+    name: str
+    start_date: date
+    end_date: date
+
+
+class PeriodPaceCurrency(BaseModel):
+    """Pace figures for one currency of the period.
+
+    `cumulative` holds one running-actual value per day from the period
+    start through today or the period end (whichever is earlier);
+    `compare_cumulative` mirrors the comparison period by day index and is
+    null when there is no comparison. Values are never converted across
+    currencies (D34).
+    """
+
+    planned: Decimal
+    days: int
+    cumulative: list[Decimal]
+    compare_cumulative: list[Decimal] | None = None
+
+
+class PeriodPaceResponse(BaseModel):
+    """Cumulative spending pace for a budget period, per currency."""
+
+    budget: BudgetSummaryBudget
+    period: PeriodPacePeriod
+    compare: Literal['previous', 'last_year', 'none']
+    comparison_period: PeriodPacePeriod | None = None
+    currencies: dict[str, PeriodPaceCurrency]

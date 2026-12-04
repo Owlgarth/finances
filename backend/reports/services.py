@@ -1,7 +1,7 @@
 """Business logic for the reports app (rebuilt on the account/budgeting models)."""
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import DateField, F, Q, Sum, Value
@@ -12,8 +12,8 @@ from accounts.services import AccountService
 from budgeting.models import CategoryBudget
 from budgeting.services import BudgetService, PeriodService
 from planned_transactions.services import PlannedTransactionService
-from transactions.models import Transaction
-from transactions.services import TransactionService
+from transactions.models import Transaction, TransactionItem
+from transactions.services import EFFECTIVE_TOTAL, TransactionService
 
 
 class ReportService:
@@ -301,3 +301,165 @@ class ReportService:
             )
 
         return {'months': months_out}
+
+    @staticmethod
+    def _shift_year(day: date) -> date:
+        """`day` moved one calendar year earlier; Feb 29 clamps to Feb 28."""
+        try:
+            return day.replace(year=day.year - 1)
+        except ValueError:
+            return day.replace(year=day.year - 1, day=28)
+
+    @staticmethod
+    def _days_through(start: date, last: date) -> list[date]:
+        """Every day of [start, last] ascending; empty when last < start."""
+        if last < start:
+            return []
+        return [start + timedelta(days=n) for n in range((last - start).days + 1)]
+
+    @staticmethod
+    def _actuals_by_day(workspace_id: int, budget_id: int, date_from, date_to) -> dict[tuple[date, str], Decimal]:
+        """Budget actuals summed per (transaction date, own currency).
+
+        The pace report's cumulative fold input. Same actual semantics as
+        TransactionService.actuals_by_category (item-level effective
+        categories of `budget_id`, expenses only, account-less rows count)
+        and it shares the same EFFECTIVE_TOTAL module constant rather than
+        re-deriving it - only the grouping tail differs (day + currency
+        instead of category + currency). Totals are unquantized; callers
+        quantize.
+        """
+        rows = (
+            TransactionItem.objects.filter(
+                transaction__workspace_id=workspace_id,
+                transaction__type='expense',
+                transaction__date__gte=date_from,
+                transaction__date__lte=date_to,
+            )
+            .filter(
+                Q(category__budget_id=budget_id) | Q(category__isnull=True, transaction__category__budget_id=budget_id)
+            )
+            .annotate(day=F('transaction__date'), currency_code=F('transaction__currency__code'))
+            # Explicit order_by pins the GROUP BY and clears
+            # TransactionItem.Meta.ordering ('position', 'id'), which would
+            # otherwise split every item into its own group (aggregation
+            # discipline).
+            .order_by('day', 'currency_code')
+            .values('day', 'currency_code')
+            .annotate(total=Sum(EFFECTIVE_TOTAL))
+        )
+        return {(row['day'], row['currency_code']): row['total'] for row in rows}
+
+    @staticmethod
+    def _cumulative_series(
+        days: list[date], sums: dict[tuple[date, str], Decimal], currency_codes: list[str]
+    ) -> dict[str, list[Decimal]]:
+        """Running actual sums per currency, one quantized value per day.
+
+        A day with no records for a currency contributes zero, so gaps stay
+        visible as a flat stretch instead of a missing index.
+        """
+        running = {code: Decimal('0') for code in currency_codes}
+        series: dict[str, list[Decimal]] = {code: [] for code in currency_codes}
+        cents = Decimal('0.01')
+        for day in days:
+            for code in currency_codes:
+                running[code] += sums.get((day, code), Decimal('0'))
+                series[code].append(running[code].quantize(cents))
+        return series
+
+    @staticmethod
+    def get_period_pace(workspace_id: int, budget_id: int, period_id: int, compare: str = 'previous') -> dict:
+        """Spending pace for one budget period: cumulative actuals per day.
+
+        Per currency of the period (the planned CategoryBudget currencies
+        plus currencies with actuals in the elapsed window): `planned` is
+        the period's planned total, `days` the period's length, and
+        `cumulative` holds one running-actual value per day from the period
+        start through today or the period end, whichever is earlier (a
+        future period yields an empty series). The actuals carry the budget
+        summary's semantics (item-level effective categories of this
+        budget, adjustments and income excluded). `compare` picks the
+        comparison period: `previous` is the one ending the day before this
+        period starts, `last_year` the one spanning the same dates a year
+        earlier - both looked up by their dates (the BudgetInsights
+        compareDay precedent), never by list position; `none` skips the
+        comparison. A missing comparison period leaves `comparison_period`
+        and every `compare_cumulative` null; an existing one contributes
+        its own cumulative series indexed by day (itself truncated at
+        today), zero-filled for currencies it has no records for.
+        """
+        budget = BudgetService.get(budget_id, workspace_id)
+        period = PeriodService._get_period(workspace_id, budget_id, period_id)
+        today = timezone.now().date()
+
+        planned_rows = (
+            period.category_budgets
+            # Explicit order_by pins the GROUP BY (aggregation discipline).
+            .order_by('currency__code')
+            .values('currency__code')
+            .annotate(total=Sum('amount'))
+        )
+        planned = {row['currency__code']: row['total'] for row in planned_rows}
+
+        series_end = min(today, period.end_date)
+        elapsed_days = ReportService._days_through(period.start_date, series_end)
+        day_sums = (
+            ReportService._actuals_by_day(workspace_id, budget_id, period.start_date, series_end)
+            if elapsed_days
+            else {}
+        )
+        currency_codes = sorted(set(planned) | {code for _, code in day_sums})
+
+        comparison = None
+        if compare == 'previous':
+            comparison = budget.periods.filter(end_date=period.start_date - timedelta(days=1)).first()
+        elif compare == 'last_year':
+            comparison = budget.periods.filter(
+                start_date=ReportService._shift_year(period.start_date),
+                end_date=ReportService._shift_year(period.end_date),
+            ).first()
+
+        compare_series: dict[str, list[Decimal]] = {}
+        if comparison:
+            compare_end = min(today, comparison.end_date)
+            compare_days = ReportService._days_through(comparison.start_date, compare_end)
+            compare_sums = (
+                ReportService._actuals_by_day(workspace_id, budget_id, comparison.start_date, compare_end)
+                if compare_days
+                else {}
+            )
+            compare_series = ReportService._cumulative_series(compare_days, compare_sums, currency_codes)
+
+        current_series = ReportService._cumulative_series(elapsed_days, day_sums, currency_codes)
+        period_days = (period.end_date - period.start_date).days + 1
+
+        return {
+            'budget': {'id': budget.id, 'name': budget.name},
+            'period': {
+                'id': period.id,
+                'name': period.name,
+                'start_date': period.start_date,
+                'end_date': period.end_date,
+            },
+            'compare': compare,
+            'comparison_period': (
+                {
+                    'id': comparison.id,
+                    'name': comparison.name,
+                    'start_date': comparison.start_date,
+                    'end_date': comparison.end_date,
+                }
+                if comparison
+                else None
+            ),
+            'currencies': {
+                code: {
+                    'planned': planned.get(code, Decimal('0')).quantize(Decimal('0.01')),
+                    'days': period_days,
+                    'cumulative': current_series[code],
+                    'compare_cumulative': compare_series[code] if comparison else None,
+                }
+                for code in currency_codes
+            },
+        }
