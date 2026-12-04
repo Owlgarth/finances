@@ -67,7 +67,10 @@ function withRange(params: Record<string, string>, preset: SavedRangePreset): Re
  */
 export default function BookmarkFormModal({
   budgetContext,
-  pageContext,
+  // Default null: edit-mode callers (Bookmarks/Account/BudgetDetail pages)
+  // omit this prop, and omission must read the same as an explicit null -
+  // otherwise `pageContext !== null` below flips a plain edit into update.
+  pageContext = null,
   accountContext,
   bookmark,
   onClose,
