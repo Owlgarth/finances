@@ -112,17 +112,18 @@ Workspace (top-level container)
 | **Stored receipts** | A receipt photo is stored first, as a `ReceiptCapture` row, and read in the background: `queued` (a read is due), `reading`, `ready` (the parse result is present), `waiting` (the parser is unconfigured or unreachable - never `failed` for that), `failed` (the parser rejected the file, or the stored bytes are gone) and `saved` (it became a transaction; the file is that transaction's attachment and the receipt no longer owns a key). Files are never removed automatically. |
 
 **Bookmarks** are personal, per-workspace quick links: each row belongs to one
-user (members see only their own; any role can create them). Three kinds: a
+user (members see only their own; any role can create them). Five kinds: a
 budget bookmark opens that budget with a chosen currency preselected (no period
-is captured - it opens on the current period); transactions and planned
-bookmarks store the page's URL filter params verbatim, and empty params is a
-plain page link. Active bookmarks render in the desktop sidebar and the mobile
-account menu sheet, capped by the user's `bookmark_visible_limit` preference (3, 5, 8,
-or all; default 5); the manage page at `/bookmarks` reorders them and toggles
-visibility, archive, edit, and delete (archived rows hide everywhere except the
-manage page's Archived section; deleting a budget deletes its bookmarks). The
+is captured - it opens on the current period); an account bookmark opens that
+account's page; transactions, planned and transfers bookmarks store the page's
+URL filter params verbatim, and empty params is a plain page link. Pinned is
+the one visibility setting (D73): pinned bookmarks render in the desktop sidebar
+and the mobile account menu sheet; the others stay on the manage page at
+`/bookmarks`, which reorders them (a full-list order request), pins or unpins,
+edits the target in place, and deletes with an Undo notice instead of an
+irreversibility warning (deleting a budget deletes its bookmarks). The
 budget page's header bookmark button offers create for the viewed currency, or
-edits the matching non-archived row when one already exists. They
+edits the matching row when one already exists. They
 ride the GDPR export/import with filter params translated between IDs and
 names (accounts and budgets by name, categories as `budgetName::categoryName`
 qualified pairs).

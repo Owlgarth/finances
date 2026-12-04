@@ -757,14 +757,18 @@ class UserService:
 
         # v3 additive section (no export_version bump): personal bookmarks,
         # exported name-referenced like every other section. params is the
-        # one place raw ids appear in a bookmark (the transactions/planned
-        # pages write CSVs of account/budget/category ids into the URL query
-        # string), so the id-bearing keys translate to names here and back to
-        # ids on import: 'account' -> account names CSV, 'budget' -> budget
-        # names CSV, 'category' -> '<Budget>::<Category>' qualified CSV (the
-        # importer's category_map is keyed by exactly that pair). Personal
-        # rows only: the section carries the exporting member's own
-        # bookmarks, never other members'.
+        # one place raw ids appear in a bookmark (the transactions/planned/
+        # transfers pages write CSVs of account/budget/category ids into the
+        # URL query string), so the id-bearing keys translate to names here
+        # and back to ids on import: 'account' -> account names CSV,
+        # 'budget' -> budget names CSV, 'category' -> '<Budget>::<Category>'
+        # qualified CSV (the importer's category_map is keyed by exactly
+        # that pair). Account bookmarks export the account FK by
+        # account_name, mirroring budget_name. Personal rows only: the
+        # section carries the exporting member's own bookmarks, never other
+        # members'. is_pinned is the one visibility flag (D73); the dropped
+        # is_active/is_archived keys are re-derived on import from
+        # pre-phase-26 files (the import-side mapping).
         account_name_by_id = dict(Account.objects.for_workspace(ws.id).values_list('id', 'name'))
         budget_name_by_id = dict(Budget.objects.for_workspace(ws.id).values_list('id', 'name'))
         category_qualified_by_id = {
@@ -780,17 +784,17 @@ class UserService:
                 'color': b.color,
                 'kind': b.kind,
                 'budget_name': b.budget.name if b.budget else None,
+                'account_name': b.account.name if b.account else None,
                 'currency_code': b.currency_code,
                 'params_names': UserService._export_bookmark_params(
                     b.params, account_name_by_id, budget_name_by_id, category_qualified_by_id
                 ),
                 'position': b.position,
-                'is_active': b.is_active,
-                'is_archived': b.is_archived,
+                'is_pinned': b.is_pinned,
             }
             for b in Bookmark.objects.for_workspace(ws.id)
             .filter(user=membership.user)
-            .select_related('budget')
+            .select_related('account', 'budget')
             .order_by('position', 'id')
         ]
 
@@ -1613,13 +1617,18 @@ class UserService:
             # bookmark is a convenience view, not financial data, and a
             # partly-resolved filter is strictly more useful than no
             # bookmark. A budget-kind bookmark whose budget_name does not
-            # resolve skips whole (its target IS the bookmark). Rows restore
-            # via objects.create - never the bookmark service's create flow
-            # (skill rule: side-effecting service flows stay out of the import path) -
+            # resolve skips whole (its target IS the bookmark), and an
+            # account-kind bookmark whose account_name does not resolve skips
+            # whole for the same reason. Rows restore via objects.create -
+            # never the bookmark service's create flow (skill rule:
+            # side-effecting service flows stay out of the import path) -
             # with positions pinned to file order: the enumerate index
             # renumbers 0..n-1, and since the export orders by (position,
             # id), relative order round-trips exactly without calling the
-            # service's next-position helper.
+            # service's next-position helper. Pinned (D73): current files
+            # carry is_pinned; pre-phase-26 files carry is_active/is_archived
+            # and map as the data migration does (pinned = active and not
+            # archived).
             bookmark_names: set[str] = set()
             for position, bm_data in enumerate(ws_data.get('bookmarks', [])):
                 # Malformed guard BEFORE any resolver that writes: a missing
@@ -1637,6 +1646,7 @@ class UserService:
                     skipped['errors'].append(_('%(name)s: bookmark has invalid kind') % {'name': original_name})
                     continue
                 budget = None
+                account = None
                 currency_code = None
                 if kind == BookmarkKind.BUDGET:
                     budget = budget_map.get(bm_data.get('budget_name'))
@@ -1653,11 +1663,22 @@ class UserService:
                             _('%(name)s: budget bookmark missing currency_code') % {'name': original_name}
                         )
                         continue
-                # Filter kinds: budget/currency forced to None even when a
-                # hand-edited file carries them - the coherence constraint
-                # would IntegrityError; silent coercion, materialize_all
-                # precedent (a single unrepresentable bit does not lose the
-                # row).
+                elif kind == BookmarkKind.ACCOUNT:
+                    # Same graceful-skip rule as budget_name: the account
+                    # IS the bookmark, so an unresolvable name skips the row
+                    # whole. The unknown-account msgid is shared with the
+                    # params id-resolution error below.
+                    account = account_map.get(bm_data.get('account_name'))
+                    if account is None:
+                        skipped['errors'].append(
+                            _('%(name)s: bookmark references unknown account') % {'name': original_name}
+                        )
+                        continue
+                # List kinds: budget/account/currency forced to None even
+                # when a hand-edited file carries them - the coherence
+                # constraints would IntegrityError; silent coercion,
+                # materialize_all precedent (a single unrepresentable bit
+                # does not lose the row).
                 raw_params = bm_data.get('params_names', {})
                 if raw_params is None:
                     raw_params = {}
@@ -1702,6 +1723,13 @@ class UserService:
                 if name.lower() in bookmark_names:
                     skipped['errors'].append(_('%(name)s: bookmark duplicate name') % {'name': original_name})
                     continue
+                # Pinned mapping (D73): current files carry is_pinned
+                # directly; pre-phase-26 files carry is_active/is_archived
+                # and map exactly as the data migration does (pinned =
+                # active and not archived).
+                is_pinned = bm_data.get('is_pinned')
+                if is_pinned is None:
+                    is_pinned = bm_data.get('is_active', True) and not bm_data.get('is_archived', False)
                 Bookmark.objects.create(
                     workspace=workspace,
                     user=user,
@@ -1710,9 +1738,9 @@ class UserService:
                     icon=bm_data.get('icon'),
                     color=bm_data.get('color'),
                     position=position,
-                    is_active=bm_data.get('is_active', True),
-                    is_archived=bm_data.get('is_archived', False),
+                    is_pinned=is_pinned,
                     budget=budget,
+                    account=account,
                     currency_code=currency_code,
                     params=params,
                     created_by=user,

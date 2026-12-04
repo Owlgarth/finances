@@ -494,7 +494,7 @@ class BookmarkExportTests(AuthMixin, TestCase):
             kind='transactions',
             name='Card spends',
             position=1,
-            is_active=False,
+            is_pinned=False,
             params={'account': str(account.id), 'category': str(food.id), 'type': 'expense'},
         )
         BookmarkFactory(
@@ -507,7 +507,21 @@ class BookmarkExportTests(AuthMixin, TestCase):
             kind='planned',
             name='All planned',
             position=2,
-            is_archived=True,
+            is_pinned=False,
+        )
+        # The account kind exports its FK by account_name, mirroring
+        # budget_name (D76).
+        BookmarkFactory(
+            user=self.user,
+            budget=None,
+            currency_code=None,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            kind='account',
+            account=account,
+            name='Cash page',
+            position=3,
         )
         # Personal rows only: another member's bookmark in the same workspace
         # must stay out of this user's export.
@@ -532,21 +546,28 @@ class BookmarkExportTests(AuthMixin, TestCase):
         # Additive preferences key rides the existing preferences dict.
         self.assertEqual(data['preferences']['bookmark_visible_limit'], 8)
         bookmarks = data['workspaces'][0]['bookmarks']
-        self.assertEqual([b['name'] for b in bookmarks], ['Household PLN', 'Card spends', 'All planned'])
-        budget_bm, tx_bm, planned_bm = bookmarks
+        self.assertEqual([b['name'] for b in bookmarks], ['Household PLN', 'Card spends', 'All planned', 'Cash page'])
+        budget_bm, tx_bm, planned_bm, account_bm = bookmarks
         self.assertEqual(budget_bm['kind'], 'budget')
         self.assertEqual(budget_bm['budget_name'], 'Household')
         self.assertEqual(budget_bm['currency_code'], 'PLN')
         self.assertEqual(budget_bm['params_names'], {})
-        self.assertTrue(budget_bm['is_active'])  # default survived
+        self.assertTrue(budget_bm['is_pinned'])  # default survived
         self.assertEqual(tx_bm['kind'], 'transactions')
         self.assertIsNone(tx_bm['budget_name'])
         self.assertIsNone(tx_bm['currency_code'])
         # Id CSVs translated to names; the non-id key rides verbatim.
         self.assertEqual(tx_bm['params_names'], {'account': 'Cash', 'category': 'Household::Food', 'type': 'expense'})
-        self.assertFalse(tx_bm['is_active'])
-        self.assertTrue(planned_bm['is_archived'])
-        self.assertEqual([b['position'] for b in bookmarks], [0, 1, 2])
+        self.assertFalse(tx_bm['is_pinned'])
+        self.assertFalse(planned_bm['is_pinned'])
+        self.assertEqual(account_bm['kind'], 'account')
+        self.assertEqual(account_bm['account_name'], 'Cash')
+        self.assertIsNone(account_bm['budget_name'])
+        self.assertEqual(account_bm['params_names'], {})
+        self.assertEqual([b['position'] for b in bookmarks], [0, 1, 2, 3])
+        # D73 dropped the flags: pre-phase-26 keys no longer export.
+        self.assertNotIn('is_active', budget_bm)
+        self.assertNotIn('is_archived', budget_bm)
 
 
 class FavoriteExportTests(AuthMixin, TestCase):

@@ -1,11 +1,14 @@
-"""Service-level tests for the bookmarks app (API tests land with task 3)."""
+"""Service- and API-level tests for the bookmarks app."""
 
 from django.db import IntegrityError
 from django.db import transaction as db_transaction
 from django.test import TestCase
 from pydantic import ValidationError as PydanticValidationError
 
+from accounts.factories import AccountFactory
 from bookmarks.exceptions import (
+    BookmarkAccountNotFoundError,
+    BookmarkAccountTargetRequiredError,
     BookmarkBudgetNotFoundError,
     BookmarkBudgetTargetRequiredError,
     BookmarkCurrencyNotEnabledError,
@@ -13,10 +16,18 @@ from bookmarks.exceptions import (
     BookmarkFilterTargetNotAllowedError,
     BookmarkInvalidTargetError,
     BookmarkNotFoundError,
+    BookmarkOrderMismatchError,
 )
 from bookmarks.factories import BookmarkFactory
 from bookmarks.models import Bookmark
-from bookmarks.schemas import BookmarkCreate, BookmarkMove, BookmarkOut, BookmarkUpdate, BookmarkVisibility
+from bookmarks.schemas import (
+    BookmarkCreate,
+    BookmarkMove,
+    BookmarkOrderIn,
+    BookmarkOut,
+    BookmarkUpdate,
+    BookmarkVisibility,
+)
 from bookmarks.services import BookmarkService
 from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
 from common.exceptions import ValidationError
@@ -27,13 +38,14 @@ from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
 
 
 class BookmarkTestCase(AuthMixin, APIClientMixin, TestCase):
-    """Base: workspace with PLN and USD enabled plus one budget."""
+    """Base: workspace with PLN and USD enabled plus one budget and one account."""
 
     def setUp(self):
         super().setUp()
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'USD')
         self.budget = BudgetFactory(workspace=self.workspace, name='Main budget')
+        self.account = AccountFactory(workspace=self.workspace, name='Main')
 
     def _create_data(self, **overrides) -> BookmarkCreate:
         payload = {
@@ -55,10 +67,9 @@ class TestCreateBookmark(BookmarkTestCase):
         self.assertEqual(bookmark.currency_code, 'PLN')
         self.assertEqual(bookmark.params, {})
         self.assertEqual(bookmark.position, 0)
-        self.assertTrue(bookmark.is_active)
-        self.assertFalse(bookmark.is_archived)
+        self.assertTrue(bookmark.is_pinned)
 
-    def test_create_filter_bookmark_stores_params_verbatim(self):
+    def test_create_list_bookmark_stores_params_verbatim(self):
         data = self._create_data(
             kind='transactions', budget_id=None, currency_code=None, params={'account': '5', 'budget': '1,2'}
         )
@@ -68,10 +79,28 @@ class TestCreateBookmark(BookmarkTestCase):
         self.assertIsNone(bookmark.currency_code)
         self.assertEqual(bookmark.params, {'account': '5', 'budget': '1,2'})
 
-    def test_create_filter_bookmark_with_empty_params(self):
+    def test_create_transfers_bookmark_stores_params_verbatim(self):
+        # The transfers kind is a list kind: params, no target FK (D76).
+        data = self._create_data(kind='transfers', budget_id=None, currency_code=None, params={'account': '7'})
+        bookmark = BookmarkService.create(self.user, self.workspace.id, data)
+        self.assertEqual(bookmark.kind, 'transfers')
+        self.assertIsNone(bookmark.budget_id)
+        self.assertEqual(bookmark.params, {'account': '7'})
+
+    def test_create_list_bookmark_with_empty_params(self):
         # Empty params is a valid bookmark: a plain link to the page.
         data = self._create_data(kind='planned', budget_id=None, currency_code=None)
         bookmark = BookmarkService.create(self.user, self.workspace.id, data)
+        self.assertEqual(bookmark.params, {})
+
+    def test_create_account_bookmark(self):
+        # The account kind carries the account FK and no params (D76).
+        data = self._create_data(kind='account', budget_id=None, currency_code=None, account_id=self.account.id)
+        bookmark = BookmarkService.create(self.user, self.workspace.id, data)
+        self.assertEqual(bookmark.kind, 'account')
+        self.assertEqual(bookmark.account_id, self.account.id)
+        self.assertIsNone(bookmark.budget_id)
+        self.assertIsNone(bookmark.currency_code)
         self.assertEqual(bookmark.params, {})
 
     def test_create_appends_at_next_position(self):
@@ -93,20 +122,70 @@ class TestCreateBookmark(BookmarkTestCase):
         with self.assertRaises(BookmarkInvalidTargetError):
             BookmarkService.create(self.user, self.workspace.id, self._create_data(params={'account': '5'}))
 
-    def test_create_filter_kind_with_budget_rejected(self):
+    def test_create_account_kind_without_account_rejected(self):
+        with self.assertRaises(BookmarkAccountTargetRequiredError):
+            BookmarkService.create(
+                self.user, self.workspace.id, self._create_data(kind='account', budget_id=None, currency_code=None)
+            )
+
+    def test_create_account_kind_with_params_rejected(self):
+        with self.assertRaises(BookmarkInvalidTargetError):
+            BookmarkService.create(
+                self.user,
+                self.workspace.id,
+                self._create_data(kind='account', budget_id=None, currency_code=None, params={'account': '5'}),
+            )
+
+    def test_create_list_kind_with_budget_rejected(self):
         with self.assertRaises(BookmarkFilterTargetNotAllowedError):
             BookmarkService.create(
                 self.user, self.workspace.id, self._create_data(kind='transactions', currency_code=None)
             )
 
-    def test_create_filter_kind_with_currency_rejected(self):
+    def test_create_list_kind_with_currency_rejected(self):
         with self.assertRaises(BookmarkFilterTargetNotAllowedError):
             BookmarkService.create(self.user, self.workspace.id, self._create_data(kind='planned', budget_id=None))
+
+    def test_create_list_kind_with_account_rejected(self):
+        with self.assertRaises(BookmarkFilterTargetNotAllowedError):
+            BookmarkService.create(
+                self.user,
+                self.workspace.id,
+                self._create_data(kind='transfers', budget_id=None, currency_code=None, account_id=self.account.id),
+            )
+
+    def test_create_account_kind_with_currency_rejected(self):
+        # The create validations: only budget bookmarks reference a currency.
+        with self.assertRaises(BookmarkFilterTargetNotAllowedError):
+            BookmarkService.create(
+                self.user,
+                self.workspace.id,
+                self._create_data(kind='account', budget_id=None, currency_code='PLN', account_id=self.account.id),
+            )
+
+    def test_create_account_kind_with_budget_rejected(self):
+        # Only budget bookmarks reference a budget - caught in the service,
+        # never the DB constraint (a 500 otherwise).
+        with self.assertRaises(BookmarkFilterTargetNotAllowedError):
+            BookmarkService.create(
+                self.user,
+                self.workspace.id,
+                self._create_data(kind='account', currency_code=None, account_id=self.account.id),
+            )
 
     def test_create_budget_from_other_workspace_rejected(self):
         other_budget = BudgetFactory(name='Elsewhere')
         with self.assertRaises(BookmarkBudgetNotFoundError):
             BookmarkService.create(self.user, self.workspace.id, self._create_data(budget_id=other_budget.id))
+
+    def test_create_account_from_other_workspace_rejected(self):
+        other_account = AccountFactory(name='Elsewhere')
+        with self.assertRaises(BookmarkAccountNotFoundError):
+            BookmarkService.create(
+                self.user,
+                self.workspace.id,
+                self._create_data(kind='account', budget_id=None, currency_code=None, account_id=other_account.id),
+            )
 
     def test_create_currency_not_enabled_rejected(self):
         with self.assertRaises(BookmarkCurrencyNotEnabledError):
@@ -128,6 +207,16 @@ class TestCreateBookmark(BookmarkTestCase):
             self.user, self.workspace.id, self._create_data(budget_id=inactive.id, name='Old plan')
         )
         self.assertEqual(bookmark.budget_id, inactive.id)
+
+    def test_create_allows_archived_account(self):
+        # Mirrors inactive budgets: an archived account stays bookmarkable.
+        archived = AccountFactory(workspace=self.workspace, name='Old card', is_archived=True)
+        bookmark = BookmarkService.create(
+            self.user,
+            self.workspace.id,
+            self._create_data(kind='account', budget_id=None, currency_code=None, account_id=archived.id),
+        )
+        self.assertEqual(bookmark.account_id, archived.id)
 
     def test_create_duplicate_name_case_insensitive_rejected(self):
         BookmarkService.create(self.user, self.workspace.id, self._create_data())
@@ -191,6 +280,8 @@ class TestCreateSchemaValidation(TestCase):
         self.assertEqual(BookmarkCreate(**self._payload(currency_code='PLN')).currency_code, 'PLN')
 
     def test_kind_allowlist(self):
+        for kind in ('budget', 'transactions', 'planned', 'transfers', 'account'):
+            self.assertEqual(BookmarkCreate(**self._payload(kind=kind)).kind, kind)
         with self.assertRaises(PydanticValidationError):
             BookmarkCreate(**self._payload(kind='dashboard'))
 
@@ -215,6 +306,13 @@ class TestCreateSchemaValidation(TestCase):
         with self.assertRaises(PydanticValidationError):
             BookmarkMove(direction='sideways')
 
+    def test_order_schema_rejects_empty_list(self):
+        # Mirrors EnabledCurrenciesOrderIn: the full-set contract has no
+        # empty payload.
+        with self.assertRaises(PydanticValidationError):
+            BookmarkOrderIn(ids=[])
+        self.assertEqual(BookmarkOrderIn(ids=[3, 1, 2]).ids, [3, 1, 2])
+
 
 class TestUpdateBookmark(BookmarkTestCase):
     def setUp(self):
@@ -230,20 +328,29 @@ class TestUpdateBookmark(BookmarkTestCase):
 
     def test_update_renames(self):
         bookmark = BookmarkService.update(
-            self.user, self.workspace.id, self.bookmark.id, self._update_data(name='Renamed')
+            self.user,
+            self.workspace.id,
+            self.bookmark.id,
+            self._update_data(name='Renamed', currency_code='PLN'),
         )
         self.assertEqual(bookmark.name, 'Renamed')
 
     def test_update_full_replace_clears_icon_and_color(self):
         # Full-replace semantics: an omitted icon/color stores the schema
-        # default (None), i.e. it CLEARS the field.
-        bookmark = BookmarkService.update(self.user, self.workspace.id, self.bookmark.id, self._update_data())
+        # default (None), i.e. it CLEARS the field. The budget bookmark
+        # re-sends its currency - a budget bookmark always carries one.
+        bookmark = BookmarkService.update(
+            self.user, self.workspace.id, self.bookmark.id, self._update_data(currency_code='PLN')
+        )
         self.assertIsNone(bookmark.icon)
         self.assertIsNone(bookmark.color)
 
     def test_update_replaces_icon_and_color(self):
         bookmark = BookmarkService.update(
-            self.user, self.workspace.id, self.bookmark.id, self._update_data(icon='piggy-bank', color='violet')
+            self.user,
+            self.workspace.id,
+            self.bookmark.id,
+            self._update_data(icon='piggy-bank', color='violet', currency_code='PLN'),
         )
         self.assertEqual(bookmark.icon, 'piggy-bank')
         self.assertEqual(bookmark.color, 'violet')
@@ -252,21 +359,115 @@ class TestUpdateBookmark(BookmarkTestCase):
         # CI-equal to itself: the duplicate check is skipped and the new
         # casing is stored.
         bookmark = BookmarkService.update(
-            self.user, self.workspace.id, self.bookmark.id, self._update_data(name='SAVINGS VIEW')
+            self.user,
+            self.workspace.id,
+            self.bookmark.id,
+            self._update_data(name='SAVINGS VIEW', currency_code='PLN'),
         )
         self.assertEqual(bookmark.name, 'SAVINGS VIEW')
 
     def test_update_duplicate_name_rejected(self):
         BookmarkService.create(self.user, self.workspace.id, self._create_data(name='Other view', currency_code='USD'))
         with self.assertRaises(BookmarkDuplicateNameError):
-            BookmarkService.update(self.user, self.workspace.id, self.bookmark.id, self._update_data(name='other view'))
+            BookmarkService.update(
+                self.user,
+                self.workspace.id,
+                self.bookmark.id,
+                self._update_data(name='other view', currency_code='PLN'),
+            )
 
-    def test_update_schema_has_no_target_fields(self):
-        self.assertEqual(set(BookmarkUpdate.model_fields), {'name', 'icon', 'color'})
+    def test_update_schema_fields(self):
+        self.assertEqual(set(BookmarkUpdate.model_fields), {'name', 'icon', 'color', 'currency_code', 'params'})
 
-    def test_update_ignores_target_keys_and_keeps_target_immutable(self):
-        # Pydantic's default extra='ignore' drops unknown keys: the target
-        # cannot be changed through update even by a hand-built payload.
+    def test_update_budget_bookmark_updates_currency(self):
+        bookmark = BookmarkService.update(
+            self.user,
+            self.workspace.id,
+            self.bookmark.id,
+            self._update_data(currency_code='USD'),
+        )
+        self.assertEqual(bookmark.currency_code, 'USD')
+        self.assertEqual(bookmark.budget_id, self.budget.id)
+
+    def test_update_budget_bookmark_without_currency_rejected(self):
+        # The create validation applies on update: a budget bookmark always
+        # carries a currency (full-replace omission is not a keep).
+        with self.assertRaises(BookmarkBudgetTargetRequiredError):
+            BookmarkService.update(self.user, self.workspace.id, self.bookmark.id, self._update_data())
+
+    def test_update_budget_bookmark_with_params_rejected(self):
+        with self.assertRaises(BookmarkInvalidTargetError):
+            BookmarkService.update(
+                self.user,
+                self.workspace.id,
+                self.bookmark.id,
+                self._update_data(currency_code='PLN', params={'account': '5'}),
+            )
+
+    def test_update_list_bookmark_updates_params(self):
+        data = self._create_data(name='List page', kind='transactions', budget_id=None, currency_code=None)
+        list_bookmark = BookmarkService.create(self.user, self.workspace.id, data)
+        bookmark = BookmarkService.update(
+            self.user,
+            self.workspace.id,
+            list_bookmark.id,
+            self._update_data(name='List page', params={'account': '9', 'type': 'expense'}),
+        )
+        self.assertEqual(bookmark.params, {'account': '9', 'type': 'expense'})
+        self.assertEqual(bookmark.kind, 'transactions')
+
+    def test_update_list_bookmark_params_omitted_clears_to_plain_link(self):
+        # Full-replace: an omitted params stores {} - a plain page link.
+        data = self._create_data(
+            name='List page', kind='planned', budget_id=None, currency_code=None, params={'account': '5'}
+        )
+        list_bookmark = BookmarkService.create(self.user, self.workspace.id, data)
+        bookmark = BookmarkService.update(
+            self.user, self.workspace.id, list_bookmark.id, self._update_data(name='List page')
+        )
+        self.assertEqual(bookmark.params, {})
+
+    def test_update_list_bookmark_with_currency_rejected(self):
+        data = self._create_data(name='List page', kind='transactions', budget_id=None, currency_code=None)
+        list_bookmark = BookmarkService.create(self.user, self.workspace.id, data)
+        with self.assertRaises(BookmarkFilterTargetNotAllowedError):
+            BookmarkService.update(
+                self.user,
+                self.workspace.id,
+                list_bookmark.id,
+                self._update_data(name='List page', currency_code='PLN'),
+            )
+
+    def test_update_account_bookmark_with_params_rejected(self):
+        data = self._create_data(
+            name='Account page', kind='account', budget_id=None, currency_code=None, account_id=self.account.id
+        )
+        account_bookmark = BookmarkService.create(self.user, self.workspace.id, data)
+        with self.assertRaises(BookmarkInvalidTargetError):
+            BookmarkService.update(
+                self.user,
+                self.workspace.id,
+                account_bookmark.id,
+                self._update_data(name='Account page', params={'account': '5'}),
+            )
+
+    def test_update_account_bookmark_with_currency_rejected(self):
+        data = self._create_data(
+            name='Account page', kind='account', budget_id=None, currency_code=None, account_id=self.account.id
+        )
+        account_bookmark = BookmarkService.create(self.user, self.workspace.id, data)
+        with self.assertRaises(BookmarkFilterTargetNotAllowedError):
+            BookmarkService.update(
+                self.user,
+                self.workspace.id,
+                account_bookmark.id,
+                self._update_data(name='Account page', currency_code='PLN'),
+            )
+
+    def test_update_kind_and_entity_stay_fixed(self):
+        # Pydantic's default extra='ignore' drops unknown keys: kind, the
+        # budget/account entities and position cannot change through update
+        # even by a hand-built payload.
         bookmark = BookmarkService.update(
             self.user,
             self.workspace.id,
@@ -274,18 +475,18 @@ class TestUpdateBookmark(BookmarkTestCase):
             BookmarkUpdate(
                 **{
                     'name': 'Savings view',
+                    'currency_code': 'USD',
                     'kind': 'transactions',
                     'budget_id': None,
-                    'currency_code': None,
-                    'params': {'account': '5'},
+                    'account_id': self.account.id,
                     'position': 99,
                 }
             ),
         )
         self.assertEqual(bookmark.kind, 'budget')
         self.assertEqual(bookmark.budget_id, self.budget.id)
-        self.assertEqual(bookmark.currency_code, 'PLN')
-        self.assertEqual(bookmark.params, {})
+        self.assertIsNone(bookmark.account_id)
+        self.assertEqual(bookmark.currency_code, 'USD')
         self.assertEqual(bookmark.position, 0)
 
     def test_update_other_users_bookmark_rejected(self):
@@ -305,37 +506,29 @@ class TestSetVisibility(BookmarkTestCase):
         super().setUp()
         self.bookmark = BookmarkService.create(self.user, self.workspace.id, self._create_data())
 
-    def test_set_active_only_leaves_archived_unchanged(self):
+    def test_unpin_and_repin(self):
         bookmark = BookmarkService.set_visibility(
-            self.user, self.workspace.id, self.bookmark.id, BookmarkVisibility(is_active=False)
+            self.user, self.workspace.id, self.bookmark.id, BookmarkVisibility(is_pinned=False)
         )
-        self.assertFalse(bookmark.is_active)
-        self.assertFalse(bookmark.is_archived)
+        self.assertFalse(bookmark.is_pinned)
+        bookmark = BookmarkService.set_visibility(
+            self.user, self.workspace.id, self.bookmark.id, BookmarkVisibility(is_pinned=True)
+        )
+        self.assertTrue(bookmark.is_pinned)
 
-    def test_set_archived_only_leaves_active_unchanged(self):
-        bookmark = BookmarkService.set_visibility(
-            self.user, self.workspace.id, self.bookmark.id, BookmarkVisibility(is_archived=True)
-        )
-        self.assertTrue(bookmark.is_archived)
-        self.assertTrue(bookmark.is_active)
-
-    def test_set_both_toggles(self):
-        bookmark = BookmarkService.set_visibility(
-            self.user, self.workspace.id, self.bookmark.id, BookmarkVisibility(is_active=False, is_archived=True)
-        )
-        self.assertFalse(bookmark.is_active)
-        self.assertTrue(bookmark.is_archived)
+    def test_visibility_schema_has_only_pinned(self):
+        # D73: pinned is the one visibility setting - is_archived is gone.
+        self.assertEqual(set(BookmarkVisibility.model_fields), {'is_pinned'})
 
     def test_neither_toggle_sent_is_noop(self):
         bookmark = BookmarkService.set_visibility(self.user, self.workspace.id, self.bookmark.id, BookmarkVisibility())
-        self.assertTrue(bookmark.is_active)
-        self.assertFalse(bookmark.is_archived)
+        self.assertTrue(bookmark.is_pinned)
 
     def test_other_user_rejected(self):
         other = UserFactory()
         with self.assertRaises(BookmarkNotFoundError):
             BookmarkService.set_visibility(
-                other, self.workspace.id, self.bookmark.id, BookmarkVisibility(is_archived=True)
+                other, self.workspace.id, self.bookmark.id, BookmarkVisibility(is_pinned=False)
             )
 
 
@@ -421,12 +614,13 @@ class TestMoveBookmark(BookmarkTestCase):
         BookmarkService.move(self.user, self.workspace.id, tie.id, 'up')
         self.assertEqual(self._ordered_ids()[:2], [tie.id, self.first.id])
 
-    def test_move_swaps_with_archived_neighbor(self):
-        # The ordering move operates in is the FULL own list - archived rows
+    def test_move_swaps_with_unpinned_neighbor(self):
+        # The ordering move operates in is the FULL own list - unpinned rows
         # participate, keeping their relative place while rows reorder around
-        # them (pinned design decision).
+        # them (pinned design decision; under D73 the rows that used to be
+        # archived are simply unpinned).
         BookmarkService.set_visibility(
-            self.user, self.workspace.id, self.middle.id, BookmarkVisibility(is_archived=True)
+            self.user, self.workspace.id, self.middle.id, BookmarkVisibility(is_pinned=False)
         )
         BookmarkService.move(self.user, self.workspace.id, self.last.id, 'up')
         self.assertEqual(self._ordered_ids(), [self.first.id, self.last.id, self.middle.id])
@@ -439,6 +633,81 @@ class TestMoveBookmark(BookmarkTestCase):
     def test_move_rejects_unknown_direction(self):
         with self.assertRaises(ValidationError):
             BookmarkService.move(self.user, self.workspace.id, self.middle.id, 'sideways')
+
+
+class TestSetOrder(BookmarkTestCase):
+    def setUp(self):
+        super().setUp()
+        self.first = self._row(name='First')
+        self.middle = self._row(name='Middle')
+        self.last = self._row(name='Last')
+
+    def _row(self, name: str) -> Bookmark:
+        return BookmarkFactory(
+            user=self.user,
+            workspace=self.workspace,
+            budget=self.budget,
+            currency_code='PLN',
+            name=name,
+        )
+
+    def _ordered_ids(self) -> list[int]:
+        return [bookmark.id for bookmark in BookmarkService.list(self.user, self.workspace.id)]
+
+    def test_set_order_rewrites_positions_from_explicit_list(self):
+        result = BookmarkService.set_order(self.user, self.workspace.id, [self.last.id, self.first.id, self.middle.id])
+        self.assertEqual([row.id for row in result], [self.last.id, self.first.id, self.middle.id])
+        self.assertEqual([row.position for row in result], [0, 1, 2])
+        # The stored order survives a fresh read.
+        self.assertEqual(self._ordered_ids(), [self.last.id, self.first.id, self.middle.id])
+
+    def test_set_order_same_order_keeps_rows(self):
+        ids = self._ordered_ids()
+        BookmarkService.set_order(self.user, self.workspace.id, ids)
+        self.assertEqual(self._ordered_ids(), ids)
+
+    def test_set_order_validate_all_first_unknown_id_rejected(self):
+        with self.assertRaises(BookmarkOrderMismatchError):
+            BookmarkService.set_order(self.user, self.workspace.id, [self.first.id, self.middle.id, 999999])
+        # A bad payload can never disturb the stored order.
+        self.assertEqual(self._ordered_ids(), [self.first.id, self.middle.id, self.last.id])
+
+    def test_set_order_missing_id_rejected(self):
+        with self.assertRaises(BookmarkOrderMismatchError):
+            BookmarkService.set_order(self.user, self.workspace.id, [self.first.id, self.middle.id])
+
+    def test_set_order_extra_id_rejected(self):
+        # A fourth id that is not part of the user's set (another member's
+        # row) makes the payload an over-long list - rejected structurally.
+        other = UserFactory()
+        WorkspaceMemberFactory(workspace=self.workspace, user=other, role='member')
+        stranger = BookmarkFactory(
+            user=other, workspace=self.workspace, budget=self.budget, currency_code='PLN', name='Not mine to order'
+        )
+        with self.assertRaises(BookmarkOrderMismatchError):
+            BookmarkService.set_order(
+                self.user, self.workspace.id, [self.first.id, self.middle.id, self.last.id, stranger.id]
+            )
+
+    def test_set_order_duplicate_id_rejected(self):
+        with self.assertRaises(BookmarkOrderMismatchError):
+            BookmarkService.set_order(self.user, self.workspace.id, [self.first.id, self.first.id, self.last.id])
+
+    def test_set_order_scopes_to_own_rows(self):
+        # The set is the user's own bookmarks: another member's rows are
+        # neither writable nor part of the expected set.
+        other = UserFactory()
+        WorkspaceMemberFactory(workspace=self.workspace, user=other, role='member')
+        theirs = BookmarkFactory(
+            user=other, workspace=self.workspace, budget=self.budget, currency_code='PLN', name='Theirs'
+        )
+        with self.assertRaises(BookmarkOrderMismatchError):
+            BookmarkService.set_order(
+                self.user, self.workspace.id, [self.first.id, self.middle.id, self.last.id, theirs.id]
+            )
+        BookmarkService.set_order(self.user, self.workspace.id, [self.last.id, self.first.id, self.middle.id])
+        theirs.refresh_from_db()
+        self.assertEqual(theirs.position, 0)
 
 
 class TestDeleteBookmark(BookmarkTestCase):
@@ -506,9 +775,9 @@ class TestListBookmarks(BookmarkTestCase):
         result = BookmarkService.list(self.user, self.workspace.id)
         self.assertEqual([bookmark.id for bookmark in result], [mine.id])
 
-    def test_list_includes_archived(self):
+    def test_list_includes_unpinned(self):
         bookmark = BookmarkService.create(self.user, self.workspace.id, self._create_data())
-        BookmarkService.set_visibility(self.user, self.workspace.id, bookmark.id, BookmarkVisibility(is_archived=True))
+        BookmarkService.set_visibility(self.user, self.workspace.id, bookmark.id, BookmarkVisibility(is_pinned=False))
         self.assertEqual(len(BookmarkService.list(self.user, self.workspace.id)), 1)
 
     def test_list_orders_by_position_then_id(self):
@@ -530,8 +799,14 @@ class TestBookmarkOut(BookmarkTestCase):
         self.assertEqual(out.currency_code, 'PLN')
         self.assertEqual(out.params, {})
         self.assertIsNone(out.icon)
+        self.assertTrue(out.is_pinned)
+        self.assertIsNone(out.account_id)
+        self.assertIsNone(out.account_name)
+        # D73: is_archived no longer exists on the wire.
+        self.assertFalse(hasattr(out, 'is_archived'))
+        self.assertFalse(hasattr(out, 'is_active'))
 
-    def test_out_serializes_filter_bookmark_without_target(self):
+    def test_out_serializes_list_bookmark_without_target(self):
         bookmark = BookmarkService.create(
             self.user,
             self.workspace.id,
@@ -543,9 +818,22 @@ class TestBookmarkOut(BookmarkTestCase):
         self.assertIsNone(out.currency_code)
         self.assertEqual(out.params, {'account': '5'})
 
+    def test_out_serializes_account_bookmark(self):
+        bookmark = BookmarkService.create(
+            self.user,
+            self.workspace.id,
+            self._create_data(kind='account', budget_id=None, currency_code=None, account_id=self.account.id),
+        )
+        out = BookmarkOut.model_validate(bookmark)
+        self.assertEqual(out.kind, 'account')
+        self.assertEqual(out.account_id, self.account.id)
+        self.assertEqual(out.account_name, 'Main')
+        self.assertIsNone(out.budget_name)
+        self.assertEqual(out.params, {})
+
 
 class TestDbConstraints(BookmarkTestCase):
-    """Direct constraint pins - the service and (task 3) API reject earlier,
+    """Direct constraint pins - the service and the API reject earlier,
     so these reach the DB on purpose (savepoint-isolated per skill)."""
 
     def test_ci_name_constraint(self):
@@ -592,10 +880,50 @@ class TestDbConstraints(BookmarkTestCase):
                     BookmarkFactory(**kwargs)
         self.assertEqual(Bookmark.objects.count(), 0)
 
+    def test_account_kind_requires_target_constraint(self):
+        # Happy insert first: the constraint is satisfiable, so the violation
+        # below is a real rejection, not a vacuous unsatisfiable constraint
+        # (models-and-migrations skill).
+        good = BookmarkFactory(
+            user=self.user,
+            workspace=self.workspace,
+            kind='account',
+            budget=None,
+            currency_code=None,
+            account=self.account,
+            name='Good account row',
+        )
+        self.assertTrue(Bookmark.objects.filter(id=good.id).exists())
+        with self.assertRaises(IntegrityError):
+            with db_transaction.atomic():
+                BookmarkFactory(
+                    user=self.user,
+                    workspace=self.workspace,
+                    kind='account',
+                    budget=None,
+                    currency_code=None,
+                    account=None,
+                    name='Bad account row',
+                )
+        self.assertEqual(Bookmark.objects.count(), 1)
 
-# =============================================================================
-# API endpoint tests (task 3) - service tests above must stay untouched
-# =============================================================================
+    def test_account_target_only_on_account_kind_constraint(self):
+        for kind in ('transactions', 'budget'):
+            kwargs = {
+                'user': self.user,
+                'workspace': self.workspace,
+                'kind': kind,
+                'name': f'Bad {kind} with account',
+            }
+            if kind == 'transactions':
+                kwargs.update({'budget': None, 'currency_code': None})
+            else:
+                kwargs.update({'budget': self.budget, 'currency_code': 'PLN'})
+            kwargs['account'] = self.account
+            with self.assertRaises(IntegrityError):
+                with db_transaction.atomic():
+                    BookmarkFactory(**kwargs)
+        self.assertEqual(Bookmark.objects.count(), 0)
 
 
 class BookmarkAPITestCase(AuthMixin, APIClientMixin, TestCase):
@@ -611,6 +939,7 @@ class BookmarkAPITestCase(AuthMixin, APIClientMixin, TestCase):
         super().setUp()
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'USD')
         self.budget = BudgetFactory(workspace=self.workspace, name='Main budget')
+        self.account = AccountFactory(workspace=self.workspace, name='Main')
 
     def _budget_payload(self, name, **overrides):
         payload = {
@@ -621,6 +950,16 @@ class BookmarkAPITestCase(AuthMixin, APIClientMixin, TestCase):
             'budget_id': self.budget.id,
             'currency_code': 'USD',
         }
+        payload.update(overrides)
+        return payload
+
+    def _list_payload(self, name, **overrides):
+        payload = {'kind': 'transactions', 'name': name}
+        payload.update(overrides)
+        return payload
+
+    def _account_payload(self, name, **overrides):
+        payload = {'kind': 'account', 'name': name, 'account_id': self.account.id}
         payload.update(overrides)
         return payload
 
@@ -639,20 +978,23 @@ class TestBookmarkListAPI(BookmarkAPITestCase):
         self.assertStatus(200)
         self.assertEqual(data, [])
 
-    def test_returns_own_bookmarks_in_position_order_including_archived(self):
+    def test_returns_own_bookmarks_in_position_order_including_unpinned(self):
         self.post('/api/bookmarks', self._budget_payload('Groceries view'), **self.auth_headers())
         self.assertStatus(201)
-        second = self.post('/api/bookmarks', {'kind': 'transactions', 'name': 'Txns'}, **self.auth_headers())
+        second = self.post('/api/bookmarks', self._list_payload('Txns'), **self.auth_headers())
         self.assertStatus(201)
         self.post('/api/bookmarks', {'kind': 'planned', 'name': 'Planned'}, **self.auth_headers())
         self.assertStatus(201)
-        Bookmark.objects.filter(id=second['id']).update(is_archived=True)
+        Bookmark.objects.filter(id=second['id']).update(is_pinned=False)
 
         data = self.get('/api/bookmarks', **self.auth_headers())
         self.assertStatus(200)
         self.assertEqual([b['name'] for b in data], ['Groceries view', 'Txns', 'Planned'])
-        # Archived rows ride along (the manage page lists them).
-        self.assertTrue(next(b for b in data if b['id'] == second['id'])['is_archived'])
+        # Unpinned rows ride along (the manage page lists them).
+        self.assertFalse(next(b for b in data if b['id'] == second['id'])['is_pinned'])
+        # D73: the archived flag is gone from the wire.
+        self.assertNotIn('is_archived', data[0])
+        self.assertNotIn('is_active', data[0])
 
     def test_excludes_other_users_bookmarks(self):
         other = self._member_in_workspace()
@@ -684,9 +1026,8 @@ class TestCreateBookmarkAPI(BookmarkAPITestCase):
     def test_create_budget_bookmark_full_body_shape(self):
         data = self.post('/api/bookmarks', self._budget_payload('Groceries view'), **self.auth_headers())
         self.assertStatus(201)
-        # Field set derives from the landed BookmarkOut (task 2), which has
-        # no timestamp fields - the spec text listed created_at/updated_at
-        # the schema never defined.
+        # Field set derives from the landed BookmarkOut: is_pinned is the one
+        # visibility flag (D73), and account facets ride every response.
         self.assertEqual(
             set(data),
             {
@@ -696,10 +1037,11 @@ class TestCreateBookmarkAPI(BookmarkAPITestCase):
                 'icon',
                 'color',
                 'position',
-                'is_active',
-                'is_archived',
+                'is_pinned',
                 'budget_id',
                 'budget_name',
+                'account_id',
+                'account_name',
                 'currency_code',
                 'params',
             },
@@ -708,17 +1050,18 @@ class TestCreateBookmarkAPI(BookmarkAPITestCase):
         self.assertEqual(data['name'], 'Groceries view')
         self.assertEqual(data['icon'], 'wallet')
         self.assertEqual(data['color'], 'blue')
-        self.assertTrue(data['is_active'])
-        self.assertFalse(data['is_archived'])
+        self.assertTrue(data['is_pinned'])
         self.assertEqual(data['budget_id'], self.budget.id)
         self.assertEqual(data['budget_name'], 'Main budget')
+        self.assertIsNone(data['account_id'])
+        self.assertIsNone(data['account_name'])
         self.assertEqual(data['currency_code'], 'USD')
         self.assertEqual(data['params'], {})
 
-    def test_create_filter_bookmark_with_params(self):
+    def test_create_list_bookmark_with_params(self):
         data = self.post(
             '/api/bookmarks',
-            {'kind': 'transactions', 'name': 'Big spends', 'params': {'account': '12', 'min_amount': '50'}},
+            self._list_payload('Big spends', params={'account': '12', 'min_amount': '50'}),
             **self.auth_headers(),
         )
         self.assertStatus(201)
@@ -727,9 +1070,29 @@ class TestCreateBookmarkAPI(BookmarkAPITestCase):
         self.assertIsNone(data['currency_code'])
         self.assertEqual(data['params'], {'account': '12', 'min_amount': '50'})
 
-    def test_create_filter_bookmark_with_empty_params(self):
+    def test_create_transfers_bookmark(self):
+        data = self.post(
+            '/api/bookmarks',
+            self._list_payload('Transfers view', kind='transfers', params={'account': '12'}),
+            **self.auth_headers(),
+        )
+        self.assertStatus(201)
+        self.assertEqual(data['kind'], 'transfers')
+        self.assertEqual(data['params'], {'account': '12'})
+
+    def test_create_list_bookmark_with_empty_params(self):
         data = self.post('/api/bookmarks', {'kind': 'planned', 'name': 'All planned'}, **self.auth_headers())
         self.assertStatus(201)
+        self.assertEqual(data['params'], {})
+
+    def test_create_account_bookmark(self):
+        data = self.post('/api/bookmarks', self._account_payload('Main account'), **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['kind'], 'account')
+        self.assertEqual(data['account_id'], self.account.id)
+        self.assertEqual(data['account_name'], 'Main')
+        self.assertIsNone(data['budget_id'])
+        self.assertIsNone(data['currency_code'])
         self.assertEqual(data['params'], {})
 
     def test_duplicate_name_case_insensitive_returns_400(self):
@@ -758,6 +1121,17 @@ class TestCreateBookmarkAPI(BookmarkAPITestCase):
         self.assertEqual(detail['code'], 'budget_not_found')
         self.assertEqual(Bookmark.objects.count(), 0)
 
+    def test_account_from_other_workspace_returns_404(self):
+        foreign_account = AccountFactory(name='Elsewhere')
+        detail = self.post(
+            '/api/bookmarks',
+            self._account_payload('Foreign account', account_id=foreign_account.id),
+            **self.auth_headers(),
+        )
+        self.assertStatus(404)
+        self.assertEqual(detail['code'], 'account_not_found')
+        self.assertEqual(Bookmark.objects.count(), 0)
+
     def test_currency_not_enabled_returns_404(self):
         detail = self.post(
             '/api/bookmarks',
@@ -776,10 +1150,20 @@ class TestCreateBookmarkAPI(BookmarkAPITestCase):
         self.assertStatus(400)
         self.assertEqual(Bookmark.objects.count(), 0)
 
-    def test_filter_kind_with_budget_returns_400(self):
+    def test_account_kind_without_account_returns_400(self):
         detail = self.post(
             '/api/bookmarks',
-            {'kind': 'transactions', 'name': 'Weird', 'budget_id': self.budget.id, 'currency_code': 'USD'},
+            self._account_payload('No account', account_id=None),
+            **self.auth_headers(),
+        )
+        self.assertStatus(400)
+        self.assertEqual(detail['code'], 'account_target_required')
+        self.assertEqual(Bookmark.objects.count(), 0)
+
+    def test_list_kind_with_budget_returns_400(self):
+        detail = self.post(
+            '/api/bookmarks',
+            self._list_payload('Weird', budget_id=self.budget.id, currency_code='USD'),
             **self.auth_headers(),
         )
         self.assertStatus(400)
@@ -790,13 +1174,14 @@ class TestCreateBookmarkAPI(BookmarkAPITestCase):
         self.assertStatus(422)
 
     def test_unknown_kind_returns_422(self):
-        # Schema-level kind restriction (task-2 schema).
+        # Schema-level kind restriction.
         self.post('/api/bookmarks', self._budget_payload('Bad kind', kind='unknown'), **self.auth_headers())
         self.assertStatus(422)
 
 
 class TestUpdateBookmarkAPI(BookmarkAPITestCase):
-    """PUT /api/bookmarks/{id} - full-replace of name/icon/color only (target immutable)."""
+    """PUT /api/bookmarks/{id} - full-replace of name/icon/color plus the
+    kind's editable target facet (D75); kind and entity stay fixed."""
 
     def setUp(self):
         super().setUp()
@@ -810,35 +1195,87 @@ class TestUpdateBookmarkAPI(BookmarkAPITestCase):
         return payload
 
     def test_rename_and_restyle(self):
-        data = self.put(f'/api/bookmarks/{self.bookmark_id}', self._update_payload(), **self.auth_headers())
+        data = self.put(
+            f'/api/bookmarks/{self.bookmark_id}',
+            self._update_payload(currency_code='USD'),
+            **self.auth_headers(),
+        )
         self.assertStatus(200)
         self.assertEqual(data['name'], 'New name')
         self.assertEqual(data['icon'], 'cart')
         self.assertEqual(data['color'], 'violet')
-        # Target untouched by a presentation-only edit.
+        # The entity is untouched by a presentation-only edit; the currency
+        # rides along (a budget bookmark always carries one).
         self.assertEqual(data['kind'], 'budget')
         self.assertEqual(data['budget_id'], self.budget.id)
         self.assertEqual(data['currency_code'], 'USD')
 
-    def test_extra_fields_are_ignored_target_stays_immutable(self):
-        # The schema accepts only name/icon/color; kind/budget/currency/params
-        # in the body are dropped (extra='ignore'), never applied.
+    def test_update_budget_bookmark_currency(self):
         data = self.put(
             f'/api/bookmarks/{self.bookmark_id}',
-            self._update_payload(kind='transactions', budget_id=None, currency_code=None, params={'account': '1'}),
+            self._update_payload(currency_code='USD'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['currency_code'], 'USD')
+
+    def test_update_budget_bookmark_without_currency_returns_400(self):
+        detail = self.put(f'/api/bookmarks/{self.bookmark_id}', self._update_payload(), **self.auth_headers())
+        self.assertStatus(400)
+        self.assertEqual(detail['code'], 'budget_target_required')
+
+    def test_update_list_bookmark_params(self):
+        created = self.post(
+            '/api/bookmarks', self._list_payload('Big spends', params={'account': '1'}), **self.auth_headers()
+        )
+        self.assertStatus(201)
+        data = self.put(
+            f'/api/bookmarks/{created["id"]}',
+            self._update_payload(params={'account': '2', 'type': 'expense'}),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['params'], {'account': '2', 'type': 'expense'})
+        self.assertEqual(data['kind'], 'transactions')
+
+    def test_update_list_bookmark_with_currency_returns_400(self):
+        created = self.post('/api/bookmarks', self._list_payload('Big spends'), **self.auth_headers())
+        self.assertStatus(201)
+        detail = self.put(
+            f'/api/bookmarks/{created["id"]}',
+            self._update_payload(currency_code='USD'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(400)
+        self.assertEqual(detail['code'], 'filter_target_not_allowed')
+
+    def test_extra_entity_fields_are_ignored(self):
+        # The schema has no members for kind/budget/account/position - those
+        # keys in the body are dropped (extra='ignore'), never applied.
+        data = self.put(
+            f'/api/bookmarks/{self.bookmark_id}',
+            self._update_payload(
+                kind='transactions',
+                budget_id=None,
+                account_id=None,
+                position=99,
+                currency_code='USD',
+            ),
             **self.auth_headers(),
         )
         self.assertStatus(200)
         self.assertEqual(data['kind'], 'budget')
         self.assertEqual(data['budget_id'], self.budget.id)
-        self.assertEqual(data['currency_code'], 'USD')
-        self.assertEqual(data['params'], {})
+        self.assertIsNone(data['account_id'])
+        self.assertEqual(data['position'], 0)
 
     def test_duplicate_name_returns_400(self):
         self.post('/api/bookmarks', self._budget_payload('Taken'), **self.auth_headers())
         self.assertStatus(201)
         detail = self.put(
-            f'/api/bookmarks/{self.bookmark_id}', self._update_payload(name='taken'), **self.auth_headers()
+            f'/api/bookmarks/{self.bookmark_id}',
+            self._update_payload(name='taken', currency_code='USD'),
+            **self.auth_headers(),
         )
         self.assertStatus(400)
         self.assertEqual(detail['code'], 'duplicate_name')
@@ -846,16 +1283,24 @@ class TestUpdateBookmarkAPI(BookmarkAPITestCase):
     def test_other_users_bookmark_returns_404(self):
         other = self._member_in_workspace()
         foreign = BookmarkFactory(user=other, budget=self.budget, workspace=self.workspace, name='Theirs')
-        self.put(f'/api/bookmarks/{foreign.id}', self._update_payload(), **self.auth_headers())
+        self.put(
+            f'/api/bookmarks/{foreign.id}',
+            self._update_payload(currency_code='USD'),
+            **self.auth_headers(),
+        )
         self.assertStatus(404)
 
     def test_unknown_id_returns_404(self):
-        self.put('/api/bookmarks/999999', self._update_payload(), **self.auth_headers())
+        self.put(
+            '/api/bookmarks/999999',
+            self._update_payload(currency_code='USD'),
+            **self.auth_headers(),
+        )
         self.assertStatus(404)
 
 
 class TestBookmarkVisibilityAPI(BookmarkAPITestCase):
-    """PATCH /api/bookmarks/{id}/visibility - partial is_active / is_archived."""
+    """PATCH /api/bookmarks/{id}/visibility - partial is_pinned (D73)."""
 
     def setUp(self):
         super().setUp()
@@ -863,41 +1308,36 @@ class TestBookmarkVisibilityAPI(BookmarkAPITestCase):
         self.assertStatus(201)
         self.bookmark_id = created['id']
 
-    def test_deactivate(self):
-        data = self.patch(f'/api/bookmarks/{self.bookmark_id}/visibility', {'is_active': False}, **self.auth_headers())
+    def test_unpin(self):
+        data = self.patch(f'/api/bookmarks/{self.bookmark_id}/visibility', {'is_pinned': False}, **self.auth_headers())
         self.assertStatus(200)
-        self.assertFalse(data['is_active'])
-        self.assertFalse(data['is_archived'])
+        self.assertFalse(data['is_pinned'])
 
-    def test_archive_then_restore(self):
-        data = self.patch(f'/api/bookmarks/{self.bookmark_id}/visibility', {'is_archived': True}, **self.auth_headers())
+    def test_repin(self):
+        self.patch(f'/api/bookmarks/{self.bookmark_id}/visibility', {'is_pinned': False}, **self.auth_headers())
+        data = self.patch(f'/api/bookmarks/{self.bookmark_id}/visibility', {'is_pinned': True}, **self.auth_headers())
         self.assertStatus(200)
-        self.assertTrue(data['is_archived'])
-        self.assertTrue(data['is_active'])
-        data = self.patch(
-            f'/api/bookmarks/{self.bookmark_id}/visibility', {'is_archived': False}, **self.auth_headers()
-        )
-        self.assertStatus(200)
-        self.assertFalse(data['is_archived'])
+        self.assertTrue(data['is_pinned'])
 
-    def test_both_flags_in_one_request(self):
+    def test_archived_key_is_dropped_not_applied(self):
+        # D73 dropped the flag: Pydantic's extra='ignore' swallows a stale
+        # client key, and the response never carries it.
         data = self.patch(
             f'/api/bookmarks/{self.bookmark_id}/visibility',
-            {'is_active': False, 'is_archived': True},
+            {'is_pinned': False, 'is_archived': True},
             **self.auth_headers(),
         )
         self.assertStatus(200)
-        self.assertFalse(data['is_active'])
-        self.assertTrue(data['is_archived'])
+        self.assertFalse(data['is_pinned'])
+        self.assertNotIn('is_archived', data)
 
     def test_empty_body_is_a_no_op(self):
         data = self.patch(f'/api/bookmarks/{self.bookmark_id}/visibility', {}, **self.auth_headers())
         self.assertStatus(200)
-        self.assertTrue(data['is_active'])
-        self.assertFalse(data['is_archived'])
+        self.assertTrue(data['is_pinned'])
 
     def test_unknown_id_returns_404(self):
-        self.patch('/api/bookmarks/999999/visibility', {'is_active': False}, **self.auth_headers())
+        self.patch('/api/bookmarks/999999/visibility', {'is_pinned': False}, **self.auth_headers())
         self.assertStatus(404)
 
 
@@ -946,6 +1386,56 @@ class TestMoveBookmarkAPI(BookmarkAPITestCase):
         self.assertStatus(404)
 
 
+class TestSetBookmarksOrderAPI(BookmarkAPITestCase):
+    """PUT /api/bookmarks/order - full-set reorder (Undo replays the order)."""
+
+    def setUp(self):
+        super().setUp()
+        for name in ('Alpha', 'Beta', 'Gamma'):
+            self.post('/api/bookmarks', self._budget_payload(name), **self.auth_headers())
+            self.assertStatus(201)
+        data = self.get('/api/bookmarks', **self.auth_headers())
+        self.assertStatus(200)
+        self.ids = [b['id'] for b in data]
+
+    def _names(self):
+        return [b['name'] for b in self.get('/api/bookmarks', **self.auth_headers())]
+
+    def test_reorder_full_list(self):
+        data = self.put('/api/bookmarks/order', {'ids': list(reversed(self.ids))}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual([row['name'] for row in data], ['Gamma', 'Beta', 'Alpha'])
+        self.assertEqual([row['position'] for row in data], [0, 1, 2])
+        # The stored order survives a fresh read.
+        self.assertEqual(self._names(), ['Gamma', 'Beta', 'Alpha'])
+
+    def test_mismatch_returns_400(self):
+        detail = self.put('/api/bookmarks/order', {'ids': self.ids[:2]}, **self.auth_headers())
+        self.assertStatus(400)
+        self.assertEqual(detail['code'], 'order_mismatch')
+        # A bad payload can never disturb the stored order.
+        self.assertEqual(self._names(), ['Alpha', 'Beta', 'Gamma'])
+
+    def test_unknown_or_foreign_id_returns_400(self):
+        other = self._member_in_workspace()
+        foreign = BookmarkFactory(user=other, budget=self.budget, workspace=self.workspace, name='Theirs')
+        for bad_ids in ([self.ids[0], self.ids[1], 999999], [self.ids[0], self.ids[1], foreign.id]):
+            detail = self.put('/api/bookmarks/order', {'ids': bad_ids}, **self.auth_headers())
+            self.assertStatus(400)
+            self.assertEqual(detail['code'], 'order_mismatch')
+
+    def test_duplicate_id_returns_400(self):
+        detail = self.put(
+            '/api/bookmarks/order', {'ids': [self.ids[0], self.ids[0], self.ids[2]]}, **self.auth_headers()
+        )
+        self.assertStatus(400)
+        self.assertEqual(detail['code'], 'order_mismatch')
+
+    def test_empty_list_returns_422(self):
+        self.put('/api/bookmarks/order', {'ids': []}, **self.auth_headers())
+        self.assertStatus(422)
+
+
 class TestDeleteBookmarkAPI(BookmarkAPITestCase):
     """DELETE /api/bookmarks/{id} - 204 | 404."""
 
@@ -988,17 +1478,22 @@ class TestBookmarkViewerRoleAPI(BookmarkAPITestCase):
 
         data = self.put(
             f'/api/bookmarks/{bookmark_id}',
-            {'name': 'Renamed', 'icon': 'home', 'color': 'teal'},
+            {'name': 'Renamed', 'icon': 'home', 'color': 'teal', 'currency_code': 'USD'},
             **self.auth_headers(),
         )
         self.assertStatus(200)
         self.assertEqual(data['name'], 'Renamed')
 
-        data = self.patch(f'/api/bookmarks/{bookmark_id}/visibility', {'is_archived': True}, **self.auth_headers())
+        data = self.patch(f'/api/bookmarks/{bookmark_id}/visibility', {'is_pinned': False}, **self.auth_headers())
         self.assertStatus(200)
-        self.assertTrue(data['is_archived'])
+        self.assertFalse(data['is_pinned'])
 
         self.post(f'/api/bookmarks/{bookmark_id}/move', {'direction': 'down'}, **self.auth_headers())
+        self.assertStatus(200)
+
+        data = self.get('/api/bookmarks', **self.auth_headers())
+        self.assertStatus(200)
+        self.put('/api/bookmarks/order', {'ids': [b['id'] for b in reversed(data)]}, **self.auth_headers())
         self.assertStatus(200)
 
         self.delete(f'/api/bookmarks/{bookmark_id}', **self.auth_headers())
@@ -1006,7 +1501,7 @@ class TestBookmarkViewerRoleAPI(BookmarkAPITestCase):
 
 
 class TestBookmarkWorkspaceIsolationAPI(BookmarkAPITestCase):
-    """Every endpoint scopes to the user's CURRENT workspace - same user, other workspace -> 404."""
+    """Every endpoint scopes to the user's CURRENT workspace - same user, other workspace -> 404/400."""
 
     def test_other_workspace_bookmark_invisible_and_unreachable(self):
         other_workspace = WorkspaceFactory()
@@ -1023,14 +1518,36 @@ class TestBookmarkWorkspaceIsolationAPI(BookmarkAPITestCase):
 
         self.put(
             f'/api/bookmarks/{foreign.id}',
-            {'name': 'Hijack', 'icon': 'home', 'color': 'teal'},
+            {'name': 'Hijack', 'icon': 'home', 'color': 'teal', 'currency_code': 'USD'},
             **self.auth_headers(),
         )
         self.assertStatus(404)
-        self.patch(f'/api/bookmarks/{foreign.id}/visibility', {'is_active': False}, **self.auth_headers())
+        self.patch(f'/api/bookmarks/{foreign.id}/visibility', {'is_pinned': False}, **self.auth_headers())
         self.assertStatus(404)
         self.post(f'/api/bookmarks/{foreign.id}/move', {'direction': 'up'}, **self.auth_headers())
         self.assertStatus(404)
         self.delete(f'/api/bookmarks/{foreign.id}', **self.auth_headers())
         self.assertStatus(404)
         self.assertTrue(Bookmark.objects.filter(id=foreign.id).exists())
+
+
+class TestOrderScopesToCurrentWorkspaceAPI(BookmarkAPITestCase):
+    """PUT /api/bookmarks/order - the expected set is the CURRENT workspace's."""
+
+    def test_same_user_other_workspace_id_rejected(self):
+        created = self.post('/api/bookmarks', self._budget_payload('Mine'), **self.auth_headers())
+        self.assertStatus(201)
+        other_workspace = WorkspaceFactory()
+        elsewhere = BookmarkFactory(
+            user=self.user,
+            budget=BudgetFactory(workspace=other_workspace),
+            workspace=other_workspace,
+            name='Elsewhere view',
+        )
+        detail = self.put('/api/bookmarks/order', {'ids': [created['id'], elsewhere.id]}, **self.auth_headers())
+        self.assertStatus(400)
+        self.assertEqual(detail['code'], 'order_mismatch')
+        # The stored order is untouched.
+        data = self.get('/api/bookmarks', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual([b['name'] for b in data], ['Mine'])

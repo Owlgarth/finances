@@ -1859,11 +1859,11 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
             'color': 'neutral',
             'kind': 'transactions',
             'budget_name': None,
+            'account_name': None,
             'currency_code': None,
             'params_names': {},
             'position': 0,
-            'is_active': True,
-            'is_archived': False,
+            'is_pinned': True,
         }
         row.update(overrides)
         return row
@@ -1894,7 +1894,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
             kind='transactions',
             name='Card spends',
             position=1,
-            is_active=False,
+            is_pinned=False,
             params={'account': f'{cash.id},{card.id}', 'category': str(food.id), 'type': 'expense'},
         )
         BookmarkFactory(
@@ -1907,7 +1907,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
             kind='planned',
             name='All planned',
             position=2,
-            is_archived=True,
+            is_pinned=False,
         )
         preferences = UserService.get_or_create_preferences(self.user)
         preferences.bookmark_visible_limit = 8
@@ -1936,11 +1936,94 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
             tx_bm.params,
             {'account': f'{new_cash.id},{new_card.id}', 'category': str(new_food.id), 'type': 'expense'},
         )
-        self.assertFalse(tx_bm.is_active)
-        self.assertTrue(planned_bm.is_archived)
+        self.assertFalse(tx_bm.is_pinned)
+        self.assertFalse(planned_bm.is_pinned)
         self.assertEqual(planned_bm.params, {})
         preferences.refresh_from_db()
         self.assertEqual(preferences.bookmark_visible_limit, 8)
+
+    def test_account_bookmark_round_trip_by_account_name(self):
+        """Account bookmarks round-trip by account_name, mirroring budget_name (D76)."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        cash = AccountFactory(workspace=self.workspace, name='Cash')
+        BookmarkFactory(
+            user=self.user,
+            workspace=self.workspace,
+            created_by=self.user,
+            updated_by=self.user,
+            kind='account',
+            budget=None,
+            currency_code=None,
+            account=cash,
+            name='Cash page',
+            position=0,
+        )
+
+        export = UserService.export_all_data(self.user)
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_bookmarks'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        imported_ws = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+        bm = Bookmark.objects.get(user=self.user, workspace=imported_ws, name='Cash page')
+        self.assertEqual(bm.kind, 'account')
+        self.assertEqual(bm.account_id, Account.objects.get(workspace=imported_ws, name='Cash').id)
+        self.assertIsNone(bm.budget_id)
+        self.assertIsNone(bm.currency_code)
+        self.assertEqual(bm.params, {})
+
+    def test_unresolvable_account_name_on_account_bookmark_skips_row(self):
+        """The graceful-skip rule budget bookmarks follow: the account IS the
+        bookmark, so an unresolvable account_name skips the row whole."""
+        export = self._v3(
+            accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
+            bookmarks=[self._bookmark_row(kind='account', budget_name=None, currency_code=None, account_name='Ghost')],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_bookmarks'], 0)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('unknown account', result['skipped']['errors'][0])
+        self.assertEqual(Bookmark.objects.filter(user=self.user).exclude(workspace=self.workspace).count(), 0)
+
+    def test_transfers_bookmark_imports_with_params(self):
+        """The transfers kind is a list kind: params import (ids resolved)."""
+        export = self._v3(
+            accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
+            bookmarks=[self._bookmark_row(kind='transfers', params_names={'account': 'Main'})],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_bookmarks'], 1)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        bm = Bookmark.objects.get(workspace=ws, name='Card spends')
+        self.assertEqual(bm.kind, 'transfers')
+        self.assertEqual(bm.params, {'account': str(Account.objects.get(workspace=ws, name='Main').id)})
+
+    def test_pre_pinned_export_flags_map_as_migration_does(self):
+        """Pre-phase-26 files carry is_active/is_archived (no is_pinned key):
+        pinned derives exactly as the data migration does (active and not
+        archived). is_pinned=None in the row builder removes the current key
+        so the legacy mapping path is exercised."""
+        export = self._v3(
+            accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
+            bookmarks=[
+                self._bookmark_row(name='Still pinned', is_pinned=None, is_active=True, is_archived=False),
+                self._bookmark_row(name='Deactivated', is_pinned=None, is_active=False, is_archived=False),
+                self._bookmark_row(name='Was archived', is_pinned=None, is_active=True, is_archived=True),
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_bookmarks'], 3)
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        pinned_by_name = dict(Bookmark.objects.filter(workspace=ws).values_list('name', 'is_pinned'))
+        self.assertEqual(pinned_by_name, {'Still pinned': True, 'Deactivated': False, 'Was archived': False})
 
     def test_legacy_export_without_bookmarks_section_imports_clean(self):
         """Pre-bookmarks v3 files lack the key (and the preferences key) - no crash, no rows."""
