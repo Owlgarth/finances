@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from accounts.factories import AccountFactory
+from accounts.services import AccountService
 from budgeting.factories import BudgetFactory
 from budgeting.models import CategoryBudget
 from budgeting.services import PeriodService
@@ -1710,4 +1711,290 @@ class TestPeriodPace(ReportsTestCase):
 
     def test_pace_without_auth_fails(self):
         self.get('/api/reports/period-pace?budget_id=1&period_id=1')
+        self.assertStatus(401)
+
+
+class TestBalanceHistory(ReportsTestCase):
+    """The balance-history report: month-end balances worked back from
+    today's balance (D38).
+
+    Dates are clock-RELATIVE like the cash-flow suite: every fixture date
+    derives from the real timezone.now(), so the window always ends with
+    the true current month no matter when the suite runs. Bucket
+    membership is what matters - a record dated anywhere in a month
+    folds into that month and every later month end.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.now().date()
+        self.this_month = self.today.replace(day=1)
+
+    def _first_of(self, months_back: int) -> date:
+        """The first day of the month `months_back` before the current one."""
+        month = self.this_month
+        for _ in range(months_back):
+            month = (month - timedelta(days=1)).replace(day=1)
+        return month
+
+    def _month_end(self, month: date) -> date:
+        """The last day of the month holding `month`."""
+        return (month + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+
+    def _get_history(self, query: str = '') -> dict:
+        data = self.get(f'/api/reports/balance-history{query}', **self.auth_headers())
+        self.assertStatus(200)
+        return data
+
+    def test_month_ends_oldest_first_ending_with_current_month(self):
+        data = self._get_history('?months=6')
+
+        self.assertEqual(len(data['months']), 6)
+        dates = [date.fromisoformat(value) for value in data['months']]
+        self.assertEqual(dates, sorted(dates))  # oldest first
+        self.assertEqual(data['months'][0], self._month_end(self._first_of(5)).isoformat())
+        self.assertEqual(data['months'][-2], self._month_end(self._first_of(1)).isoformat())
+        # The window ends with the current month, at its own last day -
+        # not today - so the series is ready for the month to finish.
+        self.assertEqual(data['months'][-1], self._month_end(self.this_month).isoformat())
+
+        # Every account row and totals list aligns with the months.
+        self.assertEqual(len(data['accounts']), 2)
+        for row in data['accounts']:
+            self.assertEqual(len(row['balances']), 6)
+        for series in data['totals'].values():
+            self.assertEqual(len(series), 6)
+
+    def test_walks_back_from_today_and_matches_balance(self):
+        """Core D38 math: month-end balance = today's balance minus the
+        net effect of records dated after that month end."""
+        # Before the window (months=2 covers M-1 and current): still folds
+        # into both month-end balances - a month end sums ALL history
+        # through it, not just the window's records.
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(3).replace(day=5),
+            amount=Decimal('100.00'),
+            type='expense',
+        )
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(1).replace(day=10),
+            amount=Decimal('200.00'),
+            type='income',
+        )
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=15),
+            amount=Decimal('50.00'),
+            type='expense',
+        )
+        # Signed adjustment: negative amounts move the balance down.
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=17),
+            amount=Decimal('-30.00'),
+            type='adjustment',
+        )
+        # Dated after the current month end: outside every month-end
+        # balance, so the invariant (done criterion) has something to hold.
+        next_month = (self.this_month + timedelta(days=32)).replace(day=1)
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=next_month.replace(day=5),
+            amount=Decimal('300.00'),
+            type='income',
+        )
+
+        data = self._get_history('?months=2')
+
+        by_name = {row['name']: row for row in data['accounts']}
+        # M-1 end: 1000 - 100 + 200. Current end: minus 50 and the -30
+        # adjustment; the next-month income is not in either.
+        self.assertEqual(by_name['Checking']['balances'], ['1100.00', '1020.00'])
+
+        # Done criterion, every account: latest month-end balance plus the
+        # records dated after it equals AccountService's computed balance.
+        instances = {'Checking': self.checking, 'Dollars': self.dollars}
+        after_window = {'Checking': Decimal('300.00'), 'Dollars': Decimal('0')}
+        for name, row in by_name.items():
+            self.assertEqual(
+                Decimal(row['balances'][-1]) + after_window[name],
+                AccountService.balance(instances[name]),
+            )
+
+    def test_transfers_move_both_accounts_in_their_own_month(self):
+        savings = AccountFactory(workspace=self.workspace, name='Savings', opening_balance=Decimal('500.00'))
+        TransferFactory(
+            from_account=self.checking,
+            to_account=savings,
+            from_amount=Decimal('30.00'),
+            to_amount=Decimal('30.00'),
+            date=self._first_of(1).replace(day=12),
+            workspace=self.workspace,
+        )
+        TransferFactory(
+            from_account=self.checking,
+            to_account=savings,
+            from_amount=Decimal('120.00'),
+            to_amount=Decimal('120.00'),
+            date=self._first_of(0).replace(day=9),
+            workspace=self.workspace,
+        )
+
+        data = self._get_history('?months=3')
+        by_name = {row['name']: row for row in data['accounts']}
+        # Each transfer lands from its own month on: 1000-30/500+30 at the
+        # M-1 end, then a further -120/+120 at the current month end.
+        self.assertEqual(by_name['Checking']['balances'], ['1000.00', '970.00', '850.00'])
+        self.assertEqual(by_name['Savings']['balances'], ['500.00', '530.00', '650.00'])
+        # A transfer between same-currency accounts nets out of the totals.
+        self.assertEqual(data['totals']['PLN'], ['1500.00', '1500.00', '1500.00'])
+
+    def test_totals_per_currency_stay_separate_never_converted(self):
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=6),
+            amount=Decimal('200.00'),
+            type='income',
+        )
+        TransactionFactory(
+            account=self.dollars,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=7),
+            amount=Decimal('50.00'),
+            type='income',
+        )
+
+        data = self._get_history('?months=2')
+        # One key per currency, each summing its own accounts only (D34).
+        self.assertEqual(data['totals']['PLN'], ['1000.00', '1200.00'])
+        self.assertEqual(data['totals']['USD'], ['0.00', '50.00'])
+
+    def test_account_less_records_count_nowhere(self):
+        """Account-less rows move no account and no total (structural)."""
+        TransactionFactory(
+            account=None,
+            currency=self.pln,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=12),
+            amount=Decimal('500.00'),
+            type='income',
+        )
+
+        data = self._get_history('?months=2')
+        self.assertEqual(data['totals']['PLN'], ['1000.00', '1000.00'])
+        self.assertEqual([row['name'] for row in data['accounts']], ['Checking', 'Dollars'])
+        by_name = {row['name']: row for row in data['accounts']}
+        self.assertEqual(by_name['Checking']['balances'], ['1000.00', '1000.00'])
+        self.assertEqual(by_name['Dollars']['balances'], ['0.00', '0.00'])
+
+    def test_archived_and_excluded_accounts_left_out(self):
+        """D38: accounts left out of totals are not counted at all."""
+        savings = AccountFactory(workspace=self.workspace, name='Savings', opening_balance=Decimal('500.00'))
+        savings.is_archived = True
+        savings.save()
+        # The flagged account drops out of the report entirely, but a
+        # transfer it made is still a record on the receiving account.
+        self.dollars.exclude_from_totals = True
+        self.dollars.save()
+        TransferFactory(
+            from_account=self.dollars,
+            to_account=self.checking,
+            from_amount=Decimal('60.00'),
+            to_amount=Decimal('60.00'),
+            date=self._first_of(0).replace(day=8),
+            workspace=self.workspace,
+        )
+
+        data = self._get_history('?months=2')
+        self.assertEqual([row['name'] for row in data['accounts']], ['Checking'])
+        self.assertEqual(list(data['totals']), ['PLN'])
+        self.assertEqual(data['totals']['PLN'], ['1000.00', '1060.00'])
+
+    def test_months_bounds(self):
+        self.get('/api/reports/balance-history?months=0', **self.auth_headers())
+        self.assertStatus(422)
+        self.get('/api/reports/balance-history?months=37', **self.auth_headers())
+        self.assertStatus(422)
+
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=14),
+            amount=Decimal('80.00'),
+            type='expense',
+        )
+
+        data = self._get_history('?months=1')
+        self.assertEqual(data['months'], [self._month_end(self.this_month).isoformat()])
+        # One month-end entry still folds the account's whole history
+        # through that date, so it equals today's computed balance.
+        by_name = {row['name']: row for row in data['accounts']}
+        self.assertEqual(Decimal(by_name['Checking']['balances'][0]), AccountService.balance(self.checking))
+
+        data = self._get_history('?months=36')
+        self.assertEqual(len(data['months']), 36)
+        self.assertEqual(data['months'][0], self._month_end(self._first_of(35)).isoformat())
+
+        # The default is the phase's 12 months.
+        data = self._get_history()
+        self.assertEqual(len(data['months']), 12)
+
+    def test_no_accounts_yields_empty_series(self):
+        """No chart renders without data: months survive, rows and totals are empty."""
+        self.checking.is_archived = True
+        self.checking.save()
+        self.dollars.is_archived = True
+        self.dollars.save()
+
+        data = self._get_history()
+        self.assertEqual(len(data['months']), 12)
+        self.assertEqual(data['accounts'], [])
+        self.assertEqual(data['totals'], {})
+
+    def test_query_count_constant_in_accounts_and_months(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=2),
+            amount=Decimal('10.00'),
+            type='expense',
+        )
+
+        with CaptureQueriesContext(connection) as one:
+            data_one = self._get_history('?months=1')
+
+        for index in range(3):
+            extra = AccountFactory(workspace=self.workspace, name=f'Extra {index}', opening_balance=Decimal('50.00'))
+            TransactionFactory(
+                account=extra,
+                workspace=self.workspace,
+                date=self._first_of(index % 2).replace(day=3),
+                amount=Decimal('20.00'),
+                type='expense',
+            )
+
+        with CaptureQueriesContext(connection) as many:
+            data_many = self._get_history('?months=36')
+
+        self.assertEqual(len(data_one['accounts']), 2)
+        self.assertEqual(len(data_many['accounts']), 5)
+        self.assertEqual(len(data_many['months']), 36)
+        # Fixed query budget (auth + accounts + one aggregate per source)
+        # however many accounts or months the window covers.
+        self.assertGreaterEqual(len(one.captured_queries), 4)
+        self.assertEqual(len(one.captured_queries), len(many.captured_queries))
+
+    def test_balance_history_without_auth_fails(self):
+        self.get('/api/reports/balance-history')
         self.assertStatus(401)

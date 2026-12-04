@@ -184,3 +184,29 @@ class PeriodPaceResponse(BaseModel):
     compare: Literal['previous', 'last_year', 'none']
     comparison_period: PeriodPacePeriod | None = None
     currencies: dict[str, PeriodPaceCurrency]
+
+
+class BalanceHistoryAccount(BaseModel):
+    """One account's month-end balance series.
+
+    `balances` aligns index-for-index with the response's `months` and
+    stays in the account's own currency, never converted (D34).
+    """
+
+    id: int
+    name: str
+    currency_code: str
+    balances: list[Decimal]
+
+
+class BalanceHistoryResponse(BaseModel):
+    """Month-end balances worked back from today's balance (D38).
+
+    `months` holds month-end dates oldest first (the current month's end
+    included); each account's `balances` and each currency's totals list
+    align with it index by index.
+    """
+
+    months: list[date]
+    accounts: list[BalanceHistoryAccount]
+    totals: dict[str, list[Decimal]]

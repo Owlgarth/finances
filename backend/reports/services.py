@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db.models import DateField, F, Q, Sum, Value
+from django.db.models import Case, DateField, DecimalField, F, Q, Sum, Value, When
 from django.db.models.functions import Coalesce, Trunc
 from django.utils import timezone
 
@@ -14,6 +14,7 @@ from budgeting.services import BudgetService, PeriodService
 from planned_transactions.services import PlannedTransactionService
 from transactions.models import Transaction, TransactionItem
 from transactions.services import EFFECTIVE_TOTAL, TransactionService
+from transfers.models import Transfer
 
 
 class ReportService:
@@ -301,6 +302,137 @@ class ReportService:
             )
 
         return {'months': months_out}
+
+    @staticmethod
+    def get_balance_history(workspace_id: int, months: int = 12) -> dict:
+        """Month-end balance per account plus per-currency totals (D38).
+
+        Each month-end balance is today's computed balance minus the net
+        effect of records dated after that month end - opening balance
+        plus every record's effect through the month end, under the same
+        sign rules as AccountService.balance (income +, expense -,
+        signed adjustments, transfers in +, transfers out -). The
+        per-month deltas come from one aggregate per source
+        (transactions, transfers in, transfers out) over all included
+        accounts - never per account per month - so the query count is
+        constant in accounts and months. The window ends with the
+        current month; its month-end date is the month's last day, and
+        its balance already folds the month's later-dated records in.
+
+        Inclusion mirrors the balance report's totals side: archived
+        accounts are left out and accounts flagged exclude_from_totals
+        are left out too (D38: accounts left out of totals are not
+        counted). Balances stay in each account's own currency, never
+        converted (D34); `totals` are per-currency sums over the
+        included accounts, aligned index-for-index with `months`.
+        """
+        today = timezone.now().date()
+        current_month = today.replace(day=1)
+        first_month = current_month
+        for _ in range(months - 1):
+            first_month = (first_month - timedelta(days=1)).replace(day=1)
+
+        window_months = []
+        month = first_month
+        while month <= current_month:
+            window_months.append(month)
+            month = (month + timedelta(days=32)).replace(day=1)
+        # Month-end dates oldest first; the last is the current month's end.
+        month_ends = [(month + timedelta(days=32)).replace(day=1) - timedelta(days=1) for month in window_months]
+
+        # D38: archived accounts and accounts flagged exclude_from_totals
+        # are not counted - left out of the whole report.
+        accounts = [
+            account
+            for account in AccountService.list(workspace_id, include_archived=False)
+            if not account.exclude_from_totals
+        ]
+        account_ids = [account.id for account in accounts]
+
+        # One aggregate per source over the WHOLE history (no date
+        # filter): a month-end balance folds every record through that
+        # month end, so buckets before the window are needed as well.
+        tx_rows = (
+            Transaction.objects.for_workspace(workspace_id)
+            .filter(account_id__in=account_ids)
+            .annotate(month=Trunc('date', 'month', output_field=DateField()))
+            .values('account_id', 'month')
+            .annotate(
+                # Same signed amount as AccountService._transactions_delta:
+                # expense negative, income and signed adjustments positive.
+                delta=Sum(
+                    Case(
+                        When(type='expense', then=-F('amount')),
+                        default=F('amount'),
+                        output_field=DecimalField(max_digits=15, decimal_places=2),
+                    )
+                )
+            )
+            # Explicit order_by pins the GROUP BY (aggregation discipline).
+            .order_by('account_id', 'month')
+        )
+        transfers_in = (
+            Transfer.objects.for_workspace(workspace_id)
+            .filter(to_account_id__in=account_ids)
+            .annotate(month=Trunc('date', 'month', output_field=DateField()))
+            .values('to_account_id', 'month')
+            .annotate(incoming=Sum('to_amount'))
+            # Explicit order_by pins the GROUP BY (aggregation discipline).
+            .order_by('to_account_id', 'month')
+        )
+        transfers_out = (
+            Transfer.objects.for_workspace(workspace_id)
+            .filter(from_account_id__in=account_ids)
+            .annotate(month=Trunc('date', 'month', output_field=DateField()))
+            .values('from_account_id', 'month')
+            .annotate(outgoing=Sum('from_amount'))
+            # Explicit order_by pins the GROUP BY (aggregation discipline).
+            .order_by('from_account_id', 'month')
+        )
+
+        deltas: dict[int, dict[date, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+        for row in tx_rows:
+            deltas[row['account_id']][row['month']] += row['delta']
+        for row in transfers_in:
+            deltas[row['to_account_id']][row['month']] += row['incoming']
+        for row in transfers_out:
+            deltas[row['from_account_id']][row['month']] -= row['outgoing']
+
+        cents = Decimal('0.01')
+        balances_by_account: dict[int, list[Decimal]] = {}
+        for account in accounts:
+            per_month = deltas.get(account.id, {})
+            total = sum(per_month.values(), Decimal('0'))
+            # Walking the window backwards from today: `after` always
+            # holds the net effect dated after the month end being
+            # solved, starting with the buckets beyond the window - so
+            # balance = opening + total - after is exactly D38.
+            after = sum((delta for bucket, delta in per_month.items() if bucket > current_month), Decimal('0'))
+            series: list[Decimal] = []
+            for position in range(len(month_ends) - 1, -1, -1):
+                series.append((account.opening_balance + total - after).quantize(cents))
+                after += per_month.get(window_months[position], Decimal('0'))
+            series.reverse()
+            balances_by_account[account.id] = series
+
+        account_rows = [
+            {
+                'id': account.id,
+                'name': account.name,
+                'currency_code': account.currency.code,
+                'balances': balances_by_account[account.id],
+            }
+            for account in accounts
+        ]
+
+        totals: dict[str, list[Decimal]] = {}
+        for account in accounts:
+            series = totals.setdefault(account.currency.code, [Decimal('0.00')] * len(month_ends))
+            for position, balance in enumerate(balances_by_account[account.id]):
+                # Both operands already quantized, so the sum stays exact.
+                series[position] += balance
+
+        return {'months': month_ends, 'accounts': account_rows, 'totals': totals}
 
     @staticmethod
     def _shift_year(day: date) -> date:

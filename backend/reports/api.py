@@ -7,6 +7,7 @@ from ninja import Query, Router
 from common.auth import WorkspaceJWTAuth
 from core.schemas import DetailOut
 from reports.schemas import (
+    BalanceHistoryResponse,
     BudgetHistoryResponse,
     BudgetSummaryResponse,
     CashFlowResponse,
@@ -39,6 +40,13 @@ def current_balances(request, include_archived: bool = Query(False)):
     """Computed balance per account plus per-currency totals."""
     workspace_id = request.auth.current_workspace_id
     return ReportService.get_current_balances(workspace_id, include_archived)
+
+
+@router.get('/balance-history', response={200: BalanceHistoryResponse}, auth=WorkspaceJWTAuth())
+def balance_history(request, months: int = Query(12, ge=1, le=36)):
+    """Month-end balances per active account and per-currency totals, oldest first (D38)."""
+    workspace_id = request.auth.current_workspace_id
+    return ReportService.get_balance_history(workspace_id, months)
 
 
 @router.get('/cash-flow', response={200: CashFlowResponse}, auth=WorkspaceJWTAuth())
