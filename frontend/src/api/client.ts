@@ -7,7 +7,7 @@ import type {
   TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
-  ImportResult, LegacyImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, Bookmark, Budget,
+  ImportResult, LegacyImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, EnabledCurrencyRow, CurrencyUsage, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
   Cadence, Period, PeriodRange, Category, CategoryBudget, CategoryMergeRecord, CategoryMergeResult,
   MergePreview, Transaction, TransactionType, Transfer, PlannedTransaction,
@@ -199,16 +199,36 @@ export const legalApi = {
 export const currenciesApi = {
   catalog: (): Promise<CatalogCurrency[]> =>
     api.get<CatalogCurrency[]>('/currencies').then(res => res.data),
-  enabled: (): Promise<CatalogCurrency[]> =>
-    api.get<CatalogCurrency[]>('/workspaces/enabled-currencies').then(res => res.data),
+  /** The enabled list rows carry the usage summary and the hidden flag
+      (EnabledCurrencyOut) - the POST enable/custom and PUT reorder
+      responses below stay plain catalog rows. */
+  enabled: (): Promise<EnabledCurrencyRow[]> =>
+    api.get<EnabledCurrencyRow[]>('/workspaces/enabled-currencies').then(res => res.data),
   enable: (code: string): Promise<CatalogCurrency> =>
     api.post<CatalogCurrency>('/workspaces/enabled-currencies', { code }).then(res => res.data),
   createCustom: (data: { code: string; name: string; symbol: string; decimals?: number }): Promise<CatalogCurrency> =>
     api.post<CatalogCurrency>('/workspaces/enabled-currencies', { ...data, custom: true }).then(res => res.data),
-  disable: (code: string): Promise<void> =>
-    api.delete(`/workspaces/enabled-currencies/${code}`).then(() => undefined),
+  /** With removeFromBudgets the budget currency-set rows holding the code
+      are deleted in the same request; every other reference still blocks
+      server-side. */
+  disable: (code: string, removeFromBudgets = false): Promise<void> =>
+    api.delete(`/workspaces/enabled-currencies/${code}`, {
+      params: removeFromBudgets ? { remove_from_budgets: true } : undefined,
+    }).then(() => undefined),
+  /** What references an enabled currency: six counts plus the budgets
+      whose currency set holds it - the remove sheet's routing facts. */
+  usage: (code: string): Promise<CurrencyUsage> =>
+    api.get<CurrencyUsage>(`/workspaces/enabled-currencies/${code}/usage`).then(res => res.data),
+  /** Hide or un-hide: changes only what pickers offer for NEW records.
+      Returns the full enriched row. Hiding the main currency is rejected
+      server-side (400 main_currency_hidden). */
+  setHidden: (code: string, isHidden: boolean): Promise<EnabledCurrencyRow> =>
+    api.patch<EnabledCurrencyRow>(`/workspaces/enabled-currencies/${code}`, { is_hidden: isHidden }).then(res => res.data),
   /** Pure reorder: `codes` must be exactly the currently-enabled set (same
-      members, any order); returns the reordered list, first entry = primary. */
+      members, any order); first entry = primary. The response rows are
+      plain catalog rows (no usage/hidden flag) - callers refetch the
+      enabled list instead of trusting this body, also because making a
+      hidden currency main clears its flag server-side. */
   reorder: (codes: string[]): Promise<CatalogCurrency[]> =>
     api.put<CatalogCurrency[]>('/workspaces/enabled-currencies', { currency_codes: codes }).then(res => res.data),
 };

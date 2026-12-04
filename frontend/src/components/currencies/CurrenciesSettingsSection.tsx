@@ -1,22 +1,40 @@
-import { useId, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
-import CurrencyPicker from './CurrencyPicker'
+import { ArrowDown, ArrowUp, Eye, EyeOff, MoreHorizontal, Plus, Star, Trash2 } from 'lucide-react'
+import ActionSheet, { type ActionSheetAction } from '../common/ActionSheet'
+import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../common/OverflowMenu'
+import AddCurrenciesSheet from './AddCurrenciesSheet'
+import CurrencyRemoveSheet from './CurrencyRemoveSheet'
 import { currenciesApi } from '../../api/client'
-import type { CatalogCurrency } from '../../types'
+import type { CurrencyUsage, EnabledCurrencyRow } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
-import { currencyDisplayName } from '../../utils/currencies'
+import { useIsTouch } from '../../hooks/useBreakpoint'
+import { currencyName } from '../../utils/currencyNames'
 import { getApiErrorMessage } from '../../utils/errors'
-import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import { secondaryButtonClass } from '../common/formStyles'
 
-// Mirrors the backend enable-schema's code pattern.
-const CUSTOM_CODE_PATTERN = /^[A-Z]{3,8}$/
+// Keep-in-sync twin of the usage-line builder in CurrencyRemoveSheet: the
+// same phrase keys over the same counts, translated by each file's own t().
+// A third consumer is the trigger to extract into a shared module.
+// `as const` keeps each key a literal, so the typed t() resolves the
+// key union statically.
+function usagePhrases(usage: CurrencyUsage) {
+  const all = [
+    { key: 'currencies.usageAccounts', count: usage.accounts },
+    { key: 'currencies.usageCategoryBudgets', count: usage.category_budgets },
+    { key: 'currencies.usageBudgets', count: usage.budgets.length },
+    { key: 'currencies.usagePlanned', count: usage.planned_transactions },
+    { key: 'currencies.usageTransactions', count: usage.transactions },
+    { key: 'currencies.usageRules', count: usage.recurring_rules },
+  ] as const
+  return all.filter((p) => p.count > 0)
+}
 
 // Next arrangement after moving the code at `idx` by `dir` (-1 up / +1 down).
 // Returns the SAME array reference when the move would leave the range (the
-// arrow buttons are disabled there anyway, so the mutation is a cheap no-op).
+// menu items are disabled there anyway, so the mutation is a cheap no-op).
 // Inline twin of CurrencySetField's moveCode - two consumers do not justify a
 // shared module; a third consumer would.
 function moveCode(codes: string[], idx: number, dir: 1 | -1): string[] {
@@ -27,269 +45,201 @@ function moveCode(codes: string[], idx: number, dir: 1 | -1): string[] {
   return next
 }
 
-/** Enabled-currency management for the workspace settings panel: the enabled
- *  list with per-row disable, a catalog enable picker, and an inline custom
- *  currency form. The panel mount-gates this on canManageCurrencies. */
+// Next arrangement after promoting the code at `idx` to the head (the first
+// entry is the workspace's main currency).
+function moveToMain(codes: string[], idx: number): string[] {
+  return [codes[idx], ...codes.filter((_, i) => i !== idx)]
+}
+
+// State chips on a row (Main / Hidden / Custom). The original custom chip's
+// styling, plus shrink-0 so the code-and-name span can truncate without
+// squeezing them.
+const chipClass =
+  'inline-flex shrink-0 px-2 py-0.5 border border-border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider bg-surface text-text-muted select-none'
+
+/** Enabled-currency management for the workspace settings panel: one row
+ *  per enabled currency (code, local name, symbol, state chips, a usage
+ *  line) with ONE menu per row - make main, move up/down, hide or show,
+ *  remove - plus an add-currencies sheet. The panel mount-gates this on
+ *  canManageCurrencies. The add and remove flows live in their own sheets;
+ *  this component owns the reorder and hide mutations. */
 export default function CurrenciesSettingsSection() {
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
+  const isTouch = useIsTouch()
   const { data: enabled = [] } = useEnabledCurrencies()
-  // Same key the workspace-creation form uses - one shared cache entry for
-  // the authenticated catalog across all consumers.
-  const { data: catalog = [] } = useQuery({
-    queryKey: ['currency-catalog'],
-    queryFn: () => currenciesApi.catalog(),
-  })
 
-  const [showCustomForm, setShowCustomForm] = useState(false)
-  const [customCode, setCustomCode] = useState('')
-  const [customName, setCustomName] = useState('')
-  const [customSymbol, setCustomSymbol] = useState('')
-  const customFormId = useId()
+  // The row menu's target, latched at click time (the list can refetch
+  // under an open sheet), plus the two flows a menu action can open.
+  const [menuCode, setMenuCode] = useState<string | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  const [removeCode, setRemoveCode] = useState<string | null>(null)
 
-  // The set-changing mutations (enable / disable / custom) change both the
-  // enabled set and the catalog view (workspace customs appear/disappear),
-  // so they invalidate both keys. Reorder is set-preserving and owns its
-  // narrower invalidation internally.
-  const invalidateCurrencies = () => {
-    queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
-    queryClient.invalidateQueries({ queryKey: ['currency-catalog'] })
-  }
-
-  const enableMutation = useMutation({
-    mutationFn: (code: string) => currenciesApi.enable(code),
-    onSuccess: (_result, code) => {
-      invalidateCurrencies()
-      toast.success(t('currencies.enabledToast', { code }))
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('currencies.enableFailed'))),
-  })
-
-  // No confirm step: catalog currencies are re-enablable from the picker;
-  // guarded failures (in-use / last currency) surface as error toasts.
-  const disableMutation = useMutation({
-    mutationFn: (code: string) => currenciesApi.disable(code),
-    onSuccess: () => invalidateCurrencies(),
-    onError: (error) => toast.error(getApiErrorMessage(error, t('currencies.disableFailed'))),
-  })
-
-  // Reorder swaps adjacent rows; the optimistic cache write in onMutate is
-  // the whole feedback - no success toast (three rapid clicks must not
-  // stack toasts; a deliberate exception to this section's toast habit).
+  // Reorder swaps adjacent rows or promotes to the head; the optimistic
+  // cache write in onMutate is the whole feedback - no success toast
+  // (three rapid clicks must not stack toasts; a deliberate exception to
+  // this section's toast habit). The settled invalidation refetches the
+  // list rather than trusting the PUT body: its rows carry no usage or
+  // hidden flag, and promoting a hidden currency clears that flag
+  // server-side, so only the refetch shows the corrected chips.
   const reorderMutation = useMutation({
     mutationFn: (codes: string[]) => currenciesApi.reorder(codes),
     onMutate: (codes) => {
-      // onMutate runs synchronously in the click tick, so the row swap
+      // onMutate runs synchronously in the click tick, so the row move
       // renders immediately. Codes derive from the rendered list, so every
       // lookup hits; the filter keeps the cached entry's type honest.
       const reordered = codes.map((code) => enabled.find((c) => c.code === code))
-      queryClient.setQueryData<CatalogCurrency[]>(
+      queryClient.setQueryData<EnabledCurrencyRow[]>(
         ['enabled-currencies'],
-        reordered.filter((c): c is CatalogCurrency => c !== undefined),
+        reordered.filter((c): c is EnabledCurrencyRow => c !== undefined),
       )
       return { previous: enabled }
     },
     onError: (error, _codes, context) => {
       // Snap the rows back to the pre-click arrangement, then say why.
       if (context?.previous) {
-        queryClient.setQueryData<CatalogCurrency[]>(['enabled-currencies'], context.previous)
+        queryClient.setQueryData<EnabledCurrencyRow[]>(['enabled-currencies'], context.previous)
       }
       toast.error(getApiErrorMessage(error, t('currencies.reorderFailed')))
     },
     onSettled: () => {
       // A reorder changes neither the enabled set nor the catalog - only
       // the list refetches, reconciling the optimistic write with the
-      // stored server order.
+      // stored server order (usage lines, hidden chips included).
       queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
     },
   })
 
-  const customMutation = useMutation({
-    // No decimals field - storage and display are 2dp everywhere.
-    mutationFn: () =>
-      currenciesApi.createCustom({
-        code: customCode.trim(),
-        name: customName.trim(),
-        symbol: customSymbol.trim(),
-      }),
+  // Hiding changes only what pickers offer for new records - set- and
+  // order-preserving, so the narrower invalidation (list only) applies.
+  // The row's hidden chip is the whole feedback - no success toast.
+  const hideMutation = useMutation({
+    mutationFn: (input: { code: string; isHidden: boolean }) =>
+      currenciesApi.setHidden(input.code, input.isHidden),
     onSuccess: () => {
-      invalidateCurrencies()
-      toast.success(t('currencies.addedToast', { code: customCode.trim() }))
-      // Clear fields in onSuccess, never at submit time - a server rejection
-      // must not wipe the typed values (the form stays open for correction).
-      setShowCustomForm(false)
-      setCustomCode('')
-      setCustomName('')
-      setCustomSymbol('')
+      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('currencies.customFailed'))),
+    onError: (error) => toast.error(getApiErrorMessage(error, t('currencies.hideFailed'))),
   })
-
-  const handleCustomSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!CUSTOM_CODE_PATTERN.test(customCode.trim())) return toast.error(t('currencies.codeInvalid'))
-    if (catalog.some((c) => c.code === customCode.trim())) return toast.error(t('currencies.codeExists'))
-    if (!customName.trim()) return toast.error(t('currencies.nameRequired'))
-    if (!customSymbol.trim()) return toast.error(t('currencies.symbolRequired'))
-    customMutation.mutate()
-  }
 
   const handleMove = (idx: number, dir: 1 | -1) => {
     reorderMutation.mutate(moveCode(enabled.map((c) => c.code), idx, dir))
   }
 
-  const enabledCodes = new Set(enabled.map((c) => c.code))
-  // The add field lists the catalog rows that are not enabled yet; the
-  // picker names, groups (suggested first) and searches them itself.
-  const addableCurrencies = catalog.filter((c) => !enabledCodes.has(c.code))
+  const handleMakeMain = (idx: number) => {
+    reorderMutation.mutate(moveToMain(enabled.map((c) => c.code), idx))
+  }
+
+  const menuIdx = menuCode ? enabled.findIndex((c) => c.code === menuCode) : -1
+  const menuRow = menuIdx >= 0 ? enabled[menuIdx] : null
+
+  // One action set for both menu hosts (the anchored OverflowMenu on fine
+  // pointers, the ActionSheet on touch). Move targets disable at the list
+  // ends, and all reorder items disable while a reorder is in flight so
+  // rapid picks cannot interleave moves.
+  const menuActions = (row: EnabledCurrencyRow, idx: number): ActionSheetAction[] => [
+    {
+      label: t('currencies.menuMakeMain'),
+      icon: Star,
+      disabled: idx === 0 || reorderMutation.isPending,
+      onSelect: () => handleMakeMain(idx),
+    },
+    {
+      label: t('currencies.menuMoveUp'),
+      icon: ArrowUp,
+      disabled: idx === 0 || reorderMutation.isPending,
+      onSelect: () => handleMove(idx, -1),
+    },
+    {
+      label: t('currencies.menuMoveDown'),
+      icon: ArrowDown,
+      disabled: idx === enabled.length - 1 || reorderMutation.isPending,
+      onSelect: () => handleMove(idx, 1),
+    },
+    {
+      label: row.is_hidden ? t('currencies.menuShow') : t('currencies.menuHide'),
+      icon: row.is_hidden ? Eye : EyeOff,
+      // The main currency cannot hide (rejected server-side); keep the
+      // item out of reach instead of relaying the error.
+      disabled: (idx === 0 && !row.is_hidden) || hideMutation.isPending,
+      onSelect: () => hideMutation.mutate({ code: row.code, isHidden: !row.is_hidden }),
+    },
+    {
+      label: t('currencies.menuRemove'),
+      icon: Trash2,
+      destructive: true,
+      onSelect: () => setRemoveCode(row.code),
+    },
+  ]
+
+  // One visible menu trigger per row: fine pointers open the anchored
+  // OverflowMenu, touch opens the section's ActionSheet.
+  const menuTrigger = (row: EnabledCurrencyRow, idx: number) =>
+    isTouch ? (
+      <button
+        type="button"
+        onClick={() => setMenuCode(row.code)}
+        aria-label={t('currencies.rowMenuAria', { code: row.code })}
+        className={OVERFLOW_TRIGGER_CLASS}
+      >
+        <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+      </button>
+    ) : (
+      <OverflowMenu label={t('currencies.rowMenuAria', { code: row.code })} actions={menuActions(row, idx)} />
+    )
 
   return (
     <div className="border-t border-border pt-6">
       <h4 className="text-sm font-medium text-text mb-2">{t('currencies.title')}</h4>
       <div className="space-y-4">
         <ul className="border border-border rounded-sm divide-y divide-border">
-          {enabled.map((c, idx) => (
-            <li key={c.code} className="flex items-center justify-between px-3 py-2">
-              <span className="flex items-center gap-2 min-w-0">
-                <span className="font-mono text-sm text-text">{c.code}</span>
-                <span className="text-xs text-text-muted truncate">{currencyDisplayName(c.code, c.name)}</span>
-                {idx === 0 && (
-                  <span className="ml-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">{t('currencies.primary')}</span>
-                )}
-                {c.is_custom && (
-                  <span className="inline-flex px-2 py-0.5 border border-border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider bg-surface text-text-muted select-none">
-                    {t('currencies.custom')}
+          {enabled.map((c, idx) => {
+            const phrases = usagePhrases(c.usage)
+            const usageLine =
+              phrases.length === 0
+                ? t('currencies.usageNone')
+                : phrases.map((p) => t(p.key, { count: p.count })).join(', ')
+            return (
+              <li key={c.code} className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono text-sm text-text shrink-0">{c.code}</span>
+                    <span className="text-xs text-text-muted truncate">{currencyName(c.code, c.name)}</span>
+                    <span className="text-xs text-text-muted shrink-0">{c.symbol}</span>
+                    {idx === 0 && <span className={chipClass}>{t('currencies.mainChip')}</span>}
+                    {c.is_hidden && <span className={chipClass}>{t('currencies.hiddenChip')}</span>}
+                    {c.is_custom && <span className={chipClass}>{t('currencies.custom')}</span>}
                   </span>
-                )}
-              </span>
-              <span className="flex items-center gap-2">
-                {/* Real padded hit areas, not the shared hit-area utility:
-                    adjacent buttons' expanded areas would overlap. The 44px
-                    floor fits inside the py-2 row via -my-2. All arrows also
-                    disable while a reorder is in flight so rapid clicks
-                    cannot interleave moves. */}
-                <button
-                  type="button"
-                  onClick={() => handleMove(idx, -1)}
-                  disabled={idx === 0 || reorderMutation.isPending}
-                  aria-label={t('currencies.moveUp', { code: c.code })}
-                  className="p-1.5 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ArrowUp size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleMove(idx, 1)}
-                  disabled={idx === enabled.length - 1 || reorderMutation.isPending}
-                  aria-label={t('currencies.moveDown', { code: c.code })}
-                  className="p-1.5 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ArrowDown size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => disableMutation.mutate(c.code)}
-                  disabled={disableMutation.isPending}
-                  aria-label={t('currencies.disable', { code: c.code })}
-                  className="p-1.5 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 rounded-sm text-text-muted hover:text-negative hover:bg-negative-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <X size={13} />
-                </button>
-              </span>
-            </li>
-          ))}
+                  <span className="block text-[11px] text-text-muted truncate mt-0.5">{usageLine}</span>
+                </span>
+                {menuTrigger(c, idx)}
+              </li>
+            )
+          })}
         </ul>
         <p className="text-[11px] text-text-muted">{t('currencies.primaryHelper')}</p>
 
-        {addableCurrencies.length > 0 && (
-          <div>
-            <label className={labelClass}>{t('currencies.addLabel')}</label>
-            {/* Immediate-action picker: value stays null (no selection
-                state) - every pick fires its enable directly, and the
-                invalidation refetch removes the row from the derived list. */}
-            <CurrencyPicker
-              mode="single"
-              value={null}
-              onChange={(code) => enableMutation.mutate(code)}
-              currencies={addableCurrencies}
-              primaryCode={enabled[0]?.code}
-              placeholder={t('currencies.selectPlaceholder')}
-              aria-label={t('currencies.addAria')}
-              disabled={enableMutation.isPending}
-              className="w-full"
-            />
-          </div>
-        )}
+        <button type="button" onClick={() => setAddOpen(true)} className={secondaryButtonClass}>
+          <Plus size={13} className="inline mr-1" aria-hidden="true" />
+          {t('currencies.addCurrencies')}
+        </button>
 
-        {!showCustomForm ? (
-          <button
-            type="button"
-            onClick={() => setShowCustomForm(true)}
-            aria-expanded={false}
-            aria-controls={customFormId}
-            className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-text transition-colors"
-          >
-            <Plus size={13} />
-            {t('currencies.addCustom')}
-          </button>
-        ) : (
-          <form
-            id={customFormId}
-            role="region"
-            aria-label={t('currencies.addCustomAria')}
-            onSubmit={handleCustomSubmit}
-            className="space-y-3"
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="custom-currency-code" className={labelClass}>{t('currencies.codeLabel')}</label>
-                <input
-                  id="custom-currency-code"
-                  value={customCode}
-                  onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
-                  className={inputClass}
-                  placeholder={t('currencies.codePlaceholder')}
-                  maxLength={8}
-                />
-              </div>
-              <div>
-                <label htmlFor="custom-currency-name" className={labelClass}>{t('currencies.nameLabel')}</label>
-                <input
-                  id="custom-currency-name"
-                  value={customName}
-                  onChange={(e) => setCustomName(e.target.value)}
-                  className={inputClass}
-                  placeholder={t('currencies.namePlaceholder')}
-                  maxLength={64}
-                />
-              </div>
-              <div>
-                <label htmlFor="custom-currency-symbol" className={labelClass}>{t('currencies.symbolLabel')}</label>
-                <input
-                  id="custom-currency-symbol"
-                  value={customSymbol}
-                  onChange={(e) => setCustomSymbol(e.target.value)}
-                  className={inputClass}
-                  placeholder={t('currencies.symbolPlaceholder')}
-                  maxLength={8}
-                />
-              </div>
-              {/* No decimals input - the invariant helper states why. */}
-              <p className="self-end text-[11px] text-text-muted sm:col-span-2">
-                {t('currencies.decimalsNote')}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button type="submit" disabled={customMutation.isPending} className={primaryButtonClass}>
-                {customMutation.isPending ? t('currencies.adding') : t('currencies.add')}
-              </button>
-              <button type="button" onClick={() => setShowCustomForm(false)} className={secondaryButtonClass}>
-                {t('currencies.cancel')}
-              </button>
-            </div>
-          </form>
-        )}
+        {/* Mount-per-use sheets: the conditional render IS the open/close,
+            so every open seeds fresh state (empty selection, fresh usage
+            fetch). The remove sheet latches its code at menu-click time. */}
+        {addOpen && <AddCurrenciesSheet onClose={() => setAddOpen(false)} />}
+        {removeCode && <CurrencyRemoveSheet code={removeCode} onClose={() => setRemoveCode(null)} />}
       </div>
+
+      {/* Touch host for a row's menu; the sheet closes before running an
+          action, so chaining into the remove sheet is safe. The context
+          line names the currency the menu acts on. */}
+      <ActionSheet
+        open={!!menuRow}
+        onClose={() => setMenuCode(null)}
+        title={menuRow ? `${menuRow.code} - ${currencyName(menuRow.code, menuRow.name)}` : undefined}
+        actions={menuRow && menuIdx >= 0 ? menuActions(menuRow, menuIdx) : []}
+      />
     </div>
   )
 }
