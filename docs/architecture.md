@@ -49,8 +49,8 @@ Workspace (top-level container)
 │                             an is_hidden row stays out of new-record pickers,
 │                             never on the primary)
 ├── Bookmark                 (personal quick links - one user's saved views: a
-│                             budget + currency, or a transactions/planned
-│                             filter set)
+│                             budget + currency, an account, or a
+│                             transactions/planned/transfers filter set)
 ├── UserWorkspaceSettings    (personal per-page view settings - versioned JSON blob, one row per user per workspace)
 │
 ├── Tag                      (workspace-shared transaction label, M2M to transactions;
@@ -120,8 +120,10 @@ URL filter params verbatim, and empty params is a plain page link. Pinned is
 the one visibility setting (D73): pinned bookmarks render in the desktop sidebar
 and the mobile account menu sheet; the others stay on the manage page at
 `/bookmarks`, which reorders them (a full-list order request), pins or unpins,
-edits the target in place, and deletes with an Undo notice instead of an
-irreversibility warning (deleting a budget deletes its bookmarks). The
+edits in place (name, icon and color, plus within-kind facets - params for the
+list kinds, the currency for budget bookmarks; kind and target entity stay
+fixed), and deletes with an Undo notice instead of an irreversibility warning
+(deleting a budget deletes its bookmarks). The
 budget page's header bookmark button offers create for the viewed currency, or
 edits the matching row when one already exists. They
 ride the GDPR export/import with filter params translated between IDs and
@@ -183,7 +185,7 @@ backend/
 │   └── tasks.py            # Celery tasks: execute_planned_transaction,
 │                           #   generate_recurring_transactions (daily beat)
 ├── bookmarks/              # Personal per-workspace bookmarks (budget +
-│                           #   currency view or saved filter params)
+│                           #   currency, account, or saved list-filter params)
 ├── favorites/              # Personal transaction favorites (per-user quick
 │                           #   fills for the /new create flow, position-ordered)
 ├── reports/                # budget-summary, budget-history (planned vs actual), current-balances
@@ -278,7 +280,9 @@ frontend/src/
 │   ├── layout/             # MainLayout, Sidebar (Home/Activity/Accounts/Budgets + Members/Settings footer), BottomNav + AccountMenuSheet (mobile), UserMenu, LanguageModal
 │   ├── common/             # Modal, Select, ConfirmDialog, formStyles, Pagination…
 │   ├── accounts/           # Account/SetBalance modals
-│   ├── bookmarks/          # bookmarkMeta (bookmark icon + color registry)
+│   ├── bookmarks/          # bookmarkMeta (bookmark icon + color registry),
+│   │                       #   SaveViewMenu (the save/update-view menu rows),
+│   │                       #   SavedViewChips (the phone saved-view chip row)
 │   ├── currencies/         # CurrencyPicker (local-name currency listbox), CurrencySetField
 │   │                       #   (pre-auth ordered set picker), CurrenciesSettingsSection
 │   ├── budgets/            # PeriodPicker (period listbox), PeriodCard (periods page),
@@ -341,7 +345,10 @@ frontend/src/
 │                              #   useReceipts (the receipts data layer:
 │                              #   list/detail/file queries, upload, retry,
 │                              #   entry-point counts), useFavorites / useTags
-│                              #   (the favorites and tags data layers)
+│                              #   (the favorites and tags data layers),
+│                              #   useBookmarkSummaries (the plain view
+│                              #   summaries' lookup data) and
+│                              #   useOpenedFromBookmark (the opened-from latch)
 ├── i18n/                   # i18next bootstrap (synchronous, before first render),
 │                           #   LanguageContext + useLanguage, date-fns locales,
 │                           #   and the per-language catalogs in locales/<lang>/
@@ -418,7 +425,7 @@ const { data } = useQuery({
 | `transfers_transfer` | Money moved between accounts |
 | `planned_transactions` | Scheduled transactions |
 | `recurring_transactions` | Recurrence rules that materialize planned transactions |
-| `bookmarks` | Personal quick-access bookmarks (budget + currency view or a saved filter set), one row per user per workspace |
+| `bookmarks` | Personal quick-access bookmarks (budget + currency view, an account, or a saved filter set), one row per user per workspace |
 | `tags` | Workspace-shared transaction labels (M2M to transactions; case-insensitive unique name per workspace) |
 | `transaction_favorites` | Personal saved transaction templates - one user's quick fills for the create flow, position-ordered |
 | `user_workspace_settings` | Personal per-page view settings - a versioned JSON blob (Planned/Transactions/Transfers defaults + Home layout), one row per user per workspace |
