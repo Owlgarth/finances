@@ -2,7 +2,7 @@ import axios from 'axios';
 import type { AxiosError } from 'axios';
 import { getRuntimeApiUrl } from '../runtimeConfig';
 import type {
-  User, Token, LoginRequest, RegisterRequest, Workspace, WorkspaceMember, AddMemberRequest,
+  User, Token, LoginRequest, RegisterRequest, Workspace, WorkspaceSummary, WorkspaceMember, AddMemberRequest,
   AddMemberResponse, UserPreferences, UserWorkspaceSettings, PlannedPageSettings, TransactionsPageSettings,
   TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
@@ -852,6 +852,10 @@ export const workspacesApi = {
   getCurrent: (): Promise<Workspace> =>
     api.get<Workspace>('/workspaces/current').then(res => res.data),
 
+  /** Member/account/budget counts for the current workspace's overview. */
+  currentSummary: (): Promise<WorkspaceSummary> =>
+    api.get<WorkspaceSummary>('/workspaces/current/summary').then(res => res.data),
+
   update: (data: { name: string; icon?: string | null; color?: string | null }): Promise<Workspace> =>
     api.put<Workspace>('/workspaces/current', data).then(res => res.data),
 
@@ -861,7 +865,7 @@ export const workspacesApi = {
   setDefaultBudget: (workspaceId: number, budgetId: number | null): Promise<Workspace> =>
     api.put<Workspace>(`/workspaces/${workspaceId}/default-budget`, { budget_id: budgetId }).then(res => res.data),
 
-  create: (data: { name: string; currency_code?: string; currency_codes?: string[]; icon?: string | null; color?: string | null }): Promise<Workspace> =>
+  create: (data: { name: string; currency_code?: string; currency_codes?: string[]; icon?: string | null; color?: string | null; switch_to?: boolean }): Promise<Workspace> =>
     api.post<Workspace>('/workspaces', data).then(res => res.data),
 
   delete: (id: number): Promise<void> =>

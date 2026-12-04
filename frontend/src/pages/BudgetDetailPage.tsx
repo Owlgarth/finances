@@ -28,6 +28,7 @@ import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/Overf
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import Disclosure from '../components/common/Disclosure'
 import ArchivedBadge from '../components/common/ArchivedBadge'
+import NotFoundState from '../components/common/NotFoundState'
 import IconColorPicker, { recordGlyph } from '../components/common/IconColorPicker'
 import UndoToast from '../components/common/UndoToast'
 import EmptyState from '../components/common/EmptyState'
@@ -188,7 +189,14 @@ export default function BudgetDetailPage() {
   const { workspace } = useWorkspace()
   const { data: budgets = [] } = useBudgets(false)
 
-  const { data: budget } = useQuery({ queryKey: ['budget', budgetId], queryFn: () => budgetsApi.get(budgetId) })
+  // A garbage id sends no request (enabled gate); the not-found branch
+  // below covers it.
+  const validId = Number.isInteger(budgetId) && budgetId > 0
+  const { data: budget, isError: budgetError } = useQuery({
+    queryKey: ['budget', budgetId],
+    queryFn: () => budgetsApi.get(budgetId),
+    enabled: validId,
+  })
   const { data: periods = [], isSuccess: periodsLoaded } = useQuery({
     queryKey: ['periods', budgetId],
     queryFn: () => budgetsApi.listPeriods(budgetId),
@@ -1327,6 +1335,22 @@ export default function BudgetDetailPage() {
 
   // Focus targets of the strip chips, keyed by code (roving tabindex).
   const chipRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+
+  // A budget this page cannot show says so instead of rendering an empty,
+  // fully editable page: any terminal error on the budget read (404 is the
+  // common case - a foreign or deleted id) replaces the whole page, so no
+  // add field, no Manage-categories control and no bookmark button can fire
+  // a request. Declared after the last hook so the early return keeps hook
+  // order intact; the record pages treat every terminal query error the
+  // same way.
+  if (!validId || budgetError) {
+    return (
+      <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+        <PageHeader backTo="/budgets" breadcrumb={t('title')} title={t('budgetFallback')} />
+        <NotFoundState linkTo="/budgets" linkLabel={t('backToList')} />
+      </div>
+    )
+  }
 
   // Keyboard guard: never hijack arrows inside editable controls - the
   // planned-amount editor input must keep its native caret/number behavior.

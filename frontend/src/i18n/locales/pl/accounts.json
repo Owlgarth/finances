@@ -129,7 +129,6 @@
   "leftOut": "Poza sumą",
   "accountPage": {
     "title": "Konto",
-    "notFound": "To konto nie znajduje się w tej przestrzeni.",
     "backToAccounts": "Wróć do kont",
     "actions": {
       "add": "Dodaj",

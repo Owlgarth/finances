@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import { usePlannedTransaction } from '../hooks/useDomain'
@@ -7,7 +7,7 @@ import { useBreakpoint } from '../hooks/useBreakpoint'
 import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
 import PageHeader from '../components/layout/PageHeader'
 import PlannedRecord from '../components/transactions/PlannedRecord'
-import { secondaryButtonClass } from '../components/common/formStyles'
+import NotFoundState from '../components/common/NotFoundState'
 
 /** Full-page host for a single planned item's record: the below-1024
  *  destination of a list row tap and (until the 1024+ side panel host
@@ -72,10 +72,7 @@ export default function PlannedRecordPage() {
     return (
       <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
         <PageHeader title={t('record.title')} backTo={backTo} onBack={handleBack} />
-        <p className="text-sm text-text-muted mb-4">{t('record.notFound')}</p>
-        <Link to={backTo} className={secondaryButtonClass}>
-          {t('record.backToList')}
-        </Link>
+        <NotFoundState linkTo={backTo} linkLabel={t('record.backToList')} />
       </div>
     )
   }

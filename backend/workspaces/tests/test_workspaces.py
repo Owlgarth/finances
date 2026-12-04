@@ -14,6 +14,7 @@ from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.services import CurrencyCatalogService
 from users.models import User
+from workspaces.exceptions import WorkspaceNotFoundError
 from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
 from workspaces.models import Workspace, WorkspaceMember
 from workspaces.services import WorkspaceService
@@ -87,6 +88,41 @@ class TestListWorkspaces(WorkspaceTestCase):
         self.assertStatus(200)
         self.assertEqual(len(data), 2)  # User is member of 2 workspaces
 
+    def test_list_includes_member_count_for_every_workspace(self):
+        """Every list row carries member_count (setUp: 4 members here, 1 there)."""
+        data = self.get('/api/workspaces', **self.auth_headers())
+        self.assertStatus(200)
+        counts = {ws['id']: ws['member_count'] for ws in data}
+        self.assertEqual(
+            counts,
+            {
+                self.workspace.id: 4,
+                self.other_workspace.id: 1,
+            },
+        )
+
+    def test_list_query_count_constant_in_workspace_count(self):
+        """Member counts arrive in ONE grouped query, not one per workspace."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as few:
+            self.get('/api/workspaces', **self.auth_headers())
+        self.assertStatus(200)
+
+        for idx in range(3):
+            extra = WorkspaceFactory(name=f'Extra Workspace {idx}')
+            WorkspaceMemberFactory(workspace=extra, user=self.user, role='member')
+        with CaptureQueriesContext(connection) as many:
+            self.get('/api/workspaces', **self.auth_headers())
+        self.assertStatus(200)
+
+        # Floor guard: auth + membership list + the one member-count GROUP BY.
+        # The two-run comparison pins the invariance - not an absolute number,
+        # which auth and middleware queries would break on unrelated refactors.
+        self.assertGreaterEqual(len(few.captured_queries), 3)
+        self.assertEqual(len(few.captured_queries), len(many.captured_queries))
+
     def test_list_without_auth_returns_401(self):
         """Test that listing workspaces without authentication fails."""
         self.get('/api/workspaces')
@@ -114,6 +150,12 @@ class TestGetCurrentWorkspace(WorkspaceTestCase):
         self.assertStatus(200)
         self.assertEqual(data['user_role'], 'owner')
 
+    def test_get_current_workspace_includes_member_count(self):
+        """GET /current carries the workspace's member count (setUp: 4 members)."""
+        data = self.get('/api/workspaces/current', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['member_count'], 4)
+
     def test_get_current_workspace_without_auth_fails(self):
         """Test that getting current workspace without authentication fails."""
         self.get('/api/workspaces/current')
@@ -127,6 +169,58 @@ class TestGetCurrentWorkspace(WorkspaceTestCase):
 
         self.get('/api/workspaces/current', **headers)
         self.assertStatus(403)
+
+
+# =============================================================================
+# Current Workspace Summary Tests
+# =============================================================================
+
+
+class TestGetCurrentWorkspaceSummary(WorkspaceTestCase):
+    """Tests for GET /api/workspaces/current/summary (D81)."""
+
+    def test_summary_returns_counts(self):
+        """The three counts return in one request; archived/inactive excluded.
+
+        setUp seeds 4 members of self.workspace (owner, admin, member,
+        viewer); accounts/budgets are created here - 2 of each stay active.
+        """
+        AccountFactory(workspace=self.workspace)
+        AccountFactory(workspace=self.workspace)
+        AccountFactory(workspace=self.workspace, is_archived=True)
+        PlanBudgetFactory(workspace=self.workspace)
+        PlanBudgetFactory(workspace=self.workspace)
+        PlanBudgetFactory(workspace=self.workspace, is_active=False)
+
+        data = self.get('/api/workspaces/current/summary', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['member_count'], 4)
+        self.assertEqual(data['account_count'], 2)
+        self.assertEqual(data['budget_count'], 2)
+
+    def test_summary_without_auth_fails(self):
+        """Summary requires authentication."""
+        self.get('/api/workspaces/current/summary')
+        self.assertStatus(401)
+
+    def test_summary_returns_403_when_not_a_member(self):
+        """A user with current_workspace_id set but no membership gets 403."""
+        user = UserFactory(current_workspace=self.workspace)
+        token = create_access_token(user)
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
+
+        self.get('/api/workspaces/current/summary', **headers)
+        self.assertStatus(403)
+
+    def test_summary_service_raises_404_without_membership(self):
+        """Defense-in-depth: a direct service call without membership 404s.
+
+        The API layer never reaches this branch (WorkspaceJWTAuth rejects
+        first); the check mirrors get_current's for callers that bypass it.
+        """
+        user = UserFactory(current_workspace=self.workspace)
+        with self.assertRaises(WorkspaceNotFoundError):
+            WorkspaceService.get_current_summary(user)
 
 
 # =============================================================================
@@ -915,6 +1009,26 @@ class TestCreateWorkspace(APIClientMixin, TestCase):
 
         self.user.refresh_from_db()
         self.assertEqual(self.user.current_workspace.name, 'New Workspace')
+
+    def test_create_workspace_with_switch_to_false_keeps_current_workspace(self):
+        """switch_to: false (D83) creates the workspace but keeps the current one.
+
+        Everything else about the create is unchanged: the 201 response still
+        describes the NEW workspace with the owner role.
+        """
+        first = WorkspaceFactory(name='First Workspace')
+        self.user.current_workspace = first
+        self.user.save(update_fields=['current_workspace'])
+
+        payload = {'name': 'New Workspace', 'switch_to': False}
+        data = self.post('/api/workspaces', payload, **self.auth_headers())
+        self.assertStatus(201)
+        self.assertEqual(data['name'], 'New Workspace')
+        self.assertEqual(data['user_role'], 'owner')
+        self.assertNotEqual(data['id'], first.id)
+
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.current_workspace_id, first.id)
 
     def test_create_workspace_without_auth_fails(self):
         """Test that creating workspace without authentication fails."""

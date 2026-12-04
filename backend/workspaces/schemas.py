@@ -39,6 +39,17 @@ class WorkspaceOut(BaseModel):
     color: str | None = None
     created_at: datetime
     user_role: str | None = None
+    # Stamped by the service where computed (list, current, summary); null
+    # where the calling path does not count members (create, update).
+    member_count: int | None = None
+
+
+class WorkspaceSummaryOut(BaseModel):
+    """Counts for the current workspace's overview (D81)."""
+
+    member_count: int
+    account_count: int
+    budget_count: int
 
 
 class WorkspaceDefaultBudgetIn(BaseModel):
@@ -54,6 +65,11 @@ class WorkspaceCreate(BaseModel):
     (first = primary/Main account currency), no silent extras. When absent
     (or null), ``currency_code`` is the primary and the service silently
     enables the DEFAULT_WORKSPACE_EXTRA_CURRENCIES alongside it.
+
+    ``switch_to`` (D83): False creates the workspace WITHOUT making it the
+    user's current one - creation from the settings sheet lists it while
+    the user stays where they are. Default True keeps the historical
+    auto-switch for existing clients.
     """
 
     name: str = Field(..., max_length=100)
@@ -61,6 +77,7 @@ class WorkspaceCreate(BaseModel):
     currency_codes: list[CurrencyCode] | None = Field(None, min_length=1, max_length=20)
     icon: IconKey | None = None
     color: ColorKey | None = None
+    switch_to: bool = True
 
     @field_validator('name')
     @classmethod

@@ -91,7 +91,6 @@
   },
   "record": {
     "title": "Planned item",
-    "notFound": "Not found in this workspace",
     "backToList": "Back to planned items",
     "openRule": "Open recurring rule",
     "openTransaction": "Open transaction",
@@ -114,7 +113,6 @@
     "rulesButton_one": "Recurring rules ({{count}} active)",
     "rulesButton_other": "Recurring rules ({{count}} active)",
     "ruleTitle": "Recurring rule",
-    "notFound": "Not found in this workspace",
     "backToRules": "Back to recurring rules",
     "newRecurring": "New recurring",
     "empty": "No recurring rules yet.",

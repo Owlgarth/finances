@@ -17,6 +17,7 @@
   },
   "profilePage": {
     "title": "Profile Settings",
+    "onlyForYou": "Only for you",
     "exportSuccess": "Data exported successfully!",
     "exportFailed": "Failed to export data. Please try again later.",
     "importInvalidJson": "Invalid JSON file. Please select a valid export file.",
@@ -239,6 +240,7 @@
   },
   "workspaceSettings": {
     "title": "Workspace Settings",
+    "forEveryone": "For everyone in {{name}}",
     "nameLabel": "Workspace Name",
     "saving": "Saving...",
     "save": "Save",
@@ -279,6 +281,8 @@
   },
   "createWorkspace": {
     "title": "Create workspace",
+    "explanation": "A workspace is a separate set of books: its own accounts, budgets, categories, currencies and members. Nothing is shared between workspaces.",
+    "whenBudget": "Most people need one. Create another only for money you keep fully apart, such as a business. For a different plan inside the same money, create a budget instead.",
     "nameLabel": "Name",
     "namePlaceholder": "Workspace name",
     "mainAccount": "Main currency",
@@ -289,13 +293,23 @@
     "submit": "Create",
     "createButton": "Create Workspace",
     "created": "Workspace created",
+    "switchNow": "Switch to it now",
     "failed": "Failed to create workspace"
+  },
+  "workspaceOverview": {
+    "members": "Members",
+    "accounts": "Accounts",
+    "budgets": "Budgets"
   },
   "workspaceSelector": {
     "noWorkspace": "No workspace",
     "workspaceAria": "Workspace: {{name}}",
     "createWorkspace": "Create workspace",
-    "workspaceSettings": "Workspace settings"
+    "workspaceSettings": "Workspace settings",
+    "explanation": "A workspace is a separate set of books: its own accounts, budgets, categories, currencies and members. Nothing is shared between workspaces.",
+    "nowIn": "Now in {{name}}",
+    "switchBack": "Switch back",
+    "switchFailed": "Failed to switch workspace"
   },
   "currencies": {
     "title": "Currencies",

@@ -16,6 +16,7 @@ import { getApiErrorMessage } from '../utils/errors'
 import { monthRange, toIsoDate } from '../utils/dates'
 import ActionSheet, { type ActionSheetAction } from '../components/common/ActionSheet'
 import ArchivedBadge from '../components/common/ArchivedBadge'
+import NotFoundState from '../components/common/NotFoundState'
 import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/OverflowMenu'
 import { secondaryButtonClass } from '../components/common/formStyles'
 import { listboxPanelClass } from '../components/common/listboxParts'
@@ -213,10 +214,7 @@ export default function AccountPage() {
     return (
       <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
         <PageHeader title={t('accountPage.title')} backTo="/accounts" showAccountActions />
-        <p className="text-sm text-text-muted mb-4">{t('accountPage.notFound')}</p>
-        <Link to="/accounts" className={secondaryButtonClass}>
-          {t('accountPage.backToAccounts')}
-        </Link>
+        <NotFoundState linkTo="/accounts" linkLabel={t('accountPage.backToAccounts')} />
       </div>
     )
   }

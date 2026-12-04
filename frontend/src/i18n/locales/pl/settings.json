@@ -17,6 +17,7 @@
   },
   "profilePage": {
     "title": "Ustawienia profilu",
+    "onlyForYou": "Tylko dla Ciebie",
     "exportSuccess": "Dane wyeksportowano pomyślnie!",
     "exportFailed": "Nie udało się wyeksportować danych. Spróbuj ponownie później.",
     "importInvalidJson": "Nieprawidłowy plik JSON. Wybierz poprawny plik eksportu.",
@@ -253,6 +254,7 @@
   },
   "workspaceSettings": {
     "title": "Ustawienia obszaru roboczego",
+    "forEveryone": "Dla wszystkich w „{{name}}”",
     "nameLabel": "Nazwa obszaru roboczego",
     "saving": "Zapisywanie...",
     "save": "Zapisz",
@@ -293,6 +295,8 @@
   },
   "createWorkspace": {
     "title": "Tworzenie obszaru roboczego",
+    "explanation": "Obszar roboczy to oddzielna księga: własne konta, budżety, kategorie, waluty i członkowie. Między obszarami roboczymi nic nie jest współdzielone.",
+    "whenBudget": "Większości osób wystarcza jeden. Twórz kolejny tylko dla pieniędzy, które trzymasz całkiem osobno, na przykład dla firmy. Dla innego planu w obrębie tych samych pieniędzy utwórz raczej budżet.",
     "nameLabel": "Nazwa",
     "namePlaceholder": "Nazwa obszaru roboczego",
     "mainAccount": "Waluta główna",
@@ -303,13 +307,23 @@
     "submit": "Utwórz",
     "createButton": "Utwórz obszar roboczy",
     "created": "Obszar roboczy utworzony",
+    "switchNow": "Przełącz teraz",
     "failed": "Nie udało się utworzyć obszaru roboczego"
+  },
+  "workspaceOverview": {
+    "members": "Członkowie",
+    "accounts": "Konta",
+    "budgets": "Budżety"
   },
   "workspaceSelector": {
     "noWorkspace": "Brak obszaru roboczego",
     "workspaceAria": "Obszar roboczy: {{name}}",
     "createWorkspace": "Utwórz obszar roboczy",
-    "workspaceSettings": "Ustawienia obszaru roboczego"
+    "workspaceSettings": "Ustawienia obszaru roboczego",
+    "explanation": "Obszar roboczy to oddzielna księga: własne konta, budżety, kategorie, waluty i członkowie. Między obszarami roboczymi nic nie jest współdzielone.",
+    "nowIn": "Teraz w „{{name}}”",
+    "switchBack": "Wróć",
+    "switchFailed": "Nie udało się przełączyć obszaru roboczego"
   },
   "currencies": {
     "title": "Waluty",

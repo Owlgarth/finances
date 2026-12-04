@@ -1,8 +1,10 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosError } from 'axios';
 import { useAuth } from './AuthContext';
 import { workspacesApi, workspaceMembersApi } from '../api/client';
+import { landingPathAfterSwitch } from '../utils/workspaceLanding';
 import type { Workspace, WorkspaceMember, Role } from '../types';
 
 interface WorkspaceContextValue {
@@ -19,6 +21,7 @@ interface WorkspaceContextValue {
     currencyCodes?: string[],
     icon?: string | null,
     color?: string | null,
+    switchTo?: boolean,
   ) => Promise<Workspace>;
   deleteWorkspace: (id: number) => Promise<void>;
   updateWorkspace: (data: { name: string; icon?: string | null; color?: string | null }) => Promise<Workspace>;
@@ -35,6 +38,8 @@ const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extracti
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const {
     data: workspace,
@@ -96,6 +101,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  // A create or delete can move the current workspace (the backend picks it
+  // server-side), stranding the user on a page about the previous workspace's
+  // record; navigate to the same landing a switch uses, so the address always
+  // points at a page that exists in the workspace now current. Replace, not
+  // push - the address being left belongs to the old workspace. No-op when
+  // the current page exists everywhere (the landing equals it).
+  const navigateToLanding = () => {
+    const current = location.pathname + location.search;
+    const landing = landingPathAfterSwitch(location);
+    if (landing !== current) navigate(landing, { replace: true });
+  };
+
   const switchMutation = useMutation({
     mutationFn: (workspaceId: number) => workspacesApi.switch(workspaceId),
     onSuccess: () => {
@@ -105,10 +122,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: { name: string; currency_codes?: string[]; icon?: string | null; color?: string | null }) => workspacesApi.create(data),
-    onSuccess: () => {
+    mutationFn: (data: { name: string; currency_codes?: string[]; icon?: string | null; color?: string | null; switch_to?: boolean }) =>
+      workspacesApi.create(data),
+    onSuccess: (_created, variables) => {
+      // A create that leaves the user in the current workspace (creating does
+      // not switch by itself) changes only the workspace list - the scoped
+      // cache still describes the workspace now on screen and must survive.
+      if (variables.switch_to === false) {
+        queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+        return;
+      }
       clearWorkspaceScopedQueries();
       localStorage.removeItem('owlgarth_selected_account');
+      navigateToLanding();
     },
   });
 
@@ -117,6 +143,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     onSuccess: () => {
       clearWorkspaceScopedQueries();
       localStorage.removeItem('owlgarth_selected_account');
+      navigateToLanding();
     },
   });
 
@@ -137,8 +164,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     currencyCodes?: string[],
     icon?: string | null,
     color?: string | null,
+    // Default true keeps today's behavior for callers that do not care:
+    // only the create form sends false (creating must not switch by itself).
+    switchTo: boolean = true,
   ): Promise<Workspace> => {
-    const ws = await createMutation.mutateAsync({ name, currency_codes: currencyCodes, icon, color });
+    const ws = await createMutation.mutateAsync({ name, currency_codes: currencyCodes, icon, color, switch_to: switchTo });
     return ws;
   };
 

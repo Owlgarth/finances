@@ -207,6 +207,9 @@ export default function ProfilePage() {
         backTo={isMobile && shownKey ? '/settings' : undefined}
         showAccountActions
       />
+      {/* Whose settings these are (the person's, never the workspace's),
+          said under the title like the budget page's definition line. */}
+      <p className="text-sm text-text-muted -mt-4 mb-6">{t('profilePage.onlyForYou')}</p>
 
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-[1fr_3fr] sm:gap-8">
         {/* The section list: the phone home surface (bordered card of

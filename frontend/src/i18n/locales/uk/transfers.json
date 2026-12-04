@@ -48,7 +48,6 @@
   "impliedRate": "Розрахунковий курс: 1 {{from}} = {{rate}} {{to}}",
   "record": {
     "title": "Переказ",
-    "notFound": "Не знайдено в цьому робочому просторі",
     "backToList": "Назад до переказів",
     "detailsTitle": "Деталі",
     "accountsTitle": "Рахунки",

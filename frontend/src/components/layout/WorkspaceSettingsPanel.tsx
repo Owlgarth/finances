@@ -7,6 +7,7 @@ import { usePermissions } from '../../hooks/usePermissions'
 import { getApiErrorMessage } from '../../utils/errors'
 import Modal from '../common/Modal'
 import IconColorPicker from '../common/IconColorPicker'
+import WorkspaceOverview from '../workspace/WorkspaceOverview'
 import CurrenciesSettingsSection from '../currencies/CurrenciesSettingsSection'
 import { inputClass, primaryButtonClass } from '../common/formStyles'
 
@@ -96,6 +97,18 @@ export default function WorkspaceSettingsPanel({ isOpen, onClose }: WorkspaceSet
   return (
     <Modal open={isOpen} onClose={handleClose} title={t('workspaceSettings.title')} className="p-6 max-h-[85vh] overflow-y-auto">
       <div className="space-y-6">
+              {/* Whose settings these are (the workspace's, not the person's)
+                  and the overview they open with: role, members, accounts,
+                  budgets, each row linking to its page. Links close this
+                  sheet - navigating underneath it would leave it floating
+                  over the destination page. */}
+              <div className="space-y-3">
+                <p className="text-sm text-text-muted">
+                  {t('workspaceSettings.forEveryone', { name: workspace.name })}
+                </p>
+                <WorkspaceOverview onNavigate={handleClose} />
+              </div>
+
               <div>
                 <label htmlFor="workspace-name" className="block text-sm font-medium text-text mb-1">
                   {t('workspaceSettings.nameLabel')}

@@ -46,7 +46,6 @@
   "impliedRate": "Implied rate: 1 {{from}} = {{rate}} {{to}}",
   "record": {
     "title": "Transfer",
-    "notFound": "Not found in this workspace",
     "backToList": "Back to transfers",
     "detailsTitle": "Details",
     "accountsTitle": "Accounts",

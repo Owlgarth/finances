@@ -11,6 +11,7 @@ import { getApiErrorMessage } from '../utils/errors'
 import { displayPeriodName } from '../utils/format'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
+import NotFoundState from '../components/common/NotFoundState'
 import PeriodCard from '../components/budgets/PeriodCard'
 import BudgetInsights from '../components/dashboard/BudgetInsights'
 import PeriodFormModal from '../components/modals/budgets/PeriodFormModal'
@@ -57,7 +58,14 @@ export default function BudgetPeriodsPage() {
   const queryClient = useQueryClient()
   const { canManageAccounts } = usePermissions()
 
-  const { data: budget } = useQuery({ queryKey: ['budget', budgetId], queryFn: () => budgetsApi.get(budgetId) })
+  // A garbage id sends no request (enabled gate); the not-found branch
+  // below covers it.
+  const validId = Number.isInteger(budgetId) && budgetId > 0
+  const { data: budget, isError: budgetError } = useQuery({
+    queryKey: ['budget', budgetId],
+    queryFn: () => budgetsApi.get(budgetId),
+    enabled: validId,
+  })
   const { data: periods = [], isLoading } = useQuery({
     queryKey: ['periods', budgetId],
     queryFn: () => budgetsApi.listPeriods(budgetId),
@@ -119,6 +127,25 @@ export default function BudgetPeriodsPage() {
       setDeletingPeriod(null)
     },
   })
+
+  // A budget this page cannot show says so instead of rendering an empty
+  // periods grid: any terminal error on the budget read (404 is the common
+  // case - a foreign or deleted id) replaces the page, so no add button or
+  // card action can fire a request. The record pages treat every terminal
+  // query error the same way.
+  if (!validId || budgetError) {
+    return (
+      <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+        <PageHeader
+          breadcrumb={t('title')}
+          backTo="/budgets"
+          title={t('periods.title')}
+          showAccountActions
+        />
+        <NotFoundState linkTo="/budgets" linkLabel={t('backToList')} />
+      </div>
+    )
+  }
 
   const groups = groupPeriodsByYear(periods)
 

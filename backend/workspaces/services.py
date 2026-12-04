@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction as db_transaction
+from django.db.models import Count
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.utils.translation import gettext as _
@@ -45,6 +46,7 @@ from workspaces.schemas import (
     UserWorkspaceSettingsUpdate,
     WorkspaceMemberOut,
     WorkspaceOut,
+    WorkspaceSummaryOut,
 )
 
 User = get_user_model()
@@ -66,6 +68,7 @@ class WorkspaceService:
         currency_codes: list[str] | None = None,
         icon: str | None = None,
         color: str | None = None,
+        switch_to: bool = True,
     ) -> Workspace:
         """
         Creates a workspace with full initial setup:
@@ -77,7 +80,9 @@ class WorkspaceService:
         - Default "General" budget with a BudgetCurrency set of [primary]
           + starter categories + current period
         - Opt-in sample data when ``create_demo`` is True
-        - Sets user.current_workspace to the new workspace
+        - Sets user.current_workspace to the new workspace, except when
+          ``switch_to`` is False (D83): creation without leaving the
+          current workspace
         - ``icon``/``color`` are registry appearance keys (schema-validated)
           stored verbatim on the row; null = no appearance set
 
@@ -144,22 +149,43 @@ class WorkspaceService:
             # A fresh workspace is empty but usable: starter categories + current period.
             create_starter_fixtures(workspace_id=workspace.id, user_id=user.id)
 
-        user.current_workspace = workspace
-        user.save(update_fields=['current_workspace'])
+        if switch_to:
+            user.current_workspace = workspace
+            user.save(update_fields=['current_workspace'])
 
         return workspace
 
     @staticmethod
-    def _to_response(workspace: Workspace, role: str) -> WorkspaceOut:
-        """Build a WorkspaceOut with user_role populated from the membership."""
+    def _to_response(workspace: Workspace, role: str, member_count: int | None = None) -> WorkspaceOut:
+        """Build a WorkspaceOut with user_role (and optional member_count) populated."""
         ws = WorkspaceOut.model_validate(workspace)
-        return ws.model_copy(update={'user_role': role})
+        return ws.model_copy(update={'user_role': role, 'member_count': member_count})
+
+    @staticmethod
+    def _member_counts_by_workspace(workspace_ids: list[int]) -> dict[int, int]:
+        """Member counts for many workspaces in ONE grouped query.
+
+        Values used by ``list_for_user`` so the list response never pays
+        one ``.count()`` per workspace. The explicit ``order_by`` keeps the
+        GROUP BY pinned to ``workspace_id`` (a Meta ordering would append
+        its columns to the GROUP BY and split every row into its own group).
+        """
+        rows = (
+            WorkspaceMember.objects.filter(workspace_id__in=workspace_ids)
+            .values('workspace_id')
+            .annotate(total=Count('id'))
+            .order_by('workspace_id')
+        )
+        return {row['workspace_id']: row['total'] for row in rows}
 
     @staticmethod
     def list_for_user(user) -> list[WorkspaceOut]:
         """List all workspaces the user has access to, with their role in each."""
         memberships = WorkspaceMember.objects.filter(user_id=user.id).select_related('workspace')
-        return [WorkspaceService._to_response(m.workspace, m.role) for m in memberships]
+        member_counts = WorkspaceService._member_counts_by_workspace([m.workspace_id for m in memberships])
+        return [
+            WorkspaceService._to_response(m.workspace, m.role, member_counts.get(m.workspace_id)) for m in memberships
+        ]
 
     @staticmethod
     def get_current(user) -> WorkspaceOut:
@@ -175,7 +201,30 @@ class WorkspaceService:
         )
         if not member:
             raise WorkspaceNotFoundError()
-        return WorkspaceService._to_response(member.workspace, member.role)
+        member_count = WorkspaceMember.objects.filter(workspace_id=workspace_id).count()
+        return WorkspaceService._to_response(member.workspace, member.role, member_count)
+
+    @staticmethod
+    def get_current_summary(user) -> WorkspaceSummaryOut:
+        """Counts for the current workspace's overview (D81).
+
+        Membership is normally already verified by WorkspaceJWTAuth; the
+        ``filter().first()`` + ``None`` check is defense-in-depth, mirroring
+        get_current. One aggregate query each: all members, non-archived
+        accounts, active budgets.
+        """
+        workspace_id = user.current_workspace_id
+        member = WorkspaceMember.objects.filter(workspace_id=workspace_id, user=user).first()
+        if not member:
+            raise WorkspaceNotFoundError()
+        member_count = WorkspaceMember.objects.filter(workspace_id=workspace_id).count()
+        account_count = Account.objects.for_workspace(workspace_id).filter(is_archived=False).count()
+        budget_count = Budget.objects.for_workspace(workspace_id).filter(is_active=True).count()
+        return WorkspaceSummaryOut(
+            member_count=member_count,
+            account_count=account_count,
+            budget_count=budget_count,
+        )
 
     @staticmethod
     @db_transaction.atomic
