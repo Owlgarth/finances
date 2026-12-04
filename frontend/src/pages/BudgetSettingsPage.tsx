@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { budgetsApi, workspacesApi } from '../api/client'
 import type { BudgetInput } from '../api/client'
 import type { Budget, BudgetUsage, Cadence } from '../types'
-import { useBudgets } from '../hooks/useDomain'
+import { useBudgets, useEnabledCurrencies } from '../hooks/useDomain'
 import { useIsTouch } from '../hooks/useBreakpoint'
 import { usePermissions } from '../hooks/usePermissions'
 import { useWorkspace } from '../contexts/WorkspaceContext'
@@ -19,8 +19,7 @@ import Switch from '../components/common/Switch'
 import DatePicker from '../components/DatePicker'
 import IconColorPicker from '../components/common/IconColorPicker'
 import UndoToast from '../components/common/UndoToast'
-import CurrencySetField from '../components/currencies/CurrencySetField'
-import WorkspaceSettingsPanel from '../components/layout/WorkspaceSettingsPanel'
+import BudgetCurrencyChecklist from '../components/currencies/BudgetCurrencyChecklist'
 import PageHeader from '../components/layout/PageHeader'
 import {
   inputClass,
@@ -79,16 +78,21 @@ function useSeedOnce<T>(source: T | undefined, seed: (source: T) => void) {
 function GeneralSection({ budget }: { budget: Budget }) {
   const { t } = useTranslation('budgets')
   const queryClient = useQueryClient()
-  const { canManageCurrencies } = usePermissions()
   // No autofocus on touch - don't yank the keyboard up over a fresh form.
   const isTouch = useIsTouch()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [icon, setIcon] = useState<string | null>(null)
   const [color, setColor] = useState<string | null>(null)
-  // Order-significant (index 0 = shown first): the field appends new picks
-  // at the end and removes deselections; only its arrow list reorders.
+  // Order-significant (index 0 = shown first): the checklist shows the
+  // checked rows in this order; "Make first" moves a code to the front.
   const [currencyCodes, setCurrencyCodes] = useState<string[]>([])
+  // The workspace's enabled rows, hidden flag included - the checklist
+  // derives its rows from them. With at most one shown currency there is
+  // nothing to choose, so the checklist field stays hidden and a save keeps
+  // the budget's current set as-is.
+  const { data: currencies = [] } = useEnabledCurrencies()
+  const shownCurrencies = currencies.filter((c) => !c.is_hidden)
   useSeedOnce(budget, (b) => {
     setName(b.name)
     setDescription(b.description ?? '')
@@ -96,8 +100,6 @@ function GeneralSection({ budget }: { budget: Budget }) {
     setColor(b.color ?? null)
     setCurrencyCodes(b.currency_codes)
   })
-  // Workspace settings opened from the currency field's manage bridge.
-  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const mutation = useMutation({
     mutationFn: () => budgetsApi.update(budget.id, {
@@ -147,14 +149,15 @@ function GeneralSection({ budget }: { budget: Budget }) {
           name={name}
           onChange={(next) => { setIcon(next.icon); setColor(next.color) }}
         />
-        <CurrencySetField
-          value={currencyCodes}
-          onChange={setCurrencyCodes}
-          onManageCurrencies={canManageCurrencies ? () => setSettingsOpen(true) : undefined}
-        />
+        {shownCurrencies.length > 1 && (
+          <BudgetCurrencyChecklist
+            value={currencyCodes}
+            onChange={setCurrencyCodes}
+            currencies={currencies}
+          />
+        )}
         <SectionSaveRow label={mutation.isPending ? t('settingsPage.saving') : t('settingsPage.save')} pending={mutation.isPending} />
       </form>
-      <WorkspaceSettingsPanel isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   )
 }

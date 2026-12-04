@@ -70,6 +70,13 @@
     "firstPeriodFailedFallback": "Nie udało się utworzyć pierwszego okresu",
     "firstPeriodFailed": "{{message}} - możesz go dodać na stronie budżetu."
   },
+  "checklist": {
+    "label": "Waluty",
+    "shownFirst": "Pokazywana jako pierwsza",
+    "makeFirst": "Ustaw jako pierwszą",
+    "makeFirstAria": "Ustaw {{code}} jako pierwszą walutę",
+    "hint": "Waluty, w których planujesz. Wydatki w innych walutach nadal pojawiają się na stronie budżetu."
+  },
   "settingsPage": {
     "title": "Ustawienia budżetu",
     "loadFailed": "Ten budżet nie jest już dostępny.",

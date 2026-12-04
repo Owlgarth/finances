@@ -381,11 +381,6 @@
   },
   "currencySet": {
     "label": "Currencies",
-    "ariaLabel": "Currencies",
-    "defaultPrimary": "Shown first",
-    "automaticPlaceholder": "Automatic",
-    "manageCurrencies": "Manage currencies...",
-    "manageCurrenciesAria": "Manage currencies...",
-    "budgetHelper": "The first currency is shown by default in the budget table."
+    "ariaLabel": "Currencies"
   }
 }

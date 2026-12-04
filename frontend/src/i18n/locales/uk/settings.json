@@ -411,11 +411,6 @@
   },
   "currencySet": {
     "label": "Валюти",
-    "ariaLabel": "Валюти",
-    "defaultPrimary": "Показується першою",
-    "automaticPlaceholder": "Автоматично",
-    "manageCurrencies": "Керувати валютами...",
-    "manageCurrenciesAria": "Керувати валютами...",
-    "budgetHelper": "Перша валюта типово показується в таблиці бюджету."
+    "ariaLabel": "Валюти"
   }
 }

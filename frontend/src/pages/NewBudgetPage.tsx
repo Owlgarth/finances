@@ -4,9 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import FormPage from '../components/layout/FormPage'
-import WorkspaceSettingsPanel from '../components/layout/WorkspaceSettingsPanel'
 import IconColorPicker from '../components/common/IconColorPicker'
-import CurrencySetField from '../components/currencies/CurrencySetField'
+import BudgetCurrencyChecklist from '../components/currencies/BudgetCurrencyChecklist'
 import Select from '../components/common/Select'
 import DatePicker from '../components/DatePicker'
 import { budgetsApi } from '../api/client'
@@ -82,7 +81,7 @@ export default function NewBudgetPage() {
   // No autofocus on touch - don't yank the keyboard up over a fresh form.
   const isTouch = useIsTouch()
   const { workspace, isLoading: workspaceLoading } = useWorkspace()
-  const { canManageAccounts, canManageCurrencies } = usePermissions()
+  const { canManageAccounts } = usePermissions()
 
   const [name, setName] = useState('')
   const [icon, setIcon] = useState<string | null>(null)
@@ -106,16 +105,17 @@ export default function NewBudgetPage() {
   const [currencyTouched, setCurrencyTouched] = useState(false)
   const effectiveCurrencyCodes =
     currencyTouched || currencies.length === 0 ? currencyCodes : [currencies[0].code]
+  // Hidden currencies are not offered for a new budget. With at most one
+  // shown currency there is nothing to choose, so the whole checklist field
+  // stays hidden and the derived default (the workspace's main currency)
+  // is what the create sends.
+  const shownCurrencies = currencies.filter((c) => !c.is_hidden)
   // Starting point: empty, the starter categories, or a copy of another
   // budget's categories and current plan.
   const [startPoint, setStartPoint] = useState<StartPoint>('empty')
   const [copyFromId, setCopyFromId] = useState<number | null>(null)
   const { data: budgets = [] } = useBudgets(false)
   const copySources: Budget[] = budgets.filter((b) => b.is_active)
-  // Workspace settings opened from the currency field's manage bridge; the
-  // panel instance renders LAST so it stacks above the form.
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const openSettings = () => setSettingsOpen(true)
 
   const starterNames = STARTER_CATEGORY_KEYS.map((key) => t(key))
 
@@ -326,11 +326,13 @@ export default function NewBudgetPage() {
                 </div>
               )}
             </div>
-            <CurrencySetField
-              value={effectiveCurrencyCodes}
-              onChange={(next) => { setCurrencyTouched(true); setCurrencyCodes(next) }}
-              onManageCurrencies={canManageCurrencies ? openSettings : undefined}
-            />
+            {shownCurrencies.length > 1 && (
+              <BudgetCurrencyChecklist
+                value={effectiveCurrencyCodes}
+                onChange={(next) => { setCurrencyTouched(true); setCurrencyCodes(next) }}
+                currencies={currencies}
+              />
+            )}
             <div>
               <label className={labelClass}>{startPointLabel}</label>
               <div role="radiogroup" aria-label={startPointLabel} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -375,8 +377,6 @@ export default function NewBudgetPage() {
           </form>
         </FormPage>
       </div>
-
-      <WorkspaceSettingsPanel isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </>
   )
 }

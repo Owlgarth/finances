@@ -411,11 +411,6 @@
   },
   "currencySet": {
     "label": "Waluty",
-    "ariaLabel": "Waluty",
-    "defaultPrimary": "Pokazywana jako pierwsza",
-    "automaticPlaceholder": "Automatycznie",
-    "manageCurrencies": "Zarządzaj walutami...",
-    "manageCurrenciesAria": "Zarządzaj walutami...",
-    "budgetHelper": "Pierwsza waluta jest domyślnie pokazywana w tabeli budżetu."
+    "ariaLabel": "Waluty"
   }
 }
