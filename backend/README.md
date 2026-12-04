@@ -265,12 +265,16 @@ Both endpoints live in the `core` app (`core/legal_api.py`); the database is the
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/workspaces/{workspaceId}/members` | List workspace members |
-| POST | `/api/workspaces/{workspaceId}/members/add` | Add new member |
+| POST | `/api/workspaces/{workspaceId}/members/add` | Invite an email address (admin+): a registered address is added at once, an unknown address gets an email invitation; one response shape for both |
 | PUT | `/api/workspaces/{workspaceId}/members/{userId}/role` | Update member role |
 | DELETE | `/api/workspaces/{workspaceId}/members/{userId}` | Remove member |
 | POST | `/api/workspaces/{workspaceId}/members/leave` | Leave workspace |
 | PUT | `/api/workspaces/{workspaceId}/members/{userId}/reset-password` | Reset member password |
 | POST | `/api/workspaces/{workspaceId}/members/{userId}/reset-2fa` | Reset member 2FA (same hierarchy as reset-password; `400` when the member has no 2FA enabled) |
+| GET | `/api/workspaces/{workspaceId}/invitations` | List pending (unaccepted, unrevoked, unexpired) invitations (admin+) |
+| POST | `/api/workspaces/{workspaceId}/invitations/{invitationId}/resend` | Re-send a pending invitation - rotates the token and restarts the 7-day expiry (admin+) |
+| DELETE | `/api/workspaces/{workspaceId}/invitations/{invitationId}` | Revoke a pending invitation; the link stops working at once (admin+) |
+| POST | `/api/workspaces/invitations/accept` | Public: accept an emailed invitation - `{token}` plus the invitee's own password for a new account, or no password when signed in as the invited address; expired/revoked/accepted links all return the same `400` (IP- and per-address rate limited) |
 
 ### Accounts (admin+ to mutate)
 

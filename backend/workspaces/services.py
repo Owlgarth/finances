@@ -1,15 +1,14 @@
 """Business logic for the workspaces app."""
 
 from collections.abc import Callable
+from datetime import timedelta
 from typing import get_args
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction as db_transaction
 from django.db.models import Count
-from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_encode
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from accounts.models import Account, AccountType
@@ -20,6 +19,12 @@ from currencies.exceptions import UnknownCurrencyError
 from currencies.services import CurrencyCatalogService
 from workspaces.demo_fixtures import create_demo_fixtures, create_starter_fixtures
 from workspaces.exceptions import (
+    WorkspaceInvitationAccountExistsError,
+    WorkspaceInvitationEmailMismatchError,
+    WorkspaceInvitationInvalidError,
+    WorkspaceInvitationNotFoundError,
+    WorkspaceInvitationNotPendingError,
+    WorkspaceInvitationPasswordRequiredError,
     WorkspaceMemberAdminInsufficientError,
     WorkspaceMemberAlreadyExistsError,
     WorkspaceMemberCannotChangeOwnRoleError,
@@ -34,7 +39,13 @@ from workspaces.exceptions import (
     WorkspaceOwnerRoleChangeError,
     WorkspacePermissionDeniedError,
 )
-from workspaces.models import Role, UserWorkspaceSettings, Workspace, WorkspaceMember
+from workspaces.models import (
+    Role,
+    UserWorkspaceSettings,
+    Workspace,
+    WorkspaceInvitation,
+    WorkspaceMember,
+)
 from workspaces.schemas import (
     HomeSectionKey,
     PlannedOrdering,
@@ -44,6 +55,7 @@ from workspaces.schemas import (
     TransactionsOrdering,
     TransactionsTypeValue,
     UserWorkspaceSettingsUpdate,
+    WorkspaceInvitationOut,
     WorkspaceMemberOut,
     WorkspaceOut,
     WorkspaceSummaryOut,
@@ -55,6 +67,10 @@ User = get_user_model()
 # (registration, in-app create, account reset). Explicit `currency_codes`
 # lists bypass these defaults entirely.
 DEFAULT_WORKSPACE_EXTRA_CURRENCIES: tuple[str, ...] = ('EUR', 'USD')
+
+# Days an invitation link stays consumable (D22). The email copy states
+# the same window - keep the templates in sync when this changes.
+INVITATION_EXPIRY_DAYS = 7
 
 
 class WorkspaceService:
@@ -407,17 +423,22 @@ class WorkspaceMemberService:
     @staticmethod
     def add_member(user, workspace_id: int, data) -> dict:
         """
-        Add a member to the workspace.
+        Invite an email address to the workspace (D22).
 
-        Behavior:
-        - If user exists: Add them to workspace (password ignored)
-        - If user doesn't exist: Create user, add to workspace. With a password
-          it becomes their initial password; without one the new user gets a
-          set-password link by email.
+        One response shape for both branches - the new-vs-existing split
+        stays server-side and only picks which email goes out
+        (anti-enumeration):
+        - Address already registered: added to the workspace at once,
+          existing-user email.
+        - Unknown address: a WorkspaceInvitation is created and the
+          invitee joins by accepting the emailed link with their own
+          password (no account or member row exists until then).
 
         Raises domain exceptions on error.
         """
         admin_name = user.full_name or user.email
+        invitation = None
+        raw_token = None
 
         with db_transaction.atomic():
             workspace = Workspace.objects.select_for_update().get(id=workspace_id)
@@ -437,7 +458,7 @@ class WorkspaceMemberService:
                 if existing_member:
                     raise WorkspaceMemberAlreadyExistsError()
 
-                new_member = WorkspaceMember.objects.create(
+                WorkspaceMember.objects.create(
                     workspace_id=workspace_id,
                     user_id=existing_user.id,
                     role=data.role,
@@ -446,53 +467,20 @@ class WorkspaceMemberService:
                 if existing_user.current_workspace_id is None:
                     existing_user.current_workspace_id = workspace_id
                     existing_user.save(update_fields=['current_workspace'])
-
-                result = {
-                    'message': _('Member added to workspace'),
-                    'user_id': existing_user.id,
-                    'member_id': new_member.id,
-                }
-                recipient = existing_user
-                is_new_user = False
             else:
-                # password=None → UserManager.create_user calls set_password(None),
-                # which stores an unusable password hash ("!") through the User
-                # set_password override (so password_changed_at is stamped too).
-                # The user cannot log in until they set a password via the link
-                # in the set-password invitation email.
-                new_user = User.objects.create_user(
-                    email=data.email,
-                    password=data.password,
-                    full_name=data.full_name,
-                    current_workspace_id=workspace_id,
-                    is_active=True,
+                invitation, raw_token = WorkspaceInvitationService.create(
+                    admin_user=user, workspace=workspace, email=data.email, role=data.role
                 )
-
-                new_member = WorkspaceMember.objects.create(
-                    workspace_id=workspace_id,
-                    user_id=new_user.id,
-                    role=data.role,
-                )
-
-                result = {
-                    'message': _('Member added to workspace'),
-                    'user_id': new_user.id,
-                    'member_id': new_member.id,
-                }
-                recipient = new_user
-                is_new_user = True
 
         # Emails sent AFTER the transaction commits (Pattern B, AGENTS.md "Email Patterns").
-        # The response must not reveal existing-vs-new (anti-enumeration); the three
+        # The response must not reveal existing-vs-new (anti-enumeration); the two
         # invitation emails still differentiate privately.
-        if not is_new_user:
-            WorkspaceMemberService._send_existing_user_email(recipient, workspace, admin_name, data.role)
-        elif data.password:
-            WorkspaceMemberService._send_new_user_email(recipient, workspace, admin_name, data.role)
+        if invitation is not None:
+            WorkspaceInvitationService._send_invitation_email(invitation, workspace, raw_token, admin_name)
         else:
-            WorkspaceMemberService._send_new_user_set_password_email(recipient, workspace, admin_name, data.role)
+            WorkspaceMemberService._send_existing_user_email(existing_user, workspace, admin_name, data.role)
 
-        return result
+        return {'message': _('Invitation sent to %(email)s') % {'email': data.email}}
 
     @staticmethod
     def leave(user, workspace_id: int) -> dict:
@@ -716,43 +704,6 @@ class WorkspaceMemberService:
         )
 
     @staticmethod
-    def _send_new_user_email(new_user, workspace, admin_name, role):
-        EmailService.send_email(
-            to=new_user.email,
-            subject=f'You were invited to {workspace.name} — Owlgarth Finances',
-            template_name='email/workspace_invitation_new',
-            context={
-                'user_name': new_user.full_name or new_user.email,
-                'workspace_name': workspace.name,
-                'admin_name': admin_name,
-                'role': role,
-                'email': new_user.email,
-            },
-        )
-
-    @staticmethod
-    def _send_new_user_set_password_email(new_user, workspace, admin_name, role):
-        # Same token minting as UserService.send_reset_password_email; the link
-        # is consumed by POST /api/auth/reset-password (works for users with an
-        # unusable password — no has_usable_password gate on that endpoint).
-        uidb64 = urlsafe_base64_encode(force_bytes(new_user.pk))
-        token = default_token_generator.make_token(new_user)
-        reset_url = f'{settings.FRONTEND_URL}/reset-password?uid={uidb64}&token={token}'
-        EmailService.send_email(
-            to=new_user.email,
-            subject=f'You were invited to {workspace.name} — Owlgarth Finances',
-            template_name='email/workspace_invitation_set_password',
-            context={
-                'user_name': new_user.full_name or new_user.email,
-                'workspace_name': workspace.name,
-                'admin_name': admin_name,
-                'role': role,
-                'email': new_user.email,
-                'reset_url': reset_url,
-            },
-        )
-
-    @staticmethod
     def _send_member_removed_email(email, user_name, workspace_name, admin_name):
         EmailService.send_email(
             to=email,
@@ -792,6 +743,205 @@ class WorkspaceMemberService:
                 'admin_name': admin_name,
             },
         )
+
+
+class WorkspaceInvitationService:
+    """Email invitation lifecycle (D22): create, list pending, resend, revoke, accept.
+
+    Only the token hash is stored (WorkspaceInvitation.hash_token); the raw
+    token exists solely inside the emailed accept link. Links die on
+    expires_at (INVITATION_EXPIRY_DAYS from creation, restarted on resend)
+    or on the accepted_at/revoked_at state stamps. Deleting the workspace
+    deletes its invitations (FK CASCADE).
+    """
+
+    @staticmethod
+    def _send_invitation_email(invitation, workspace, raw_token, admin_name):
+        """Render the invitation email carrying the raw accept link."""
+        accept_url = f'{settings.FRONTEND_URL}/invite?token={raw_token}'
+        EmailService.send_email(
+            to=invitation.email,
+            subject=f'You were invited to {workspace.name} — Owlgarth Finances',
+            template_name='email/workspace_invitation',
+            context={
+                'workspace_name': workspace.name,
+                'admin_name': admin_name,
+                'role': invitation.role,
+                'accept_url': accept_url,
+            },
+        )
+
+    @staticmethod
+    def _get_scoped_invitation(workspace_id: int, invitation_id: int) -> WorkspaceInvitation:
+        """Invitation row scoped to the workspace; a foreign or unknown id is 404."""
+        invitation = WorkspaceInvitation.objects.for_workspace(workspace_id).filter(id=invitation_id).first()
+        if not invitation:
+            raise WorkspaceInvitationNotFoundError()
+        return invitation
+
+    @staticmethod
+    @db_transaction.atomic
+    def create(admin_user, workspace, email: str, role: str) -> tuple[WorkspaceInvitation, str]:
+        """Create a pending invitation for an address that has no account.
+
+        Any still-active earlier invitation for the same (workspace, email)
+        is marked revoked first (superseded), so the newest link is the only
+        consumable one. Returns ``(invitation, raw_token)`` - the CALLER
+        emails the raw token after commit; it is not recoverable from the
+        stored hash.
+        """
+        if role not in WorkspaceMemberService.ASSIGNABLE_ROLES:
+            raise ValidationError(
+                _('Cannot assign role: %(role)s. Allowed: %(allowed)s')
+                % {'role': role, 'allowed': ', '.join(WorkspaceMemberService.ASSIGNABLE_ROLES)}
+            )
+
+        email = email.lower()
+        WorkspaceInvitation.objects.filter(
+            workspace=workspace,
+            email=email,
+            accepted_at__isnull=True,
+            revoked_at__isnull=True,
+        ).update(revoked_at=timezone.now())  # supersede prior actives
+
+        raw_token = WorkspaceInvitation.generate_token()
+        invitation = WorkspaceInvitation.objects.create(
+            workspace=workspace,
+            email=email,
+            role=role,
+            token_hash=WorkspaceInvitation.hash_token(raw_token),
+            invited_by=admin_user,
+            expires_at=timezone.now() + timedelta(days=INVITATION_EXPIRY_DAYS),
+        )
+        return invitation, raw_token
+
+    @staticmethod
+    def list_pending(workspace_id: int) -> list[WorkspaceInvitationOut]:
+        """Pending (unaccepted, unrevoked, unexpired) invitations, newest first."""
+        rows = WorkspaceInvitation.objects.for_workspace(workspace_id).filter(
+            accepted_at__isnull=True, revoked_at__isnull=True, expires_at__gt=timezone.now()
+        )
+        return [WorkspaceInvitationOut.model_validate(row) for row in rows]
+
+    @staticmethod
+    @db_transaction.atomic
+    def resend(admin_user, workspace_id: int, invitation_id: int) -> None:
+        """Re-send a pending invitation: rotate the token, restart the expiry.
+
+        An expired (but unaccepted, unrevoked) invitation can be re-sent;
+        accepted or revoked ones raise WorkspaceInvitationNotPendingError.
+        The email goes out after commit (Pattern A - on_commit inside the
+        atomic method).
+        """
+        invitation = WorkspaceInvitationService._get_scoped_invitation(workspace_id, invitation_id)
+        if invitation.accepted_at is not None or invitation.revoked_at is not None:
+            raise WorkspaceInvitationNotPendingError()
+
+        raw_token = WorkspaceInvitation.generate_token()
+        invitation.token_hash = WorkspaceInvitation.hash_token(raw_token)
+        invitation.expires_at = timezone.now() + timedelta(days=INVITATION_EXPIRY_DAYS)
+        invitation.save(update_fields=['token_hash', 'expires_at'])
+
+        admin_name = admin_user.full_name or admin_user.email
+        db_transaction.on_commit(
+            lambda: WorkspaceInvitationService._send_invitation_email(
+                invitation, invitation.workspace, raw_token, admin_name
+            )
+        )
+
+    @staticmethod
+    @db_transaction.atomic
+    def revoke(workspace_id: int, invitation_id: int) -> None:
+        """Revoke a pending invitation; the emailed link stops working at once.
+
+        Accepted or already-revoked invitations raise
+        WorkspaceInvitationNotPendingError. An expired invitation can still
+        be revoked (the stamp records the admin action on the row).
+        """
+        invitation = WorkspaceInvitationService._get_scoped_invitation(workspace_id, invitation_id)
+        if invitation.accepted_at is not None or invitation.revoked_at is not None:
+            raise WorkspaceInvitationNotPendingError()
+
+        invitation.revoked_at = timezone.now()
+        invitation.save(update_fields=['revoked_at'])
+
+    @staticmethod
+    @db_transaction.atomic
+    def accept(raw_token: str, password: str | None, full_name: str | None, acting_user=None) -> dict:
+        """Consume an invitation link (public flow - the token is the credential).
+
+        - Unknown address: create the account with the invitee's OWN
+          password (the only path that sets an initial password from the
+          request), add the member row, stamp accepted_at.
+        - Signed-in user whose email matches the invitation: attach them
+          to the workspace (no password involved).
+        - Signed-in user with a different email, or an anonymous request
+          for an address that registered in the meantime: clear domain
+          errors (400) that leave the invitation pending.
+
+        Unknown, expired, revoked, and already-accepted tokens all raise
+        WorkspaceInvitationInvalidError (one generic reply). Both row
+        locks follow the house id order contract (invitation, then
+        workspace) and cannot cycle with add_member's workspace-first
+        ordering: no path locks the workspace and then an invitation.
+        """
+        try:
+            invitation = WorkspaceInvitation.objects.select_for_update().get(
+                token_hash=WorkspaceInvitation.hash_token(raw_token)
+            )
+        except WorkspaceInvitation.DoesNotExist:
+            raise WorkspaceInvitationInvalidError()
+
+        if (
+            invitation.accepted_at is not None
+            or invitation.revoked_at is not None
+            or invitation.expires_at <= timezone.now()
+        ):
+            raise WorkspaceInvitationInvalidError()
+
+        try:
+            # Serialize the member-limit check per workspace (same lock add_member
+            # takes). The workspace cannot vanish while the invitation lock is
+            # held - deletion cascades the invitation row, so deletion would
+            # block on this lock first.
+            workspace = Workspace.objects.select_for_update().get(id=invitation.workspace_id)
+        except Workspace.DoesNotExist:  # pragma: no cover - unreachable under the invitation lock
+            raise WorkspaceInvitationInvalidError()
+
+        email = invitation.email
+        if acting_user is not None and acting_user.email != email:
+            raise WorkspaceInvitationEmailMismatchError(email=email)
+
+        existing_user = User.objects.filter(email=email).first()
+        if existing_user and acting_user is None:
+            raise WorkspaceInvitationAccountExistsError()
+
+        member_count = WorkspaceMember.objects.filter(workspace=workspace).count()
+        if member_count >= settings.WORKSPACE_MAX_MEMBERS:
+            raise WorkspaceMemberLimitReachedError()
+
+        if existing_user:
+            user = existing_user
+            new_member = WorkspaceMember.objects.create(workspace=workspace, user=user, role=invitation.role)
+            if user.current_workspace_id is None:
+                user.current_workspace = workspace
+                user.save(update_fields=['current_workspace'])
+        else:
+            if not password:
+                raise WorkspaceInvitationPasswordRequiredError()
+            user = User.objects.create_user(
+                email=email,
+                password=password,
+                full_name=full_name,
+                current_workspace_id=workspace.id,
+                is_active=True,
+            )
+            new_member = WorkspaceMember.objects.create(workspace=workspace, user=user, role=invitation.role)
+
+        invitation.accepted_at = timezone.now()
+        invitation.save(update_fields=['accepted_at'])
+
+        return {'workspace_id': workspace.id, 'user_id': user.id, 'member_id': new_member.id}
 
 
 def _v1_to_v2(blob: dict) -> dict:

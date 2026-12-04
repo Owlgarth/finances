@@ -16,7 +16,7 @@ from currencies.services import CurrencyCatalogService
 from users.models import User
 from workspaces.exceptions import WorkspaceNotFoundError
 from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
-from workspaces.models import Workspace, WorkspaceMember
+from workspaces.models import Workspace, WorkspaceInvitation, WorkspaceMember
 from workspaces.services import WorkspaceService
 
 # =============================================================================
@@ -449,30 +449,30 @@ class TestListWorkspaceMembers(WorkspaceTestCase):
 
 
 class TestAddMemberToWorkspace(WorkspaceTestCase):
-    """Tests for POST /backend/workspaces/{workspace_id}/members/add."""
+    """Tests for POST /api/workspaces/{workspace_id}/members/add (D22 invite flow)."""
 
-    def test_add_new_user_as_member(self):
-        """Test adding a completely new user to workspace."""
+    def test_unknown_address_creates_invitation(self):
+        """Unknown address: no account, no member row - an invitation is created."""
         initial_member_count = WorkspaceMember.objects.filter(workspace_id=self.workspace.id).count()
 
-        payload = {
-            'email': 'newuser@example.com',
-            'password': 'newpass123',
-            'full_name': 'New User',
-            'role': 'member',
-        }
+        payload = {'email': 'newuser@example.com', 'role': 'member'}
         data = self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload, **self.auth_headers())
 
         self.assertStatus(201)
-        self.assertNotIn('is_new_user', data)
-        self.assertEqual(data['message'], 'Member added to workspace')
-        self.assertIn('user_id', data)
+        # Locale-independent: one response shape, no existing-vs-new signal
+        self.assertEqual(set(data), {'message'})
 
-        # Verify membership was created
+        self.assertFalse(User.objects.filter(email='newuser@example.com').exists())
         self.assertEqual(
             WorkspaceMember.objects.filter(workspace_id=self.workspace.id).count(),
-            initial_member_count + 1,
+            initial_member_count,
         )
+        invitation = WorkspaceInvitation.objects.filter(email='newuser@example.com').first()
+        self.assertIsNotNone(invitation)
+        self.assertEqual(invitation.workspace_id, self.workspace.id)
+        self.assertEqual(invitation.role, 'member')
+        self.assertIsNone(invitation.accepted_at)
+        self.assertIsNone(invitation.revoked_at)
 
     def test_add_existing_user_as_member(self):
         """Test adding an existing user to workspace."""
@@ -480,27 +480,19 @@ class TestAddMemberToWorkspace(WorkspaceTestCase):
 
         initial_member_count = WorkspaceMember.objects.filter(workspace_id=self.workspace.id).count()
 
-        payload = {
-            'email': 'existing@example.com',
-            'password': 'ignored123',
-            'full_name': 'Existing User',
-            'role': 'viewer',
-        }
+        payload = {'email': 'existing@example.com', 'role': 'viewer'}
         data = self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload, **self.auth_headers())
 
         self.assertStatus(201)
-        self.assertNotIn('is_new_user', data)
-        self.assertEqual(data['message'], 'Member added to workspace')
-        self.assertIn('user_id', data)
+        self.assertEqual(set(data), {'message'})
 
-        # Verify membership was created
         self.assertEqual(
             WorkspaceMember.objects.filter(workspace_id=self.workspace.id).count(),
             initial_member_count + 1,
         )
 
     def test_add_member_response_identical_for_existing_and_new_user(self):
-        """The add_member response must not leak whether the email was already registered."""
+        """The add response must not leak whether the email was already registered."""
         UserFactory(email='parity_existing@example.com')
 
         existing_data = self.post(
@@ -512,79 +504,58 @@ class TestAddMemberToWorkspace(WorkspaceTestCase):
 
         new_data = self.post(
             f'/api/workspaces/{self.workspace.id}/members/add',
-            {'email': 'parity_new@example.com', 'password': 'newpass123', 'role': 'viewer'},
+            {'email': 'parity_new@example.com', 'role': 'viewer'},
             **self.auth_headers(),
         )
         self.assertStatus(201)
 
-        new_no_password_data = self.post(
-            f'/api/workspaces/{self.workspace.id}/members/add',
-            {'email': 'parity_new_nopwd@example.com', 'role': 'viewer'},
-            **self.auth_headers(),
+        # Locale-independent: identical key set, and the SAME message template -
+        # the only difference is the address the admin typed (no branch signal)
+        self.assertEqual(set(existing_data), {'message'})
+        self.assertEqual(set(new_data), {'message'})
+        self.assertEqual(
+            existing_data['message'].replace('parity_existing@example.com', 'X'),
+            new_data['message'].replace('parity_new@example.com', 'X'),
         )
-        self.assertStatus(201)
-
-        self.assertNotIn('is_new_user', existing_data)
-        self.assertNotIn('is_new_user', new_data)
-        self.assertNotIn('is_new_user', new_no_password_data)
-        self.assertEqual(existing_data['message'], new_data['message'])
-        self.assertEqual(new_data['message'], new_no_password_data['message'])
-        self.assertEqual(set(existing_data), {'message', 'user_id', 'member_id'})
-        self.assertEqual(set(new_data), {'message', 'user_id', 'member_id'})
-        self.assertEqual(set(new_no_password_data), {'message', 'user_id', 'member_id'})
 
     def test_add_already_member_fails(self):
         """Test that adding a user who is already a member fails."""
-        payload = {
-            'email': 'admin@example.com',
-            'password': 'password123',
-            'full_name': 'Admin User',
-            'role': 'member',
-        }
+        payload = {'email': 'admin@example.com', 'role': 'member'}
         self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload, **self.auth_headers())
         self.assertStatus(400)
         self.assertEqual(len(mail.outbox), 0)
 
     def test_add_member_as_admin_succeeds(self):
-        """Test that admin can add members."""
+        """Test that admin can invite members."""
         self.admin_user.current_workspace = self.workspace
         self.admin_user.save()
 
         token = self.create_token_for_user(self.admin_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
 
-        payload = {
-            'email': 'byadmin@example.com',
-            'password': 'pass1234',  # Must be at least 8 characters
-            'role': 'member',
-        }
+        payload = {'email': 'byadmin@example.com', 'role': 'member'}
         self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload, **headers)
         self.assertStatus(201)
 
     def test_add_member_as_member_fails(self):
-        """Test that regular member cannot add new members."""
+        """Test that regular member cannot invite new members."""
         self.member_user.current_workspace = self.workspace
         self.member_user.save()
 
         token = self.create_token_for_user(self.member_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
 
-        payload = {
-            'email': 'shouldfail@example.com',
-            'password': 'pass1234',  # Must be at least 8 characters
-            'role': 'viewer',
-        }
+        payload = {'email': 'shouldfail@example.com', 'role': 'viewer'}
         self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload, **headers)
         self.assertStatus(403)
 
-    def test_add_existing_user_without_password_succeeds(self):
-        """Existing user can be added without providing a password."""
+    def test_add_existing_user_minimal_payload_succeeds(self):
+        """Existing user can be added with email + role only."""
         UserFactory(email='nopwd@example.com')
         payload = {'email': 'nopwd@example.com', 'role': 'viewer'}
         data = self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload, **self.auth_headers())
         self.assertStatus(201)
-        self.assertNotIn('is_new_user', data)
-        self.assertEqual(data['message'], 'Member added to workspace')
+        self.assertEqual(set(data), {'message'})
 
     def test_add_existing_user_does_not_change_their_current_workspace(self):
         """Adding an existing user to a workspace does not change their current_workspace."""
@@ -600,49 +571,35 @@ class TestAddMemberToWorkspace(WorkspaceTestCase):
         existing.refresh_from_db()
         self.assertEqual(existing.current_workspace, original_ws)
 
-    def test_add_new_user_without_password_succeeds_with_set_password_flow(self):
-        """New user without password: member created, unusable password, set-password email,
-        unified response shape."""
+    def test_unknown_address_gets_invitation_email_not_set_password_link(self):
+        """Unknown address: one invitation email with an /invite accept link -
+        no account creation, no /reset-password set-password link."""
         payload = {'email': 'brand_new@example.com', 'role': 'member'}
-        data = self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload, **self.auth_headers())
+        self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload, **self.auth_headers())
 
         self.assertStatus(201)
-        self.assertNotIn('is_new_user', data)
-        self.assertEqual(set(data), {'message', 'user_id', 'member_id'})
-        self.assertEqual(data['message'], 'Member added to workspace')
+        self.assertFalse(User.objects.filter(email='brand_new@example.com').exists())
 
-        new_user = User.objects.get(email='brand_new@example.com')
-        self.assertFalse(new_user.has_usable_password())
-        self.assertTrue(WorkspaceMember.objects.filter(workspace_id=self.workspace.id, user_id=new_user.id).exists())
-
-        # Set-password email dispatched (eager Celery sends synchronously)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['brand_new@example.com'])
-        self.assertIn('/reset-password?uid=', mail.outbox[0].body)
-
-        # Login is impossible until the password is set via the link
-        self.post('/api/auth/login', {'email': 'brand_new@example.com', 'password': 'whatever123'})
-        self.assertStatus(401)
+        self.assertIn('/invite?token=', mail.outbox[0].body)
+        self.assertNotIn('/reset-password', mail.outbox[0].body)
 
     def test_add_member_without_auth_fails(self):
         """Test that adding member without authentication fails."""
-        payload = {
-            'email': 'test@example.com',
-            'password': 'password123',
-            'role': 'viewer',
-        }
+        payload = {'email': 'test@example.com', 'role': 'viewer'}
         self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload)
         self.assertStatus(401)
 
-    def test_add_new_user_with_short_password_fails(self):
-        """New user with password shorter than 8 chars should return 422."""
-        payload = {
-            'email': 'short_pwd@example.com',
-            'password': 'abc',
-            'role': 'member',
-        }
+    def test_add_ignores_password_key_for_unknown_address(self):
+        """The dropped wire key is silently ignored (Pydantic extra=ignore): a
+        stale client sending `password` still just creates an invitation."""
+        payload = {'email': 'stale_client@example.com', 'password': 'abc', 'role': 'member'}
         self.post(f'/api/workspaces/{self.workspace.id}/members/add', payload, **self.auth_headers())
-        self.assertStatus(422)
+
+        self.assertStatus(201)
+        self.assertFalse(User.objects.filter(email='stale_client@example.com').exists())
+        self.assertTrue(WorkspaceInvitation.objects.filter(email='stale_client@example.com').exists())
 
 
 # =============================================================================

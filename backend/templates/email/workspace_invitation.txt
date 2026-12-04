@@ -2,15 +2,15 @@
 Owlgarth Finances
 ——————————————————————————————————
 
-Hi {{ user_name }},
+Hi there,
 
-{{ admin_name }} created an Owlgarth Finances account for you and added you as a {{ role }} to {{ workspace_name }}.
+{{ admin_name }} invited you as a {{ role }} to {{ workspace_name }}.
 
-Your login email is {{ email }}. Set a password to activate your account — this link expires in 24 hours.
+Accept this invitation to create your account with your own password — the link expires in 7 days.
 
-Set Password
+Accept Invitation
 {# The query string must stay unescaped so the raw URL is copy-pastable from plain-text clients #}
-{% autoescape off %}{{ reset_url }}{% endautoescape %}
+{% autoescape off %}{{ accept_url }}{% endautoescape %}
 
 If you weren't expecting this, you can safely ignore this email.
 

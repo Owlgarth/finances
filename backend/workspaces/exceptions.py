@@ -75,3 +75,45 @@ class WorkspaceMemberAdminInsufficientError(PermissionDeniedError):
 
     def __init__(self, action: str = 'modify'):
         super().__init__(gettext_lazy('Admin cannot %(action)s another admin. Owner required.') % {'action': action})
+
+
+class WorkspaceInvitationNotFoundError(NotFoundError):
+    default_message = gettext_lazy('Invitation not found in this workspace')
+    default_code = 'workspace_invitation_not_found'
+
+
+class WorkspaceInvitationNotPendingError(ValidationError):
+    default_message = gettext_lazy('This invitation is no longer pending')
+    default_code = 'workspace_invitation_not_pending'
+
+
+class WorkspaceInvitationInvalidError(ValidationError):
+    """One generic reply for every dead link: unknown token, expired,
+    revoked, or already accepted. The raw token is the only credential,
+    so distinguishing the states would leak nothing the holder needs and
+    only sharpen the error surface."""
+
+    default_message = gettext_lazy('This invitation link is invalid or has expired')
+    default_code = 'workspace_invitation_invalid'
+
+
+class WorkspaceInvitationAccountExistsError(ValidationError):
+    default_message = gettext_lazy(
+        'An account with this email already exists. Sign in and open this invitation link again to join.'
+    )
+    default_code = 'workspace_invitation_account_exists'
+
+
+class WorkspaceInvitationEmailMismatchError(ValidationError):
+    default_code = 'workspace_invitation_email_mismatch'
+
+    def __init__(self, email: str):
+        super().__init__(
+            gettext_lazy('This invitation was sent to %(email)s. Sign in with that address to accept it.')
+            % {'email': email}
+        )
+
+
+class WorkspaceInvitationPasswordRequiredError(ValidationError):
+    default_message = gettext_lazy('Password is required to accept this invitation')
+    default_code = 'workspace_invitation_password_required'
