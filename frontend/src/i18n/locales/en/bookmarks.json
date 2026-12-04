@@ -76,6 +76,7 @@
   "menuUnpin": "Unpin",
   "menuDelete": "Delete",
   "pinned": "Pinned",
+  "chipsAria": "Saved views",
   "emptyTitle": "No bookmarks yet",
   "emptyMessage": "Add bookmarks from a budget, transactions, or planned transactions page.",
   "emptyLinkTransactions": "Transactions",

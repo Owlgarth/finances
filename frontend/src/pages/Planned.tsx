@@ -52,6 +52,7 @@ import DateRangeEditor from '../components/filters/DateRangeEditor'
 import MultiChoiceEditor from '../components/filters/MultiChoiceEditor'
 import AmountRangeEditor from '../components/filters/AmountRangeEditor'
 import ActivityTabs from '../components/layout/ActivityTabs'
+import SavedViewChips from '../components/bookmarks/SavedViewChips'
 import PageHeader from '../components/layout/PageHeader'
 import DetailPanel from '../components/layout/DetailPanel'
 import SplitView from '../components/layout/SplitView'
@@ -417,6 +418,10 @@ export default function Planned() {
       <div className="flex items-center gap-2 mb-3">
         <ActivityTabs />
       </div>
+      {/* Saved-view chips: phone navigation chrome like the tab row, so it
+          stays above the arrival gate (it reads the bookmarks query, not
+          the defaults). */}
+      <SavedViewChips kind="planned" />
 
       {defaultsLoading ? (
         // Under the 300ms threshold the gated region simply holds - a blank

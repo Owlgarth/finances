@@ -19,11 +19,12 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../contexts/AuthContext'
+import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useVisibleBookmarks } from '../../hooks/useBookmarks'
 import { useWorkspaceSwitch } from '../../hooks/useWorkspaceSwitch'
 import { useLanguage } from '../../i18n/LanguageContext'
-import { bookmarkIsActive, bookmarkTargetPath } from '../../utils/bookmarks'
+import { bookmarkIsActive, bookmarkLinkState, bookmarkTargetPath } from '../../utils/bookmarks'
 import { isZoomDisabled, setZoomDisabled } from '../../utils/zoomLock'
 import { BookmarkGlyph } from '../bookmarks/bookmarkMeta'
 import { openPageSearch } from '../common/CommandPalette'
@@ -75,8 +76,9 @@ export default function AccountMenuSheet() {
   const { switchingToId, switchTo } = useWorkspaceSwitch()
   const { language } = useLanguage()
   // Shared derivation (hooks/useBookmarks): the sheet's bookmarks section
-  // follows the same visibility rule and cap as the sidebar's.
+  // follows the same visibility rule as the sidebar's.
   const { any: anyBookmarks, visible: visibleBookmarks } = useVisibleBookmarks()
+  const { calendarStartDay } = useUserPreferences()
   const { openTick } = useAccountMenu()
 
   const [moreOpen, setMoreOpen] = useState(false)
@@ -171,9 +173,10 @@ export default function AccountMenuSheet() {
               {visibleBookmarks.map((b) => (
                 <NavLink
                   key={b.id}
-                  to={bookmarkTargetPath(b)}
+                  to={bookmarkTargetPath(b, calendarStartDay)}
+                  state={bookmarkLinkState(b)}
                   className={() =>
-                    `${moreRowClass} ${bookmarkIsActive(b, location) ? 'font-medium bg-surface-hover' : ''}`
+                    `${moreRowClass} ${bookmarkIsActive(b, location, calendarStartDay) ? 'font-medium bg-surface-hover' : ''}`
                   }
                 >
                   <BookmarkGlyph bookmark={b} size={16} strokeWidth={1.5} />
@@ -182,7 +185,7 @@ export default function AccountMenuSheet() {
               ))}
               <NavLink to="/bookmarks" className={moreRowClass}>
                 <ListPlus size={16} strokeWidth={1.5} className="shrink-0" />
-                {t('bookmarksManage')}
+                {t('bookmarksAll')}
               </NavLink>
             </div>
           )}
