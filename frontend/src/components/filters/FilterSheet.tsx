@@ -303,7 +303,10 @@ export default function FilterSheet<V, L>({
               onClose()
               saveView.actions.onEdit(bookmark)
             },
-            onUpdate: saveView.actions.onUpdate,
+            onUpdate: (bookmark) => {
+              onClose()
+              saveView.actions.onUpdate(bookmark)
+            },
           }}
         />
       </div>
