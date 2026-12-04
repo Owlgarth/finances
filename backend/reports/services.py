@@ -1,14 +1,18 @@
 """Business logic for the reports app (rebuilt on the account/budgeting models)."""
 
 from collections import defaultdict
+from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import DateField, F, Q, Sum, Value
+from django.db.models.functions import Coalesce, Trunc
+from django.utils import timezone
 
 from accounts.services import AccountService
 from budgeting.models import CategoryBudget
 from budgeting.services import BudgetService, PeriodService
 from planned_transactions.services import PlannedTransactionService
+from transactions.models import Transaction
 from transactions.services import TransactionService
 
 
@@ -217,3 +221,83 @@ class ReportService:
                 totals[account.currency.code] += balance
 
         return {'accounts': account_rows, 'totals': dict(totals), 'excluded_totals': dict(excluded_totals)}
+
+    @staticmethod
+    def get_cash_flow(workspace_id: int, months: int = 6) -> dict:
+        """Monthly income/spending/net per currency for the last `months`
+        calendar months, oldest first, ending with the current month.
+
+        Same sources as TransactionService.totals' type branch: whole
+        transaction amounts grouped by the transaction's own currency,
+        adjustments excluded, account-less transactions counting. One
+        added rule: accounts flagged exclude_from_totals drop out here
+        too - the flag otherwise affects only the balance report, so
+        this aggregate applies the exclusion itself. Transfers are a
+        separate model and never appear. Months with no records come
+        back with zeros for every currency seen in the window so gaps
+        stay visible, and values are never converted across currencies
+        (D34). One Trunc aggregate covers the whole window regardless
+        of its length.
+        """
+        today = timezone.now().date()
+        current_month = today.replace(day=1)
+        first_month = current_month
+        for _ in range(months - 1):
+            first_month = (first_month - timedelta(days=1)).replace(day=1)
+        next_month = (current_month + timedelta(days=32)).replace(day=1)
+
+        rows = (
+            Transaction.objects.for_workspace(workspace_id)
+            .filter(date__gte=first_month, date__lt=next_month)
+            .exclude(type='adjustment')
+            # Keeps unflagged accounts and account-less rows alike: NULL
+            # (no account) never matches the excluded value.
+            .exclude(account__exclude_from_totals=True)
+            .annotate(month=Trunc('date', 'month', output_field=DateField()), currency_code=F('currency__code'))
+            .values('month', 'currency_code')
+            .annotate(
+                # A (month, currency) group holding only one type
+                # aggregates the other Sum to None - Coalesce meets that
+                # with 0.
+                income=Coalesce(Sum('amount', filter=Q(type='income')), Value(Decimal('0'))),
+                spending=Coalesce(Sum('amount', filter=Q(type='expense')), Value(Decimal('0'))),
+            )
+            # Explicit order_by pins the GROUP BY (aggregation discipline).
+            .order_by('month', 'currency_code')
+        )
+
+        rows_by_key = {(row['month'], row['currency_code']): row for row in rows}
+        currencies = sorted({row['currency_code'] for row in rows})
+
+        window = []
+        month = first_month
+        while month <= current_month:
+            window.append(month)
+            month = (month + timedelta(days=32)).replace(day=1)
+
+        cents = Decimal('0.01')
+        months_out = []
+        for month in window:
+            month_currencies = {}
+            for code in currencies:
+                row = rows_by_key.get((month, code))
+                income = (row['income'] if row else Decimal('0')).quantize(cents)
+                spending = (row['spending'] if row else Decimal('0')).quantize(cents)
+                # Both operands already quantized, so the difference is exact.
+                month_currencies[code] = {
+                    'income': income,
+                    'spending': spending,
+                    'net': (income - spending).quantize(cents),
+                }
+            months_out.append(
+                {
+                    'month': month,
+                    'currencies': month_currencies,
+                    # Set on the current month only - the days counted so
+                    # far - so the client can tell a partial month from a
+                    # complete one.
+                    'days_counted': today.day if month == current_month else None,
+                }
+            )
+
+        return {'months': months_out}

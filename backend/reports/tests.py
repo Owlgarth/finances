@@ -1,9 +1,10 @@
 """Tests for reports API endpoints (rebuilt on the account/budgeting models)."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.test import TestCase
+from django.utils import timezone
 
 from accounts.factories import AccountFactory
 from budgeting.factories import BudgetFactory
@@ -14,6 +15,7 @@ from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.services import CurrencyCatalogService
 from planned_transactions.factories import PlannedTransactionFactory
 from transactions.factories import TransactionFactory, TransactionItemFactory
+from transfers.factories import TransferFactory
 
 
 def _covered_transaction(**kwargs):
@@ -1026,3 +1028,298 @@ class TestBudgetHistory(ReportsTestCase):
         # setUp's fully covered 300.00 + this row's item sum 250.00; the 400.00
         # transaction amount itself is never read.
         self.assertEqual(july['totals']['PLN']['actual'], '550.00')
+
+
+class TestCashFlow(ReportsTestCase):
+    """The cash-flow report: monthly income/spending/net per currency.
+
+    Dates are clock-RELATIVE - every fixture date derives from the real
+    timezone.now() - so the report's window always ends with the true
+    current month no matter when the suite runs.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.now().date()
+        self.this_month = self.today.replace(day=1)
+
+    def _first_of(self, months_back: int) -> date:
+        """The first day of the month `months_back` before the current one."""
+        month = self.this_month
+        for _ in range(months_back):
+            month = (month - timedelta(days=1)).replace(day=1)
+        return month
+
+    def test_cash_flow_monthly_series_oldest_first_with_net(self):
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(1).replace(day=10),
+            amount=Decimal('300.00'),
+            type='income',
+        )
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(1).replace(day=12),
+            amount=Decimal('120.00'),
+            type='expense',
+        )
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=5),
+            amount=Decimal('80.00'),
+            type='expense',
+        )
+
+        data = self.get('/api/reports/cash-flow?months=6', **self.auth_headers())
+        self.assertStatus(200)
+
+        self.assertEqual(len(data['months']), 6)
+        months = [m['month'] for m in data['months']]
+        self.assertEqual(months, sorted(months))  # oldest first
+        self.assertEqual(data['months'][-2]['month'], self._first_of(1).isoformat())
+        self.assertEqual(data['months'][-1]['month'], self._first_of(0).isoformat())
+
+        previous = data['months'][-2]
+        self.assertEqual(previous['currencies']['PLN'], {'income': '300.00', 'spending': '120.00', 'net': '180.00'})
+        current = data['months'][-1]
+        self.assertEqual(current['currencies']['PLN'], {'income': '0.00', 'spending': '80.00', 'net': '-80.00'})
+
+    def test_cash_flow_defaults_to_six_months(self):
+        data = self.get('/api/reports/cash-flow', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(len(data['months']), 6)
+
+    def test_cash_flow_keeps_currencies_separate_never_converts(self):
+        usd = CurrencyCatalogService.get_enabled(self.workspace.id, 'USD')
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=3),
+            amount=Decimal('100.00'),
+            type='income',
+        )
+        TransactionFactory(
+            account=None,
+            currency=usd,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=4),
+            amount=Decimal('50.00'),
+            type='income',
+        )
+
+        data = self.get('/api/reports/cash-flow', **self.auth_headers())
+        self.assertStatus(200)
+        current = data['months'][-1]['currencies']
+        self.assertEqual(current['PLN'], {'income': '100.00', 'spending': '0.00', 'net': '100.00'})
+        self.assertEqual(current['USD'], {'income': '50.00', 'spending': '0.00', 'net': '50.00'})
+
+    def test_cash_flow_empty_month_present_with_zeros(self):
+        usd = CurrencyCatalogService.get_enabled(self.workspace.id, 'USD')
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(2).replace(day=15),
+            amount=Decimal('40.00'),
+            type='expense',
+        )
+        TransactionFactory(
+            account=self.dollars,
+            currency=usd,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=15),
+            amount=Decimal('10.00'),
+            type='expense',
+        )
+
+        data = self.get('/api/reports/cash-flow?months=6', **self.auth_headers())
+        self.assertStatus(200)
+        by_month = {m['month']: m for m in data['months']}
+
+        # The month between two recorded months holds zeros for BOTH window
+        # currencies, so the gap is visible instead of missing. Currencies
+        # track data, not enablement: each month keys exactly the currencies
+        # seen anywhere in the window.
+        gap = by_month[self._first_of(1).isoformat()]
+        self.assertEqual(gap['currencies']['PLN'], {'income': '0.00', 'spending': '0.00', 'net': '0.00'})
+        self.assertEqual(gap['currencies']['USD'], {'income': '0.00', 'spending': '0.00', 'net': '0.00'})
+        filled = by_month[self._first_of(2).isoformat()]
+        self.assertEqual(
+            filled['currencies'],
+            {
+                'PLN': {'income': '0.00', 'spending': '40.00', 'net': '-40.00'},
+                'USD': {'income': '0.00', 'spending': '0.00', 'net': '0.00'},
+            },
+        )
+
+    def test_cash_flow_excludes_adjustments(self):
+        usd = CurrencyCatalogService.get_enabled(self.workspace.id, 'USD')
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=5),
+            amount=Decimal('80.00'),
+            type='expense',
+        )
+        TransactionFactory(
+            account=self.dollars,
+            currency=usd,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=6),
+            amount=Decimal('-25.00'),
+            type='adjustment',
+        )
+
+        data = self.get('/api/reports/cash-flow', **self.auth_headers())
+        self.assertStatus(200)
+        current = data['months'][-1]['currencies']
+        # The adjustment moved nothing and introduced no currency of its own.
+        self.assertEqual(list(current), ['PLN'])
+        self.assertEqual(current['PLN'], {'income': '0.00', 'spending': '80.00', 'net': '-80.00'})
+
+    def test_cash_flow_drops_exclude_from_totals_accounts_but_counts_account_less(self):
+        usd = CurrencyCatalogService.get_enabled(self.workspace.id, 'USD')
+        self.dollars.exclude_from_totals = True
+        self.dollars.save()
+        TransactionFactory(
+            account=self.dollars,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=7),
+            amount=Decimal('60.00'),
+            type='expense',
+        )
+        TransactionFactory(
+            account=None,
+            currency=usd,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=8),
+            amount=Decimal('20.00'),
+            type='income',
+        )
+
+        data = self.get('/api/reports/cash-flow', **self.auth_headers())
+        self.assertStatus(200)
+        current = data['months'][-1]['currencies']
+        # The flagged Dollars account's 60.00 expense is dropped; the
+        # account-less USD income still counts; PLN never appears because
+        # no in-window record carries it.
+        self.assertEqual(current['USD'], {'income': '20.00', 'spending': '0.00', 'net': '20.00'})
+        self.assertNotIn('PLN', current)
+
+    def test_cash_flow_transfers_change_neither_income_nor_spending(self):
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=3),
+            amount=Decimal('300.00'),
+            type='income',
+        )
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=4),
+            amount=Decimal('120.00'),
+            type='expense',
+        )
+        TransactionFactory(
+            account=self.dollars,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=5),
+            amount=Decimal('40.00'),
+            type='expense',
+        )
+        TransferFactory(
+            from_account=self.checking,
+            to_account=self.dollars,
+            from_amount=Decimal('40.00'),
+            to_amount=Decimal('40.00'),
+            date=self._first_of(0).replace(day=9),
+            workspace=self.workspace,
+        )
+
+        data = self.get('/api/reports/cash-flow', **self.auth_headers())
+        self.assertStatus(200)
+        current = data['months'][-1]['currencies']
+        # The transfer books nothing: the figures reflect only the
+        # transactions beside it.
+        self.assertEqual(current['PLN'], {'income': '300.00', 'spending': '120.00', 'net': '180.00'})
+        self.assertEqual(current['USD'], {'income': '0.00', 'spending': '40.00', 'net': '-40.00'})
+
+    def test_cash_flow_days_counted_only_on_current_month(self):
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(1).replace(day=15),
+            amount=Decimal('10.00'),
+            type='expense',
+        )
+
+        data = self.get('/api/reports/cash-flow?months=3', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(len(data['months']), 3)
+        for month_row in data['months'][:-1]:
+            self.assertIsNone(month_row['days_counted'])
+        self.assertEqual(data['months'][-1]['days_counted'], self.today.day)
+
+    def test_cash_flow_window_ends_with_current_month(self):
+        future_month = self._first_of(0) + timedelta(days=32)
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=future_month.replace(day=10),
+            amount=Decimal('500.00'),
+            type='expense',
+        )
+
+        data = self.get('/api/reports/cash-flow', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(len(data['months']), 6)
+        self.assertEqual(data['months'][-1]['month'], self._first_of(0).isoformat())
+        # The future month's expense introduced nothing.
+        self.assertEqual(data['months'][-1]['currencies'], {})
+
+    def test_cash_flow_months_bounds(self):
+        self.get('/api/reports/cash-flow?months=0', **self.auth_headers())
+        self.assertStatus(422)
+        self.get('/api/reports/cash-flow?months=25', **self.auth_headers())
+        self.assertStatus(422)
+
+        data = self.get('/api/reports/cash-flow?months=1', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual([m['month'] for m in data['months']], [self._first_of(0).isoformat()])
+
+        data = self.get('/api/reports/cash-flow?months=24', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(len(data['months']), 24)
+        self.assertEqual(data['months'][-1]['month'], self._first_of(0).isoformat())
+
+    def test_cash_flow_query_count_constant_in_months(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        TransactionFactory(
+            account=self.checking,
+            workspace=self.workspace,
+            date=self._first_of(0).replace(day=2),
+            amount=Decimal('10.00'),
+            type='expense',
+        )
+
+        with CaptureQueriesContext(connection) as one:
+            data_one = self.get('/api/reports/cash-flow?months=1', **self.auth_headers())
+        with CaptureQueriesContext(connection) as many:
+            data_many = self.get('/api/reports/cash-flow?months=24', **self.auth_headers())
+
+        self.assertStatus(200)
+        self.assertEqual(len(data_one['months']), 1)
+        self.assertEqual(len(data_many['months']), 24)
+        # Fixed query budget (auth + one Trunc aggregate) however long the
+        # window is.
+        self.assertGreaterEqual(len(one.captured_queries), 3)
+        self.assertEqual(len(one.captured_queries), len(many.captured_queries))
+
+    def test_cash_flow_without_auth_fails(self):
+        self.get('/api/reports/cash-flow')
+        self.assertStatus(401)

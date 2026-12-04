@@ -120,3 +120,31 @@ class CurrentBalancesResponse(BaseModel):
     # Per-currency sums over accounts flagged exclude_from_totals; they stay
     # out of `totals`. Empty when no account is flagged.
     excluded_totals: dict[str, Decimal]
+
+
+class CashFlowMonthTotals(BaseModel):
+    """One month's income/spending/net in one currency."""
+
+    income: Decimal
+    spending: Decimal
+    net: Decimal
+
+
+class CashFlowMonth(BaseModel):
+    """One calendar month's cash flow, keyed by the transaction's own currency.
+
+    Values are never converted across currencies (D34); `month` is the
+    month's first day.
+    """
+
+    month: date
+    currencies: dict[str, CashFlowMonthTotals]
+    # Set on the current month's row only - the days counted so far - so
+    # the client can tell a partial month from a complete one.
+    days_counted: int | None = None
+
+
+class CashFlowResponse(BaseModel):
+    """Monthly income/spending/net per currency, oldest first."""
+
+    months: list[CashFlowMonth]
