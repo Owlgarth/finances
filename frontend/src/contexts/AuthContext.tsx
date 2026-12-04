@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { authApi, setAuthToken, setRefreshToken, clearAuthToken, getAuthToken } from '../api/client';
 import { queryClient } from '../api/queryClient';
 import type { User, LoginRequest, RegisterRequest } from '../types';
-import { getApiErrorMessage } from '../utils/errors';
 import { removeDraftsForUser } from '../utils/formDraft';
 
 interface AuthContextType {
@@ -68,9 +67,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadUser();
   }, [checkConsentStatus]);
 
-  // login and verify2FA reject with the raw API error: the sign-in page owns
-  // their error display (an inline alert block above the submit button), so
-  // neither flow toasts here. Register keeps its toasts.
+  // login, verify2FA and register reject with the raw API error: the page
+  // owns the error display (an inline alert block above the submit button),
+  // so none of the auth flows toast here. Landing on Home after registering
+  // is the success confirmation - no success toast either.
   const login = useCallback(async (credentials: LoginRequest) => {
     const response = await authApi.login(credentials);
 
@@ -97,29 +97,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [checkConsentStatus, t]);
 
   const register = useCallback(async (data: RegisterRequest) => {
-    try {
-      const response = await authApi.register(data);
-      if (response.access_token) {
-        setAuthToken(response.access_token);
-        if (response.refresh_token) {
-          setRefreshToken(response.refresh_token);
-        }
-      } else {
-        toast.error(t('toasts.unexpectedResponse'));
-        return;
+    const response = await authApi.register(data);
+
+    if (response.access_token) {
+      setAuthToken(response.access_token);
+      if (response.refresh_token) {
+        setRefreshToken(response.refresh_token);
       }
-
-      queryClient.clear();
-
-      const currentUser = await authApi.getCurrentUser();
-      setUser(currentUser);
-
-      toast.success(t('toasts.registered'));
-      navigate('/');
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error, t('toasts.registrationFailed')));
-      throw error;
+    } else {
+      toast.error(t('toasts.unexpectedResponse'));
+      return;
     }
+
+    queryClient.clear();
+
+    const currentUser = await authApi.getCurrentUser();
+    setUser(currentUser);
+
+    // Registration keeps its own navigation: landing on Home is the
+    // confirmation. (Sign-in's return navigation stays page-owned.)
+    navigate('/');
   }, [navigate, t]);
 
   const verify2FA = useCallback(async (tempToken: string, code: string) => {
