@@ -68,34 +68,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadUser();
   }, [checkConsentStatus]);
 
+  // login and verify2FA reject with the raw API error: the sign-in page owns
+  // their error display (an inline alert block above the submit button), so
+  // neither flow toasts here. Register keeps its toasts.
   const login = useCallback(async (credentials: LoginRequest) => {
-    try {
-      const response = await authApi.login(credentials);
+    const response = await authApi.login(credentials);
 
-      if (response.requires_2fa && response.temp_token) {
-        return { requires_2fa: true, temp_token: response.temp_token };
-      }
+    if (response.requires_2fa && response.temp_token) {
+      return { requires_2fa: true, temp_token: response.temp_token };
+    }
 
-      if (response.access_token) {
-        setAuthToken(response.access_token);
-        if (response.refresh_token) {
-          setRefreshToken(response.refresh_token);
-        }
-        queryClient.clear();
-        const currentUser = await authApi.getCurrentUser();
-        setUser(currentUser);
-        toast.success(t('toasts.loggedIn'));
-        // Post-sign-in navigation is owned by the Login page (it returns the
-        // user to the protected route they came from, via its
-        // already-authenticated guard). Reconsent still redirects from inside
-        // checkConsentStatus - it is mandatory before any page.
-        await checkConsentStatus();
-      } else {
-        toast.error(t('toasts.unexpectedResponse'));
+    if (response.access_token) {
+      setAuthToken(response.access_token);
+      if (response.refresh_token) {
+        setRefreshToken(response.refresh_token);
       }
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error, t('toasts.loginFailed')));
-      throw error;
+      queryClient.clear();
+      const currentUser = await authApi.getCurrentUser();
+      setUser(currentUser);
+      // Post-sign-in navigation is owned by the Login page (it returns the
+      // user to the protected route they came from, via its
+      // already-authenticated guard). Reconsent still redirects from inside
+      // checkConsentStatus - it is mandatory before any page.
+      await checkConsentStatus();
+    } else {
+      toast.error(t('toasts.unexpectedResponse'));
     }
   }, [checkConsentStatus, t]);
 
@@ -126,28 +123,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [navigate, t]);
 
   const verify2FA = useCallback(async (tempToken: string, code: string) => {
-    try {
-      const response = await authApi.verify2FA(tempToken, code);
-      if (response.access_token) {
-        setAuthToken(response.access_token);
-        if (response.refresh_token) {
-          setRefreshToken(response.refresh_token);
-        }
-        queryClient.clear();
-        const currentUser = await authApi.getCurrentUser();
-        setUser(currentUser);
-        toast.success(t('toasts.loggedIn'));
-        // Post-sign-in navigation is owned by the Login page (it returns the
-        // user to the protected route they came from, via its
-        // already-authenticated guard). Reconsent still redirects from inside
-        // checkConsentStatus - it is mandatory before any page.
-        await checkConsentStatus();
-      } else {
-        toast.error(t('toasts.unexpectedResponse'));
+    const response = await authApi.verify2FA(tempToken, code);
+    if (response.access_token) {
+      setAuthToken(response.access_token);
+      if (response.refresh_token) {
+        setRefreshToken(response.refresh_token);
       }
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error, t('toasts.verificationFailed')));
-      throw error;
+      queryClient.clear();
+      const currentUser = await authApi.getCurrentUser();
+      setUser(currentUser);
+      // Post-sign-in navigation is owned by the Login page (it returns the
+      // user to the protected route they came from, via its
+      // already-authenticated guard). Reconsent still redirects from inside
+      // checkConsentStatus - it is mandatory before any page.
+      await checkConsentStatus();
+    } else {
+      toast.error(t('toasts.unexpectedResponse'));
     }
   }, [checkConsentStatus, t]);
 
