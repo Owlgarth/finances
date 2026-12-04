@@ -65,6 +65,11 @@ class WorkspaceOwnerPasswordResetError(ValidationError):
     default_code = 'workspace_owner_password_reset'
 
 
+class WorkspaceTransferToCurrentOwnerError(ValidationError):
+    default_message = gettext_lazy('Cannot transfer ownership to the current workspace owner')
+    default_code = 'workspace_transfer_to_current_owner'
+
+
 class WorkspacePermissionDeniedError(PermissionDeniedError):
     default_message = gettext_lazy('Only the workspace owner can perform this action.')
     default_code = 'workspace_permission_denied'

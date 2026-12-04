@@ -139,6 +139,12 @@ class MemberPasswordReset(BaseModel):
     new_password: str = Field(..., min_length=8, max_length=255)
 
 
+class WorkspaceOwnershipTransfer(BaseModel):
+    """Request to transfer workspace ownership to another member (D29)."""
+
+    member_user_id: int
+
+
 class WorkspaceMemberOut(BaseModel):
     """Member information with user details returned in API responses."""
 

@@ -38,6 +38,7 @@ from workspaces.exceptions import (
     WorkspaceOwnerRemoveError,
     WorkspaceOwnerRoleChangeError,
     WorkspacePermissionDeniedError,
+    WorkspaceTransferToCurrentOwnerError,
 )
 from workspaces.models import (
     Role,
@@ -690,6 +691,76 @@ class WorkspaceMemberService:
         }
 
     @staticmethod
+    def transfer_ownership(user, workspace_id: int, member_user_id: int) -> dict:
+        """
+        Transfer workspace ownership to another member (D29).
+
+        Business rules:
+        - Only the current owner can transfer
+        - The target must be a member of the same workspace (anything else
+          is a 404, indistinguishable from an unknown id)
+        - Cannot transfer to the current owner (the no-op case fails as a
+          non-transfer, not a silent success)
+
+        One transaction re-points Workspace.owner and swaps the two
+        membership roles; the former owner lands on admin, which unlocks
+        leave and account deletion for them. Both notification emails go
+        out after the commit (Pattern B).
+        """
+        with db_transaction.atomic():
+            try:
+                workspace = Workspace.objects.select_for_update().get(id=workspace_id)
+            except Workspace.DoesNotExist:
+                raise WorkspaceNotFoundError()
+
+            # Both member rows in one locked read, id-ascending, so a
+            # concurrent transfer can never deadlock on opposite lock orders.
+            locked_members = list(
+                WorkspaceMember.objects.select_for_update()
+                .select_related('user')
+                .filter(workspace_id=workspace_id, user_id__in=[user.id, member_user_id])
+                .order_by('id')
+            )
+            member_by_user_id = {member.user_id: member for member in locked_members}
+
+            owner_membership = member_by_user_id.get(user.id)
+            if not owner_membership or owner_membership.role != Role.OWNER:
+                raise WorkspacePermissionDeniedError()
+
+            target_member = member_by_user_id.get(member_user_id)
+            if not target_member:
+                raise WorkspaceMemberNotFoundError()
+
+            if target_member.role == Role.OWNER:
+                raise WorkspaceTransferToCurrentOwnerError()
+
+            new_owner = target_member.user
+            workspace_name = workspace.name
+
+            target_member.role = Role.OWNER
+            target_member.save()
+            owner_membership.role = Role.ADMIN
+            owner_membership.save()
+            workspace.owner = new_owner
+            workspace.save(update_fields=['owner'])
+
+        former_owner_name = user.full_name or user.email
+        new_owner_name = new_owner.full_name or new_owner.email
+
+        WorkspaceMemberService._send_ownership_new_owner_email(
+            new_owner.email, new_owner_name, workspace_name, former_owner_name
+        )
+        WorkspaceMemberService._send_ownership_former_owner_email(
+            user.email, former_owner_name, workspace_name, new_owner_name
+        )
+
+        return {
+            'message': _('Ownership transferred successfully'),
+            'user_id': member_user_id,
+            'former_owner_id': user.id,
+        }
+
+    @staticmethod
     def _send_existing_user_email(existing_user, workspace, admin_name, role):
         EmailService.send_email(
             to=existing_user.email,
@@ -741,6 +812,32 @@ class WorkspaceMemberService:
                 'old_role': old_role,
                 'new_role': new_role,
                 'admin_name': admin_name,
+            },
+        )
+
+    @staticmethod
+    def _send_ownership_new_owner_email(email, user_name, workspace_name, former_owner_name):
+        EmailService.send_email(
+            to=email,
+            subject=f'You are now the owner of {workspace_name} — Owlgarth Finances',
+            template_name='email/workspace_ownership_new_owner',
+            context={
+                'user_name': user_name,
+                'workspace_name': workspace_name,
+                'former_owner_name': former_owner_name,
+            },
+        )
+
+    @staticmethod
+    def _send_ownership_former_owner_email(email, user_name, workspace_name, new_owner_name):
+        EmailService.send_email(
+            to=email,
+            subject=f'{new_owner_name} is now the owner of {workspace_name} — Owlgarth Finances',
+            template_name='email/workspace_ownership_former_owner',
+            context={
+                'user_name': user_name,
+                'workspace_name': workspace_name,
+                'new_owner_name': new_owner_name,
             },
         )
 

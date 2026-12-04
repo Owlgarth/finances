@@ -34,6 +34,7 @@ from workspaces.schemas import (
     WorkspaceMemberOut,
     WorkspaceMemberRoleUpdate,
     WorkspaceOut,
+    WorkspaceOwnershipTransfer,
     WorkspaceSummaryOut,
     WorkspaceUpdate,
 )
@@ -481,6 +482,30 @@ def reset_member_2fa(request: HttpRequest, workspace_id: int, user_id: int):
     WorkspaceMemberService.validate_access(workspace_id, user)
     current_role = require_role(user, workspace_id, ADMIN_ROLES)
     return Status(200, TwoFactorService.admin_reset(user, workspace_id, user_id, current_role))
+
+
+@router.post(
+    '/{workspace_id}/transfer-ownership',
+    response={200: dict, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=JWTAuth(),
+)
+def transfer_workspace_ownership(request: HttpRequest, workspace_id: int, data: WorkspaceOwnershipTransfer):
+    """
+    Transfer workspace ownership to another member (D29). Owner only.
+
+    Business rules:
+    - Only the current owner can transfer
+    - The target must be a member of the same workspace (an unknown or
+      foreign member id answers 404, indistinguishable from missing)
+    - Cannot transfer to the current owner (the no-op case fails with 400)
+
+    The former owner becomes an admin, unlocking leave and account
+    deletion; both parties are notified by email.
+    """
+    user = request.auth
+    WorkspaceMemberService.validate_access(workspace_id, user)
+    require_role(user, workspace_id, OWNER_ROLES)
+    return Status(200, WorkspaceMemberService.transfer_ownership(user, workspace_id, data.member_user_id))
 
 
 # =============================================================================
