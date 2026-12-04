@@ -24,8 +24,9 @@ export default function PayPlannedForm({ form, planned }: Props) {
   // under the pointer between the press and the release.
   const isButtonBlur = useButtonBlurGuard()
   // The currency is the plan's: a payment cannot change it, so the code
-  // button shows it locked. The single option is what the button displays.
-  const currencyOptions = [{ value: planned.currency_code, label: planned.currency_code }]
+  // button shows it locked. The single row is what the locked trigger
+  // names; the panel can never open on a disabled trigger.
+  const currencies = [{ code: planned.currency_code, name: planned.currency_code, symbol: '' }]
   return (
     <div className="space-y-4">
       {/* What was planned: the amount with its code always shown, and the
@@ -45,7 +46,7 @@ export default function PayPlannedForm({ form, planned }: Props) {
         currency={{
           label: t('form.currencyLabel'),
           code: planned.currency_code,
-          options: currencyOptions,
+          currencies,
           // Locked: the plan's currency is the only choice.
           onChange: () => {},
           placeholder: t('form.selectCurrency'),

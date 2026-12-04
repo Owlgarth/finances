@@ -63,6 +63,10 @@
     "ariaLabel": "Категорія",
     "sheetTitle": "Виберіть категорію"
   },
+  "currencyPicker": {
+    "defaultSheetLabel": "Виберіть валюту",
+    "suggested": "Пропоновані"
+  },
   "palette": {
     "searchPlaceholder": "Пошук сторінок і даних\u2026",
     "searchLabel": "Пошук",

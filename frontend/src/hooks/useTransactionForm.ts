@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +20,6 @@ import { NO_ACCOUNT } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
 import { rowsToItems } from '../utils/transactionItems'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
-import { currencyLabel } from '../utils/currencies'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import { useAccountOptions } from '../components/accounts/accountOptions'
 import type { Row } from '../components/transactions/TransactionItemsList'
@@ -789,11 +788,6 @@ export function useTransactionForm({
   // stale null accountId then simply shows the placeholder. Everywhere else
   // the sentinel list applies, with "No account" LAST.
   const accountSelectOptions = type === 'adjustment' ? accountOptions : accountOptionsWithNone
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
-  const otherCurrencyOptions = useMemo(
-    () => currencies.filter((c) => c.code !== currencyCode).map((c) => ({ value: c.code, label: c.code })),
-    [currencies, currencyCode],
-  )
   // Sentinel FIRST, then the accounts holding the facet currency (the only
   // legal adjustment targets). Plain names - every option shares one
   // currency, so a code suffix would be noise. Archived accounts are not
@@ -1032,7 +1026,7 @@ export function useTransactionForm({
     handleDescriptionKeyDown,
     // Derived option lists
     accountOptions, categoryOptions, transactionCategoryOptions, accountSelectOptions,
-    currencyOptions, otherCurrencyOptions, adjustmentAccountOptions,
+    currencies, adjustmentAccountOptions,
     // Autocomplete derivations
     suggestions, showSuggestions,
     // Submit path

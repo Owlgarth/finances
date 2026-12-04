@@ -53,7 +53,7 @@ export default function PlannedFormFields({ form }: Props) {
   const isTouch = useIsTouch()
   // The form's currency floats its default-flagged account to the top of
   // the account list (the shared hook's ordering).
-  const { accountOptions, currencyOptions } = usePlannedFieldOptions(form.stored, form.currencyCode ?? undefined)
+  const { accountOptions, currencies } = usePlannedFieldOptions(form.stored, form.currencyCode ?? undefined)
 
   // Inline-error display gate: an error shows after its field's first blur,
   // then tracks every keystroke because form.errors re-derives every
@@ -129,7 +129,7 @@ export default function PlannedFormFields({ form }: Props) {
         currency={{
           label: t('form.currencyLabel'),
           code: form.currencyCode,
-          options: currencyOptions,
+          currencies,
           onChange: form.setCurrencyCode,
           placeholder: t('form.selectCurrency'),
           locked: form.accountId !== null,

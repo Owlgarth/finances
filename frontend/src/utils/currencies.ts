@@ -89,8 +89,12 @@ function displayNamesFor(language: string): Intl.DisplayNames | undefined {
  *    any language, a code longer than three letters (a custom currency):
  *                  currencyDisplayName('POINTS', 'Points') === 'Points'
  */
-export function currencyDisplayName(code: string, fallbackName: string): string {
-  const displayNames = displayNamesFor(getLanguage())
+/** currencyDisplayName with an explicit language tag: the shared namer for
+ *  callers that name a currency in a language other than the UI's (the
+ *  currency picker's search matches the translated name in the language the
+ *  caller holds). Same fallback rules as currencyDisplayName. */
+export function currencyDisplayNameIn(code: string, fallbackName: string, language: string): string {
+  const displayNames = displayNamesFor(language)
   if (!displayNames) return fallbackName
   try {
     const name = displayNames.of(code)
@@ -98,6 +102,10 @@ export function currencyDisplayName(code: string, fallbackName: string): string 
   } catch {
     return fallbackName
   }
+}
+
+export function currencyDisplayName(code: string, fallbackName: string): string {
+  return currencyDisplayNameIn(code, fallbackName, getLanguage())
 }
 
 /** A currency's option or row label: the code, a regular hyphen, then

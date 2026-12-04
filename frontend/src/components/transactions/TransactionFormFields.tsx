@@ -10,6 +10,7 @@ import Disclosure from '../common/Disclosure'
 import DateQuickPick from '../common/DateQuickPick'
 import AmountField from './AmountField'
 import TransactionItemsList from './TransactionItemsList'
+import CurrencyPicker from '../currencies/CurrencyPicker'
 import { listboxPanelClass } from '../common/listboxParts'
 import { controlHeightClass, inputClass, labelClass, secondaryButtonClass } from '../common/formStyles'
 import { useIsTouch } from '../../hooks/useBreakpoint'
@@ -247,6 +248,9 @@ export default function TransactionFormFields({
       ? t('form.currencyFromAccount', { code: form.currencyCode ?? '', account: pickedAccountName })
       : (form.currencyCode ?? '')
     : ''
+  // The other-currency facet's pickable rows: every enabled currency except
+  // the record's own - the facet exists to name a DIFFERENT currency.
+  const otherCurrencies = form.currencies.filter((c) => c.code !== form.currencyCode)
   // The chosen suggestion's last amount as a muted text button. Fills the
   // amount ONLY on tap - never automatic. Byte-equivalent copy of the one
   // in pages/NewTransactionPage.tsx (two consumers; extract at the third).
@@ -424,15 +428,15 @@ export default function TransactionFormFields({
         {currencyLocked ? (
           <p className="py-1.5 text-sm font-mono text-text">{currencyText}</p>
         ) : (
-          <Select
+          <CurrencyPicker
             id="tx-amount-currency"
+            mode="single"
             value={form.currencyCode}
             onChange={form.setCurrencyCode}
-            options={form.currencyOptions}
+            currencies={form.currencies}
             placeholder={t('form.currencyPlaceholder')}
             aria-label={t('form.currencyAria')}
             error={currencyError}
-            mono
             className="w-full"
           />
         )}
@@ -574,7 +578,7 @@ export default function TransactionFormFields({
 
           {/* Other-currency facet: fields verbatim from the modal, same gates
               (hidden for adjustments, hidden with no alternative currency). */}
-          {!adjustmentOn && form.otherCurrencyOptions.length > 0 && (
+          {!adjustmentOn && otherCurrencies.length > 0 && (
             <div>
               <label className="inline-flex items-center gap-2 text-xs text-text-muted cursor-pointer">
                 <input type="checkbox" checked={form.otherCurrency} onChange={(e) => form.setOtherCurrency(e.target.checked)} />
@@ -592,13 +596,14 @@ export default function TransactionFormFields({
                     placeholder={t('form.originalAmountPlaceholder')}
                     className={`${inputClass} ${errorInput('originalAmount')}`}
                   />
-                  <Select
+                  <CurrencyPicker
+                    mode="single"
                     value={form.originalCurrencyCode}
                     onChange={form.handleOriginalCurrencyChange}
-                    options={form.otherCurrencyOptions}
+                    currencies={otherCurrencies}
+                    primaryCode={form.currencies[0]?.code}
                     placeholder={t('form.currencyPlaceholder')}
                     aria-label={t('form.originalCurrencyAria')}
-                    mono
                     className="w-full"
                   />
                   {originalAmountError}

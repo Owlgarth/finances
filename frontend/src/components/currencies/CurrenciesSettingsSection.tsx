@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
-import Select from '../common/Select'
+import CurrencyPicker from './CurrencyPicker'
 import { currenciesApi } from '../../api/client'
 import type { CatalogCurrency } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
-import { currencyDisplayName, currencyLabel } from '../../utils/currencies'
+import { currencyDisplayName } from '../../utils/currencies'
 import { getApiErrorMessage } from '../../utils/errors'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
@@ -139,10 +139,9 @@ export default function CurrenciesSettingsSection() {
   }
 
   const enabledCodes = new Set(enabled.map((c) => c.code))
-  // Labels name the currency in the UI language, like every other currency option list.
-  const enableOptions = catalog
-    .filter((c) => !enabledCodes.has(c.code))
-    .map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
+  // The add field lists the catalog rows that are not enabled yet; the
+  // picker names, groups (suggested first) and searches them itself.
+  const addableCurrencies = catalog.filter((c) => !enabledCodes.has(c.code))
 
   return (
     <div className="border-t border-border pt-6">
@@ -202,17 +201,20 @@ export default function CurrenciesSettingsSection() {
         </ul>
         <p className="text-[11px] text-text-muted">{t('currencies.primaryHelper')}</p>
 
-        {enableOptions.length > 0 && (
+        {addableCurrencies.length > 0 && (
           <div>
             <label className={labelClass}>{t('currencies.addLabel')}</label>
-            <Select
+            {/* Immediate-action picker: value stays null (no selection
+                state) - every pick fires its enable directly, and the
+                invalidation refetch removes the row from the derived list. */}
+            <CurrencyPicker
+              mode="single"
               value={null}
               onChange={(code) => enableMutation.mutate(code)}
-              options={enableOptions}
+              currencies={addableCurrencies}
+              primaryCode={enabled[0]?.code}
               placeholder={t('currencies.selectPlaceholder')}
               aria-label={t('currencies.addAria')}
-              mono
-              searchable
               disabled={enableMutation.isPending}
               className="w-full"
             />

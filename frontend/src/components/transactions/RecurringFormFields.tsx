@@ -230,7 +230,7 @@ export default function RecurringFormFields({ form }: Props) {
         currency={{
           label: t('form.currencyLabel'),
           code: form.currencyCode,
-          options: form.currencyOptions,
+          currencies: form.currencies,
           onChange: form.setCurrencyCode,
           placeholder: t('form.selectCurrency'),
           locked: form.accountId !== null,

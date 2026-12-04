@@ -3,14 +3,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../api/client'
-import type { PlannedTransaction } from '../types'
+import type { CatalogCurrency, PlannedTransaction } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useWorkspaceCategories } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
 import { resolveAccountId } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
-import { currencyLabel } from '../utils/currencies'
 import { useAccountOptions } from '../components/accounts/accountOptions'
 import type { SelectOption } from '../components/common/Select'
 
@@ -24,9 +23,7 @@ export interface PlannedFormErrors {
   currencyCode?: string
 }
 
-/** A Select option with a plain-text label. The string label keeps a list
- *  usable by the amount field's trailing currency button too, which takes
- *  string labels only. */
+/** A Select option with a plain-text label. */
 export interface PlannedFieldOption<T extends string | number> {
   value: T
   label: string
@@ -47,8 +44,9 @@ export interface PlannedFieldOptions {
    *  sentinel last) - preceded by the stored account when no active
    *  account has its id. */
   accountOptions: SelectOption<number>[]
-  /** Every enabled currency. */
-  currencyOptions: PlannedFieldOption<string>[]
+  /** Every enabled currency, in stored order (the workspace's primary
+   *  first) - the currency picker's raw rows. */
+  currencies: CatalogCurrency[]
   /** The no-category sentinel first, then every active category of the
    *  workspace - preceded by the stored category when no active category
    *  has its id. */
@@ -134,7 +132,7 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
       ...(storedAccount ? [storedAccount] : []),
       ...activeAccountOptions,
     ],
-    currencyOptions: currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) })),
+    currencies,
     categoryOptions: [
       { value: NO_CATEGORY, label: t('form.uncategorized') },
       ...(storedCategoryOption ? [storedCategoryOption] : []),

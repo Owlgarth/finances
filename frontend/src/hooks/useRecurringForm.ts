@@ -10,7 +10,6 @@ import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
 import { resolveAccountId } from '../utils/accountSelect'
 import { recurrenceSummary, type RecurrenceSummary } from '../utils/recurrenceSummary'
-import { currencyLabel } from '../utils/currencies'
 import { useAccountOptions } from '../components/accounts/accountOptions'
 
 // Wire enums never translate; labels resolve through t() in the hook
@@ -299,7 +298,6 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       : null
   const storedCategory = storedRule?.category ?? null
   const accountOptions = [...(storedAccount ? [storedAccount] : []), ...hookAccountOptions]
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
 
   // Picking an account locks the rule's currency to the account's (the
   // backend rejects a mismatch); picking "No account" keeps the current
@@ -435,7 +433,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     setCategoryId,
     // Derived option lists
     accountOptions,
-    currencyOptions,
+    currencies,
     storedCategory,
     intervalKindOptions,
     // Schedule sentence parts (pure; the fields component translates them)

@@ -63,6 +63,10 @@
     "ariaLabel": "Kategoria",
     "sheetTitle": "Wybierz kategorię"
   },
+  "currencyPicker": {
+    "defaultSheetLabel": "Wybierz walutę",
+    "suggested": "Sugerowane"
+  },
   "palette": {
     "searchPlaceholder": "Szukaj stron i danych\u2026",
     "searchLabel": "Szukaj",

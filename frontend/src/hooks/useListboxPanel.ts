@@ -58,6 +58,14 @@ export interface UseListboxPanelOptions<T extends string | number> {
    * closes it. Anchored consumers omit it and see no change.
    */
   floating?: boolean
+  /**
+   * Custom search predicate, replacing the default case-insensitive
+   * substring match against the rendered label. For pickers whose
+   * searchable text exceeds what the label shows (the currency picker also
+   * matches the English catalog name and the symbol, neither of which the
+   * label carries). Implementors trim the query themselves.
+   */
+  matches?: (opt: ListboxOption<T>, query: string) => boolean
 }
 
 /** Stringify an option for type-ahead matching (falls back to value for non-string labels). */
@@ -116,6 +124,7 @@ export function useListboxPanel<T extends string | number>({
   onActivate,
   getSheetTitle,
   floating = false,
+  matches,
 }: UseListboxPanelOptions<T>) {
   const [open, setOpen] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(-1)
@@ -170,8 +179,11 @@ export function useListboxPanel<T extends string | number>({
   const optionId = (i: number) => `${baseId}-opt-${i}`
   const sheetTitleId = `${baseId}-title`
 
+  // The caller's predicate wins when provided (a picker whose searchable
+  // text exceeds the rendered label); the default matches the label.
+  const matchOption = matches ?? matchesQuery
   const filteredOptions =
-    searchable && searchQuery ? options.filter((opt) => matchesQuery(opt, searchQuery)) : options
+    searchable && searchQuery ? options.filter((opt) => matchOption(opt, searchQuery)) : options
 
   // Close on outside pointer-down while open. Focus goes back to the trigger
   // BEFORE the panel is torn down. After an option click, or a click into the

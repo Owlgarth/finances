@@ -4,17 +4,16 @@ import toast from 'react-hot-toast'
 import { Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import Modal from '../common/Modal'
-import Select from '../common/Select'
 import Switch from '../common/Switch'
 import IconColorPicker from '../common/IconColorPicker'
 import InfoHint from '../common/InfoHint'
+import CurrencyPicker from '../currencies/CurrencyPicker'
 import { accountsApi } from '../../api/client'
 import type { Account, AccountType } from '../../types'
 import { useAccounts, useEnabledCurrencies } from '../../hooks/useDomain'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { getApiErrorMessage } from '../../utils/errors'
 import { normalizeAmountInput } from '../../utils/amountInput'
-import { currencyLabel } from '../../utils/currencies'
 import { ACCOUNT_KIND_LIST } from './accountKinds'
 import { controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
@@ -148,8 +147,6 @@ export default function AccountFormModal({ open, onClose, account, onManageCurre
     mutation.mutate(normOpeningBalance)
   }
 
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
-
   // Keyboard roving over the kind cards, mirroring SegmentedControl: the
   // arrows move both selection and focus, Home/End jump to the ends.
   function selectAndFocusKind(index: number) {
@@ -250,14 +247,13 @@ export default function AccountFormModal({ open, onClose, account, onManageCurre
         {!isEdit && currencies.length !== 1 && (
           <div>
             <label className={labelClass}>{t('fields.currency')}</label>
-            <Select
+            <CurrencyPicker
+              mode="single"
               value={currencyCode}
-              onChange={(v) => setCurrencyCode(v)}
-              options={currencyOptions}
+              onChange={setCurrencyCode}
+              currencies={currencies}
               placeholder={t('fields.currencyPlaceholder')}
               aria-label={t('fields.currencyAria')}
-              mono
-              searchable
               className="w-full"
             />
             {/* Bridge link, aligned with CurrencySetField's exemplar:

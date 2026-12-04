@@ -1,15 +1,15 @@
 import { ArrowDown, ArrowUp, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import MultiSelect from '../common/MultiSelect'
+import CurrencyPicker from './CurrencyPicker'
 import type { CatalogCurrency } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
-import { currencyDisplayName, currencyLabel } from '../../utils/currencies'
+import { currencyDisplayName } from '../../utils/currencies'
 import { labelClass } from '../common/formStyles'
 
 interface CurrencySetFieldProps {
   /** Ordered set of selected currency codes; index 0 = shown first. */
   value: string[]
-  /** Called with the full new order after a MultiSelect toggle or an arrow move. */
+  /** Called with the full new order after a picker toggle or an arrow move. */
   onChange: (codes: string[]) => void
   /** Row-1 marker naming what index 0 means at this call site. Budgets pass
    *  nothing (the translated default marker); the workspace-creation form
@@ -48,15 +48,15 @@ function moveCode(codes: string[], idx: number, dir: 1 | -1): string[] {
 }
 
 /**
- * Ordered currency-set field (MultiSelect, helper line, optional manage
- * link, reordering list). Shared component: budgets read options ambiently
- * from useEnabledCurrencies(); pre-workspace forms (workspace creation,
- * register, account reset) pass explicit options via `currencies` plus
- * their own primaryLabel/placeholder (and helperText where the budget
- * default does not fit). `value` is the single order-significant source
- * of truth (index 0 = shown first): the MultiSelect appends new picks at
- * the end and removes deselections; only the arrow list reorders. Zero
- * useState/useEffect - structurally lint-quiet.
+ * Ordered currency-set field (the multi currency picker, helper line,
+ * optional manage link, reordering list). Shared component: budgets read
+ * options ambiently from useEnabledCurrencies(); pre-workspace forms
+ * (workspace creation, register, account reset) pass explicit options via
+ * `currencies` plus their own primaryLabel/placeholder (and helperText
+ * where the budget default does not fit). `value` is the single
+ * order-significant source of truth (index 0 = shown first): the picker
+ * appends new picks at the end and removes deselections; only the arrow
+ * list reorders. Zero useState/useEffect - structurally lint-quiet.
  */
 export default function CurrencySetField({
   value,
@@ -81,9 +81,8 @@ export default function CurrencySetField({
   // so the ambient request would only be a wasted, rejected call.
   const { data: ambientCurrencies = [] } = useEnabledCurrencies(currenciesProp === undefined)
   const currencies = currenciesProp ?? ambientCurrencies
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   // The ordered list under the picker names each selected code like the
-  // options above it: in the UI language, the catalog name as the fallback.
+  // rows above it: in the UI language, the catalog name as the fallback.
   const displayName = (code: string) => {
     const c = currencies.find((entry) => entry.code === code)
     return c ? currencyDisplayName(c.code, c.name) : ''
@@ -92,21 +91,21 @@ export default function CurrencySetField({
   return (
     <div>
       <label className={labelClass}>{t('currencySet.label')}</label>
-      {/* Search is forced on even for short option lists: MultiSelect only
-          auto-searches above eight options, and a workspace with fewer
-          enabled currencies would lose type-to-narrow (typing "zl" must
-          still reach PLN). */}
-      <MultiSelect
+      {/* Search is always on in the picker, even for short option lists: a
+          workspace with fewer enabled currencies must keep type-to-narrow
+          (typing "zl" must still reach PLN). */}
+      <CurrencyPicker
+        mode="multi"
         values={value}
         onChange={onChange}
-        options={currencyOptions}
+        currencies={currencies}
+        primaryCode={value[0]}
         placeholder={resolvedPlaceholder}
         aria-label={t('currencySet.ariaLabel')}
-        searchable
         className="w-full"
       />
       <p className="mt-1 text-[11px] text-text-muted">{resolvedHelperText}</p>
-      {/* Bridge: below the MultiSelect and helper line, ABOVE the ordered
+      {/* Bridge: below the picker and helper line, ABOVE the ordered
           list - it manages what is pickable (the catalog), so it belongs to
           the picker cluster. Only rendered when the callback is passed. The
           hit-area utility is safe on this STANDALONE link - the
