@@ -249,7 +249,6 @@
     "failed": "Не вдалося скинути обліковий запис"
   },
   "workspaceSettings": {
-    "title": "Налаштування робочого простору",
     "forEveryone": "Для всіх у «{{name}}»",
     "nameLabel": "Назва робочого простору",
     "saving": "Збереження...",
@@ -257,7 +256,6 @@
     "namePermissionNote": "Змінювати назву можуть лише власник і адміністратори робочого простору.",
     "roleLabel": "Ваша роль",
     "roleUnknown": "невідома",
-    "dangerZone": "Небезпечна зона",
     "deleteWorkspace": "Видалити робочий простір",
     "deleteConfirmTitle": "Видалити «{{name}}»?",
     "deleteConfirmBody": "Це остаточно видалить усі дані цього робочого простору, включно з усіма транзакціями, категоріями та бюджетними періодами. Цю дію неможливо скасувати.",
@@ -267,6 +265,38 @@
     "nameUpdated": "Назву робочого простору оновлено",
     "nameUpdateFailed": "Не вдалося оновити назву робочого простору",
     "deleted": "«{{name}}» видалено",
+    "transferOwnership": "Передати володіння",
+    "transferTitle": "Передача володіння",
+    "transferBody": "Оберіть учасника, який стане власником «{{name}}». Ви станете адміністратором.",
+    "transferMemberLabel": "Новий власник",
+    "transferMemberPlaceholder": "Оберіть учасника",
+    "transferMemberAria": "Новий власник",
+    "transferConfirm": "Передати володіння",
+    "transferSubmitting": "Передача...",
+    "transferSuccess": "Володіння передано",
+    "transferFailed": "Не вдалося передати володіння",
+    "leave": "Покинути робочий простір",
+    "leaveTitle": "Покинути робочий простір",
+    "leaveBody": "Ви впевнені, що хочете покинути «{{name}}»? Ви втратите доступ до всіх даних робочого простору.",
+    "leaveConfirm": "Покинути",
+    "leaveSuccess": "Ви покинули «{{name}}»",
+    "leaveFailed": "Не вдалося покинути робочий простір",
+    "ownerLeaveNote": "Власники повинні спочатку передати володіння, щоб покинути робочий простір.",
+    "deleteWillRemove": "Це остаточно видалить:",
+    "deleteMembersCount_one": "{{count}} учасника",
+    "deleteMembersCount_few": "{{count}} учасники",
+    "deleteMembersCount_many": "{{count}} учасників",
+    "deleteMembersCount_other": "{{count}} учасників",
+    "deleteAccountsCount_one": "{{count}} рахунок",
+    "deleteAccountsCount_few": "{{count}} рахунки",
+    "deleteAccountsCount_many": "{{count}} рахунків",
+    "deleteAccountsCount_other": "{{count}} рахунків",
+    "deleteBudgetsCount_one": "{{count}} бюджет",
+    "deleteBudgetsCount_few": "{{count}} бюджети",
+    "deleteBudgetsCount_many": "{{count}} бюджетів",
+    "deleteBudgetsCount_other": "{{count}} бюджетів",
+    "deleteInputLabel": "Введіть «{{name}}» для підтвердження",
+    "deleteInputPlaceholder": "Назва робочого простору",
     "defaults": {
       "title": "Типові подання",
       "plannedGroup": "Заплановані",
@@ -288,6 +318,21 @@
       "forWorkspace": "Для {{workspace}}"
     },
     "deleteFailed": "Не вдалося видалити робочий простір"
+  },
+  "workspacePage": {
+    "title": "Робочий простір",
+    "sections": {
+      "general": "Загальні",
+      "currencies": "Валюти",
+      "members": "Учасники",
+      "danger": "Небезпечна зона"
+    },
+    "summaries": {
+      "general": "Назва, значок і колір",
+      "currencies": "Валюти цього робочого простору",
+      "members": "Люди з доступом та їхні ролі",
+      "danger": "Передача володіння, вихід або видалення"
+    }
   },
   "createWorkspace": {
     "title": "Створення робочого простору",

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Check, Plus, Settings, ChevronDown, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -9,13 +10,13 @@ import WorkspaceMark from '../workspace/WorkspaceMark'
 import CreateWorkspaceForm from './CreateWorkspaceForm'
 
 interface WorkspaceSelectorProps {
-  onOpenSettings: () => void
   /** Icon-only trigger for the 56px tablet/collapsed rail; the panel widens past the rail. */
   collapsed?: boolean
 }
 
-export default function WorkspaceSelector({ onOpenSettings, collapsed = false }: WorkspaceSelectorProps) {
+export default function WorkspaceSelector({ collapsed = false }: WorkspaceSelectorProps) {
   const { t } = useTranslation('settings')
+  const navigate = useNavigate()
   const { workspace, workspaces, isLoading } = useWorkspace()
   const { switchingToId, switchTo } = useWorkspaceSwitch()
   const [isOpen, setIsOpen] = useState(false)
@@ -117,7 +118,7 @@ export default function WorkspaceSelector({ onOpenSettings, collapsed = false }:
             <button
               onClick={() => {
                 setIsOpen(false)
-                onOpenSettings()
+                navigate('/workspace')
               }}
               className="flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted hover:bg-surface-hover transition-colors"
             >

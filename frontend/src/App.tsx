@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { LanguageProvider } from './i18n/LanguageContext'
 import { ThemeProvider } from './contexts/ThemeContext'
@@ -32,7 +32,7 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
-import WorkspaceMembersPage from './pages/WorkspaceMembersPage'
+import WorkspacePage from './pages/WorkspacePage'
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
 import TermsPage from './pages/TermsPage'
 import ReConsentPage from './pages/ReConsentPage'
@@ -123,7 +123,11 @@ function AppContent() {
         <Route path="/new" element={<NewTransactionPage />} />
         <Route path="/receipts" element={<ReceiptsPage />} />
         <Route path="/receipts/:id" element={<ReceiptRecordRoute />} />
-        <Route path="/members" element={<WorkspaceMembersPage />} />
+        {/* The workspace's members are a section of the workspace page; the
+            old members route redirects there. Replace, not push - the old
+            address must not survive in history. */}
+        <Route path="/workspace" element={<WorkspacePage />} />
+        <Route path="/members" element={<Navigate to="/workspace?section=members" replace />} />
         <Route path="/bookmarks" element={<BookmarksPage />} />
         <Route path="/settings" element={<ProfilePage />} />
         <Route path="*" element={<NotFoundPage />} />

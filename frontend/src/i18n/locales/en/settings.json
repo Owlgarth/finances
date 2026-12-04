@@ -235,7 +235,6 @@
     "failed": "Failed to reset account"
   },
   "workspaceSettings": {
-    "title": "Workspace Settings",
     "forEveryone": "For everyone in {{name}}",
     "nameLabel": "Workspace Name",
     "saving": "Saving...",
@@ -243,7 +242,6 @@
     "namePermissionNote": "Only workspace owners and admins can change the name.",
     "roleLabel": "Your Role",
     "roleUnknown": "unknown",
-    "dangerZone": "Danger Zone",
     "deleteWorkspace": "Delete Workspace",
     "deleteConfirmTitle": "Delete \u201c{{name}}\u201d?",
     "deleteConfirmBody": "This will permanently delete all data in this workspace, including all transactions, categories, and budget periods. This action cannot be undone.",
@@ -253,6 +251,32 @@
     "nameUpdated": "Workspace name updated",
     "nameUpdateFailed": "Failed to update workspace name",
     "deleted": "\u201c{{name}}\u201d deleted",
+    "transferOwnership": "Transfer ownership",
+    "transferTitle": "Transfer ownership",
+    "transferBody": "Choose the member who will become the owner of \u201c{{name}}\u201d. You will become an admin.",
+    "transferMemberLabel": "New owner",
+    "transferMemberPlaceholder": "Select member",
+    "transferMemberAria": "New owner",
+    "transferConfirm": "Transfer ownership",
+    "transferSubmitting": "Transferring...",
+    "transferSuccess": "Ownership transferred",
+    "transferFailed": "Failed to transfer ownership",
+    "leave": "Leave workspace",
+    "leaveTitle": "Leave workspace",
+    "leaveBody": "Are you sure you want to leave \u201c{{name}}\u201d? You will lose access to all workspace data.",
+    "leaveConfirm": "Leave",
+    "leaveSuccess": "You left \u201c{{name}}\u201d",
+    "leaveFailed": "Failed to leave workspace",
+    "ownerLeaveNote": "Owners must transfer ownership before leaving.",
+    "deleteWillRemove": "This will permanently delete:",
+    "deleteMembersCount_one": "{{count}} member",
+    "deleteMembersCount_other": "{{count}} members",
+    "deleteAccountsCount_one": "{{count}} account",
+    "deleteAccountsCount_other": "{{count}} accounts",
+    "deleteBudgetsCount_one": "{{count}} budget",
+    "deleteBudgetsCount_other": "{{count}} budgets",
+    "deleteInputLabel": "Type \u201c{{name}}\u201d to confirm",
+    "deleteInputPlaceholder": "Workspace name",
     "defaults": {
       "title": "Default views",
       "plannedGroup": "Planned",
@@ -274,6 +298,21 @@
       "forWorkspace": "For {{workspace}}"
     },
     "deleteFailed": "Failed to delete workspace"
+  },
+  "workspacePage": {
+    "title": "Workspace",
+    "sections": {
+      "general": "General",
+      "currencies": "Currencies",
+      "members": "Members",
+      "danger": "Danger zone"
+    },
+    "summaries": {
+      "general": "Name, icon and color",
+      "currencies": "The currencies this workspace uses",
+      "members": "People with access and their roles",
+      "danger": "Transfer ownership, leave or delete"
+    }
   },
   "createWorkspace": {
     "title": "Create workspace",

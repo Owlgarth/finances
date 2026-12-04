@@ -6,7 +6,6 @@
     "viewer": "Viewer"
   },
   "page": {
-    "title": "Workspace Members",
     "loadError": "Failed to load workspace members",
     "empty": "No members in this workspace yet.",
     "addMember": "Add Member"
@@ -35,16 +34,16 @@
     "removeFromWorkspace": "Remove from workspace"
   },
   "toasts": {
-    "memberAdded": "Member added to workspace",
     "addFailed": "Failed to add member",
     "roleUpdated": "Role updated",
     "roleUpdateFailed": "Failed to update role",
     "memberRemoved": "Member removed",
     "removeFailed": "Failed to remove member",
-    "passwordReset": "Password reset successfully for {{email}}",
     "passwordResetFailed": "Failed to reset password",
     "twoFactorReset": "Two-factor authentication disabled",
-    "twoFactorResetFailed": "Failed to disable 2FA"
+    "twoFactorResetFailed": "Failed to disable 2FA",
+    "invitationSent": "Invitation sent",
+    "passwordResetLinkSent": "Password reset link sent to {{email}}"
   },
   "removeConfirm": {
     "title": "Remove Member",
@@ -59,11 +58,7 @@
     "title": "Add Member",
     "emailLabel": "Email Address *",
     "emailPlaceholder": "user@example.com",
-    "passwordLabel": "Password",
-    "passwordPlaceholder": "Minimum 8 characters (optional)",
-    "passwordHelper": "Only used if no account exists for this email yet.",
-    "fullNameLabel": "Full Name",
-    "fullNamePlaceholder": "John Doe (optional)",
+    "inviteHelper": "They will get an email invitation to set their own password.",
     "roleLabel": "Role *",
     "roleAria": "Role",
     "roleViewer": "Viewer - Can view all data",
@@ -82,18 +77,9 @@
     "submitting": "Updating...",
     "submit": "Update Role"
   },
-  "resetPasswordModal": {
-    "title": "Reset Password",
-    "resettingFor": "Resetting password for",
-    "newPasswordLabel": "New Password *",
-    "newPasswordPlaceholder": "Enter new password",
-    "confirmPasswordLabel": "Confirm Password *",
-    "confirmPasswordPlaceholder": "Confirm new password",
-    "tooShort": "Password must be at least 8 characters",
-    "mismatch": "Passwords do not match",
-    "warning": "The user will need to log in with this new password. Please share it with them securely.",
-    "cancel": "Cancel",
-    "submitting": "Resetting...",
-    "submit": "Reset Password"
+  "resetLinkConfirm": {
+    "title": "Send password reset link",
+    "message": "Send a password reset link to {{name}}? They will set a new password through the emailed link.",
+    "confirm": "Send link"
   }
 }

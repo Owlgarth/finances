@@ -13,24 +13,29 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { workspaceMembersApi } from '../api/client'
-import { useAuth } from '../contexts/AuthContext'
-import { useWorkspace } from '../contexts/WorkspaceContext'
-import { usePermissions } from '../hooks/usePermissions'
-import { useBreakpoint } from '../hooks/useBreakpoint'
-import Skeleton from '../components/common/Skeleton'
-import EmptyState from '../components/common/EmptyState'
-import ActionSheet from '../components/common/ActionSheet'
-import ConfirmDialog from '../components/common/ConfirmDialog'
-import Modal from '../components/common/Modal'
-import Select from '../components/common/Select'
-import PageHeader from '../components/layout/PageHeader'
-import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
-import { getApiErrorMessage } from '../utils/errors'
-import { tappableProps } from '../utils/tappable'
-import type { WorkspaceMember, AddMemberRequest } from '../types'
+import { workspaceMembersApi } from '../../api/client'
+import { useAuth } from '../../contexts/AuthContext'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { usePermissions } from '../../hooks/usePermissions'
+import { useBreakpoint } from '../../hooks/useBreakpoint'
+import Skeleton from '../common/Skeleton'
+import EmptyState from '../common/EmptyState'
+import ActionSheet from '../common/ActionSheet'
+import ConfirmDialog from '../common/ConfirmDialog'
+import Modal from '../common/Modal'
+import Select from '../common/Select'
+import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import { getApiErrorMessage } from '../../utils/errors'
+import { tappableProps } from '../../utils/tappable'
+import type { WorkspaceMember, AddMemberRequest } from '../../types'
 
-export default function WorkspaceMembersPage() {
+/** The workspace page's Members section: the member list with its actions
+ *  (change role, send a password reset link, disable 2FA, remove) plus the
+ *  add-member form, which invites by email - the person sets their own
+ *  password through the link, nobody types one for them. Permissions come
+ *  from usePermissions inside this section; the list query shares the
+ *  workspace-wide cache entry. */
+export default function WorkspaceMembersSection() {
   const { t } = useTranslation('members')
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const [editingMember, setEditingMember] = useState<WorkspaceMember | null>(null)
@@ -42,10 +47,10 @@ export default function WorkspaceMembersPage() {
   const { isMobile } = useBreakpoint()
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  const { workspace, isLoading: workspaceLoading } = useWorkspace()
+  const { workspace } = useWorkspace()
   const workspaceId = workspace?.id
 
-  // Get workspace members
+  // Get workspace members (the same cache entry the workspace context reads)
   const { data: members, isLoading: membersLoading, error } = useQuery({
     queryKey: ['workspace-members', workspaceId],
     queryFn: () => workspaceMembersApi.list(workspaceId!),
@@ -65,7 +70,9 @@ export default function WorkspaceMembersPage() {
     mutationFn: (data: AddMemberRequest) => workspaceMembersApi.add(workspaceId!, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
-      toast.success(t('toasts.memberAdded'))
+      // The address may belong to an existing account or a brand-new one,
+      // and the backend answers the same either way - the invite is out.
+      toast.success(t('toasts.invitationSent'))
       setIsAddModalOpen(false)
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('toasts.addFailed'))),
@@ -96,10 +103,12 @@ export default function WorkspaceMembersPage() {
   })
 
   const resetPasswordMutation = useMutation({
-    mutationFn: ({ userId, newPassword }: { userId: number; newPassword: string }) =>
-      workspaceMembersApi.resetPassword(workspaceId!, userId, newPassword),
-    onSuccess: (data) => {
-      toast.success(t('toasts.passwordReset', { email: data.email }))
+    mutationFn: (userId: number) => workspaceMembersApi.resetPassword(workspaceId!, userId),
+    onSuccess: (_data, userId) => {
+      // The emailed link leads to the standard forgot-password flow, so the
+      // member sets their own new password; nothing to communicate here.
+      const member = members?.find((m) => m.user_id === userId)
+      toast.success(t('toasts.passwordResetLinkSent', { email: member?.email ?? '' }))
       setResetPasswordMember(null)
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('toasts.passwordResetFailed'))),
@@ -118,79 +127,27 @@ export default function WorkspaceMembersPage() {
     },
   })
 
-  if (workspaceLoading || membersLoading) {
-    return (
-      <div className="max-w-5xl mx-auto">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
-          <div className="space-y-2">
-            <Skeleton className="h-5 w-48" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-          <div className="flex gap-2">
-            <Skeleton className="h-7 w-28" />
-          </div>
-        </div>
-        <div className="bg-surface rounded-sm overflow-hidden border border-border">
-          <div className="bg-surface-hover px-6 py-3">
-            <div className="grid grid-cols-4 gap-4">
-              <Skeleton className="h-3 w-16" />
-              <Skeleton className="h-3 w-12" />
-              <Skeleton className="h-3 w-14" />
-              <Skeleton className="h-3 w-14 ml-auto" />
-            </div>
-          </div>
-          <div className="divide-y divide-border">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="px-6 py-4 grid grid-cols-4 gap-4 items-center">
-                <div className="flex items-center gap-4">
-                  <Skeleton className="h-10 w-10 shrink-0" />
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-3 w-44" />
-                  </div>
-                </div>
-                <Skeleton className="h-5 w-20" />
-                <Skeleton className="h-5 w-16" />
-                <div className="flex justify-end gap-2">
-                  <Skeleton className="h-5 w-5" />
-                  <Skeleton className="h-5 w-5" />
-                  <Skeleton className="h-5 w-5" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    )
+  if (membersLoading) {
+    return <MembersSkeleton />
   }
   if (error) return <div className="text-negative p-4">{t('page.loadError')}</div>
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <PageHeader
-        title={t('page.title')}
-        actions={
-          <div className="flex gap-2">
-            {/* Labelled at every width: an icon-only button has no accessible name
-                on its own, and the label fits beside the icon down to 320px. */}
-            {canManageMembers && (
-              <button
-                type="button"
-                onClick={() => setIsAddModalOpen(true)}
-                className={`flex items-center gap-2 ${primaryButtonClass}`}
-              >
-                <UserPlus size={14} />
-                <span>{t('page.addMember')}</span>
-              </button>
-            )}
-          </div>
-        }
-        showAccountActions
-      />
-      {/* Page context, not a navigation path - a line of its own under the
-          header rather than a breadcrumb. Pulled back into the header row's
-          bottom margin so it stays coupled to the title. */}
-      <p className="text-text-muted -mt-4 mb-6">{workspace?.name}</p>
+    <div>
+      <div className="flex items-center justify-end gap-4 mb-4">
+        {/* Labelled at every width: an icon-only button has no accessible name
+            on its own, and the label fits beside the icon down to 320px. */}
+        {canManageMembers && (
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className={`flex items-center gap-2 ${primaryButtonClass}`}
+          >
+            <UserPlus size={14} />
+            <span>{t('page.addMember')}</span>
+          </button>
+        )}
+      </div>
 
       {members && members.length === 0 ? (
         <EmptyState
@@ -305,18 +262,23 @@ export default function WorkspaceMembersPage() {
         onCancel={() => setRemovingMember(null)}
       />
 
-      {/* ResetPasswordModal */}
-      {resetPasswordMember && (
-        <ResetPasswordModal
-          member={resetPasswordMember}
-          onClose={() => setResetPasswordMember(null)}
-          onSubmit={(newPassword) => resetPasswordMutation.mutate({
-            userId: resetPasswordMember.user_id,
-            newPassword
-          })}
-          isSubmitting={resetPasswordMutation.isPending}
-        />
-      )}
+      {/* Reset-link confirmation: the admin never sets a password, the
+          emailed link does. Nothing to correct, so it closes on both
+          outcomes (ConfirmDialog funnels through the shared close). */}
+      <ConfirmDialog
+        isOpen={!!resetPasswordMember}
+        title={t('resetLinkConfirm.title')}
+        message={
+          resetPasswordMember
+            ? t('resetLinkConfirm.message', { name: resetPasswordMember.full_name || resetPasswordMember.email })
+            : ''
+        }
+        confirmLabel={t('resetLinkConfirm.confirm')}
+        destructive={false}
+        isPending={resetPasswordMutation.isPending}
+        onConfirm={() => resetPasswordMember && resetPasswordMutation.mutate(resetPasswordMember.user_id)}
+        onCancel={() => setResetPasswordMember(null)}
+      />
 
       {/* Reset-2FA ConfirmDialog */}
       <ConfirmDialog
@@ -328,6 +290,41 @@ export default function WorkspaceMembersPage() {
         onConfirm={() => resetting2FA && reset2FAMutation.mutate(resetting2FA.user_id)}
         onCancel={() => setResetting2FA(null)}
       />
+    </div>
+  )
+}
+
+function MembersSkeleton() {
+  return (
+    <div className="bg-surface rounded-sm overflow-hidden border border-border">
+      <div className="bg-surface-hover px-6 py-3">
+        <div className="grid grid-cols-4 gap-4">
+          <Skeleton className="h-3 w-16" />
+          <Skeleton className="h-3 w-12" />
+          <Skeleton className="h-3 w-14" />
+          <Skeleton className="h-3 w-14 ml-auto" />
+        </div>
+      </div>
+      <div className="divide-y divide-border">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="px-6 py-4 grid grid-cols-4 gap-4 items-center">
+            <div className="flex items-center gap-4">
+              <Skeleton className="h-10 w-10 shrink-0" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-3 w-44" />
+              </div>
+            </div>
+            <Skeleton className="h-5 w-20" />
+            <Skeleton className="h-5 w-16" />
+            <div className="flex justify-end gap-2">
+              <Skeleton className="h-5 w-5" />
+              <Skeleton className="h-5 w-5" />
+              <Skeleton className="h-5 w-5" />
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
@@ -476,6 +473,7 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
             <div className="flex justify-end gap-2">
               {canEditThisMember && (
                 <button
+                  type="button"
                   onClick={onEditRole}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
                   title={t('row.editRole')}
@@ -485,6 +483,7 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
               )}
               {canResetPassword && (
                 <button
+                  type="button"
                   onClick={onResetPassword}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
                   title={t('row.resetPassword')}
@@ -504,6 +503,7 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
               )}
               {canEditThisMember && (
                 <button
+                  type="button"
                   onClick={onRemove}
                   className="p-1.5 text-text-muted hover:text-negative transition-colors"
                   title={t('row.remove')}
@@ -525,21 +525,17 @@ interface AddMemberModalProps {
   isSubmitting: boolean
 }
 
+/** Email + role only: the invitation email carries the link through which
+ *  the person sets their own password (and name), so there is nothing here
+ *  to type for them. */
 function AddMemberModal({ onClose, onSubmit, isSubmitting }: AddMemberModalProps) {
   const { t } = useTranslation('members')
   const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [fullName, setFullName] = useState('')
   const [role, setRole] = useState<'admin' | 'member' | 'viewer'>('member')
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    onSubmit({
-      email,
-      password: password || undefined,
-      role,
-      full_name: fullName || undefined,
-    })
+    onSubmit({ email, role })
   }
 
   return (
@@ -557,37 +553,9 @@ function AddMemberModal({ onClose, onSubmit, isSubmitting }: AddMemberModalProps
               className={inputClass}
               placeholder={t('addModal.emailPlaceholder')}
             />
-          </div>
-
-          <div>
-            <label className={labelClass}>
-              {t('addModal.passwordLabel')}
-            </label>
-            <input
-              type="password"
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={inputClass}
-              placeholder={t('addModal.passwordPlaceholder')}
-              autoComplete="new-password"
-            />
             <p className="text-xs text-text-muted mt-1">
-              {t('addModal.passwordHelper')}
+              {t('addModal.inviteHelper')}
             </p>
-          </div>
-
-          <div>
-            <label className={labelClass}>
-              {t('addModal.fullNameLabel')}
-            </label>
-            <input
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className={inputClass}
-              placeholder={t('addModal.fullNamePlaceholder')}
-            />
           </div>
 
           <div>
@@ -690,106 +658,3 @@ function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModa
     </Modal>
   )
 }
-
-interface ResetPasswordModalProps {
-  member: WorkspaceMember
-  onClose: () => void
-  onSubmit: (newPassword: string) => void
-  isSubmitting: boolean
-}
-
-function ResetPasswordModal({ member, onClose, onSubmit, isSubmitting }: ResetPasswordModalProps) {
-  const { t } = useTranslation('members')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [error, setError] = useState('')
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    setError('')
-
-    if (newPassword.length < 8) {
-      setError(t('resetPasswordModal.tooShort'))
-      return
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError(t('resetPasswordModal.mismatch'))
-      return
-    }
-
-    onSubmit(newPassword)
-  }
-
-  return (
-    <Modal open={true} onClose={onClose} size="md" className="p-6" title={t('resetPasswordModal.title')}>
-        <p className="text-text-muted mb-4">
-          {t('resetPasswordModal.resettingFor')}{' '}
-          <strong className="text-text">{member.full_name || member.email}</strong>
-        </p>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className={labelClass}>
-              {t('resetPasswordModal.newPasswordLabel')}
-            </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className={inputClass}
-              placeholder={t('resetPasswordModal.newPasswordPlaceholder')}
-              autoComplete="new-password"
-            />
-          </div>
-
-          <div>
-            <label className={labelClass}>
-              {t('resetPasswordModal.confirmPasswordLabel')}
-            </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className={inputClass}
-              placeholder={t('resetPasswordModal.confirmPasswordPlaceholder')}
-              autoComplete="new-password"
-            />
-          </div>
-
-          {error && (
-            <p className="text-sm text-negative">{error}</p>
-          )}
-
-          <div className="bg-warning-bg text-warning-text rounded-sm p-3">
-            <p className="text-sm">
-              {t('resetPasswordModal.warning')}
-            </p>
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className={`flex-1 ${secondaryButtonClass}`}
-              disabled={isSubmitting}
-            >
-              {t('resetPasswordModal.cancel')}
-            </button>
-            <button
-              type="submit"
-              className={`flex-1 ${primaryButtonClass}`}
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? t('resetPasswordModal.submitting') : t('resetPasswordModal.submit')}
-            </button>
-          </div>
-        </form>
-    </Modal>
-  )
-}
-

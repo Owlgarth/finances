@@ -6,12 +6,11 @@ import { useWorkspace } from '../../contexts/WorkspaceContext'
 
 /**
  * The workspace overview: your role, member count, and counts of accounts
- * and budgets, each row linking to its page. Mounted at the top of the
- * workspace settings sheet; the dedicated workspace page will replace this
- * home later. Navigation closes the host sheet, so the links take an
- * onNavigate callback.
+ * and budgets, each row linking to its page. Opens the workspace page
+ * (the counts are enrichment, fetched separately); the members rows land
+ * on the page's own Members section, the rest on their list pages.
  */
-export default function WorkspaceOverview({ onNavigate }: { onNavigate: () => void }) {
+export default function WorkspaceOverview() {
   const { t } = useTranslation('settings')
   const { userRole } = useWorkspace()
   // Counts ride the ['workspaces'] family prefix: a workspace create/delete
@@ -40,9 +39,10 @@ export default function WorkspaceOverview({ onNavigate }: { onNavigate: () => vo
 
   // Counts are numerals, so they render in JetBrains Mono (font-mono); the
   // role row is a translated text label and stays in Geist.
+  const membersTo = '/workspace?section=members'
   const rows = [
-    { label: t('workspaceSettings.roleLabel'), value: roleValue, to: '/members' },
-    { label: t('workspaceOverview.members'), value: summary ? summary.member_count : null, to: '/members', mono: true },
+    { label: t('workspaceSettings.roleLabel'), value: roleValue, to: membersTo },
+    { label: t('workspaceOverview.members'), value: summary ? summary.member_count : null, to: membersTo, mono: true },
     { label: t('workspaceOverview.accounts'), value: summary ? summary.account_count : null, to: '/accounts', mono: true },
     { label: t('workspaceOverview.budgets'), value: summary ? summary.budget_count : null, to: '/budgets', mono: true },
   ]
@@ -53,7 +53,6 @@ export default function WorkspaceOverview({ onNavigate }: { onNavigate: () => vo
         <Link
           key={row.label}
           to={row.to}
-          onClick={onNavigate}
           className="flex items-center justify-between gap-2 min-w-0 px-3 py-2 rounded-sm border border-border bg-surface hover:bg-surface-hover transition-colors"
         >
           <span className="text-xs text-text-muted truncate">{row.label}</span>

@@ -765,15 +765,13 @@ export interface WorkspaceMember {
 
 export interface AddMemberRequest {
   email: string;
-  password?: string;
   role: 'admin' | 'member' | 'viewer';
-  full_name?: string;
 }
 
+/** Message-only response for both branches (known account or invitation):
+ *  the backend answers identically either way, so no member keys exist. */
 export interface AddMemberResponse {
   message: string;
-  user_id: number;
-  member_id: number;
 }
 
 // ============= Workspace Member Settings Types =============

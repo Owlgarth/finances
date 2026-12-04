@@ -249,7 +249,6 @@
     "failed": "Nie udało się zresetować konta"
   },
   "workspaceSettings": {
-    "title": "Ustawienia obszaru roboczego",
     "forEveryone": "Dla wszystkich w „{{name}}”",
     "nameLabel": "Nazwa obszaru roboczego",
     "saving": "Zapisywanie...",
@@ -257,7 +256,6 @@
     "namePermissionNote": "Tylko właściciel i administratorzy obszaru roboczego mogą zmienić nazwę.",
     "roleLabel": "Twoja rola",
     "roleUnknown": "nieznana",
-    "dangerZone": "Strefa zagrożenia",
     "deleteWorkspace": "Usuń obszar roboczy",
     "deleteConfirmTitle": "Usunąć „{{name}}”?",
     "deleteConfirmBody": "Trwale usunie to wszystkie dane tego obszaru roboczego, w tym wszystkie transakcje, kategorie i okresy budżetowe. Tej operacji nie można cofnąć.",
@@ -267,6 +265,38 @@
     "nameUpdated": "Nazwa obszaru roboczego została zaktualizowana",
     "nameUpdateFailed": "Nie udało się zaktualizować nazwy obszaru roboczego",
     "deleted": "Usunięto „{{name}}”",
+    "transferOwnership": "Przekaż własność",
+    "transferTitle": "Przekazanie własności",
+    "transferBody": "Wybierz członka, który zostanie właścicielem „{{name}}”. Ty staniesz się administratorem.",
+    "transferMemberLabel": "Nowy właściciel",
+    "transferMemberPlaceholder": "Wybierz członka",
+    "transferMemberAria": "Nowy właściciel",
+    "transferConfirm": "Przekaż własność",
+    "transferSubmitting": "Przekazywanie...",
+    "transferSuccess": "Własność została przekazana",
+    "transferFailed": "Nie udało się przekazać własności",
+    "leave": "Opuść obszar roboczy",
+    "leaveTitle": "Opuszczenie obszaru roboczego",
+    "leaveBody": "Czy na pewno chcesz opuścić „{{name}}”? Stracisz dostęp do wszystkich danych obszaru roboczego.",
+    "leaveConfirm": "Opuść",
+    "leaveSuccess": "Opuściono „{{name}}”",
+    "leaveFailed": "Nie udało się opuścić obszaru roboczego",
+    "ownerLeaveNote": "Właściciel musi najpierw przekazać własność, aby opuścić obszar roboczy.",
+    "deleteWillRemove": "To trwale usunie:",
+    "deleteMembersCount_one": "{{count}} członek",
+    "deleteMembersCount_few": "{{count}} członków",
+    "deleteMembersCount_many": "{{count}} członków",
+    "deleteMembersCount_other": "{{count}} członków",
+    "deleteAccountsCount_one": "{{count}} konto",
+    "deleteAccountsCount_few": "{{count}} konta",
+    "deleteAccountsCount_many": "{{count}} kont",
+    "deleteAccountsCount_other": "{{count}} kont",
+    "deleteBudgetsCount_one": "{{count}} budżet",
+    "deleteBudgetsCount_few": "{{count}} budżety",
+    "deleteBudgetsCount_many": "{{count}} budżetów",
+    "deleteBudgetsCount_other": "{{count}} budżetów",
+    "deleteInputLabel": "Wpisz „{{name}}”, aby potwierdzić",
+    "deleteInputPlaceholder": "Nazwa obszaru roboczego",
     "defaults": {
       "title": "Widoki domyślne",
       "plannedGroup": "Zaplanowane",
@@ -288,6 +318,21 @@
       "forWorkspace": "Dla {{workspace}}"
     },
     "deleteFailed": "Nie udało się usunąć obszaru roboczego"
+  },
+  "workspacePage": {
+    "title": "Obszar roboczy",
+    "sections": {
+      "general": "Ogólne",
+      "currencies": "Waluty",
+      "members": "Członkowie",
+      "danger": "Strefa zagrożenia"
+    },
+    "summaries": {
+      "general": "Nazwa, ikona i kolor",
+      "currencies": "Waluty tego obszaru roboczego",
+      "members": "Osoby z dostępem i ich role",
+      "danger": "Przekazanie własności, opuszczenie lub usunięcie"
+    }
   },
   "createWorkspace": {
     "title": "Tworzenie obszaru roboczego",

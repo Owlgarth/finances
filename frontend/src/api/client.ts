@@ -895,8 +895,15 @@ export const workspaceMembersApi = {
   leave: (workspaceId: number): Promise<{ message: string }> =>
     api.post(`/workspaces/${workspaceId}/members/leave`).then(res => res.data),
 
-  resetPassword: (workspaceId: number, userId: number, newPassword: string): Promise<{ message: string; user_id: number; email: string }> =>
-    api.put(`/workspaces/${workspaceId}/members/${userId}/reset-password`, { new_password: newPassword }).then(res => res.data),
+  /** Body-less PUT: the member receives a password reset link by email
+   *  (the admin never sets a password), answering message-only. */
+  resetPassword: (workspaceId: number, userId: number): Promise<{ message: string }> =>
+    api.put(`/workspaces/${workspaceId}/members/${userId}/reset-password`).then(res => res.data),
+
+  /** Owner hands the workspace to another member (who becomes owner; the
+   *  former owner lands on admin). Target is a member of the same workspace. */
+  transferOwnership: (workspaceId: number, memberUserId: number): Promise<{ message: string }> =>
+    api.post(`/workspaces/${workspaceId}/transfer-ownership`, { member_user_id: memberUserId }).then(res => res.data),
 
   reset2FA: (workspaceId: number, userId: number): Promise<{ message: string }> =>
     api.post(`/workspaces/${workspaceId}/members/${userId}/reset-2fa`).then(res => res.data),

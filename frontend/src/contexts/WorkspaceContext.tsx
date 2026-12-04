@@ -33,7 +33,10 @@ const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefi
 // deployment do not change on a workspace switch, so their caches stay valid.
 // `user-preferences` must specifically NOT be removed — it is observed at the
 // app root and its fallback would flash the font (UserPreferencesContext).
-const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extraction-config']);
+// Exported: a workspace LEAVE reuses the same keep-set predicate (the
+// workspace-scoped cache is equally stale after leaving), and the set must
+// have exactly one authored copy.
+export const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extraction-config']);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated } = useAuth();
