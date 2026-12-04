@@ -5,8 +5,9 @@ import toast from 'react-hot-toast'
 import { Copy, Download, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { transactionsApi, type TransactionOrdering } from '../api/client'
-import type { Transaction, UserWorkspaceSettings } from '../types'
+import type { Bookmark, Transaction, UserWorkspaceSettings } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, useTransaction, useWorkspaceCategories } from '../hooks/useDomain'
+import { useBookmarks } from '../hooks/useBookmarks'
 import { useTags } from '../hooks/useTags'
 import { bookmarkColorVar } from '../components/bookmarks/bookmarkMeta'
 import { usePermissions } from '../hooks/usePermissions'
@@ -22,7 +23,7 @@ import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
 import { amountParam, createUpdateParams, intListParam, intParam, useStalePageReset } from '../utils/params'
 import { activeFilterCount, budgetChangePatch, buildTransactionsFilters, clearAllFilters, type FilterDef, type TransactionsFilterLookups, type TransactionsFilterValues } from '../utils/listFilters'
 import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
-import { paramsFromSearchParams } from '../utils/bookmarks'
+import { findMatchingBookmark, paramsFromSearchParams } from '../utils/bookmarks'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useTransactionDeferredDelete } from '../hooks/useDeferredDelete'
 import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
@@ -670,9 +671,22 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // totals strip in its updating state.
   const { request: requestDelete, pendingId } = useTransactionDeferredDelete()
 
-  // Bookmark capture of the current filter view (mount-per-use modal): the
-  // target derives from the URL at open time, so a boolean is the whole state.
-  const [pageBookmarkOpen, setPageBookmarkOpen] = useState(false)
+  // Bookmark capture/edit of the current filter view (mount-per-use modal).
+  // The session mode latches at click time from the derived match below: a
+  // mid-open list refetch can flip the live match, and a render-site
+  // ternary would swap a mounted form between create and edit mid-session.
+  // Latching freezes the session; the close-then-reopen remount re-seeds
+  // the form either way.
+  const [bookmarkModal, setBookmarkModal] =
+    useState<{ mode: 'create' } | { mode: 'edit'; bookmark: Bookmark } | null>(null)
+  const { data: bookmarks = [] } = useBookmarks()
+  // The bookmark whose saved view the current URL IS (exact match, page
+  // param ignored). Drives the save-menu row's label and glyph and the
+  // modal's session mode; recomputed on every params change, so it follows
+  // the filters live.
+  const matchedBookmark = findMatchingBookmark(bookmarks, 'transactions', paramsFromSearchParams(searchParams))
+  const openBookmarkModal = () =>
+    setBookmarkModal(matchedBookmark ? { mode: 'edit', bookmark: matchedBookmark } : { mode: 'create' })
 
   const { data, isLoading } = useQuery({
     queryKey: ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
@@ -959,6 +973,8 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // recognizes the unaliased t() callee, in attributes and children alike.
   const addBookmarkTitle = tBookmarks('addTransactionsAria')
   const addLabel = tBookmarks('addLabel')
+  const editLabel = tBookmarks('editLabel')
+  const editBookmarkAria = tBookmarks('editTransactionsAria')
 
   // Pagination rides whichever list arm renders (below the phone rows, or
   // inside the split view's list slot - at 1024+ the strip must sit under
@@ -1054,8 +1070,9 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
           saveDefaultsLabel: t('saveDefaults'),
           saveDefaultsPending: updateSettings.isPending,
           saveDefaultsPendingLabel: t('saveDefaultsPending'),
-          onSaveBookmark: () => setPageBookmarkOpen(true),
-          bookmarkLabel: addLabel,
+          onSaveBookmark: openBookmarkModal,
+          bookmarkLabel: matchedBookmark ? editLabel : addLabel,
+          bookmarkEditing: matchedBookmark !== null,
         }}
       />
 
@@ -1239,23 +1256,27 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
           saveDefaultsLabel={t('saveDefaults')}
           saveDefaultsPendingLabel={t('saveDefaultsPending')}
           bookmark={{
-            label: addLabel,
-            ariaLabel: addBookmarkTitle,
+            label: matchedBookmark ? editLabel : addLabel,
+            ariaLabel: matchedBookmark ? editBookmarkAria : addBookmarkTitle,
+            editing: matchedBookmark !== null,
             // Close the sheet FIRST, then open the modal - one handler, one
             // commit; the params are already on the URL, so nothing is lost.
             onOpen: () => {
               setSheetOpen(false)
-              setPageBookmarkOpen(true)
+              openBookmarkModal()
             },
           }}
           total={data?.total ?? 0}
           footerNoun={t('sheetNoun', { count: data?.total ?? 0 })}
         />
       )}
-      {pageBookmarkOpen && (
+      {bookmarkModal && (
         <BookmarkFormModal
-          pageContext={{ kind: 'transactions', params: paramsFromSearchParams(searchParams) }}
-          onClose={() => setPageBookmarkOpen(false)}
+          pageContext={bookmarkModal.mode === 'create'
+            ? { kind: 'transactions', params: paramsFromSearchParams(searchParams) }
+            : null}
+          bookmark={bookmarkModal.mode === 'edit' ? bookmarkModal.bookmark : null}
+          onClose={() => setBookmarkModal(null)}
         />
       )}
     </>

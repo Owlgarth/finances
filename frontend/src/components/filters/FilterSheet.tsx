@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, BookmarkPlus, Save, X } from 'lucide-react'
+import { ArrowLeft, Bookmark, BookmarkPlus, Save, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import BottomSheet from '../common/BottomSheet'
 import SingleChoiceEditor from './SingleChoiceEditor'
@@ -22,6 +22,10 @@ export interface FilterSheetSort {
 export interface FilterSheetBookmark {
   label: string
   ariaLabel: string
+  /** True when the current view matches a saved bookmark: the row edits
+   *  that bookmark - the page switches the label, the glyph renders filled
+   *  (the budget header button's edit-when-saved idiom). */
+  editing?: boolean
   /** Page handler: closes the sheet FIRST, then opens the bookmark modal,
    *  so the two overlays never stack. */
   onOpen: () => void
@@ -314,7 +318,9 @@ export default function FilterSheet<V, L>({
             aria-label={bookmark.ariaLabel}
             className="w-full min-h-[44px] px-4 flex items-center gap-3 text-sm text-left text-text transition-colors active:bg-surface-hover"
           >
-            <BookmarkPlus size={16} strokeWidth={1.5} className="shrink-0" />
+            {bookmark.editing
+              ? <Bookmark size={16} fill="currentColor" className="shrink-0" />
+              : <BookmarkPlus size={16} strokeWidth={1.5} className="shrink-0" />}
             {bookmark.label}
           </button>
         )}

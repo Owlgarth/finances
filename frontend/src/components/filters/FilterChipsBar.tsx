@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookmarkPlus, ChevronDown, Plus, Save } from 'lucide-react'
+import { Bookmark, BookmarkPlus, ChevronDown, Plus, Save } from 'lucide-react'
 import AppliedFilters, { type AppliedFilterChip } from '../common/AppliedFilters'
 import { controlHeightClass, secondaryButtonClass } from '../common/formStyles'
 import { listboxPanelClass } from '../common/listboxParts'
@@ -53,6 +53,10 @@ export interface SaveViewSlot {
    *  overlays never stack. */
   onSaveBookmark?: () => void
   bookmarkLabel?: string
+  /** True when the current view matches a saved bookmark: the row edits
+   *  that bookmark - the page switches the label, the glyph renders filled
+   *  (the budget header button's edit-when-saved idiom). */
+  bookmarkEditing?: boolean
 }
 
 interface FilterChipsBarProps<V, L> {
@@ -361,7 +365,9 @@ export default function FilterChipsBar<V, L>({
                 }}
                 className={menuRowClass}
               >
-                <BookmarkPlus size={14} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />
+                {saveView.bookmarkEditing
+                  ? <Bookmark size={14} fill="currentColor" className="text-text-muted shrink-0" aria-hidden="true" />
+                  : <BookmarkPlus size={14} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />}
                 <span className="truncate">{saveView.bookmarkLabel}</span>
               </button>
             )}

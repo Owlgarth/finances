@@ -5,8 +5,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import toast from 'react-hot-toast'
 import { Ban, CalendarClock, Copy, Download, Loader2, Pause, Play, Plus, Pencil, Repeat, SlidersHorizontal, Trash2, CheckCircle } from 'lucide-react'
 import { plannedTransactionsApi, recurringTransactionsApi, type PlannedTransactionOrdering } from '../api/client'
-import type { PlannedTransaction, RecurringTransaction, UserWorkspaceSettings } from '../types'
+import type { Bookmark, PlannedTransaction, RecurringTransaction, UserWorkspaceSettings } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, usePlannedTransaction, useRecurringTransaction, useWorkspaceCategories } from '../hooks/useDomain'
+import { useBookmarks } from '../hooks/useBookmarks'
 import { useRecurringRuleDelete } from '../hooks/useRecurringRuleDelete'
 import { usePayPlannedForm, usePlannedPayment } from '../hooks/usePlannedPayment'
 import { usePermissions } from '../hooks/usePermissions'
@@ -20,7 +21,7 @@ import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
 import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
 import { amountParam, createUpdateParams, intListParam, intParam, useStalePageReset } from '../utils/params'
-import { paramsFromSearchParams } from '../utils/bookmarks'
+import { findMatchingBookmark, paramsFromSearchParams } from '../utils/bookmarks'
 import { isCalendarMonth, shiftMonth } from '../utils/dates'
 import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
 import { activeFilterCount, budgetChangePatch, buildPlannedFilters, clearAllFilters, type FilterDef, type FilterLookups, type PlannedFilterValues } from '../utils/listFilters'
@@ -484,6 +485,8 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
   // recognizes the unaliased t() callee, in attributes and children alike.
   const addBookmarkTitle = tBookmarks('addPlannedAria')
   const addLabel = tBookmarks('addLabel')
+  const editLabel = tBookmarks('editLabel')
+  const editBookmarkAria = tBookmarks('editPlannedAria')
   const byBudgetAria = tTx('listFilters.byBudgetAria')
   const byCategoryAria = tTx('listFilters.byCategoryAria')
 
@@ -504,9 +507,6 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
   // Skip asks first, like delete: the icon sits beside one-tap actions, and
   // a stray tap must not change an item's status.
   const [skipping, setSkipping] = useState<PlannedTransaction | null>(null)
-  // Bookmark capture of the planned view's filters (mount-per-use modal):
-  // target derives from the URL at open time; renders only in view=planned.
-  const [pageBookmarkOpen, setPageBookmarkOpen] = useState(false)
 
   // Recurring view state: the list's delete confirm. The rule form lives on
   // its own page and keeps its own state.
@@ -543,6 +543,24 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
 
   // Filter state lives in the URL: shareable, bookmarkable, back-button friendly.
   const [searchParams, setSearchParams] = useSearchParams()
+
+  // Bookmark capture/edit of the planned view's filters (mount-per-use
+  // modal; renders only in view=planned). The session mode latches at click
+  // time from the derived match below: a mid-open list refetch can flip the
+  // live match, and a render-site ternary would swap a mounted form between
+  // create and edit mid-session. Latching freezes the session; the
+  // close-then-reopen remount re-seeds the form either way.
+  const [bookmarkModal, setBookmarkModal] =
+    useState<{ mode: 'create' } | { mode: 'edit'; bookmark: Bookmark } | null>(null)
+  const { data: bookmarks = [] } = useBookmarks()
+  // The bookmark whose saved view the current URL IS (exact match, page
+  // param ignored). Drives the save-menu row's label and glyph and the
+  // modal's session mode; recomputed on every params change, so it follows
+  // the filters live.
+  const matchedBookmark = findMatchingBookmark(bookmarks, 'planned', paramsFromSearchParams(searchParams))
+  const openBookmarkModal = () =>
+    setBookmarkModal(matchedBookmark ? { mode: 'edit', bookmark: matchedBookmark } : { mode: 'create' })
+
   // At 1024+ this page hosts an item's panel (its record or the pay form).
   // The open
   // item is the PATH, so bookmarks and saved defaults, which capture query
@@ -1303,8 +1321,9 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
             saveDefaultsLabel: t('saveDefaults'),
             saveDefaultsPending: updateSettings.isPending,
             saveDefaultsPendingLabel: t('saveDefaultsPending'),
-            onSaveBookmark: () => setPageBookmarkOpen(true),
-            bookmarkLabel: addLabel,
+            onSaveBookmark: openBookmarkModal,
+            bookmarkLabel: matchedBookmark ? editLabel : addLabel,
+            bookmarkEditing: matchedBookmark !== null,
           }}
         />
       )}
@@ -1658,23 +1677,27 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
           saveDefaultsLabel={t('saveDefaults')}
           saveDefaultsPendingLabel={t('saveDefaultsPending')}
           bookmark={{
-            label: addLabel,
-            ariaLabel: addBookmarkTitle,
+            label: matchedBookmark ? editLabel : addLabel,
+            ariaLabel: matchedBookmark ? editBookmarkAria : addBookmarkTitle,
+            editing: matchedBookmark !== null,
             // Close the sheet FIRST, then open the modal - one handler, one
             // commit; the params are already on the URL, so nothing is lost.
             onOpen: () => {
               setSheetOpen(false)
-              setPageBookmarkOpen(true)
+              openBookmarkModal()
             },
           }}
           total={data?.total ?? 0}
           footerNoun={t('sheetNoun', { count: data?.total ?? 0 })}
         />
       )}
-      {pageBookmarkOpen && (
+      {bookmarkModal && (
         <BookmarkFormModal
-          pageContext={{ kind: 'planned', params: paramsFromSearchParams(searchParams) }}
-          onClose={() => setPageBookmarkOpen(false)}
+          pageContext={bookmarkModal.mode === 'create'
+            ? { kind: 'planned', params: paramsFromSearchParams(searchParams) }
+            : null}
+          bookmark={bookmarkModal.mode === 'edit' ? bookmarkModal.bookmark : null}
+          onClose={() => setBookmarkModal(null)}
         />
       )}
     </>

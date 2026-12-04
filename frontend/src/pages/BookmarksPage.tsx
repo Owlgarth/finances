@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -10,7 +11,7 @@ import { BookmarkGlyph } from '../components/bookmarks/bookmarkMeta'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useIsTouch } from '../hooks/useBreakpoint'
 import { tappableProps } from '../utils/tappable'
-import { countActiveFilters } from '../utils/bookmarks'
+import { bookmarkTargetPath, countActiveFilters } from '../utils/bookmarks'
 import { getApiErrorMessage } from '../utils/errors'
 import ActionSheet from '../components/common/ActionSheet'
 import ConfirmDialog from '../components/common/ConfirmDialog'
@@ -175,7 +176,19 @@ export default function BookmarksPage() {
                     <BookmarkGlyph bookmark={b} size={12} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-text truncate">{b.name}</div>
+                    <div className="text-text truncate">
+                      {/* The name navigates to the bookmark's view; propagation
+                          stops keep the row-tap action sheet out from behind
+                          the link (the controls wrapper's trick). */}
+                      <Link
+                        to={bookmarkTargetPath(b)}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        className="hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                      >
+                        {b.name}
+                      </Link>
+                    </div>
                     <div className="text-[10px] font-mono text-text-muted truncate">{targetSummary(b)}</div>
                   </div>
                   {/* Always-visible controls; chevrons disabled at list ends.
@@ -208,6 +221,11 @@ export default function BookmarksPage() {
                     >
                       <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
                     </button>
+                    {/* The Switch's visible label: its aria-label names the
+                        row, this names the control. */}
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-text-muted whitespace-nowrap">
+                      {t('inSidebar')}
+                    </span>
                     <Switch
                       checked={b.is_active}
                       onChange={(checked) => setVisible(b, checked)}
@@ -268,7 +286,16 @@ export default function BookmarksPage() {
                       <BookmarkGlyph bookmark={b} size={12} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-text truncate">{b.name}</div>
+                      <div className="text-text truncate">
+                        <Link
+                          to={bookmarkTargetPath(b)}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          className="hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                        >
+                          {b.name}
+                        </Link>
+                      </div>
                       <div className="text-[10px] font-mono text-text-muted truncate">{targetSummary(b)}</div>
                     </div>
                     {/* Same anatomy minus Switch and chevrons: restore is
