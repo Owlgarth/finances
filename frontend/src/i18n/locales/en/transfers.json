@@ -9,7 +9,8 @@
     "dateLabel": "Date"
   },
   "noMatch": "No transfers match your filters.",
-  "saveDefaults": "Save as default",
+  "saveDefaults": "Save as my default view",
+  "saveDefaultsHint": "Opens every time you open Transfers",
   "saveDefaultsPending": "Saving\u2026",
   "sheetNoun_one": "transfer",
   "sheetNoun_other": "transfers",

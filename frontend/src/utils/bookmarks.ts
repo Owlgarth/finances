@@ -108,13 +108,12 @@ export function bookmarkIsActive(
  * current view would edit; there is no other visibility state. The list
  * is position-ordered (the list hook's contract), so find() IS
  * first-in-position-order when two bookmarks hold the same params. The
- * kind stays the two list pages' kinds - the transfers page matches
- * through the same helper once its save surface exists, passing its own
- * kind.
+ * kind stays the three list pages' kinds; an account page matches by its
+ * own id instead (it has no params to compare).
  */
 export function findMatchingBookmark(
   bookmarks: Bookmark[],
-  kind: 'transactions' | 'planned',
+  kind: 'transactions' | 'planned' | 'transfers',
   params: Record<string, string>,
   calendarStartDay: number = FALLBACK_CALENDAR_START_DAY,
 ): Bookmark | null {
@@ -129,4 +128,27 @@ export function paramsFromSearchParams(sp: URLSearchParams): Record<string, stri
   const params = Object.fromEntries(sp)
   delete params.page
   return params
+}
+
+// Opened-from tracking: every bookmark link carries the bookmark's id in
+// router state, so the destination page's Save view menu can offer
+// update-in-place once the view's filters drift from the saved ones. The
+// key lives in ONE place, paired with the reader below.
+
+/** Router-state key a bookmark link carries its id under. */
+const BOOKMARK_ID_STATE_KEY = 'bookmarkId'
+
+/** Router state for a bookmark link; the destination page reads it back
+    with openedFromBookmarkId. */
+export function bookmarkLinkState(b: Bookmark): { bookmarkId: number } {
+  return { [BOOKMARK_ID_STATE_KEY]: b.id }
+}
+
+/** The bookmark id a view was opened with (see bookmarkLinkState), or null
+    when the location carries no such state - router state is untyped
+    across navigations, so the shape is verified rather than trusted. */
+export function openedFromBookmarkId(state: unknown): number | null {
+  if (state === null || typeof state !== 'object') return null
+  const id = (state as Record<string, unknown>)[BOOKMARK_ID_STATE_KEY]
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null
 }

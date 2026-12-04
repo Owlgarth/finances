@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, ArchiveRestore, ArrowLeftRight, ChevronRight, Coins, MoreHorizontal, Pencil, Plus } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowLeftRight, ChevronDown, ChevronRight, Coins, MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountsApi, plannedTransactionsApi, reportsApi, transactionsApi, transfersApi } from '../api/client'
+import type { Bookmark } from '../types'
 import { useMultiCurrency } from '../hooks/useDomain'
+import { useBookmarks } from '../hooks/useBookmarks'
 import { usePermissions } from '../hooks/usePermissions'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
@@ -16,10 +18,13 @@ import ActionSheet, { type ActionSheetAction } from '../components/common/Action
 import ArchivedBadge from '../components/common/ArchivedBadge'
 import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/OverflowMenu'
 import { secondaryButtonClass } from '../components/common/formStyles'
+import { listboxPanelClass } from '../components/common/listboxParts'
 import PageHeader from '../components/layout/PageHeader'
 import AccountFormModal from '../components/accounts/AccountFormModal'
 import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
 import SetBalanceModal from '../components/accounts/SetBalanceModal'
+import SaveViewMenu from '../components/bookmarks/SaveViewMenu'
+import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
 import { ACCOUNT_KINDS } from '../components/accounts/accountKinds'
 
 // Trailing-chevron section-header link (the LinkedRow arrow-cell register
@@ -40,6 +45,10 @@ const SECTION_LINK_CLASS =
  *  so the page hosts itself on every tier. */
 export default function AccountPage() {
   const { t } = useTranslation('accounts')
+  // Shared filter chrome ("Save view", the trigger label) lives in the
+  // transactions namespace - the established cross-page home (the
+  // transfers page's second-translator precedent).
+  const { t: tTx } = useTranslation('transactions')
   const { id: idParam } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -130,6 +139,61 @@ export default function AccountPage() {
   const [removeOpen, setRemoveOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false) // touch overflow sheet only
 
+  // Bookmark capture/edit of this account view (mount-per-use modal; the
+  // account page hosts the Save view popover itself - the filter hosts
+  // live on the list pages). Account bookmarks carry no params, so the
+  // view always matches its bookmark: the menu offers edit-when-saved or
+  // plain save, never update-in-place (the account target is fixed; there
+  // is nothing to update with "these filters").
+  const [bookmarkModal, setBookmarkModal] =
+    useState<{ mode: 'create' } | { mode: 'edit'; bookmark: Bookmark } | null>(null)
+  const { data: bookmarks = [] } = useBookmarks()
+  const matchedAccountBookmark =
+    bookmarks.find((b) => b.kind === 'account' && b.account_id === accountId) ?? null
+
+  // The Save view popover: one document bubble listener while open -
+  // outside mousedown closes it (keeping focus when the press landed on a
+  // focusable element), Escape is consumed so nothing beneath the menu
+  // reacts, and the close path runs through a latest-ref so a dismissal
+  // never fires a stale trigger refocus.
+  const [saveViewOpen, setSaveViewOpen] = useState(false)
+  const saveViewWrapRef = useRef<HTMLDivElement>(null)
+  const saveViewTriggerRef = useRef<HTMLButtonElement>(null)
+  const closeSaveView = (refocus = true) => {
+    setSaveViewOpen(false)
+    // Deferred past the mousedown default action: a focus call issued
+    // inside a mousedown listener is clobbered by the browser's own focus
+    // move, so the return focus lands one macrotask later.
+    if (refocus) setTimeout(() => saveViewTriggerRef.current?.focus(), 0)
+  }
+  const closeSaveViewRef = useRef(closeSaveView)
+  useEffect(() => {
+    closeSaveViewRef.current = closeSaveView
+  })
+  useEffect(() => {
+    if (!saveViewOpen) return
+    const handleMouseDown = (e: MouseEvent) => {
+      if (saveViewWrapRef.current && !saveViewWrapRef.current.contains(e.target as Node)) {
+        const target = e.target as HTMLElement | null
+        const focusable = target && target.closest('button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])')
+        closeSaveViewRef.current(!focusable)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Consumed Escape: nothing beneath this menu reacts to the press.
+      e.preventDefault()
+      e.stopPropagation()
+      closeSaveViewRef.current()
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [saveViewOpen])
+
   // Archive and delete (with the archive notice and its Undo) live inside
   // the remove sheet; the page keeps only the direct Unarchive entry for
   // archived rows.
@@ -195,6 +259,8 @@ export default function AccountPage() {
   // data sentinels, not UI text.
   const monthIn = totalsByType.get('income') ?? '0'
   const monthOut = totalsByType.get('expense') ?? '0'
+  // Hoisted out of the JSX like the labels above (the literal-string lint).
+  const tSaveViewLabel = tTx('listFilters.saveView')
 
   return (
     <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
@@ -207,6 +273,50 @@ export default function AccountPage() {
           // wrap, so the payload owns the wrapping that keeps four
           // buttons stacking cleanly at 375px instead of overflowing.
           <div className="flex flex-wrap items-center gap-2">
+            {/* Save view: bookmark this account (no page defaults exist
+                here, so the menu is the bookmark row alone). The popover
+                hosts the same SaveViewMenu rows as the list pages'
+                toolbar. */}
+            <div ref={saveViewWrapRef} className="relative shrink-0">
+              <button
+                ref={saveViewTriggerRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={saveViewOpen}
+                onClick={() => setSaveViewOpen((o) => !o)}
+                className={`${secondaryButtonClass} shrink-0`}
+              >
+                {tSaveViewLabel}{' '}
+                <ChevronDown
+                  size={12}
+                  className={`inline ml-1 transition-transform ${saveViewOpen ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {saveViewOpen && (
+                <div role="menu" aria-label={tSaveViewLabel} className={`${listboxPanelClass} z-popover right-0 py-1`}>
+                  <SaveViewMenu
+                    variant="menu"
+                    defaults={null}
+                    matched={matchedAccountBookmark}
+                    openedFrom={null}
+                    actions={{
+                      onCreate: () => {
+                        closeSaveView(false)
+                        setBookmarkModal({ mode: 'create' })
+                      },
+                      onEdit: (bookmark) => {
+                        closeSaveView(false)
+                        setBookmarkModal({ mode: 'edit', bookmark })
+                      },
+                      // Unreachable: openedFrom stays null here (account
+                      // bookmarks have no filters to update with).
+                      onUpdate: () => {},
+                    }}
+                  />
+                </div>
+              )}
+            </div>
             {canWrite && !account.is_archived && (
               <>
                 <button type="button" onClick={() => navigate(`/new?account=${account.id}`)} className={secondaryButtonClass}>
@@ -363,6 +473,17 @@ export default function AccountPage() {
           account={account}
           onClose={() => setRemoveOpen(false)}
           onDeleted={() => navigate('/accounts', { replace: true })}
+        />
+      )}
+      {/* Bookmark create/edit - mount-per-use; create seeds the name from
+          the account. */}
+      {bookmarkModal && (
+        <BookmarkFormModal
+          accountContext={bookmarkModal.mode === 'create'
+            ? { accountId: account.id, accountName: account.name }
+            : null}
+          bookmark={bookmarkModal.mode === 'edit' ? bookmarkModal.bookmark : null}
+          onClose={() => setBookmarkModal(null)}
         />
       )}
       {/* Touch overflow sheet - the fine-pointer popover lives inside

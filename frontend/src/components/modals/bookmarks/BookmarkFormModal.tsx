@@ -27,12 +27,17 @@ import { getApiErrorMessage } from '../../../utils/errors'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../../common/formStyles'
 
 interface BookmarkFormModalProps {
-  // Create: exactly one of budgetContext / pageContext set. Edit: bookmark set.
+  // Create: exactly one of budgetContext / pageContext / accountContext
+  // set. Edit: bookmark set, contexts null. Update: bookmark AND
+  // pageContext set - the current view's params replace the stored ones on
+  // save (update-in-place after the view's filters drifted from a bookmark
+  // it was opened with).
   budgetContext?: { budgetId: number; budgetName: string; currencyCode: string } | null
-  pageContext?: { kind: 'transactions' | 'planned'; params: Record<string, string> } | null
-  // Edit source; null in create mode. The kind and the budget or account
-  // stay fixed; edit changes name/icon/color and re-sends the editable
-  // facets (params/currency) unchanged.
+  pageContext?: { kind: 'transactions' | 'planned' | 'transfers'; params: Record<string, string> } | null
+  accountContext?: { accountId: number; accountName: string } | null
+  // Edit/update source; null in create mode. The kind and the budget or
+  // account stay fixed; edit re-sends the stored facets (params/currency)
+  // unchanged, update re-sends them from the view.
   bookmark?: Bookmark | null
   onClose: () => void
 }
@@ -53,17 +58,27 @@ function withRange(params: Record<string, string>, preset: SavedRangePreset): Re
 }
 
 /**
- * Shared create/edit form for personal bookmarks. Mount-per-use modal shape:
- * fields seed from the props in the useState initializers, so the caller must
- * render this component ONLY while the form is open (unmount on close;
- * list-page callers add a per-session key) - that remount is what re-seeds
- * state for the next session, with zero open-effects.
+ * Shared create/edit/update form for personal bookmarks. Mount-per-use
+ * modal shape: fields seed from the props in the useState initializers, so
+ * the caller must render this component ONLY while the form is open
+ * (unmount on close; list-page callers add a per-session key) - that
+ * remount is what re-seeds state for the next session, with zero
+ * open-effects.
  */
-export default function BookmarkFormModal({ budgetContext, pageContext, bookmark, onClose }: BookmarkFormModalProps) {
+export default function BookmarkFormModal({
+  budgetContext,
+  pageContext,
+  accountContext,
+  bookmark,
+  onClose,
+}: BookmarkFormModalProps) {
   const { t } = useTranslation('bookmarks')
   const { calendarStartDay } = useUserPreferences()
   const summaryLookups = useBookmarkSummaryLookups()
   const isEdit = !!bookmark
+  // Update mode: an edit whose params seed from the live view instead of
+  // the stored dict - the menu's update-in-place row.
+  const isUpdate = isEdit && pageContext !== null
 
   // Prefill via lazy initializers, not open-effects (see docblock). Create
   // prefill: the budget's name, else the suggested name built from the same
@@ -75,6 +90,7 @@ export default function BookmarkFormModal({ budgetContext, pageContext, bookmark
   const [name, setName] = useState(() => {
     if (isEdit) return bookmark!.name
     if (budgetContext) return budgetContext.budgetName
+    if (accountContext) return accountContext.accountName
     // Props contract: create mode sets exactly one context.
     return suggestName(pageContext!.kind, pageContext!.params, summaryLookups, t)
   })
@@ -90,7 +106,8 @@ export default function BookmarkFormModal({ budgetContext, pageContext, bookmark
   const [nameError, setNameError] = useState(false)
   // Dates that move: dates exactly equal to this week/month/year
   // save as the moving `range` preset; this escape stores the concrete
-  // dates instead. Create mode only - edit re-sends the stored params.
+  // dates instead. Create and update mode - a plain edit re-sends the
+  // stored params untouched.
   const [keepDates, setKeepDates] = useState(false)
 
   const createMutation = useCreateBookmark()
@@ -100,16 +117,18 @@ export default function BookmarkFormModal({ budgetContext, pageContext, bookmark
   const iconCellRefs = useRef<(HTMLButtonElement | null)[]>([])
   const colorCellRefs = useRef<(HTMLButtonElement | null)[]>([])
 
-  // Read-only target facts. Create: from the context props; edit: from the
-  // bookmark row.
+  // Read-only target facts. Create: from the context props; edit and
+  // update: from the bookmark row.
   const targetCurrency = isEdit ? bookmark!.currency_code : budgetContext?.currencyCode ?? null
   const targetBudgetName = isEdit ? bookmark!.budget_name : budgetContext?.budgetName ?? null
+  const targetAccountName = isEdit ? bookmark!.account_name : accountContext?.accountName ?? null
 
   // The params exactly as they will be SAVED: a preset-equal date range
   // swaps from/to for the moving preset unless the user chose to keep the
-  // dates; otherwise they pass through verbatim (edit: the stored dict).
+  // dates; otherwise they pass through verbatim. The params source is the
+  // live view in create and update mode, the stored dict in edit mode.
   const savedPreset = pageContext ? savedRangePreset(pageContext.params, calendarStartDay) : null
-  const storedParams = isEdit ? bookmark!.params : pageContext?.params ?? null
+  const storedParams = isEdit && !isUpdate ? bookmark!.params : (pageContext?.params ?? null)
   const effectiveParams =
     savedPreset !== null && !keepDates && storedParams !== null
       ? withRange(storedParams, savedPreset)
@@ -118,18 +137,18 @@ export default function BookmarkFormModal({ budgetContext, pageContext, bookmark
   // The view in words (the plain-words summary): what this bookmark opens,
   // described from the saved params, ids resolved to names.
   const summary = describeView(
-    isEdit ? bookmark!.kind : budgetContext ? 'budget' : pageContext!.kind,
+    isEdit ? bookmark!.kind : budgetContext ? 'budget' : accountContext ? 'account' : pageContext!.kind,
     effectiveParams ?? {},
     {
       ...summaryLookups,
       budgetName: targetBudgetName,
-      accountName: isEdit ? bookmark!.account_name : null,
+      accountName: targetAccountName,
       currencyCode: targetCurrency,
     },
     t,
   )
-  // The concrete dates of the view being saved (create mode), for the
-  // dates line and the keep-instead offer.
+  // The concrete dates of the view being saved (create and update mode),
+  // for the dates line and the keep-instead offer.
   const viewFrom = pageContext?.params['from'] ?? ''
   const viewTo = pageContext?.params['to'] ?? ''
   const viewDatesLabel = formatSavedDates(viewFrom, viewTo)
@@ -145,7 +164,10 @@ export default function BookmarkFormModal({ budgetContext, pageContext, bookmark
     // that owns the namespace. The backend's case-insensitive duplicate-name
     // 400 arrives as a translated detail via getApiErrorMessage.
     if (isEdit) {
-      // Full-replace PUT: the editable facets ride along unchanged.
+      // Full-replace PUT: the editable facets ride along unchanged, except
+      // update mode writes the view's params over the stored ones. Budget
+      // and account rows keep their currency/currency-less shape - a
+      // budget-kind update must re-send currency_code (full replace).
       updateMutation.mutate(
         {
           id: bookmark!.id,
@@ -154,7 +176,7 @@ export default function BookmarkFormModal({ budgetContext, pageContext, bookmark
             icon,
             color,
             currency_code: bookmark!.currency_code,
-            params: bookmark!.params,
+            params: isUpdate ? (effectiveParams ?? pageContext!.params) : bookmark!.params,
           },
         },
         {
@@ -183,6 +205,23 @@ export default function BookmarkFormModal({ budgetContext, pageContext, bookmark
           onError: (error) => toast.error(getApiErrorMessage(error, t('createFailed'))),
         },
       )
+    } else if (accountContext) {
+      createMutation.mutate(
+        {
+          kind: 'account',
+          name: name.trim(),
+          icon,
+          color,
+          account_id: accountContext.accountId,
+        },
+        {
+          onSuccess: () => {
+            toast.success(t('created'))
+            onClose()
+          },
+          onError: (error) => toast.error(getApiErrorMessage(error, t('createFailed'))),
+        },
+      )
     } else if (pageContext) {
       createMutation.mutate(
         { kind: pageContext.kind, name: name.trim(), icon, color, params: effectiveParams ?? pageContext.params },
@@ -200,7 +239,13 @@ export default function BookmarkFormModal({ budgetContext, pageContext, bookmark
   return (
     // size="md" - sm is reserved for confirms/prompts; `open` hardcoded:
     // mount-per-use, the caller's conditional render IS the open state.
-    <Modal open onClose={onClose} size="md" className="p-6" title={isEdit ? t('editTitle') : t('addTitle')}>
+    <Modal
+      open
+      onClose={onClose}
+      size="md"
+      className="p-6"
+      title={isUpdate ? t('updateTitle') : isEdit ? t('editTitle') : t('addTitle')}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Name. maxLength mirrors the backend's 100-char cap. */}
         <div>
@@ -296,11 +341,12 @@ export default function BookmarkFormModal({ budgetContext, pageContext, bookmark
         </div>
 
         {/* Read-only view summary: what the bookmark opens, in words (ids
-            resolved to names), plus the dates line in create mode: a
-            preset-equal range says it moves with the calendar and offers
-            the concrete dates instead; any other range says it is saved
-            as dates. The target is fixed at create; edit shows the same
-            summary so the user knows which row they are editing. */}
+            resolved to names), plus the dates line where the params come
+            from the live view (create and update): a preset-equal range
+            says it moves with the calendar and offers the concrete dates
+            instead; any other range says it is saved as dates. The target
+            is fixed at create; edit/update show the same summary so the
+            user knows which row they are editing. */}
         <div className="text-[11px] leading-relaxed text-text-muted">
           {/* Live preview: chosen glyph in the chosen swatch color, the typed
               name, and (budget targets) the currency chip. */}

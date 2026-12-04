@@ -18,7 +18,7 @@ import { describeView } from '../utils/bookmarkSummary'
 import { BookmarkGlyph } from '../components/bookmarks/bookmarkMeta'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useIsTouch } from '../hooks/useBreakpoint'
-import { bookmarkTargetPath } from '../utils/bookmarks'
+import { bookmarkLinkState, bookmarkTargetPath } from '../utils/bookmarks'
 import { getApiErrorMessage } from '../utils/errors'
 import ActionSheet, { type ActionSheetAction } from '../components/common/ActionSheet'
 import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/OverflowMenu'
@@ -199,6 +199,7 @@ export default function BookmarksPage() {
                   anchor is invalid HTML. */}
               <Link
                 to={bookmarkTargetPath(b, calendarStartDay)}
+                state={bookmarkLinkState(b)}
                 className="flex items-center gap-3 min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
               >
                 {/* Leading tile: the colored glyph IS the color affordance

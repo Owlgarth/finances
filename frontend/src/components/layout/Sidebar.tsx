@@ -20,7 +20,7 @@ import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useVisibleBookmarks } from '../../hooks/useBookmarks'
 import { useBookmarkSummaryLookups } from '../../hooks/useBookmarkSummaries'
 import { useAccounts, useBudgets, useMultiCurrency } from '../../hooks/useDomain'
-import { bookmarkIsActive, bookmarkTargetPath } from '../../utils/bookmarks'
+import { bookmarkIsActive, bookmarkLinkState, bookmarkTargetPath } from '../../utils/bookmarks'
 import { describeView } from '../../utils/bookmarkSummary'
 import { formatAmount } from '../../utils/format'
 import { BookmarkGlyph } from '../bookmarks/bookmarkMeta'
@@ -224,6 +224,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
                 <NavLink
                   key={b.id}
                   to={bookmarkTargetPath(b, calendarStartDay)}
+                  state={bookmarkLinkState(b)}
                   className={() =>
                     `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
                     ${bookmarkIsActive(b, location, calendarStartDay)

@@ -24,6 +24,7 @@ import { amountParam, createUpdateParams, intListParam, intParam, useStalePageRe
 import { activeFilterCount, budgetChangePatch, buildTransactionsFilters, clearAllFilters, type FilterDef, type TransactionsFilterLookups, type TransactionsFilterValues } from '../utils/listFilters'
 import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
 import { findMatchingBookmark, paramsFromSearchParams } from '../utils/bookmarks'
+import { useOpenedFromBookmark } from '../hooks/useOpenedFromBookmark'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useTransactionDeferredDelete } from '../hooks/useDeferredDelete'
 import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
@@ -372,7 +373,6 @@ interface TransactionsContentProps {
 
 function TransactionsContent({ settings, calendarStartDay }: TransactionsContentProps) {
   const { t } = useTranslation('transactions')
-  const { t: tBookmarks } = useTranslation('bookmarks')
   const { t: tCommon } = useTranslation('common')
   const { canWrite } = usePermissions()
   const multiCurrency = useMultiCurrency()
@@ -671,22 +671,26 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // totals strip in its updating state.
   const { request: requestDelete, pendingId } = useTransactionDeferredDelete()
 
-  // Bookmark capture/edit of the current filter view (mount-per-use modal).
-  // The session mode latches at click time from the derived match below: a
-  // mid-open list refetch can flip the live match, and a render-site
-  // ternary would swap a mounted form between create and edit mid-session.
-  // Latching freezes the session; the close-then-reopen remount re-seeds
-  // the form either way.
+  // Bookmark capture/edit/update of the current filter view (mount-per-use
+  // modal). The session mode latches at click time from the derived match
+  // below: a mid-open list refetch can flip the live match, and a
+  // render-site ternary would swap a mounted form between create and edit
+  // mid-session. Latching freezes the session; the close-then-reopen
+  // remount re-seeds the form either way.
   const [bookmarkModal, setBookmarkModal] =
-    useState<{ mode: 'create' } | { mode: 'edit'; bookmark: Bookmark } | null>(null)
+    useState<
+      { mode: 'create' } | { mode: 'edit'; bookmark: Bookmark } | { mode: 'update'; bookmark: Bookmark } | null
+    >(null)
   const { data: bookmarks = [] } = useBookmarks()
   // The bookmark whose saved view the current URL IS (exact match, page
-  // param ignored). Drives the save-menu row's label and glyph and the
-  // modal's session mode; recomputed on every params change, so it follows
-  // the filters live.
-  const matchedBookmark = findMatchingBookmark(bookmarks, 'transactions', paramsFromSearchParams(searchParams))
-  const openBookmarkModal = () =>
-    setBookmarkModal(matchedBookmark ? { mode: 'edit', bookmark: matchedBookmark } : { mode: 'create' })
+  // param ignored). Drives the save menu's edit row and the modal's
+  // session mode; recomputed on every params change, so it follows the
+  // filters live.
+  const matchedBookmark = findMatchingBookmark(bookmarks, 'transactions', paramsFromSearchParams(searchParams), calendarStartDay)
+  // The bookmark this view was opened from (a bookmark link carries its id
+  // in router state). Once the filters drift from its saved view, the menu
+  // offers updating it in place - seeding the form from the live params.
+  const openedFromBookmark = useOpenedFromBookmark(bookmarks)
 
   const { data, isLoading } = useQuery({
     queryKey: ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
@@ -971,10 +975,24 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
 
   // Resolved in the body, not inside the JSX: the literal-string lint only
   // recognizes the unaliased t() callee, in attributes and children alike.
-  const addBookmarkTitle = tBookmarks('addTransactionsAria')
-  const addLabel = tBookmarks('addLabel')
-  const editLabel = tBookmarks('editLabel')
-  const editBookmarkAria = tBookmarks('editTransactionsAria')
+  // The Save view menu's spec is shared verbatim by the 640+ toolbar slot
+  // and the phone sheet's saveView prop below.
+  const saveViewSpec = {
+    defaults: {
+      label: t('saveDefaults'),
+      hint: t('saveDefaultsHint'),
+      pending: updateSettings.isPending,
+      pendingLabel: t('saveDefaultsPending'),
+      onSelect: handleSaveDefaults,
+    },
+    matched: matchedBookmark,
+    openedFrom: openedFromBookmark,
+    actions: {
+      onCreate: () => setBookmarkModal({ mode: 'create' }),
+      onEdit: (bookmark: Bookmark) => setBookmarkModal({ mode: 'edit', bookmark }),
+      onUpdate: (bookmark: Bookmark) => setBookmarkModal({ mode: 'update', bookmark }),
+    },
+  }
 
   // Pagination rides whichever list arm renders (below the phone rows, or
   // inside the split view's list slot - at 1024+ the strip must sit under
@@ -1065,15 +1083,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
             className="w-48 shrink-0"
           />
         }
-        saveView={{
-          onSaveDefaults: handleSaveDefaults,
-          saveDefaultsLabel: t('saveDefaults'),
-          saveDefaultsPending: updateSettings.isPending,
-          saveDefaultsPendingLabel: t('saveDefaultsPending'),
-          onSaveBookmark: openBookmarkModal,
-          bookmarkLabel: matchedBookmark ? editLabel : addLabel,
-          bookmarkEditing: matchedBookmark !== null,
-        }}
+        saveView={saveViewSpec}
       />
 
       {/* Hidden while the list itself is unknown/empty: no rows, no totals. */}
@@ -1251,31 +1261,19 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
             options: sortOptions,
             onChange: (v) => updateParams({ ordering: v === DEFAULT_SORT ? null : v }),
           }}
-          onSaveDefaults={handleSaveDefaults}
-          saveDefaultsPending={updateSettings.isPending}
-          saveDefaultsLabel={t('saveDefaults')}
-          saveDefaultsPendingLabel={t('saveDefaultsPending')}
-          bookmark={{
-            label: matchedBookmark ? editLabel : addLabel,
-            ariaLabel: matchedBookmark ? editBookmarkAria : addBookmarkTitle,
-            editing: matchedBookmark !== null,
-            // Close the sheet FIRST, then open the modal - one handler, one
-            // commit; the params are already on the URL, so nothing is lost.
-            onOpen: () => {
-              setSheetOpen(false)
-              openBookmarkModal()
-            },
-          }}
+          saveView={saveViewSpec}
           total={data?.total ?? 0}
           footerNoun={t('sheetNoun', { count: data?.total ?? 0 })}
         />
       )}
       {bookmarkModal && (
         <BookmarkFormModal
-          pageContext={bookmarkModal.mode === 'create'
+          // Update mode rides the same pageContext: bookmark + context
+          // together means the form seeds and saves from the live view.
+          pageContext={bookmarkModal.mode !== 'edit'
             ? { kind: 'transactions', params: paramsFromSearchParams(searchParams) }
             : null}
-          bookmark={bookmarkModal.mode === 'edit' ? bookmarkModal.bookmark : null}
+          bookmark={bookmarkModal.mode === 'create' ? null : bookmarkModal.bookmark}
           onClose={() => setBookmarkModal(null)}
         />
       )}

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bookmark, BookmarkPlus, ChevronDown, Plus, Save } from 'lucide-react'
+import { ChevronDown, Plus } from 'lucide-react'
 import AppliedFilters, { type AppliedFilterChip } from '../common/AppliedFilters'
 import { controlHeightClass, secondaryButtonClass } from '../common/formStyles'
 import { listboxPanelClass } from '../common/listboxParts'
+import SaveViewMenu, { type SaveViewMenuSpec } from '../bookmarks/SaveViewMenu'
 import type { FilterDef } from '../../utils/listFilters'
 
 /**
@@ -41,24 +42,6 @@ type ToolbarPopover =
   | { kind: 'addMenu' }
   | { kind: 'saveMenu' }
 
-export interface SaveViewSlot {
-  /** Fires the page's save-default mutation. */
-  onSaveDefaults: () => void
-  /** "Save as default" row label - the page's saveDefaults key. */
-  saveDefaultsLabel: string
-  saveDefaultsPending?: boolean
-  saveDefaultsPendingLabel?: string
-  /** Bookmark action; absent on pages with no bookmark kind (a one-item
-   *  menu). The menu closes BEFORE the bookmark modal mounts so the two
-   *  overlays never stack. */
-  onSaveBookmark?: () => void
-  bookmarkLabel?: string
-  /** True when the current view matches a saved bookmark: the row edits
-   *  that bookmark - the page switches the label, the glyph renders filled
-   *  (the budget header button's edit-when-saved idiom). */
-  bookmarkEditing?: boolean
-}
-
 interface FilterChipsBarProps<V, L> {
   /** The page's registry list (display order). */
   filters: FilterDef<V, L>[]
@@ -89,7 +72,11 @@ interface FilterChipsBarProps<V, L> {
   /** Sort member (pages with an ordering param) - the existing select,
    *  pinned width, unmodified. */
   sort?: ReactNode
-  saveView: SaveViewSlot
+  /** The Save view menu's rows (see SaveViewMenu): the save-default action
+   *  with its hint, the matched/opened-from bookmark facts, and the
+   *  bookmark form handlers. Every row the popover renders closes it
+   *  first. */
+  saveView: SaveViewMenuSpec
 }
 
 // Stable attach-callback ref: focuses each editor panel as it mounts so
@@ -218,6 +205,9 @@ export default function FilterChipsBar<V, L>({
   const dateEditorOpen = openPopover?.kind === 'date'
   const addMenuOpen = openPopover?.kind === 'addMenu'
   const saveMenuOpen = openPopover?.kind === 'saveMenu'
+  // Narrowed alias for the popover's defaults row: the close-first closure
+  // below re-reads the slot, and null-narrowing cannot follow it in.
+  const saveDefaults = saveView.defaults
   const editorViaAdd = openPopover?.kind === 'editor' && openPopover.via === 'add'
   const chipEditorId =
     openPopover?.kind === 'editor' && openPopover.via === 'chip' ? openPopover.defId : null
@@ -332,45 +322,37 @@ export default function FilterChipsBar<V, L>({
         </button>
         {saveMenuOpen && (
           // Same z-popover append as the Add-filter menu - overlays the
-          // sticky THEAD band.
+          // sticky THEAD band. The menu closes BEFORE any row runs (no
+          // focus return): the bookmark modal mounting next, or the save
+          // mutation's toast, owns the next focus state - and Escape
+          // always faces one layer.
           <div role="menu" aria-label={t('listFilters.saveView')} className={`${listboxPanelClass} z-popover right-0 py-1`}>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={saveView.saveDefaultsPending}
-              onClick={() => {
-                // No focus return: the save mutation's toast or the modal
-                // this action opens owns the next focus state.
-                closePopover(false)
-                saveView.onSaveDefaults()
-              }}
-              className={menuRowClass}
-            >
-              <Save size={14} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {saveView.saveDefaultsPending
-                  ? (saveView.saveDefaultsPendingLabel ?? saveView.saveDefaultsLabel)
-                  : saveView.saveDefaultsLabel}
-              </span>
-            </button>
-            {saveView.onSaveBookmark && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  // No focus return: the bookmark modal mounting next owns
-                  // focus (the menu closes first - one Escape layer).
+            <SaveViewMenu
+              variant="menu"
+              defaults={saveDefaults && {
+                ...saveDefaults,
+                onSelect: () => {
                   closePopover(false)
-                  saveView.onSaveBookmark?.()
-                }}
-                className={menuRowClass}
-              >
-                {saveView.bookmarkEditing
-                  ? <Bookmark size={14} fill="currentColor" className="text-text-muted shrink-0" aria-hidden="true" />
-                  : <BookmarkPlus size={14} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />}
-                <span className="truncate">{saveView.bookmarkLabel}</span>
-              </button>
-            )}
+                  saveDefaults.onSelect()
+                },
+              }}
+              matched={saveView.matched}
+              openedFrom={saveView.openedFrom}
+              actions={{
+                onCreate: () => {
+                  closePopover(false)
+                  saveView.actions.onCreate()
+                },
+                onEdit: (bookmark) => {
+                  closePopover(false)
+                  saveView.actions.onEdit(bookmark)
+                },
+                onUpdate: (bookmark) => {
+                  closePopover(false)
+                  saveView.actions.onUpdate(bookmark)
+                },
+              }}
+            />
           </div>
         )}
       </div>

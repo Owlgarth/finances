@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, Bookmark, BookmarkPlus, Save, X } from 'lucide-react'
+import { ArrowLeft, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import BottomSheet from '../common/BottomSheet'
 import SingleChoiceEditor from './SingleChoiceEditor'
+import SaveViewMenu, { type SaveViewMenuSpec } from '../bookmarks/SaveViewMenu'
 import { primaryButtonClass } from '../common/formStyles'
 import type { FilterDef } from '../../utils/listFilters'
 import type { ParamPatch } from '../../utils/params'
@@ -16,19 +17,6 @@ export interface FilterSheetSort {
   options: { value: string; label: string }[]
   /** The page's ordering write (maps the default value to a null param). */
   onChange: (v: string) => void
-}
-
-/** Bookmark action; absent on pages with no bookmark kind (Transfers). */
-export interface FilterSheetBookmark {
-  label: string
-  ariaLabel: string
-  /** True when the current view matches a saved bookmark: the row edits
-   *  that bookmark - the page switches the label, the glyph renders filled
-   *  (the budget header button's edit-when-saved idiom). */
-  editing?: boolean
-  /** Page handler: closes the sheet FIRST, then opens the bookmark modal,
-   *  so the two overlays never stack. */
-  onOpen: () => void
 }
 
 interface FilterSheetProps<V, L> {
@@ -52,11 +40,11 @@ interface FilterSheetProps<V, L> {
    *  must not know about. */
   renderEditor: (def: FilterDef<V, L>) => ReactNode
   sort?: FilterSheetSort
-  onSaveDefaults: () => void
-  saveDefaultsPending: boolean
-  saveDefaultsLabel: string
-  saveDefaultsPendingLabel: string
-  bookmark?: FilterSheetBookmark
+  /** The Save view menu's rows, rendered as the sheet's save section (see
+   *  SaveViewMenu). Rows that chain into the bookmark form modal close the
+   *  sheet first here - one overlay chain; the mutation rows keep the
+   *  sheet open, the toast is the feedback. */
+  saveView: SaveViewMenuSpec
   /** List query total for the footer (previous total while refetching -
    *  intended; the count settles with the response). */
   total: number
@@ -93,11 +81,7 @@ export default function FilterSheet<V, L>({
   updateParams,
   renderEditor,
   sort,
-  onSaveDefaults,
-  saveDefaultsPending,
-  saveDefaultsLabel,
-  saveDefaultsPendingLabel,
-  bookmark,
+  saveView,
   total,
   footerNoun,
 }: FilterSheetProps<V, L>) {
@@ -299,31 +283,29 @@ export default function FilterSheet<V, L>({
         </div>
       )}
 
-      {/* Save actions - the toolbar's labels verbatim; on phones these live
-          here instead of the toolbar row. */}
+      {/* Save actions - the toolbar's Save view menu rows (SaveViewMenu,
+          sheet variant); on phones these live here instead of the toolbar
+          row. The modal-chaining rows close the sheet first, in the same
+          handler commit - the params are already on the URL, so nothing is
+          lost, and the two overlays never stack. */}
       <div className="border-t border-border divide-y divide-border">
-        <button
-          type="button"
-          onClick={onSaveDefaults}
-          disabled={saveDefaultsPending}
-          className="w-full min-h-[44px] px-4 flex items-center gap-3 text-sm text-left text-text transition-colors active:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <Save size={16} strokeWidth={1.5} className="shrink-0" />
-          {saveDefaultsPending ? saveDefaultsPendingLabel : saveDefaultsLabel}
-        </button>
-        {bookmark && (
-          <button
-            type="button"
-            onClick={bookmark.onOpen}
-            aria-label={bookmark.ariaLabel}
-            className="w-full min-h-[44px] px-4 flex items-center gap-3 text-sm text-left text-text transition-colors active:bg-surface-hover"
-          >
-            {bookmark.editing
-              ? <Bookmark size={16} fill="currentColor" className="shrink-0" />
-              : <BookmarkPlus size={16} strokeWidth={1.5} className="shrink-0" />}
-            {bookmark.label}
-          </button>
-        )}
+        <SaveViewMenu
+          variant="sheet"
+          defaults={saveView.defaults}
+          matched={saveView.matched}
+          openedFrom={saveView.openedFrom}
+          actions={{
+            onCreate: () => {
+              onClose()
+              saveView.actions.onCreate()
+            },
+            onEdit: (bookmark) => {
+              onClose()
+              saveView.actions.onEdit(bookmark)
+            },
+            onUpdate: saveView.actions.onUpdate,
+          }}
+        />
       </div>
 
       {/* Footer: full-width primary, closes the sheet. The count renders

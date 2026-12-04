@@ -66,10 +66,6 @@
     "calendar": "Calendar",
     "coin": "Coin"
   },
-  "addTransactionsAria": "Bookmark this transactions view",
-  "addPlannedAria": "Bookmark this planned view",
-  "editTransactionsAria": "Edit bookmark for this transactions view",
-  "editPlannedAria": "Edit bookmark for this planned view",
   "title": "Bookmarks",
   "pageDescription": "A bookmark is a shortcut you name to a view: a budget in one currency, or a list with its filters.",
   "rowMenuAria": "More actions for {{name}}",
@@ -90,6 +86,11 @@
   "undoFailed": "Failed to restore the bookmark",
   "addLabel": "Add bookmark",
   "editLabel": "Edit bookmark",
+  "saveViewSave": "Save as bookmark\u2026",
+  "saveViewEdit": "Edit bookmark\u2026",
+  "saveViewUpdate": "Update {{name}} with these filters",
+  "saveViewSaveNew": "Save as new bookmark\u2026",
+  "updateTitle": "Update bookmark",
   "colors": {
     "neutral": "Neutral",
     "positive": "Positive",
