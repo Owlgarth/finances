@@ -59,7 +59,7 @@ class AuthService:
 
         Returns:
             (403, {'detail': ...}) when DEMO_MODE is enabled.
-            (400, {'error': 'Unable to register with this email address.'}) when registration
+            (400, {'error': "We can't create an account with this email."}) when registration
                 cannot complete (e.g. the email is already registered — the message never reveals which).
             (201, {'access_token', 'refresh_token', 'token_type'}) on success.
         """
@@ -75,7 +75,7 @@ class AuthService:
             # gated signup is explicitly out of scope.
             AuthService._send_registration_attempt_email(existing_user)
             time.sleep(random.uniform(0.1, 0.3))  # Normalize response time to reduce timing side-channel
-            return 400, {'error': 'Unable to register with this email address.'}
+            return 400, {'error': _("We can't create an account with this email.")}
 
         with db_transaction.atomic():
             user = User.objects.create_user(

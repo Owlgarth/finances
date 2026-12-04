@@ -760,6 +760,10 @@ msgstr "Заголовок Idempotency-Key має містити не більш
 msgid "Registration is disabled in demo mode"
 msgstr "Реєстрацію вимкнено в демонстраційному режимі"
 
+#: core/services.py:78
+msgid "We can't create an account with this email."
+msgstr "Не вдається створити обліковий запис із цією адресою електронної пошти."
+
 #: core/services.py:119 core/services.py:121
 msgid "Invalid email or password"
 msgstr "Неправильна електронна пошта або пароль"

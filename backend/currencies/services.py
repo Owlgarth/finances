@@ -99,6 +99,16 @@ class CurrencyCatalogService:
         return Currency.objects.filter(Q(workspace__isnull=True) | Q(workspace_id=workspace_id)).order_by('code')
 
     @staticmethod
+    def list_public_catalog() -> QuerySet[Currency]:
+        """Global ISO catalog only (D87), ordered by code.
+
+        The unauthenticated public endpoint's read: never custom
+        currencies - a custom row is workspace-owned, and no workspace
+        exists on a caller-less request.
+        """
+        return Currency.objects.filter(workspace__isnull=True).order_by('code')
+
+    @staticmethod
     def list_enabled_rows(workspace_id: int) -> list[WorkspaceCurrency]:
         """List the workspace's WorkspaceCurrency enablement rows in display order.
 

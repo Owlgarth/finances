@@ -22,6 +22,22 @@ class CurrencyCatalogOut(BaseModel):
     is_custom: bool
 
 
+class PublicCurrencyOut(BaseModel):
+    """Schema for a public catalog currency response (D87).
+
+    The unauthenticated registration picker consumes this: code, name,
+    symbol and decimals only - id and is_custom stay off the public
+    response, and custom currencies never reach it.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    code: str
+    name: str
+    symbol: str
+    decimals: int
+
+
 class CurrencyUsageBudgetOut(BaseModel):
     """A budget whose currency set holds the code (the remove sheet names them)."""
 
