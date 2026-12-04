@@ -6,9 +6,10 @@ from types import SimpleNamespace
 
 from django.contrib.auth.hashers import check_password
 from django.core import mail
-from django.db import IntegrityError
+from django.db import IntegrityError, connection
 from django.db import transaction as db_transaction
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from common.auth import create_access_token
@@ -518,3 +519,37 @@ class TestServiceGuards(TestCase):
         WorkspaceInvitationService.revoke(self.workspace.id, invitation.id)
         with self.assertRaises(WorkspaceInvitationNotPendingError):
             WorkspaceInvitationService.revoke(self.workspace.id, invitation.id)
+
+
+class TestAcceptLockOrder(TestCase):
+    """accept resolves the token unlocked, then locks the WORKSPACE row before
+    the invitation row - the same workspace-first order add_member and
+    delete_workspace take, so concurrent transactions can never acquire these
+    two locks in opposite orders (deadlock-freedom is the contract, not an
+    implementation detail)."""
+
+    def setUp(self):
+        self.workspace = WorkspaceFactory(name='Lock Order')
+        self.admin = UserFactory()
+        WorkspaceMemberFactory(workspace=self.workspace, user=self.admin, role='admin')
+        self.invitation, self.raw_token = WorkspaceInvitationService.create(
+            admin_user=self.admin, workspace=self.workspace, email='ordered@example.com', role='member'
+        )
+
+    def test_accept_resolves_unlocked_then_locks_workspace_before_invitation(self):
+        with CaptureQueriesContext(connection) as ctx:
+            WorkspaceInvitationService.accept(raw_token=self.raw_token, password='password-abc-123', full_name=None)
+
+        queries = [q['sql'] for q in ctx.captured_queries]
+        workspace_locks = [i for i, sql in enumerate(queries) if '"workspaces"' in sql and 'FOR UPDATE' in sql]
+        invitation_locks = [
+            i for i, sql in enumerate(queries) if '"workspace_invitations"' in sql and 'FOR UPDATE' in sql
+        ]
+        first_invitation_read = next(sql for sql in queries if '"workspace_invitations"' in sql)
+
+        # Phase 1 reads the token with a plain SELECT; the two FOR UPDATE
+        # reads follow in workspace -> invitation order.
+        self.assertNotIn('FOR UPDATE', first_invitation_read)
+        self.assertEqual(len(workspace_locks), 1)
+        self.assertEqual(len(invitation_locks), 1)
+        self.assertLess(workspace_locks[0], invitation_locks[0])

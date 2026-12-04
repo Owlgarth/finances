@@ -1173,32 +1173,42 @@ class WorkspaceInvitationService:
           errors (400) that leave the invitation pending.
 
         Unknown, expired, revoked, and already-accepted tokens all raise
-        WorkspaceInvitationInvalidError (one generic reply). Both row
-        locks follow the house id order contract (invitation, then
-        workspace) and cannot cycle with add_member's workspace-first
-        ordering: no path locks the workspace and then an invitation.
+        WorkspaceInvitationInvalidError (one generic reply). The token
+        resolves through an unlocked lookup first (an unknown token
+        fails while holding no lock), then the WORKSPACE row is locked
+        and the invitation row re-locked and re-checked under it - the
+        same workspace-first order add_member and delete_workspace take,
+        so every transaction touching these rows acquires its locks in
+        one order and none can cycle.
         """
-        try:
-            invitation = WorkspaceInvitation.objects.select_for_update().get(
-                token_hash=WorkspaceInvitation.hash_token(raw_token)
-            )
-        except WorkspaceInvitation.DoesNotExist:
+        token_hash = WorkspaceInvitation.hash_token(raw_token)
+
+        # Phase 1 - unlocked resolution: a bogus token fails without any lock.
+        invitation = WorkspaceInvitation.objects.filter(token_hash=token_hash).first()
+        if invitation is None:
             raise WorkspaceInvitationInvalidError()
 
+        # Phase 2 - lock the workspace first: the same lock add_member holds
+        # across its supersede update and member-limit check, and the lock
+        # delete_workspace holds across the whole records sweep. Workspace
+        # before invitation everywhere - no two transactions can take these
+        # two locks in opposite orders and deadlock.
+        try:
+            workspace = Workspace.objects.select_for_update().get(id=invitation.workspace_id)
+        except Workspace.DoesNotExist:  # pragma: no cover - concurrent delete between the two reads
+            raise WorkspaceInvitationInvalidError()
+
+        # Phase 3 - re-read by token hash under the lock: the row may have
+        # been accepted, revoked, or expired while we waited, and a
+        # concurrent resend rotates the hash so the old link stops working.
+        invitation = WorkspaceInvitation.objects.select_for_update().filter(token_hash=token_hash).first()
+        if invitation is None:  # pragma: no cover - rotated/cascaded away while waiting on the workspace lock
+            raise WorkspaceInvitationInvalidError()
         if (
             invitation.accepted_at is not None
             or invitation.revoked_at is not None
             or invitation.expires_at <= timezone.now()
         ):
-            raise WorkspaceInvitationInvalidError()
-
-        try:
-            # Serialize the member-limit check per workspace (same lock add_member
-            # takes). The workspace cannot vanish while the invitation lock is
-            # held - deletion cascades the invitation row, so deletion would
-            # block on this lock first.
-            workspace = Workspace.objects.select_for_update().get(id=invitation.workspace_id)
-        except Workspace.DoesNotExist:  # pragma: no cover - unreachable under the invitation lock
             raise WorkspaceInvitationInvalidError()
 
         email = invitation.email
