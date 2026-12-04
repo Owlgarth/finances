@@ -121,7 +121,6 @@
   "leftOut": "Left out",
   "accountPage": {
     "title": "Account",
-    "notFound": "This account is not in this workspace.",
     "backToAccounts": "Back to accounts",
     "actions": {
       "add": "Add",

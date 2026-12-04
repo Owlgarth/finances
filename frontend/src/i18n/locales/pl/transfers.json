@@ -48,7 +48,6 @@
   "impliedRate": "Kurs wynikowy: 1 {{from}} = {{rate}} {{to}}",
   "record": {
     "title": "Przelew",
-    "notFound": "Nie znaleziono w tej przestrzeni roboczej",
     "backToList": "Wróć do przelewów",
     "detailsTitle": "Szczegóły",
     "accountsTitle": "Konta",

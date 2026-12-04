@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Copy, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -9,6 +9,7 @@ import { useTransactionDeferredDelete } from '../hooks/useDeferredDelete'
 import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
 import PageHeader from '../components/layout/PageHeader'
 import TransactionRecord from '../components/transactions/TransactionRecord'
+import NotFoundState from '../components/common/NotFoundState'
 import { destructiveButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 /** Full-page host for a single transaction's record: the below-1024
@@ -79,10 +80,7 @@ export default function TransactionRecordPage() {
     return (
       <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
         <PageHeader title={t('record.title')} backTo={backTo} onBack={handleBack} />
-        <p className="text-sm text-text-muted mb-4">{t('record.notFound')}</p>
-        <Link to={backTo} className={secondaryButtonClass}>
-          {t('record.backToList')}
-        </Link>
+        <NotFoundState linkTo={backTo} linkLabel={t('record.backToList')} />
       </div>
     )
   }

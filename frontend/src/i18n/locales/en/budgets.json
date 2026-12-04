@@ -1,6 +1,7 @@
 {
   "title": "Budgets",
   "budgetFallback": "Budget",
+  "backToList": "Back to budgets",
   "newBudget": "New budget",
   "noBudgetsYet": "No budgets yet.",
   "definition": "A budget is a spending plan: a set of categories, each with an amount planned per month (or another period). A transaction counts toward it through its category.",

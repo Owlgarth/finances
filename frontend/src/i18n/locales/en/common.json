@@ -90,6 +90,9 @@
     "body": "The page you're looking for doesn't exist or has moved.",
     "cta": "Go to Dashboard"
   },
+  "notFoundWorkspace": {
+    "message": "Not found in this workspace"
+  },
   "editableField": {
     "save": "Save",
     "cancel": "Cancel",

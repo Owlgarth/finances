@@ -95,7 +95,6 @@
   },
   "record": {
     "title": "Planowana transakcja",
-    "notFound": "Nie znaleziono w tej przestrzeni roboczej",
     "backToList": "Wróć do planowanych transakcji",
     "openRule": "Otwórz regułę cykliczną",
     "openTransaction": "Otwórz transakcję",
@@ -120,7 +119,6 @@
     "rulesButton_many": "Reguły cyklicznych ({{count}} aktywnych reguł)",
     "rulesButton_other": "Reguły cyklicznych ({{count}} aktywnych reguł)",
     "ruleTitle": "Reguła cykliczna",
-    "notFound": "Nie znaleziono w tej przestrzeni roboczej",
     "backToRules": "Wróć do reguł cyklicznych",
     "newRecurring": "Nowa cykliczna",
     "empty": "Brak reguł cyklicznych.",

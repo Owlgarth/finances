@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +13,7 @@ import { useRecurringRuleDelete } from '../hooks/useRecurringRuleDelete'
 import { intParam } from '../utils/params'
 import FormPage from '../components/layout/FormPage'
 import RecurringFormFields from '../components/transactions/RecurringFormFields'
+import NotFoundState from '../components/common/NotFoundState'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import { destructiveButtonClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
@@ -111,10 +112,7 @@ export default function RecurringRulePage() {
     return (
       <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
         <FormPage title={t('recurring.ruleTitle')} onClose={navigateBack}>
-          <p className="text-sm text-text-muted mb-4">{t('recurring.notFound')}</p>
-          <Link to="/planned?view=recurring" className={secondaryButtonClass}>
-            {t('recurring.backToRules')}
-          </Link>
+          <NotFoundState linkTo="/planned?view=recurring" linkLabel={t('recurring.backToRules')} />
         </FormPage>
       </div>
     )
