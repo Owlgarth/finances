@@ -1554,12 +1554,12 @@ export default function BudgetDetailPage() {
   const editLabel = tBookmarks('editLabel')
 
   // List is position-ordered (hook contract), so find() IS "first in position
-  // order". Non-archived only - is_active is irrelevant (a sidebar-hidden
-  // bookmark is still the bookmark this button would edit).
+  // order". Pinned is irrelevant here (an unpinned bookmark is still the
+  // bookmark this button would edit).
   const matchedBookmark =
     bookmarks.find(
       (b) => b.kind === 'budget' && b.budget_id === budgetId
-        && b.currency_code === activeCurrency && !b.is_archived,
+        && b.currency_code === activeCurrency,
     ) ?? null
 
   return (

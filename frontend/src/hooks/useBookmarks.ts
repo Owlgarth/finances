@@ -15,8 +15,8 @@ export const bookmarksKey = ['bookmarks'] as const
 
 /**
  * The user's bookmarks in the current workspace, ordered by position (the
- * manage page's order). Includes inactive AND archived rows - consumers
- * filter client-side (sidebar/More show active, non-archived, capped).
+ * manage page's order). Includes unpinned rows - consumers filter
+ * client-side (sidebar/More show pinned rows only).
  *
  * Pass enabled: false at call sites that mount without a workspace
  * (Sidebar/BottomNav render workspace-less) - the useEnabledCurrencies
@@ -36,20 +36,20 @@ export function useBookmarks(enabled = true) {
 /**
  * Sidebar and More-sheet section derivation, shared by both nav surfaces so
  * the visibility rule cannot drift between them: the section renders when
- * ANY bookmark exists (archived and inactive included - the Manage row must
- * stay reachable), while entry rows list only active non-archived bookmarks
- * in list order, sliced to the user's bookmark_visible_limit preference
- * (0 = no cap). Capping never reorders - list order is the manage page's
- * order. The list query is gated on workspace presence (both nav surfaces
- * render workspace-less; useEnabledCurrencies precedent).
+ * ANY bookmark exists (unpinned included - the Manage row must stay
+ * reachable), while entry rows list only PINNED bookmarks in list order,
+ * sliced to the user's bookmark_visible_limit preference (0 = no cap).
+ * Capping never reorders - list order is the manage page's order. The list
+ * query is gated on workspace presence (both nav surfaces render
+ * workspace-less; useEnabledCurrencies precedent).
  */
 export function useVisibleBookmarks(): { any: boolean; visible: Bookmark[] } {
   const { workspace } = useWorkspace()
   const { data } = useBookmarks(workspace != null)
   const { bookmarkVisibleLimit } = useUserPreferences()
   const all = data ?? []
-  const active = all.filter((b) => b.is_active && !b.is_archived)
-  const visible = bookmarkVisibleLimit > 0 ? active.slice(0, bookmarkVisibleLimit) : active
+  const pinned = all.filter((b) => b.is_pinned)
+  const visible = bookmarkVisibleLimit > 0 ? pinned.slice(0, bookmarkVisibleLimit) : pinned
   return { any: all.length > 0, visible }
 }
 
@@ -67,7 +67,8 @@ export function useCreateBookmark() {
   })
 }
 
-/** Edit name/icon/color (the target is immutable after create); refetches. */
+/** Edit the editable fields (name/icon/color plus params/currency_code,
+    full replace - see BookmarkInput); refetches. */
 export function useUpdateBookmark() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -78,11 +79,11 @@ export function useUpdateBookmark() {
   })
 }
 
-/** Toggle sidebar visibility (is_active) and/or archived state; refetches. */
+/** Toggle pinned (the one visibility setting); refetches. */
 export function useSetBookmarkVisibility() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: number; is_active?: boolean; is_archived?: boolean }) =>
+    mutationFn: ({ id, ...data }: { id: number; is_pinned?: boolean }) =>
       bookmarksApi.setVisibility(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: bookmarksKey })
