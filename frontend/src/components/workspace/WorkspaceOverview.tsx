@@ -38,11 +38,13 @@ export default function WorkspaceOverview({ onNavigate }: { onNavigate: () => vo
     )
   }
 
+  // Counts are numerals, so they render in JetBrains Mono (font-mono); the
+  // role row is a translated text label and stays in Geist.
   const rows = [
     { label: t('workspaceSettings.roleLabel'), value: roleValue, to: '/members' },
-    { label: t('workspaceOverview.members'), value: summary ? summary.member_count : null, to: '/members' },
-    { label: t('workspaceOverview.accounts'), value: summary ? summary.account_count : null, to: '/accounts' },
-    { label: t('workspaceOverview.budgets'), value: summary ? summary.budget_count : null, to: '/budgets' },
+    { label: t('workspaceOverview.members'), value: summary ? summary.member_count : null, to: '/members', mono: true },
+    { label: t('workspaceOverview.accounts'), value: summary ? summary.account_count : null, to: '/accounts', mono: true },
+    { label: t('workspaceOverview.budgets'), value: summary ? summary.budget_count : null, to: '/budgets', mono: true },
   ]
 
   return (
@@ -56,7 +58,9 @@ export default function WorkspaceOverview({ onNavigate }: { onNavigate: () => vo
         >
           <span className="text-xs text-text-muted truncate">{row.label}</span>
           {row.value !== null && (
-            <span className="text-sm font-medium text-text truncate">{row.value}</span>
+            <span className={`text-sm font-medium text-text truncate${row.mono ? ' font-mono' : ''}`}>
+              {row.value}
+            </span>
           )}
         </Link>
       ))}
