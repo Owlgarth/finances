@@ -276,8 +276,55 @@ class TestCurrencyCatalogService(TestCase):
         codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
         self.assertEqual(codes, ['PLN'])
         self.assertFalse(BudgetCurrency.objects.filter(budget=budget, currency=eur).exists())
+        # EUR was the set's only member: the refill leaves exactly the
+        # post-removal main currency (PLN, position 0) - never an empty set (D68).
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('PLN', 0)],
+        )
         # The other budget's set is untouched.
         self.assertEqual(list(other.currency_codes), ['PLN'])
+
+    def test_disable_flag_refill_uses_next_position_when_main_removed(self):
+        """Removed currency is the workspace main (position 0): the refill
+        falls to the next-position enabled row - never the removed one."""
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        pln = CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=pln, position=0)
+
+        CurrencyCatalogService.disable(self.workspace.id, 'PLN', remove_from_budgets=True)
+
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('EUR', 0)],
+        )
+
+    def test_disable_flag_keeps_budget_holding_removed_currency_among_others(self):
+        """A budget holding the removed currency among others keeps its
+        remaining rows and their positions - no rewrite, no renumbering."""
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'GBP')
+        pln = Currency.objects.get(workspace__isnull=True, code='PLN')
+        gbp = Currency.objects.get(workspace__isnull=True, code='GBP')
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+        BudgetCurrencyFactory(budget=budget, currency=pln, position=1)
+        BudgetCurrencyFactory(budget=budget, currency=gbp, position=2)
+
+        CurrencyCatalogService.disable(self.workspace.id, 'EUR', remove_from_budgets=True)
+
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('PLN', 1), ('GBP', 2)],
+        )
 
     def test_disable_remove_from_budgets_still_blocked_by_account(self):
         from accounts.factories import AccountFactory
@@ -296,10 +343,14 @@ class TestCurrencyCatalogService(TestCase):
         self.assertIn('is used by', str(ctx.exception))
         self.assertIn('1 account', str(ctx.exception))
         # EUR stays enabled, and the atomic block rolled the budget-row
-        # deletion back with the rest - the set keeps EUR.
+        # deletion - and the mid-block refill - back with the rest: the set
+        # keeps exactly EUR at position 0, untouched.
         codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
         self.assertIn('EUR', codes)
-        self.assertTrue(BudgetCurrency.objects.filter(budget=budget, currency=eur).exists())
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('EUR', 0)],
+        )
 
     def test_disable_without_flag_keeps_budget_reference_blocking(self):
         """Byte-for-byte today's behavior without the flag: a budget-currency
@@ -767,9 +818,11 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
 
         data = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
         self.assertEqual([row['code'] for row in data], ['PLN'])
-        # Removed from General's currency set too (done criterion 1's static equivalent).
+        # EUR was the set's only member: the refill gives General exactly the
+        # post-removal main currency at position 0 - never an empty set (D68).
         self.assertEqual(
-            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', flat=True)), []
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('PLN', 0)],
         )
 
     def test_disable_flag_still_blocked_by_account_returns_used_by_message(self):

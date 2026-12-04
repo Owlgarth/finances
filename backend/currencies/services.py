@@ -57,6 +57,43 @@ class CurrencyCatalogService:
         }
 
     @staticmethod
+    def _refill_empty_budget_sets(workspace_id: int, disabled: WorkspaceCurrency) -> None:
+        """One-row fill for budgets the remove flag emptied (D68).
+
+        Runs inside disable()'s atomic block, right after the flag's
+        BudgetCurrency deletes: the removed currency may have been a
+        budget's only member, and an empty set is the state D68 declares
+        impossible (create-fill, update-422 and migration 0007 prevent it
+        on every other path). The fill row is the post-removal main
+        currency - the lowest-position enablement MINUS the row being
+        disabled, whose currency is the one being removed and must never
+        be re-inserted - created at position 0 (migration 0007's fill
+        rule). disable()'s LastCurrencyError guard guarantees the
+        candidate exists; the None early-return only covers the
+        READ COMMITTED race, as the deletion guard below it does.
+        Budgets keeping other rows are untouched: no rewrite, no
+        renumbering. A blanket empty-set scan is fine - only this flag's
+        deletes can empty a set post-migration.
+        """
+        from budgeting.models import Budget, BudgetCurrency
+
+        empty_budgets = list(Budget.objects.filter(workspace_id=workspace_id, currencies__isnull=True))
+        if not empty_budgets:
+            return
+        fill = (
+            WorkspaceCurrency.objects.filter(workspace_id=workspace_id)
+            .exclude(id=disabled.id)
+            .select_related('currency')
+            .order_by('position', 'id')
+            .first()
+        )
+        if fill is None:
+            return
+        BudgetCurrency.objects.bulk_create(
+            BudgetCurrency(budget=budget, currency=fill.currency, position=0) for budget in empty_budgets
+        )
+
+    @staticmethod
     def list_catalog(workspace_id: int) -> QuerySet[Currency]:
         """Global catalog plus this workspace's custom currencies, ordered by code."""
         return Currency.objects.filter(Q(workspace__isnull=True) | Q(workspace_id=workspace_id)).order_by('code')
@@ -238,11 +275,16 @@ class CurrencyCatalogService:
 
         With remove_from_budgets the matching BudgetCurrency rows are
         deleted first, inside this same transaction - "still referenced"
-        then means every non-budget-list reference is gone. The flag never
-        bypasses accounts, transactions, planned transactions, recurring
-        rules, category budgets or the last-currency guard; a failed
-        disable rolls the budget-row deletion back with the rest. Without
-        the flag a budget-currency reference still blocks, unchanged.
+        then means every non-budget-list reference is gone. Budgets the
+        delete empties are refilled in the same block with one row - the
+        post-removal main currency at position 0 (migration 0007's fill
+        rule) - so the flag can never leave a budget with an empty
+        currency set (D68); budgets keeping other rows are untouched. The
+        flag never bypasses accounts, transactions, planned transactions,
+        recurring rules, category budgets or the last-currency guard; a
+        failed disable rolls the deletion and the refill back with the
+        rest. Without the flag a budget-currency reference still blocks,
+        unchanged.
         """
         enablement = (
             WorkspaceCurrency.objects.filter(workspace_id=workspace_id, currency__code=code)
@@ -260,6 +302,7 @@ class CurrencyCatalogService:
             from budgeting.models import BudgetCurrency
 
             BudgetCurrency.objects.filter(budget__workspace_id=workspace_id, currency=currency).delete()
+            CurrencyCatalogService._refill_empty_budget_sets(workspace_id, enablement)
         references = CurrencyCatalogService._reference_count(workspace_id, currency)
         if any(references.values()):
             raise CurrencyInUseError(code, references)
