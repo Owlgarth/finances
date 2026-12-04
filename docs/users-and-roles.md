@@ -27,8 +27,9 @@ The highest permission level within a workspace.
 - Full control over workspace settings
 - Manage all accounts, budgets, currencies, and records
 - Add, edit, and remove any member
-- Reset password for any member
+- Reset password for any member (sends them a reset link)
 - Disable 2FA for any member (they must set it up again at next login)
+- Transfer ownership to another member (the former owner becomes an admin)
 - Cannot be removed from workspace
 - Only one owner per workspace
 
@@ -134,18 +135,18 @@ Actor: Owner or Admin
 Target: Any email address
 
 Process:
-1. Enter email, role, optional name, and optional password
-2. If user exists: Add to workspace (password ignored); they get an "added" email
-3. If user doesn't exist:
-   - With a password: create the user with it as their initial password
-     (shared with them out-of-band); they get an invitation email
-   - Without a password: create the user with an unusable password; they get
-     an invitation email with a set-password link (a standard reset-token
-     link, consumed at /reset-password) and cannot log in until they set one
+1. Enter email and role
+2. If the address already has an account: added to the workspace at once;
+   they get an "added" email
+3. If the address is unknown: a pending email invitation is created (7-day
+   expiry); the invitee joins by accepting the emailed link (consumed at
+   /invite) with their own password - no account or member row exists
+   until then. An admin can resend (the old link stops working) or revoke
+   a pending invitation
 ```
 
-The API response is identical whether the user already existed or was just created -
-it does not reveal which (anti-enumeration).
+The API response is identical whether the address already had an account or
+not - it does not reveal which (anti-enumeration).
 
 ### Changing a Member's Role
 
@@ -180,11 +181,28 @@ Actor: Owner or Admin
 Target: Member with lower permissions
 
 Rules:
-- Owner can reset for admin/member/viewer
-- Admin can only reset for member/viewer
-- Cannot reset own password via this feature
-- User must be notified of new password
+- Owner can trigger the link for admin/member/viewer
+- Admin can trigger the link for member/viewer
+- Cannot trigger for yourself via this feature (use change password instead)
+- The admin never sets a password: the member sets their own through the
+  emailed single-use link (the standard forgot-password token flow); the
+  reset email itself is the notification that an admin requested the reset
 - Resetting a member's 2FA follows the same hierarchy (see 2FA Reset below)
+```
+
+### Transferring Ownership
+
+```
+Actor: Owner
+Target: Another member of the same workspace
+
+Rules:
+- Only the current owner can transfer
+- The target must be a member of the same workspace
+- Cannot transfer to the current owner (the no-op case fails)
+- The target becomes owner; the former owner becomes an admin, unlocking
+  leave and account deletion
+- Both parties are notified by email
 ```
 
 ### 2FA Reset

@@ -164,6 +164,8 @@ its own rows.
 |--------|:-----:|:-----:|:------:|:------:|
 | View members list | ✓ | ✓ | ✓ | ✓ |
 | Add new member | ✓ | ✓ | ✗ | ✗ |
+| Manage pending invitations (list, resend, revoke) | ✓ | ✓ | ✗ | ✗ |
+| Transfer ownership | ✓ | ✗ | ✗ | ✗ |
 | Change member role | ✓ | ✓* | ✗ | ✗ |
 | Remove member | ✓ | ✓* | ✗ | ✗ |
 | Reset member password | ✓ | ✓* | ✗ | ✗ |

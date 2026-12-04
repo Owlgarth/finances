@@ -269,7 +269,7 @@ Both endpoints live in the `core` app (`core/legal_api.py`); the database is the
 | PUT | `/api/workspaces/{workspaceId}/members/{userId}/role` | Update member role |
 | DELETE | `/api/workspaces/{workspaceId}/members/{userId}` | Remove member |
 | POST | `/api/workspaces/{workspaceId}/members/leave` | Leave workspace |
-| PUT | `/api/workspaces/{workspaceId}/members/{userId}/reset-password` | Reset member password |
+| PUT | `/api/workspaces/{workspaceId}/members/{userId}/reset-password` | Send the member a password reset link (the admin never sets a password; the member chooses a new one through the emailed single-use link) |
 | POST | `/api/workspaces/{workspaceId}/members/{userId}/reset-2fa` | Reset member 2FA (same hierarchy as reset-password; `400` when the member has no 2FA enabled) |
 | POST | `/api/workspaces/{workspaceId}/transfer-ownership` | Transfer ownership to another member (owner only): the target becomes owner, the former owner becomes admin (unlocks leave and account deletion), both notified by email; `400` when the target is the current owner |
 | GET | `/api/workspaces/{workspaceId}/invitations` | List pending (unaccepted, unrevoked, unexpired) invitations (admin+) |
