@@ -570,17 +570,14 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
 
   // Same currency derivation as the budget detail page: the budget's
   // configured currencies in stored order (first = default view),
-  // data-only codes appended after in enabled order, and the PRIMARY as
-  // the fallback when config and data are both empty - the first entry
-  // of the creation-ordered enabled list (the backend orders it with the
-  // workspace's primary first), never the alphabetically-first code.
+  // data-only codes appended after in enabled order. The configured set
+  // is never empty, so the first code - the default view - is always known.
   const activeCurrencies = useMemo(
     () =>
       activeCurrencyCodes(
         budget?.currency_codes ?? [],
         dataCurrencies,
         currencies.map((c) => c.code),
-        currencies[0]?.code ?? '',
       ),
     [budget, dataCurrencies, currencies],
   )

@@ -93,7 +93,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   // the hook adds it back under its stored name, so the row's editor shows
   // it selected instead of an emptied field. The server still rejects a
   // save that names the archived one, until the row is switched.
-  const { accountOptions, currencyOptions, categoryOptions } = usePlannedFieldOptions(planned)
+  const { accountOptions, currencies, categoryOptions } = usePlannedFieldOptions(planned)
   const multiCurrency = useMultiCurrency()
   const queryClient = useQueryClient()
 
@@ -362,7 +362,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
                 currency={{
                   label: t('form.currencyLabel'),
                   code: bag.value.code,
-                  options: currencyOptions,
+                  currencies,
                   onChange: (code) => bag.onChange({ ...bag.value, code }),
                   placeholder: t('form.selectCurrency'),
                   locked: values.accountId != null,

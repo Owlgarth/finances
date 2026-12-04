@@ -32,9 +32,9 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
   // No autofocus on touch - don't yank the keyboard up over a fresh sheet.
   const isTouch = useIsTouch()
   const [name, setName] = useState('')
-  // Ordered set of ISO codes sent as currency_codes; index 0 = the Main
-  // account currency. Preselected with the light default (the backend's own
-  // default primary); the user opts in to more.
+  // Ordered set of ISO codes sent as currency_codes; index 0 = the main
+  // currency (shown first in every list). Preselected with the light default
+  // (the backend's own default primary); the user opts in to more.
   const [currencyCodes, setCurrencyCodes] = useState<string[]>(['PLN'])
   // Workspace appearance keys; a null pair creates the workspace without one
   // (the update path has no clear-to-null either, so the picker never offers
@@ -121,11 +121,9 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
             onChange={setCurrencyCodes}
             primaryLabel={t('createWorkspace.mainAccount')}
             placeholder={t('createWorkspace.selectCurrencies')}
+            helperText={t('createWorkspace.helper')}
             currencies={catalogCurrencies}
           />
-          <p className="mt-1 text-[11px] text-text-muted">
-            {t('createWorkspace.helper')}
-          </p>
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <button

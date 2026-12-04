@@ -1,36 +1,25 @@
-import { ArrowDown, ArrowUp, Settings2 } from 'lucide-react'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import MultiSelect from '../common/MultiSelect'
+import CurrencyPicker from './CurrencyPicker'
 import type { CatalogCurrency } from '../../types'
-import { useEnabledCurrencies } from '../../hooks/useDomain'
-import { currencyDisplayName, currencyLabel } from '../../utils/currencies'
+import { currencyDisplayName } from '../../utils/currencies'
 import { labelClass } from '../common/formStyles'
 
 interface CurrencySetFieldProps {
   /** Ordered set of selected currency codes; index 0 = shown first. */
   value: string[]
-  /** Called with the full new order after a MultiSelect toggle or an arrow move. */
+  /** Called with the full new order after a picker toggle or an arrow move. */
   onChange: (codes: string[]) => void
-  /** Row-1 marker naming what index 0 means at this call site. Budgets pass
-   *  nothing (the translated default marker); the workspace-creation form
-   *  passes its own translated label. */
-  primaryLabel?: string
-  /** Muted trigger text when the set is empty. The translated default marks
-   *  an empty set as derived-from-data (budgets). */
-  placeholder?: string
-  /** Helper line under the picker, pre-translated by the caller. Budget
-   *  contexts pass nothing (the translated budget-table default); other
-   *  surfaces pass their own context-appropriate copy. */
-  helperText?: string
-  /** Explicit options source, for call sites that have no workspace yet (so no
-   *  enabled-currencies query exists to read ambiently) - the workspace-creation
-   *  form passes the filtered catalog. When absent, options come from
-   *  useEnabledCurrencies() ambiently (budgets' behavior). */
-  currencies?: CatalogCurrency[]
-  /** Bridge link callback: renders the currency-management link under the
-   *  picker cluster, jumping to where the pickable set itself is configured.
-   *  Absent = no link. */
-  onManageCurrencies?: () => void
+  /** Row-1 marker naming what index 0 means at this call site. */
+  primaryLabel: string
+  /** Muted trigger text when the set is empty. */
+  placeholder: string
+  /** Helper line under the picker. */
+  helperText: string
+  /** Explicit options source: these flows run before an authenticated
+   *  enabled-currencies query exists (no workspace yet), so the pickable
+   *  list always comes in through this prop. */
+  currencies: CatalogCurrency[]
 }
 
 // Next arrangement after moving the code at `idx` by `dir` (-1 up / +1 down).
@@ -48,15 +37,13 @@ function moveCode(codes: string[], idx: number, dir: 1 | -1): string[] {
 }
 
 /**
- * Ordered currency-set field (MultiSelect, helper line, optional manage
- * link, reordering list). Shared component: budgets read options ambiently
- * from useEnabledCurrencies(); pre-workspace forms (workspace creation,
- * register, account reset) pass explicit options via `currencies` plus
- * their own primaryLabel/placeholder (and helperText where the budget
- * default does not fit). `value` is the single order-significant source
- * of truth (index 0 = shown first): the MultiSelect appends new picks at
- * the end and removes deselections; only the arrow list reorders. Zero
- * useState/useEffect - structurally lint-quiet.
+ * Ordered currency-set field (the multi currency picker, helper line,
+ * reordering list). Pre-workspace flows (register, workspace creation,
+ * account reset) pass explicit options via `currencies` plus their own
+ * primaryLabel/placeholder/helperText. `value` is the single
+ * order-significant source of truth (index 0 = shown first): the picker
+ * appends new picks at the end and removes deselections; only the arrow
+ * list reorders. Zero useState/useEffect - structurally lint-quiet.
  */
 export default function CurrencySetField({
   value,
@@ -64,26 +51,11 @@ export default function CurrencySetField({
   primaryLabel,
   placeholder,
   helperText,
-  currencies: currenciesProp,
-  onManageCurrencies,
+  currencies,
 }: CurrencySetFieldProps) {
   const { t } = useTranslation('settings')
-  // Prop defaults cannot call hooks, so the translated fallbacks resolve here
-  // in the body instead of in the destructuring defaults.
-  const resolvedPrimaryLabel = primaryLabel ?? t('currencySet.defaultPrimary')
-  const resolvedPlaceholder = placeholder ?? t('currencySet.automaticPlaceholder')
-  const resolvedHelperText = helperText ?? t('currencySet.budgetHelper')
-  // Ambient by default (dedup-seam rule: reference data from the useDomain
-  // hooks, not props); the explicit prop overrides for pre-workspace call
-  // sites. The hook runs unconditionally, above every branch; its query is
-  // disabled when the prop feeds the options - prop-fed sites are
-  // pre-workspace or pre-auth and have no enabled-currencies set to read,
-  // so the ambient request would only be a wasted, rejected call.
-  const { data: ambientCurrencies = [] } = useEnabledCurrencies(currenciesProp === undefined)
-  const currencies = currenciesProp ?? ambientCurrencies
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   // The ordered list under the picker names each selected code like the
-  // options above it: in the UI language, the catalog name as the fallback.
+  // rows above it: in the UI language, the catalog name as the fallback.
   const displayName = (code: string) => {
     const c = currencies.find((entry) => entry.code === code)
     return c ? currencyDisplayName(c.code, c.name) : ''
@@ -92,31 +64,20 @@ export default function CurrencySetField({
   return (
     <div>
       <label className={labelClass}>{t('currencySet.label')}</label>
-      <MultiSelect
+      {/* Search is always on in the picker, even for short option lists: a
+          workspace with fewer enabled currencies must keep type-to-narrow
+          (typing "zl" must still reach PLN). */}
+      <CurrencyPicker
+        mode="multi"
         values={value}
         onChange={onChange}
-        options={currencyOptions}
-        placeholder={resolvedPlaceholder}
+        currencies={currencies}
+        primaryCode={value[0]}
+        placeholder={placeholder}
         aria-label={t('currencySet.ariaLabel')}
         className="w-full"
       />
-      <p className="mt-1 text-[11px] text-text-muted">{resolvedHelperText}</p>
-      {/* Bridge: below the MultiSelect and helper line, ABOVE the ordered
-          list - it manages what is pickable (the catalog), so it belongs to
-          the picker cluster. Only rendered when the callback is passed. The
-          hit-area utility is safe on this STANDALONE link - the
-          adjacent-button prohibition targets the arrow pair below. */}
-      {onManageCurrencies && (
-        <button
-          type="button"
-          onClick={onManageCurrencies}
-          aria-label={t('currencySet.manageCurrenciesAria')}
-          className="mt-1 inline-flex items-center gap-1 text-xs text-text-muted hover:text-text transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus rounded-sm"
-        >
-          <Settings2 size={13} />
-          {t('currencySet.manageCurrencies')}
-        </button>
-      )}
+      <p className="mt-1 text-[11px] text-text-muted">{helperText}</p>
       {value.length > 0 && (
         <ul className="mt-2 border border-border rounded-sm divide-y divide-border">
           {value.map((code, idx) => (
@@ -127,7 +88,7 @@ export default function CurrencySetField({
                   {displayName(code)}
                 </span>
                 {idx === 0 && (
-                  <span className="ml-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">{resolvedPrimaryLabel}</span>
+                  <span className="ml-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">{primaryLabel}</span>
                 )}
               </span>
               <span className="flex items-center gap-2">

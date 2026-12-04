@@ -16,7 +16,6 @@ import AccountFormModal from '../components/accounts/AccountFormModal'
 import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
 import { ACCOUNT_KINDS } from '../components/accounts/accountKinds'
 import PageHeader from '../components/layout/PageHeader'
-import WorkspaceSettingsPanel from '../components/layout/WorkspaceSettingsPanel'
 import { primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 // Reorder-row chevrons: adjacent icon buttons with real padded hit areas -
@@ -43,15 +42,12 @@ export default function AccountsPage() {
   const { t } = useTranslation('accounts')
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const { canManageAccounts, canWrite, canManageCurrencies } = usePermissions()
+  const { canManageAccounts, canWrite } = usePermissions()
   const multiCurrency = useMultiCurrency()
   const { data: currencies = [] } = useEnabledCurrencies()
   const [showArchived, setShowArchived] = useState(false)
 
   const [formOpen, setFormOpen] = useState(false)
-  // Workspace settings opened from the account form's currency bridge; the
-  // panel instance renders LAST so it stacks above the still-open form.
-  const [settingsOpen, setSettingsOpen] = useState(false)
   // Reorder mode: a local draft of the active rows that the chevrons
   // mutate; Done submits the whole id list in one request, Cancel (or any
   // exit) discards the draft untouched.
@@ -351,9 +347,7 @@ export default function AccountsPage() {
         open={formOpen}
         onClose={() => setFormOpen(false)}
         account={null}
-        onManageCurrencies={canManageCurrencies ? () => setSettingsOpen(true) : undefined}
       />
-      <WorkspaceSettingsPanel isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
       {/* Remove - the same sheet the account page uses. Mount-per-use:
           rendered only while a card is latched. */}
       {removeTarget && (

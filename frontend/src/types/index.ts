@@ -58,6 +58,38 @@ export interface CatalogCurrency {
   symbol: string;
   decimals: number;
   is_custom: boolean;
+  /** Present only on workspace-enabled rows that carry the flag (the
+      enabled list and the hide response). Catalog-wide rows (GET /currencies)
+      and the enable/reorder responses omit it - absence reads as visible. */
+  is_hidden?: boolean;
+}
+
+/** A budget whose currency set holds a code (the remove sheet names them). */
+export interface CurrencyUsageBudget {
+  id: number;
+  name: string;
+}
+
+/** What references an enabled currency: one count per referencing family
+    plus every budget whose currency set holds the code. Feeds the enabled
+    rows' usage lines and the remove sheet's three-case routing. */
+export interface CurrencyUsage {
+  accounts: number;
+  category_budgets: number;
+  budget_currencies: number;
+  planned_transactions: number;
+  transactions: number;
+  recurring_rules: number;
+  budgets: CurrencyUsageBudget[];
+}
+
+/** One workspace-enabled currency row as the enabled-list GET and the
+    hide PATCH return it: the catalog fields plus the usage summary and
+    the hidden flag. The enable/custom (POST) and reorder (PUT) responses
+    keep the plain catalog shape - only these two endpoints enrich. */
+export interface EnabledCurrencyRow extends CatalogCurrency {
+  usage: CurrencyUsage;
+  is_hidden: boolean;
 }
 
 export type Cadence = 'monthly' | 'weeks' | 'custom';

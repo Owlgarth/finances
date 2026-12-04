@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +20,6 @@ import { NO_ACCOUNT } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
 import { rowsToItems } from '../utils/transactionItems'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
-import { currencyLabel } from '../utils/currencies'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import { useAccountOptions } from '../components/accounts/accountOptions'
 import type { Row } from '../components/transactions/TransactionItemsList'
@@ -197,7 +196,7 @@ export function useTransactionForm({
   // Every active category of the workspace: the category picker lists them
   // all grouped by budget, so a pick from any budget lands in one step.
   const { data: allCategories = [] } = useWorkspaceCategories(false)
-  const { data: currencies = [] } = useEnabledCurrencies()
+  const { data: enabledCurrencies = [] } = useEnabledCurrencies()
   const balances = useCurrentBalances()
   const multiCurrency = useMultiCurrency()
 
@@ -244,8 +243,9 @@ export function useTransactionForm({
     source: Transaction | null
     reseedNonce: number
   }>({ open: false, mode: 'none', source: null, reseedNonce: 0 })
-  // Reference-list lengths the create-mode seeding last saw.
-  const [seededLens, setSeededLens] = useState({ a: accounts.length, b: budgets.length, c: currencies.length })
+  // Reference-list lengths the create-mode seeding last saw (the raw
+  // enabled-currency list: only data arrival moves them).
+  const [seededLens, setSeededLens] = useState({ a: accounts.length, b: budgets.length, c: enabledCurrencies.length })
   // Length of the category list the draft-category guard last saw.
   const [seededAllCategoriesLen, setSeededAllCategoriesLen] = useState(0)
   // Description autocomplete: keyboard highlight index into `suggestions`
@@ -324,6 +324,16 @@ export function useTransactionForm({
   // values it just queued.
   const mode = transaction ? 'edit' : copyFrom ? 'copy' : 'create'
   const source = transaction ?? copyFrom ?? null
+  // The pickers' option list: hidden currencies drop out for a new record;
+  // an edited or copied row keeps its own currency in the list even when
+  // hidden, so the trigger never reads as an empty field. The create
+  // defaults below pick the first shown entry (the workspace's main
+  // currency, which cannot hide). A draft-restored currency that is hidden
+  // fails the arrival adjust's list-membership guard and heals to the
+  // first shown code - a draft is a new record, so hidden is out for it.
+  const currencies = enabledCurrencies.filter(
+    (c) => !c.is_hidden || (mode !== 'create' && c.code === currencyCode),
+  )
   // Receipt save target, honored in create mode only: edit and copy always
   // save through their own endpoints.
   const receiptSave = mode === 'create' ? saveAsReceipt : null
@@ -449,8 +459,8 @@ export function useTransactionForm({
   // default budget) when the reference lists' lengths change, only for
   // fields still at their seed values - never clears typed edits, never
   // remints the idempotency key.
-  if (accounts.length !== seededLens.a || budgets.length !== seededLens.b || currencies.length !== seededLens.c) {
-    setSeededLens({ a: accounts.length, b: budgets.length, c: currencies.length })
+  if (accounts.length !== seededLens.a || budgets.length !== seededLens.b || enabledCurrencies.length !== seededLens.c) {
+    setSeededLens({ a: accounts.length, b: budgets.length, c: enabledCurrencies.length })
     if (open && !source) {
       const dv = draft?.values ?? null
       // A draft that carries an account choice made it EXPLICITLY (null =
@@ -789,11 +799,6 @@ export function useTransactionForm({
   // stale null accountId then simply shows the placeholder. Everywhere else
   // the sentinel list applies, with "No account" LAST.
   const accountSelectOptions = type === 'adjustment' ? accountOptions : accountOptionsWithNone
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
-  const otherCurrencyOptions = useMemo(
-    () => currencies.filter((c) => c.code !== currencyCode).map((c) => ({ value: c.code, label: c.code })),
-    [currencies, currencyCode],
-  )
   // Sentinel FIRST, then the accounts holding the facet currency (the only
   // legal adjustment targets). Plain names - every option shares one
   // currency, so a code suffix would be noise. Archived accounts are not
@@ -1032,7 +1037,7 @@ export function useTransactionForm({
     handleDescriptionKeyDown,
     // Derived option lists
     accountOptions, categoryOptions, transactionCategoryOptions, accountSelectOptions,
-    currencyOptions, otherCurrencyOptions, adjustmentAccountOptions,
+    currencies, adjustmentAccountOptions,
     // Autocomplete derivations
     suggestions, showSuggestions,
     // Submit path

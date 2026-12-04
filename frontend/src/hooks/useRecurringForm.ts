@@ -10,7 +10,6 @@ import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
 import { resolveAccountId } from '../utils/accountSelect'
 import { recurrenceSummary, type RecurrenceSummary } from '../utils/recurrenceSummary'
-import { currencyLabel } from '../utils/currencies'
 import { useAccountOptions } from '../components/accounts/accountOptions'
 
 // Wire enums never translate; labels resolve through t() in the hook
@@ -76,7 +75,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
   const { data: accounts = [] } = useAccounts(false)
-  const { data: currencies = [] } = useEnabledCurrencies()
+  const { data: enabledCurrencies = [] } = useEnabledCurrencies()
 
   const isEdit = mode === 'edit' && rule != null
 
@@ -100,6 +99,14 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const [materializeAll, setMaterializeAll] = useState(false)
   const [isActive, setIsActive] = useState(true)
   const [adopt, setAdopt] = useState(false)
+  // The currency picker's option list: hidden currencies drop out for a new
+  // rule; an edited or from-planned rule keeps its own currency in the list
+  // even when hidden, so the trigger never reads as an empty field. The
+  // create defaults below pick the first shown entry (the workspace's main
+  // currency, which cannot hide).
+  const currencies = enabledCurrencies.filter(
+    (c) => !c.is_hidden || (mode !== 'create' && c.code === currencyCode),
+  )
 
   // Session tracker for the render-adjust below: the open flip or a
   // mid-open mode swap starts a new seeding session. The sentinel
@@ -113,7 +120,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     source: RecurringTransaction | PlannedTransaction | null
   }>({ open: false, mode: 'none', source: null })
   // Reference-list lengths the create-mode seeding last saw.
-  const [seededLens, setSeededLens] = useState({ a: accounts.length, c: currencies.length })
+  const [seededLens, setSeededLens] = useState({ a: accounts.length, c: enabledCurrencies.length })
   // Seed snapshot for isDirty: captured on the kept render after every
   // seeding boundary (values then equal what the seeding pass wrote).
   // Any later difference from the snapshot is user work worth confirming
@@ -210,8 +217,8 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   // The clean baseline moves with the fill: a default the data applied is
   // not user work, so a cold open must not read as dirty once the lists
   // land.
-  if (accounts.length !== seededLens.a || currencies.length !== seededLens.c) {
-    setSeededLens({ a: accounts.length, c: currencies.length })
+  if (accounts.length !== seededLens.a || enabledCurrencies.length !== seededLens.c) {
+    setSeededLens({ a: accounts.length, c: enabledCurrencies.length })
     if (open && !source) {
       if (accountId === null) {
         // Named once: the setters and the baseline read the same values.
@@ -299,7 +306,6 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       : null
   const storedCategory = storedRule?.category ?? null
   const accountOptions = [...(storedAccount ? [storedAccount] : []), ...hookAccountOptions]
-  const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
 
   // Picking an account locks the rule's currency to the account's (the
   // backend rejects a mismatch); picking "No account" keeps the current
@@ -435,7 +441,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     setCategoryId,
     // Derived option lists
     accountOptions,
-    currencyOptions,
+    currencies,
     storedCategory,
     intervalKindOptions,
     // Schedule sentence parts (pure; the fields component translates them)

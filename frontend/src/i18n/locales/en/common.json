@@ -61,6 +61,11 @@
     "ariaLabel": "Category",
     "sheetTitle": "Choose a category"
   },
+  "currencyPicker": {
+    "defaultSheetLabel": "Choose a currency",
+    "addAction": "Add another currency...",
+    "suggested": "Suggested"
+  },
   "palette": {
     "searchPlaceholder": "Search pages and data\u2026",
     "searchLabel": "Search",

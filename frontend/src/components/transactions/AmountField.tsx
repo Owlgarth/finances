@@ -1,6 +1,7 @@
 import type { FocusEvent, ReactNode, RefObject } from 'react'
 import { AlertCircle } from 'lucide-react'
-import Select from '../common/Select'
+import CurrencyPicker from '../currencies/CurrencyPicker'
+import type { CurrencyRef } from '../../utils/currencyNames'
 import { inputClass, labelClass } from '../common/formStyles'
 
 /** Trailing currency code button + its picker panel. Every translated
@@ -9,7 +10,9 @@ export interface AmountFieldCurrency {
   /** Visible label above the code button (already translated). */
   label: string
   code: string | null
-  options: { value: string; label: string }[]
+  /** The pickable currency rows (the enabled list); the picker names,
+   *  groups and searches them itself. */
+  currencies: CurrencyRef[]
   onChange: (code: string) => void
   /** Muted placeholder while no code is selected (already translated). */
   placeholder: string
@@ -18,6 +21,10 @@ export interface AmountFieldCurrency {
   /** Locked to the account's currency: the button renders disabled but
    *  still shows the code. */
   locked: boolean
+  /** Renders the code as plain text instead of the picker: with exactly
+   *  one shown currency there is nothing to pick at (the one-currency
+   *  form), so the row reads the code without a control. */
+  staticCode?: boolean
   ariaLabel: string
   /** Error line under the button (the same idiom as the amount's). */
   error?: string
@@ -119,24 +126,29 @@ export default function AmountField({
       </div>
       {currency && (
         <div className="w-24 shrink-0">
-          <label htmlFor={`${id}-currency`} className={labelClass}>{currency.label}</label>
-          {/* The compact code button IS a Select (mono, one pinned width) - it
-              opens the existing picker, no new picker component. Locked while
-              an account is set: disabled, still showing the code. aria-label
-              gives the accessible name beyond the visible code. */}
-          <Select
-            id={`${id}-currency`}
-            value={currency.code}
-            onChange={currency.onChange}
-            options={currency.options}
-            placeholder={currency.placeholder}
-            aria-label={currency.ariaLabel}
-            aria-describedby={currency['aria-describedby']}
-            disabled={currency.locked}
-            mono
-            error={currency.error}
-            className="w-full"
-          />
+          <label htmlFor={currency.staticCode ? undefined : `${id}-currency`} className={labelClass}>{currency.label}</label>
+          {/* The compact code button is the shared currency picker (one
+              pinned width). Locked while an account is set: disabled, still
+              showing the code. Static in a one-shown-currency form: the
+              code as plain text, no control. aria-label gives the
+              accessible name beyond the visible code. */}
+          {currency.staticCode ? (
+            <p className="py-1.5 text-sm font-mono text-text">{currency.code ?? ''}</p>
+          ) : (
+            <CurrencyPicker
+              id={`${id}-currency`}
+              mode="single"
+              value={currency.code}
+              onChange={currency.onChange}
+              currencies={currency.currencies}
+              placeholder={currency.placeholder}
+              aria-label={currency.ariaLabel}
+              aria-describedby={currency['aria-describedby']}
+              disabled={currency.locked}
+              error={currency.error}
+              className="w-full"
+            />
+          )}
         </div>
       )}
     </div>

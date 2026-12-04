@@ -13,6 +13,7 @@ from currencies.exceptions import (
     CurrencyOrderMismatchError,
     DuplicateCurrencyError,
     LastCurrencyError,
+    MainCurrencyHiddenError,
     UnknownCurrencyError,
 )
 from currencies.factories import CustomCurrencyFactory, WorkspaceCurrencyFactory
@@ -258,6 +259,116 @@ class TestCurrencyCatalogService(TestCase):
         with self.assertRaises(CurrencyInUseError):
             CurrencyCatalogService.disable(self.workspace.id, 'EUR')
 
+    def test_disable_with_remove_from_budgets_deletes_budget_rows(self):
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+        pln = Currency.objects.get(workspace__isnull=True, code='PLN')
+        other = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=other, currency=pln, position=0)
+
+        CurrencyCatalogService.disable(self.workspace.id, 'EUR', remove_from_budgets=True)
+
+        codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
+        self.assertEqual(codes, ['PLN'])
+        self.assertFalse(BudgetCurrency.objects.filter(budget=budget, currency=eur).exists())
+        # EUR was the set's only member: the refill leaves exactly the
+        # post-removal main currency (PLN, position 0) - never an empty set (D68).
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('PLN', 0)],
+        )
+        # The other budget's set is untouched.
+        self.assertEqual(list(other.currency_codes), ['PLN'])
+
+    def test_disable_flag_refill_uses_next_position_when_main_removed(self):
+        """Removed currency is the workspace main (position 0): the refill
+        falls to the next-position enabled row - never the removed one."""
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        pln = CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=pln, position=0)
+
+        CurrencyCatalogService.disable(self.workspace.id, 'PLN', remove_from_budgets=True)
+
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('EUR', 0)],
+        )
+
+    def test_disable_flag_keeps_budget_holding_removed_currency_among_others(self):
+        """A budget holding the removed currency among others keeps its
+        remaining rows and their positions - no rewrite, no renumbering."""
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'GBP')
+        pln = Currency.objects.get(workspace__isnull=True, code='PLN')
+        gbp = Currency.objects.get(workspace__isnull=True, code='GBP')
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+        BudgetCurrencyFactory(budget=budget, currency=pln, position=1)
+        BudgetCurrencyFactory(budget=budget, currency=gbp, position=2)
+
+        CurrencyCatalogService.disable(self.workspace.id, 'EUR', remove_from_budgets=True)
+
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('PLN', 1), ('GBP', 2)],
+        )
+
+    def test_disable_remove_from_budgets_still_blocked_by_account(self):
+        from accounts.factories import AccountFactory
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        AccountFactory(workspace=self.workspace, currency=eur)
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+
+        with self.assertRaises(CurrencyInUseError) as ctx:
+            CurrencyCatalogService.disable(self.workspace.id, 'EUR', remove_from_budgets=True)
+        # The new message frame (AD-2), without the removed labels.
+        self.assertIn('is used by', str(ctx.exception))
+        self.assertIn('1 account', str(ctx.exception))
+        # EUR stays enabled, and the atomic block rolled the budget-row
+        # deletion - and the mid-block refill - back with the rest: the set
+        # keeps exactly EUR at position 0, untouched.
+        codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
+        self.assertIn('EUR', codes)
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('EUR', 0)],
+        )
+
+    def test_disable_without_flag_keeps_budget_reference_blocking(self):
+        """Byte-for-byte today's behavior without the flag: a budget-currency
+        reference blocks disable even though the flag would delete it."""
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+
+        with self.assertRaises(CurrencyInUseError):
+            CurrencyCatalogService.disable(self.workspace.id, 'EUR')
+
+        codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
+        self.assertIn('EUR', codes)
+        self.assertIn('EUR', list(budget.currency_codes))
+
     def test_disable_blocked_by_account_enumerates_blockers(self):
         from accounts.factories import AccountFactory
 
@@ -456,6 +567,64 @@ class TestCurrencyOrderService(TestCase):
             CurrencyCatalogService.set_enabled_order(self.user, self.workspace.id, [])
 
 
+class TestCurrencyHideService(TestCase):
+    """Tests for set_hidden and its reorder interplay (D67)."""
+
+    def setUp(self):
+        self.user = UserFactory()
+        self.workspace = WorkspaceFactory()
+
+    def test_set_hidden_round_trip(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', True)
+        row = WorkspaceCurrency.objects.get(workspace=self.workspace, currency__code='EUR')
+        self.assertTrue(row.is_hidden)
+        # The main row is untouched.
+        main = WorkspaceCurrency.objects.get(workspace=self.workspace, currency__code='PLN')
+        self.assertFalse(main.is_hidden)
+
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', False)
+        row.refresh_from_db()
+        self.assertFalse(row.is_hidden)
+
+    def test_hide_main_currency_rejected(self):
+        """The position-0 row is the workspace's main currency - it cannot hide."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+
+        with self.assertRaises(MainCurrencyHiddenError):
+            CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'PLN', True)
+
+        # Rejected before any write: the main row stays visible.
+        row = WorkspaceCurrency.objects.get(workspace=self.workspace, currency__code='PLN')
+        self.assertFalse(row.is_hidden)
+
+    def test_hide_not_enabled_raises(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+
+        with self.assertRaises(CurrencyNotEnabledError):
+            CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'GBP', True)
+
+    def test_set_enabled_order_to_front_clears_hidden(self):
+        """Making a hidden currency main shows it first (D67): position 0
+        loses the flag; the other hidden row keeps it."""
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'USD')
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', True)
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'USD', True)
+
+        result = CurrencyCatalogService.set_enabled_order(self.user, self.workspace.id, ['EUR', 'PLN', 'USD'])
+
+        self.assertEqual([c.code for c in result], ['EUR', 'PLN', 'USD'])
+        rows = {wc.currency.code: wc.is_hidden for wc in WorkspaceCurrency.objects.filter(workspace=self.workspace)}
+        self.assertFalse(rows['EUR'])
+        self.assertTrue(rows['USD'])
+        self.assertFalse(rows['PLN'])
+
+
 class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
     """Tests for GET /api/currencies and /api/workspaces/enabled-currencies as admin/owner."""
 
@@ -529,6 +698,72 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
         data = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
         self.assertEqual(data, [])
 
+    def test_list_enabled_includes_usage_summary(self):
+        from accounts.factories import AccountFactory
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        AccountFactory(workspace=self.workspace, currency=eur)
+
+        data = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        self.assertStatus(200)
+        by_code = {row['code']: row for row in data}
+        self.assertEqual(by_code['EUR']['usage']['accounts'], 1)
+        self.assertEqual(by_code['EUR']['usage']['transactions'], 0)
+        self.assertEqual(by_code['EUR']['usage']['budgets'], [])
+        self.assertEqual(by_code['PLN']['usage']['accounts'], 0)
+        self.assertEqual(by_code['PLN']['usage']['transactions'], 0)
+
+    def test_list_enabled_usage_constant_in_currency_count(self):
+        """The usage summaries are batched: the list endpoint's query count
+        does not scale with the number of enabled currencies."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'USD'}, **self.auth_headers())
+        with CaptureQueriesContext(connection) as one_currency:
+            self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        for code in ('EUR', 'PLN', 'GBP', 'CHF'):
+            self.post('/api/workspaces/enabled-currencies', {'code': code}, **self.auth_headers())
+            self.assertStatus(201)
+        with CaptureQueriesContext(connection) as five_currencies:
+            self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        self.assertEqual(len(one_currency.captured_queries), len(five_currencies.captured_queries))
+
+    def test_usage_endpoint_returns_counts_and_budgets(self):
+        from accounts.factories import AccountFactory
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from transactions.factories import TransactionFactory
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        pln = Currency.objects.get(workspace__isnull=True, code='PLN')
+        eur_account = AccountFactory(workspace=self.workspace, currency=eur)
+        TransactionFactory(account=eur_account, workspace=self.workspace)
+        pln_account = AccountFactory(workspace=self.workspace, currency=pln)
+        TransactionFactory(account=pln_account, workspace=self.workspace)
+        budget = BudgetFactory(workspace=self.workspace, name='General')
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+        other = BudgetFactory(workspace=self.workspace, name='Savings')
+        BudgetCurrencyFactory(budget=other, currency=pln, position=0)
+
+        data = self.get('/api/workspaces/enabled-currencies/EUR/usage', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['accounts'], 1)
+        self.assertEqual(data['transactions'], 1)
+        self.assertEqual(data['budget_currencies'], 1)
+        self.assertEqual(data['category_budgets'], 0)
+        self.assertEqual(data['planned_transactions'], 0)
+        self.assertEqual(data['recurring_rules'], 0)
+        # Only the budgets whose currency set holds EUR, by id and name.
+        self.assertEqual(data['budgets'], [{'id': budget.id, 'name': 'General'}])
+
+    def test_usage_endpoint_not_enabled_returns_404(self):
+        self.get('/api/workspaces/enabled-currencies/GBP/usage', **self.auth_headers())
+        self.assertStatus(404)
+
     def test_disable_currency(self):
         self.post('/api/workspaces/enabled-currencies', {'code': 'USD'}, **self.auth_headers())
         self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
@@ -567,6 +802,42 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
         self.delete('/api/workspaces/enabled-currencies/EUR', **self.auth_headers())
         self.assertStatus(400)
         self.assertIn('1 recurring rule', self.response.json()['detail'])
+
+    def test_disable_with_remove_from_budgets_query_flag(self):
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        budget = BudgetFactory(workspace=self.workspace, name='General')
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+
+        self.delete('/api/workspaces/enabled-currencies/EUR?remove_from_budgets=true', **self.auth_headers())
+        self.assertStatus(204)
+
+        data = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        self.assertEqual([row['code'] for row in data], ['PLN'])
+        # EUR was the set's only member: the refill gives General exactly the
+        # post-removal main currency at position 0 - never an empty set (D68).
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
+            [('PLN', 0)],
+        )
+
+    def test_disable_flag_still_blocked_by_account_returns_used_by_message(self):
+        from accounts.factories import AccountFactory
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        AccountFactory(workspace=self.workspace, currency=eur)
+
+        self.delete('/api/workspaces/enabled-currencies/EUR?remove_from_budgets=true', **self.auth_headers())
+        self.assertStatus(400)
+        detail = self.response.json()['detail']
+        self.assertIn('is used by', detail)
+        self.assertIn('1 account', detail)
 
     def test_disable_not_enabled_returns_404(self):
         self.delete('/api/workspaces/enabled-currencies/EUR', **self.auth_headers())
@@ -635,11 +906,135 @@ class TestCurrencyRolePermissions(AuthMixin, APIClientMixin, TestCase):
         self.put('/api/workspaces/enabled-currencies', {'currency_codes': ['USD']}, **self.auth_headers())
         self.assertStatus(403)
 
+    def test_member_cannot_hide(self):
+        WorkspaceCurrencyFactory(workspace=self.workspace)
+        self.patch('/api/workspaces/enabled-currencies/USD', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(403)
+
     def test_member_can_view(self):
         self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
         self.assertStatus(200)
         self.get('/api/currencies', **self.auth_headers())
         self.assertStatus(200)
+
+
+class TestCurrencyHideAdminPermissions(AuthMixin, APIClientMixin, TestCase):
+    """Admins manage the hidden flag like the other enablement writes."""
+
+    user_role = 'admin'
+
+    def test_admin_can_hide_and_unhide(self):
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+
+        data = self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertTrue(data['is_hidden'])
+
+        data = self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': False}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertFalse(data['is_hidden'])
+
+
+class TestCurrencyHideAPI(AuthMixin, APIClientMixin, TestCase):
+    """Tests for PATCH /api/workspaces/enabled-currencies/{code} (D67)."""
+
+    def _enable_pln_eur(self):
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+
+    def test_hide_and_unhide_currency(self):
+        self._enable_pln_eur()
+
+        data = self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['code'], 'EUR')
+        self.assertTrue(data['is_hidden'])
+        # The response row carries the usage summary like every list row.
+        self.assertIn('usage', data)
+
+        listed = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        by_code = {row['code']: row['is_hidden'] for row in listed}
+        self.assertTrue(by_code['EUR'])
+        self.assertFalse(by_code['PLN'])
+
+        data = self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': False}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertFalse(data['is_hidden'])
+
+    def test_hide_main_currency_returns_400(self):
+        self._enable_pln_eur()
+
+        data = self.patch('/api/workspaces/enabled-currencies/PLN', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(400)
+        self.assertIn('main currency', data['detail'])
+
+        # Un-hiding the main row is a no-op that succeeds.
+        self.patch('/api/workspaces/enabled-currencies/PLN', {'is_hidden': False}, **self.auth_headers())
+        self.assertStatus(200)
+
+    def test_hide_not_enabled_returns_404(self):
+        self.patch('/api/workspaces/enabled-currencies/GBP', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(404)
+
+    def test_reorder_to_front_clears_hidden_flag(self):
+        self._enable_pln_eur()
+        self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(200)
+
+        data = self.put(
+            '/api/workspaces/enabled-currencies',
+            {'currency_codes': ['EUR', 'PLN']},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual([row['code'] for row in data], ['EUR', 'PLN'])
+
+        listed = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        by_code = {row['code']: row['is_hidden'] for row in listed}
+        self.assertEqual([row['code'] for row in listed], ['EUR', 'PLN'])
+        self.assertFalse(by_code['EUR'])
+        self.assertFalse(by_code['PLN'])
+
+    def test_hidden_currency_still_accepted_on_transaction_edit(self):
+        """D67 regression: hiding changes nothing in the write paths - an
+        existing transaction on a hidden currency still edits fine."""
+        from accounts.factories import AccountFactory
+
+        self._enable_pln_eur()
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        account = AccountFactory(workspace=self.workspace, currency=eur)
+        created = self.post(
+            '/api/transactions',
+            {
+                'date': '2026-07-15',
+                'description': 'Euro expense',
+                'type': 'expense',
+                'amount': '20.00',
+                'account_id': account.id,
+            },
+            **self.auth_headers(),
+        )
+        self.assertStatus(201)
+        self.assertEqual(created['currency_code'], 'EUR')
+
+        self.patch('/api/workspaces/enabled-currencies/EUR', {'is_hidden': True}, **self.auth_headers())
+        self.assertStatus(200)
+
+        data = self.put(
+            f'/api/transactions/{created["id"]}',
+            {
+                'date': '2026-07-15',
+                'description': 'Euro expense edited',
+                'type': 'expense',
+                'amount': '25.00',
+                'account_id': account.id,
+            },
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['currency_code'], 'EUR')
+        self.assertEqual(data['description'], 'Euro expense edited')
 
 
 class TestRegistrationCurrencyCode(APIClientMixin, TestCase):
@@ -716,3 +1111,76 @@ class TestCreateWorkspaceEndpointCurrency(AuthMixin, APIClientMixin, TestCase):
         codes = ['ZZ' + chr(ord('A') + idx) for idx in range(21)]
         self.post('/api/workspaces', {'name': 'Big WS', 'currency_codes': codes}, **self.auth_headers())
         self.assertStatus(422)
+
+
+class TestHiddenCurrencyExportImport(AuthMixin, TestCase):
+    """The hidden flag rides the GDPR export and survives the import (D67)."""
+
+    def _enable_pln_eur(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+
+    def test_export_carries_hidden_flag(self):
+        from users.services import UserService
+
+        self._enable_pln_eur()
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', True)
+
+        export = UserService.export_all_data(self.user)
+        rows = {row['code']: row for row in export['workspaces'][0]['enabled_currencies']}
+        self.assertTrue(rows['EUR']['is_hidden'])
+        self.assertFalse(rows['PLN']['is_hidden'])
+
+    def test_import_round_trips_hidden_flag(self):
+        from core.schemas import FullImportIn
+        from users.services import UserService
+        from workspaces.models import Workspace
+
+        self._enable_pln_eur()
+        CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'EUR', True)
+
+        export = UserService.export_all_data(self.user)
+        # A real export carries the source workspace's name and the importing
+        # user is its member, so the default conflict_strategy='rename' would
+        # land the restore under a renamed copy - rewrite to a fresh name so
+        # the lookup stays deterministic.
+        export['workspaces'][0]['workspace_name'] = 'Restored Workspace'
+
+        result = UserService.import_all_data(self.user, FullImportIn(data=export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Restored Workspace')
+        rows = {wc.currency.code: wc.is_hidden for wc in WorkspaceCurrency.objects.filter(workspace=ws)}
+        self.assertTrue(rows['EUR'])
+        self.assertFalse(rows['PLN'])
+
+    def test_import_without_key_defaults_visible(self):
+        """Older v3 files predate the key: rows import visible (False)."""
+        from core.schemas import FullImportIn
+        from users.services import UserService
+        from workspaces.models import Workspace
+
+        payload = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [
+                        {'code': 'PLN'},
+                        {'code': 'EUR', 'is_hidden': True},
+                        {'code': 'USD'},  # no key at all -> False
+                    ],
+                    'accounts': [],
+                    'budgets': [],
+                }
+            ],
+        }
+
+        result = UserService.import_all_data(self.user, FullImportIn(data=payload))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        rows = {wc.currency.code: wc.is_hidden for wc in WorkspaceCurrency.objects.filter(workspace=ws)}
+        self.assertFalse(rows['PLN'])
+        self.assertTrue(rows['EUR'])
+        self.assertFalse(rows['USD'])

@@ -343,11 +343,6 @@ export default function BudgetDetailPage() {
   // derivation: its unsaved-changes guard reads that state, and this file
   // keeps every callee declared before its callers.
 
-  // Zero enabled currencies (shouldn't happen) - the fallback placeholder
-  // can't pose as a real code; the switcher band stays hidden while the
-  // enabled list is empty (showCurrencyBand), so it never renders.
-  const primaryCurrency = currencies[0]?.code ?? '—'
-
   // Edit-plan mode: the page owns every piece of edit state; the category
   // list and the desktop table only render what they are given. Sits above
   // the [budgetId] reset effect because that effect clears it.
@@ -894,20 +889,18 @@ export default function BudgetDetailPage() {
   // Currency column groups: the budget's configured currencies in stored
   // order (first = default view), with data-only codes (money present in
   // the summary but not configured) appended after in enabled-currency
-  // creation order (primary first) - stray money stays visible. Empty
-  // config + empty data falls back to the PRIMARY: the first entry of the
-  // creation-ordered enabled list - deterministic, never alphabetical.
+  // creation order (primary first) - stray money stays visible. The
+  // configured set is never empty, so the first code is always known.
   const activeCurrencies = useMemo(
-    () => activeCurrencyCodes(budget?.currency_codes ?? [], items, currencies.map((c) => c.code), primaryCurrency),
-    [items, currencies, budget, primaryCurrency],
+    () => activeCurrencyCodes(budget?.currency_codes ?? [], items, currencies.map((c) => c.code)),
+    [items, currencies, budget],
   )
   const multiCurrency = activeCurrencies.length > 1
   // The header chip renders only when a single currency is active - with
   // multiple currencies the per-currency strip above the table owns
   // switching, so the header row is gone entirely. Still gated on the budget
   // and the enabled-currency list being known; before that, the codes
-  // themselves are unknown. currencies.length also keeps the fallback
-  // placeholder code at primaryCurrency from ever rendering in the chip.
+  // themselves are unknown.
   const showCurrencyBand = budget != null && currencies.length > 0
 
   const currencyIdx = viewCurrency ? Math.max(0, activeCurrencies.indexOf(viewCurrency)) : 0

@@ -843,6 +843,9 @@ class UserService:
                     'symbol': wc.currency.symbol,
                     'decimals': wc.currency.decimals,
                     'is_custom': wc.currency.is_custom,
+                    # v3 additive key (no export_version bump): hidden-state
+                    # rides along (D67); older readers ignore it.
+                    'is_hidden': wc.is_hidden,
                 }
                 for wc in WorkspaceCurrency.objects.filter(workspace=ws).select_related('currency')
             ],
@@ -1152,6 +1155,9 @@ class UserService:
                     name=cur_data.get('name'),
                     symbol=cur_data.get('symbol'),
                     decimals=cur_data.get('decimals', 2),
+                    # v3 additive key: older files predate it and import
+                    # visible (False) - the additive-key import idiom.
+                    is_hidden=cur_data.get('is_hidden', False),
                 )
 
             account_map: dict[str, object] = {}
@@ -1892,11 +1898,13 @@ class UserService:
             return 1
 
     @staticmethod
-    def _resolve_import_currency(workspace, code: str, *, name=None, symbol=None, decimals=2):
+    def _resolve_import_currency(workspace, code: str, *, name=None, symbol=None, decimals=2, is_hidden=False):
         """Resolve/enable a catalog currency for an imported workspace.
 
         Global rows are preferred. Unknown codes create a workspace-owned custom
-        row. The currency is enabled for the workspace.
+        row. The currency is enabled for the workspace; ``is_hidden`` restores
+        the hidden flag on first creation only (defaults are ignored on the
+        get path, so later resolver calls never un-hide an imported row).
         """
         from currencies.models import Currency as CatalogCurrency
         from currencies.models import WorkspaceCurrency
@@ -1914,5 +1922,7 @@ class UserService:
                 is_custom=True,
                 workspace=workspace,
             )
-        WorkspaceCurrency.objects.get_or_create(workspace=workspace, currency=currency)
+        WorkspaceCurrency.objects.get_or_create(
+            workspace=workspace, currency=currency, defaults={'is_hidden': is_hidden}
+        )
         return currency

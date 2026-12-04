@@ -18,15 +18,12 @@ export function useAccounts(includeArchived = false) {
   })
 }
 
-/** Currencies enabled in the current workspace. Pass enabled: false at call
- * sites that feed CurrencySetField an explicit options prop - those sites
- * have no workspace to query, so the ambient request would only be rejected. */
-export function useEnabledCurrencies(enabled = true) {
+/** Currencies enabled in the current workspace. */
+export function useEnabledCurrencies() {
   return useQuery({
     queryKey: ['enabled-currencies'],
     queryFn: () => currenciesApi.enabled(),
     refetchOnWindowFocus: 'always',
-    enabled,
   })
 }
 
@@ -111,10 +108,12 @@ export function useCurrentBalances(): Map<number, AccountBalanceRow> {
   )
 }
 
-/** True when the workspace has more than one enabled currency (drives currency UI). */
+/** True when the workspace has more than one shown (non-hidden) currency
+ *  (drives currency UI). Hidden currencies are out for new entries, so a
+ *  second enabled-but-hidden currency does not make the UI multi-currency. */
 export function useMultiCurrency(): boolean {
   const { data } = useEnabledCurrencies()
-  return (data?.length ?? 0) > 1
+  return (data?.filter((c) => !c.is_hidden).length ?? 0) > 1
 }
 
 /**

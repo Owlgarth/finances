@@ -4,23 +4,20 @@ import { getLanguage } from './format'
 /** Active currency codes for a budget view: the configured set in stored
  *  order (first = default view), then data-only codes (present in summary
  *  items but not configured) in enabled-currency order, then any remaining
- *  data codes not in the enabled list. Empty config + empty data falls back
- *  to [fallback]: the caller passes the FIRST entry of the enabled-currencies
- *  list, which the backend returns in creation order with the workspace's
- *  primary currency first - deterministic, never alphabetical. */
+ *  data codes not in the enabled list. The configured set is never empty -
+ *  a budget is created with at least one currency and an empty set cannot
+ *  be saved - so no fallback code is needed here. */
 export function activeCurrencyCodes(
   configured: string[],
   items: { currency_code: string }[],
   enabled: string[],
-  fallback: string,
 ): string[] {
   const present = new Set(items.map((i) => i.currency_code))
   const dataOnly = enabled.filter((code) => present.has(code) && !configured.includes(code))
   for (const code of present) {
     if (!configured.includes(code) && !dataOnly.includes(code)) dataOnly.push(code)
   }
-  const ordered = [...configured, ...dataOnly]
-  return ordered.length > 0 ? ordered : [fallback]
+  return [...configured, ...dataOnly]
 }
 
 /** Curated currency list for pre-workspace forms (register, account reset):
@@ -89,8 +86,12 @@ function displayNamesFor(language: string): Intl.DisplayNames | undefined {
  *    any language, a code longer than three letters (a custom currency):
  *                  currencyDisplayName('POINTS', 'Points') === 'Points'
  */
-export function currencyDisplayName(code: string, fallbackName: string): string {
-  const displayNames = displayNamesFor(getLanguage())
+/** currencyDisplayName with an explicit language tag: the shared namer for
+ *  callers that name a currency in a language other than the UI's (the
+ *  currency picker's search matches the translated name in the language the
+ *  caller holds). Same fallback rules as currencyDisplayName. */
+export function currencyDisplayNameIn(code: string, fallbackName: string, language: string): string {
+  const displayNames = displayNamesFor(language)
   if (!displayNames) return fallbackName
   try {
     const name = displayNames.of(code)
@@ -98,6 +99,10 @@ export function currencyDisplayName(code: string, fallbackName: string): string 
   } catch {
     return fallbackName
   }
+}
+
+export function currencyDisplayName(code: string, fallbackName: string): string {
+  return currencyDisplayNameIn(code, fallbackName, getLanguage())
 }
 
 /** A currency's option or row label: the code, a regular hyphen, then

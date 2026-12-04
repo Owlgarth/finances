@@ -10,9 +10,12 @@ import Disclosure from '../common/Disclosure'
 import DateQuickPick from '../common/DateQuickPick'
 import AmountField from './AmountField'
 import TransactionItemsList from './TransactionItemsList'
+import CurrencyPicker from '../currencies/CurrencyPicker'
+import AddCurrenciesSheet from '../currencies/AddCurrenciesSheet'
 import { listboxPanelClass } from '../common/listboxParts'
 import { controlHeightClass, inputClass, labelClass, secondaryButtonClass } from '../common/formStyles'
 import { useIsTouch } from '../../hooks/useBreakpoint'
+import { usePermissions } from '../../hooks/usePermissions'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
 import { NO_ADJUSTMENT, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import { formatAmount } from '../../utils/format'
@@ -73,11 +76,12 @@ interface Props {
   /** The transaction form hook's full return value. Host-agnostic: the
    *  /new page and the transactions list's create panel both call
    *  useTransactionForm and pass the result down - the component renders
-   *  fields, owns no form state, and never imports Modal. The host remounts
-   *  it via a React key (keyed on form.sessionKey): the remount is the
-   *  reset for this component's local state (the More-details userClosed
-   *  latch, the note-focus one-shot ref, the touched map) and re-fires the
-   *  amount input's per-open autoFocus. */
+   *  fields, owns no form state, and hosts no form modal (its only
+   *  overlay is the add-currency sheet behind the picker's action row).
+   *  The host remounts it via a React key (keyed on form.sessionKey): the
+   *  remount is the reset for this component's local state (the
+   *  More-details userClosed latch, the note-focus one-shot ref, the
+   *  touched map) and re-fires the amount input's per-open autoFocus. */
   form: UseTransactionFormReturn
   /** When true the host renders the type/amount/date rows above this
    *  component (the /new shared rows) and this component drops its own -
@@ -139,6 +143,10 @@ export default function TransactionFormFields({
   const isTouch = useIsTouch()
   const descListId = useId()
   const adjustmentOn = form.type === 'adjustment'
+  // The add-in-place gate: the picker's action row renders for owners and
+  // admins only, opening this component's single-mode add sheet.
+  const { canManageCurrencies } = usePermissions()
+  const [addCurrencyOpen, setAddCurrencyOpen] = useState(false)
 
   // Review seam: with no wrapper a field renders exactly as before.
   const wrap = (field: TransactionFormKey, content: ReactNode): ReactNode =>
@@ -247,6 +255,9 @@ export default function TransactionFormFields({
       ? t('form.currencyFromAccount', { code: form.currencyCode ?? '', account: pickedAccountName })
       : (form.currencyCode ?? '')
     : ''
+  // The other-currency facet's pickable rows: every enabled currency except
+  // the record's own - the facet exists to name a DIFFERENT currency.
+  const otherCurrencies = form.currencies.filter((c) => c.code !== form.currencyCode)
   // The chosen suggestion's last amount as a muted text button. Fills the
   // amount ONLY on tap - never automatic. Byte-equivalent copy of the one
   // in pages/NewTransactionPage.tsx (two consumers; extract at the third).
@@ -418,21 +429,26 @@ export default function TransactionFormFields({
       {/* 5. Currency: the picked account carries the currency, so the field
           reads as text with nothing to pick at; choosing "No account" (or
           nothing yet) brings the select back and the currency is chosen by
-          hand. */}
+          hand. With exactly one shown currency there is also nothing to
+          pick at - the code reads as text and the picker (with its
+          add-currency action) stays out of the form. */}
       <div>
         <label htmlFor="tx-amount-currency" className={labelClass}>{t('form.currencyLabel')}</label>
-        {currencyLocked ? (
-          <p className="py-1.5 text-sm font-mono text-text">{currencyText}</p>
+        {currencyLocked || form.currencies.length === 1 ? (
+          <p className="py-1.5 text-sm font-mono text-text">
+            {currencyLocked ? currencyText : form.currencies[0].code}
+          </p>
         ) : (
-          <Select
+          <CurrencyPicker
             id="tx-amount-currency"
+            mode="single"
             value={form.currencyCode}
             onChange={form.setCurrencyCode}
-            options={form.currencyOptions}
+            currencies={form.currencies}
             placeholder={t('form.currencyPlaceholder')}
             aria-label={t('form.currencyAria')}
             error={currencyError}
-            mono
+            onAdd={canManageCurrencies ? () => setAddCurrencyOpen(true) : undefined}
             className="w-full"
           />
         )}
@@ -574,7 +590,7 @@ export default function TransactionFormFields({
 
           {/* Other-currency facet: fields verbatim from the modal, same gates
               (hidden for adjustments, hidden with no alternative currency). */}
-          {!adjustmentOn && form.otherCurrencyOptions.length > 0 && (
+          {!adjustmentOn && otherCurrencies.length > 0 && (
             <div>
               <label className="inline-flex items-center gap-2 text-xs text-text-muted cursor-pointer">
                 <input type="checkbox" checked={form.otherCurrency} onChange={(e) => form.setOtherCurrency(e.target.checked)} />
@@ -592,13 +608,14 @@ export default function TransactionFormFields({
                     placeholder={t('form.originalAmountPlaceholder')}
                     className={`${inputClass} ${errorInput('originalAmount')}`}
                   />
-                  <Select
+                  <CurrencyPicker
+                    mode="single"
                     value={form.originalCurrencyCode}
                     onChange={form.handleOriginalCurrencyChange}
-                    options={form.otherCurrencyOptions}
+                    currencies={otherCurrencies}
+                    primaryCode={form.currencies[0]?.code}
                     placeholder={t('form.currencyPlaceholder')}
                     aria-label={t('form.originalCurrencyAria')}
-                    mono
                     className="w-full"
                   />
                   {originalAmountError}
@@ -633,6 +650,19 @@ export default function TransactionFormFields({
           )}
         </div>
       </Disclosure>
+
+      {/* The add-currency sheet mounts after every other overlay this
+          component's hosts render around it: at the shared z-modal level
+          the later mount stacks above and closes first on Escape. The
+          returned code selects the currency field; the enable already ran
+          inside the sheet. */}
+      {addCurrencyOpen && (
+        <AddCurrenciesSheet
+          mode="single"
+          onPicked={form.setCurrencyCode}
+          onClose={() => setAddCurrencyOpen(false)}
+        />
+      )}
     </>
   )
 }
