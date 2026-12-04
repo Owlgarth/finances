@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
-  Calendar,
+  ArrowLeftRight,
   Check,
+  ChevronDown,
   Globe,
-  Landmark,
   ListPlus,
   Loader2,
   LogOut,
@@ -13,8 +13,6 @@ import {
   Search,
   Settings,
   Users,
-  Wallet,
-  X,
   ZoomIn,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -31,25 +29,13 @@ import { openPageSearch } from '../common/CommandPalette'
 import BottomSheet from '../common/BottomSheet'
 import Switch from '../common/Switch'
 import RoleBadge from '../common/RoleBadge'
+import WorkspaceMark from '../workspace/WorkspaceMark'
 import CreateWorkspaceForm from './CreateWorkspaceForm'
 import LanguageModal from './LanguageModal'
 import ThemeToggleRow from './ThemeToggleRow'
 import WorkspaceSettingsPanel from './WorkspaceSettingsPanel'
 import { useAccountMenu } from './AccountMenuContext'
 import registry from '../../../../backend/common/languages.json'
-
-// Exported for the bottom bar's tab-highlight check, which needs the same
-// destination list while the More tab still exists; the import goes away
-// with the tab.
-// Overflow destinations live in the More sheet.
-// Keys only: t() is resolved at render time inside the component (a
-// module-level t() call would freeze the language at load time).
-export const MORE_DESTINATIONS = [
-  { to: '/accounts', labelKey: 'accounts', icon: Wallet },
-  { to: '/planned', labelKey: 'planned', icon: Calendar },
-  { to: '/members', labelKey: 'members', icon: Users },
-  { to: '/settings', labelKey: 'settings', icon: Settings },
-] as const
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -63,15 +49,15 @@ const moreRowClass =
   'w-full min-h-[44px] px-4 flex items-center gap-3 text-sm text-left text-text transition-colors active:bg-surface-hover disabled:opacity-50'
 
 /**
- * Account menu sheet (phones): overflow destinations, workspace switching
- * and user controls - the mobile counterpart of the desktop sidebar's
- * user area. Opened from the bottom bar's More tab and from page headers
- * through AccountMenuContext.
+ * Account menu sheet (phones): the workspace group (its page, members,
+ * switching, create), pinned bookmarks, the user group (settings, theme,
+ * language, zoom) and Log out last, under its own divider. Opened from
+ * page headers' profile button through AccountMenuContext.
  */
 export default function AccountMenuSheet() {
   const { t } = useTranslation('nav')
   const location = useLocation()
-  const { user, logout } = useAuth()
+  const { logout } = useAuth()
   const { workspace, workspaces } = useWorkspace()
   const { switchingToId, switchTo } = useWorkspaceSwitch()
   const { language } = useLanguage()
@@ -86,10 +72,20 @@ export default function AccountMenuSheet() {
   const [zoomLocked, setZoomLocked] = useState(isZoomDisabled)
   const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false)
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = useState(false)
-  // Language picker modal; the More sheet closes itself before this opens.
+  // Language picker modal; the sheet closes itself before this opens.
   const [langOpen, setLangOpen] = useState(false)
+  // The switch rows live in a collapsed region so the group's navigation
+  // rows stay within thumb reach; with fewer than two workspaces there is
+  // nothing to switch between and no region at all.
+  const [switchOpen, setSwitchOpen] = useState(false)
+  // Reload exists only in the installed app (a browser tab has its own
+  // refresh control); the display mode does not change while the sheet is
+  // mounted, so one read at mount is enough.
+  const [isStandalone] = useState(() => window.matchMedia('(display-mode: standalone)').matches)
+  // One id for the switch region's aria-controls/id pair.
+  const switchRegionId = useId()
 
-  // Close the More sheet when navigation happens from inside it; the create
+  // Close the sheet when navigation happens from inside it; the create
   // and language modals follow suit so no modal outlives the page it was
   // opened on. Prev-path render adjust (P3): NavLink taps and browser
   // back/forward change the location with no event handler this component
@@ -107,9 +103,9 @@ export default function AccountMenuSheet() {
     setLangOpen(false)
   }
 
-  // Open requests arrive from outside this component (More tab, page
-  // header) as a monotonic tick; this render-adjust turns each new tick
-  // into an open. Self-disproving latch: setSeenOpenTick lands on the
+  // Open requests arrive from outside this component (page headers'
+  // profile button) as a monotonic tick; this render-adjust turns each
+  // new tick into an open. Self-disproving latch: setSeenOpenTick lands on the
   // tick's own value, so the adjust runs exactly once per request and
   // nothing fires on mount.
   const [seenOpenTick, setSeenOpenTick] = useState(openTick)
@@ -122,7 +118,7 @@ export default function AccountMenuSheet() {
 
   return (
     <>
-      {/* More sheet: overflow destinations + workspace + user controls */}
+      {/* Account menu: workspace group, bookmarks, user group, Log out */}
       <BottomSheet
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
@@ -140,32 +136,99 @@ export default function AccountMenuSheet() {
             <Search size={16} strokeWidth={1.5} className="shrink-0" />
             {t('search')}
           </button>
-          {MORE_DESTINATIONS.map((d) => (
+
+          <div className="border-t border-border mt-2">
+            <SectionLabel>{t('workspace')}</SectionLabel>
+            {/* The workspace's own page: the row IS the workspace (its mark
+                and name), so the row's accessible name names the page it
+                opens rather than repeating the raw text. */}
+            {workspace && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false)
+                  setWorkspaceSettingsOpen(true)
+                }}
+                aria-label={t('workspacePageAria', { name: workspace.name })}
+                className={moreRowClass}
+              >
+                <WorkspaceMark workspace={workspace} />
+                <span className="truncate flex-1">{workspace.name}</span>
+              </button>
+            )}
             <NavLink
-              key={d.to}
-              to={d.to}
+              to="/members"
               className={({ isActive }) =>
                 `${moreRowClass} ${isActive ? 'font-medium bg-surface-hover' : ''}`
               }
             >
-              <d.icon size={16} strokeWidth={1.5} className="shrink-0" />
-              {t(d.labelKey)}
+              <Users size={16} strokeWidth={1.5} className="shrink-0" />
+              {t('members')}
             </NavLink>
-          ))}
-          {/* Logout lives mid-sheet (below Settings), NOT as the bottom row:
-              the bottom row sits right where the thumb tapped "More" and was
-              collecting accidental logouts. */}
-          <button
-            type="button"
-            onClick={() => {
-              setMoreOpen(false)
-              logout()
-            }}
-            className={moreRowClass}
-          >
-            <LogOut size={16} strokeWidth={1.5} className="shrink-0" />
-            {t('logout')}
-          </button>
+            {/* The toggle is a real button; the switch rows are its SIBLING
+                region (interactive content inside a button is invalid HTML),
+                hidden via the class so aria-controls stays resolvable while
+                collapsed. */}
+            {workspaces.length >= 2 && (
+              <>
+                <button
+                  type="button"
+                  aria-expanded={switchOpen}
+                  aria-controls={switchRegionId}
+                  onClick={() => setSwitchOpen(!switchOpen)}
+                  className={moreRowClass}
+                >
+                  <ArrowLeftRight size={16} strokeWidth={1.5} className="shrink-0" />
+                  <span className="truncate flex-1">{t('switchWorkspace')}</span>
+                  <ChevronDown
+                    size={16}
+                    strokeWidth={1.5}
+                    className={`shrink-0 text-text-muted transition-transform ${switchOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                <div
+                  id={switchRegionId}
+                  role="region"
+                  aria-label={t('switchWorkspace')}
+                  className={switchOpen ? '' : 'hidden'}
+                >
+                  {workspaces.map((ws) => (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={() => switchTo(ws, () => setMoreOpen(false))}
+                      disabled={switchingToId !== null}
+                      className={moreRowClass}
+                    >
+                      {ws.id === workspace?.id ? (
+                        <Check size={16} className="text-primary shrink-0" />
+                      ) : switchingToId === ws.id ? (
+                        <Loader2 size={16} className="animate-spin shrink-0" />
+                      ) : (
+                        <span className="w-4 shrink-0" />
+                      )}
+                      <WorkspaceMark workspace={ws} />
+                      <span className="truncate flex-1">{ws.name}</span>
+                      <RoleBadge role={ws.user_role} />
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {/* Closes the sheet before opening the create modal, so the modal
+                is the only overlay layer (one Escape press, one dismissal). */}
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false)
+                setCreateWorkspaceOpen(true)
+              }}
+              className={moreRowClass}
+            >
+              <Plus size={16} className="shrink-0" />
+              {t('createWorkspace')}
+            </button>
+          </div>
 
           {anyBookmarks && (
             <div className="border-t border-border mt-2">
@@ -191,61 +254,16 @@ export default function AccountMenuSheet() {
           )}
 
           <div className="border-t border-border mt-2">
-            <SectionLabel>{t('workspace')}</SectionLabel>
-            {workspaces.map((ws) => (
-              <button
-                key={ws.id}
-                type="button"
-                onClick={() => switchTo(ws, () => setMoreOpen(false))}
-                disabled={switchingToId !== null}
-                className={moreRowClass}
-              >
-                {ws.id === workspace?.id ? (
-                  <Check size={16} className="text-primary shrink-0" />
-                ) : switchingToId === ws.id ? (
-                  <Loader2 size={16} className="animate-spin shrink-0" />
-                ) : (
-                  <span className="w-4 shrink-0" />
-                )}
-                <span className="truncate flex-1">{ws.name}</span>
-                <RoleBadge role={ws.user_role} />
-              </button>
-            ))}
-            {/* Closes the sheet before opening the create modal, so the modal
-                is the only overlay layer (one Escape press, one dismissal). */}
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false)
-                setCreateWorkspaceOpen(true)
-              }}
-              className={moreRowClass}
+            <SectionLabel>{t('you')}</SectionLabel>
+            <NavLink
+              to="/settings"
+              className={({ isActive }) =>
+                `${moreRowClass} ${isActive ? 'font-medium bg-surface-hover' : ''}`
+              }
             >
-              <Plus size={16} className="shrink-0" />
-              {t('createWorkspace')}
-            </button>
-            {workspace && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false)
-                  setWorkspaceSettingsOpen(true)
-                }}
-                className={moreRowClass}
-              >
-                <Landmark size={16} className="shrink-0" />
-                {t('workspaceSettings')}
-              </button>
-            )}
-          </div>
-
-          <div className="border-t border-border mt-2">
-            <SectionLabel>{user?.full_name || user?.email}</SectionLabel>
-            {/* PWA has no browser chrome to refresh with. */}
-            <button type="button" onClick={() => window.location.reload()} className={moreRowClass}>
-              <RotateCw size={16} strokeWidth={1.5} className="shrink-0" />
-              {t('reload')}
-            </button>
+              <Settings size={16} strokeWidth={1.5} className="shrink-0" />
+              {t('settings')}
+            </NavLink>
             <ThemeToggleRow />
             {/* Closes the sheet before opening the language picker, so the
                 modal is the only overlay layer (one Escape press, one
@@ -279,30 +297,39 @@ export default function AccountMenuSheet() {
                 aria-label={t('disableZoom')}
               />
             </div>
-            {/* Logout's old slot (the double-tap misclick zone): only the
-                left-side Close button is interactive - the rest of the row
-                deliberately does nothing, so a stray tap can't trigger
-                anything. Do NOT stretch the button to the full row. */}
-            <div className="flex items-center min-h-[44px] px-4">
-              <button
-                type="button"
-                onClick={() => setMoreOpen(false)}
-                className="flex items-center gap-3 min-h-[44px] pr-4 text-sm text-text transition-colors active:bg-surface-hover"
-              >
-                <X size={16} strokeWidth={1.5} className="shrink-0" />
-                {t('close')}
+            {isStandalone && (
+              <button type="button" onClick={() => window.location.reload()} className={moreRowClass}>
+                <RotateCw size={16} strokeWidth={1.5} className="shrink-0" />
+                {t('reload')}
               </button>
-            </div>
+            )}
+          </div>
+
+          {/* Log out is the sheet's last row, under its own divider: the
+              workspace rows sit together at the top, so reaching for them
+              cannot land on it. */}
+          <div className="border-t border-border mt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false)
+                logout()
+              }}
+              className={moreRowClass}
+            >
+              <LogOut size={16} strokeWidth={1.5} className="shrink-0" />
+              {t('logout')}
+            </button>
           </div>
         </div>
       </BottomSheet>
 
-      {/* Create-workspace modal (mount-per-use): the More sheet's trigger row
+      {/* Create-workspace modal (mount-per-use): the sheet's trigger row
           closes the sheet first, so this is the only overlay layer while open. */}
       {createWorkspaceOpen && (
         <CreateWorkspaceForm onClose={() => setCreateWorkspaceOpen(false)} />
       )}
-      {/* Language picker modal (mount-per-use): the More sheet's opener row
+      {/* Language picker modal (mount-per-use): the sheet's opener row
           closes the sheet first, so this is the only overlay layer while
           open. */}
       {langOpen && <LanguageModal onClose={() => setLangOpen(false)} />}
