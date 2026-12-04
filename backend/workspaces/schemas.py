@@ -133,12 +133,6 @@ class WorkspaceMemberRoleUpdate(BaseModel):
     role: str = Field(..., pattern=r'^(admin|member|viewer)$')
 
 
-class MemberPasswordReset(BaseModel):
-    """Request to reset a member's password (admin action)."""
-
-    new_password: str = Field(..., min_length=8, max_length=255)
-
-
 class WorkspaceOwnershipTransfer(BaseModel):
     """Request to transfer workspace ownership to another member (D29)."""
 

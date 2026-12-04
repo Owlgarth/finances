@@ -132,6 +132,12 @@ class TestPasswordChangedNotification(AuthTestCase):
 
 
 class TestAdminResetPasswordNotification(AuthMixin, APIClientMixin, TestCase):
+    """An admin-triggered password reset emails the member a reset link.
+
+    D23: the admin no longer sets a password; the reset-link email itself
+    is the victim notification (it names the administrator request).
+    """
+
     user_role = 'owner'
 
     @classmethod
@@ -140,7 +146,7 @@ class TestAdminResetPasswordNotification(AuthMixin, APIClientMixin, TestCase):
 
         call_command('seed_legal_documents', verbosity=0)
 
-    def test_admin_reset_password_sends_notification(self):
+    def test_admin_reset_sends_link_email_instead_of_setting_password(self):
         member = UserFactory(
             email='member@example.com',
             full_name='Member User',
@@ -148,7 +154,6 @@ class TestAdminResetPasswordNotification(AuthMixin, APIClientMixin, TestCase):
         )
         member.set_password('memberpass123')
         member.save()
-        before = member.password_changed_at
         WorkspaceMemberFactory(
             workspace=self.workspace,
             user=member,
@@ -157,20 +162,24 @@ class TestAdminResetPasswordNotification(AuthMixin, APIClientMixin, TestCase):
 
         self.put(
             f'/api/workspaces/{self.workspace.id}/members/{member.id}/reset-password',
-            {'new_password': 'adminreset123'},
+            {},
             **self.auth_headers(),
         )
         self.assertStatus(200)
 
+        # The admin never sets a password: the member's password is untouched
         member.refresh_from_db()
-        self.assertTrue(member.check_password('adminreset123'))
-        self.assertGreater(member.password_changed_at, member.created_at)
-        # The admin reset itself must move the stamp (update_fields fix)
-        self.assertGreater(member.password_changed_at, before)
+        self.assertTrue(member.check_password('memberpass123'))
 
-        password_changed_emails = [m for m in mail.outbox if 'password was changed' in m.subject.lower()]
-        self.assertEqual(len(password_changed_emails), 1)
-        self.assertEqual(password_changed_emails[0].to, ['member@example.com'])
+        # The reset-link email IS the notification, sent to the member
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['member@example.com'])
+        self.assertIn('reset your password', mail.outbox[0].subject.lower())
+        self.assertIn('administrator', mail.outbox[0].body)
 
-        html_body = password_changed_emails[0].alternatives[0][0] if password_changed_emails[0].alternatives else ''
+        html_body = mail.outbox[0].alternatives[0][0] if mail.outbox[0].alternatives else ''
         self.assertIn('administrator', html_body)
+
+        # The old password_changed leg is gone - the link email replaced it
+        password_changed_emails = [m for m in mail.outbox if 'password was changed' in m.subject.lower()]
+        self.assertEqual(len(password_changed_emails), 0)

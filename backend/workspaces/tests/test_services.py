@@ -1,10 +1,14 @@
 """Tests for WorkspaceService and WorkspaceMemberService."""
 
+import re
 from datetime import date
 from types import SimpleNamespace
 
+from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.test import TestCase
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
 from accounts.factories import AccountFactory
 from accounts.models import Account
@@ -45,6 +49,11 @@ from workspaces.services import WorkspaceMemberService, WorkspaceService
 def add_data(email, role='member'):
     """add_member payload stand-in (only email and role exist post-D22)."""
     return SimpleNamespace(email=email, role=role)
+
+
+# The capture class cannot cross an escaped '&', so a greedy match cannot
+# silently un-pin the autoescape regression (mirrors test_password_reset.py).
+RESET_URL_PATTERN = r'/reset-password\?uid=([^&\s]+)&token=([^\s]+)'
 
 
 class TestWorkspaceServiceCreateWorkspace(TestCase):
@@ -556,22 +565,50 @@ class TestWorkspaceMemberService(TestCase):
 
         self.assertEqual(len(mail.outbox), 0)
 
-    def test_reset_password_success(self):
-        """Test successfully resetting a member's password."""
+    def test_reset_password_sends_link_email(self):
+        """reset_password emails the member a consumable reset link (D23).
+
+        The admin never sets a password: the emailed link is the existing
+        forgot-password token flow, and the email itself notifies the
+        member that an administrator requested the reset.
+        """
         workspace = WorkspaceFactory()
         owner = UserFactory()
-        member = UserFactory(password='oldpassword')
+        member = UserFactory()
         WorkspaceMemberFactory(workspace=workspace, user=owner, role='owner')
         WorkspaceMemberFactory(workspace=workspace, user=member, role='member')
+        member.set_password('oldpassword123')
+        member.save()
 
-        result = WorkspaceMemberService.reset_password(owner, workspace.id, member.id, 'newpassword123', 'owner')
+        result = WorkspaceMemberService.reset_password(owner, workspace.id, member.id, 'owner')
 
-        # Locale-independent: 'message' is gettext-translated at call time
-        self.assertEqual(set(result), {'message', 'user_id', 'email'})
-        self.assertEqual(result['user_id'], member.id)
-        self.assertEqual(result['email'], member.email)
+        # Locale-independent: the member's email is the interpolated %(email)s value
+        self.assertEqual(set(result), {'message'})
+        self.assertIn(member.email, result['message'])
+
+        # The reset email itself is the admin-requested notification
+        self.assertEqual(len(mail.outbox), 1)
+        email = mail.outbox[0]
+        self.assertEqual(email.to, [member.email])
+        self.assertIn('administrator', email.body)
+        html_body = email.alternatives[0][0] if email.alternatives else ''
+        self.assertIn('administrator', html_body)
+
+        # The emailed link is consumable: real uid, generator-validated token
+        match = re.search(RESET_URL_PATTERN, email.body)
+        self.assertIsNotNone(match)
+        self.assertNotIn('&amp;', email.body)
+        self.assertEqual(urlsafe_base64_encode(force_bytes(member.pk)), match.group(1))
+        self.assertTrue(default_token_generator.check_token(member, match.group(2)))
+        # The HTML alternative carries the same uid and token (its href keeps
+        # the valid-HTML &amp; escaping, so the raw URL is matched only in .txt)
+        html = email.alternatives[0][0] if email.alternatives else ''
+        self.assertIn(match.group(1), html)
+        self.assertIn(match.group(2), html)
+
+        # The member's password is untouched until they use the link
         member.refresh_from_db()
-        self.assertTrue(member.check_password('newpassword123'))
+        self.assertTrue(member.check_password('oldpassword123'))
 
     def test_reset_password_own_blocked(self):
         """Test that resetting own password raises WorkspaceMemberCannotResetOwnPasswordError."""
@@ -580,7 +617,7 @@ class TestWorkspaceMemberService(TestCase):
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
 
         with self.assertRaises(WorkspaceMemberCannotResetOwnPasswordError):
-            WorkspaceMemberService.reset_password(admin, workspace.id, admin.id, 'newpass', 'admin')
+            WorkspaceMemberService.reset_password(admin, workspace.id, admin.id, 'admin')
 
         self.assertEqual(len(mail.outbox), 0)
 
@@ -593,7 +630,7 @@ class TestWorkspaceMemberService(TestCase):
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
 
         with self.assertRaises(WorkspaceOwnerPasswordResetError):
-            WorkspaceMemberService.reset_password(admin, workspace.id, owner.id, 'newpass', 'admin')
+            WorkspaceMemberService.reset_password(admin, workspace.id, owner.id, 'admin')
 
         self.assertEqual(len(mail.outbox), 0)
 

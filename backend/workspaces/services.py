@@ -643,15 +643,19 @@ class WorkspaceMemberService:
             )
 
     @staticmethod
-    def reset_password(user, workspace_id: int, target_user_id: int, new_password: str, current_role: str) -> dict:
+    def reset_password(user, workspace_id: int, target_user_id: int, current_role: str) -> dict:
         """
-        Reset a workspace member's password (admin action).
+        Send a workspace member a password reset link (admin action, D23).
 
-        Security rules:
-        - Owner can reset password for: admin, member, viewer
-        - Admin can reset password for: member, viewer only (NOT other admins)
-        - Cannot reset own password (use change password feature instead)
-        - Cannot reset owner's password
+        The admin never sets a password: the member sets their own through
+        the emailed single-use link (the forgot-password token flow). The
+        reset email itself is the notification that an admin requested it.
+
+        Security rules (WHO may trigger the link):
+        - Owner can trigger for: admin, member, viewer
+        - Admin can trigger for: member, viewer only (NOT other admins)
+        - Cannot trigger for yourself (use change password feature instead)
+        - Cannot trigger for the owner
         """
         target_member = WorkspaceMember.objects.filter(
             workspace_id=workspace_id,
@@ -674,21 +678,11 @@ class WorkspaceMemberService:
         if not target_user:
             raise WorkspaceMemberNotFoundError()
 
-        target_user_email = target_user.email
-
-        with db_transaction.atomic():
-            target_user.set_password(new_password)
-            target_user.save(update_fields=['password', 'password_changed_at'])
-
         from users.services import UserService
 
-        UserService.send_password_changed_email(target_user, changed_by_admin=True)
+        UserService.send_admin_password_reset_email(target_user)
 
-        return {
-            'message': _('Password reset successfully'),
-            'user_id': target_user_id,
-            'email': target_user_email,
-        }
+        return {'message': _('Password reset link sent to %(email)s') % {'email': target_user.email}}
 
     @staticmethod
     def transfer_ownership(user, workspace_id: int, member_user_id: int) -> dict:

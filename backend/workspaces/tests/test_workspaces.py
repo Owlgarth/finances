@@ -857,38 +857,49 @@ class TestLeaveWorkspace(WorkspaceTestCase):
 
 
 class TestResetMemberPassword(WorkspaceTestCase):
-    """Tests for PUT /backend/workspaces/{workspace_id}/members/{user_id}/reset-password."""
+    """Tests for PUT /backend/workspaces/{workspace_id}/members/{user_id}/reset-password.
+
+    D23: the endpoint sends the member a reset link instead of accepting a
+    new password; the member sets their own password through the link.
+    """
 
     def test_reset_password_as_owner_success(self):
-        """Test resetting member password as owner."""
-        payload = {'new_password': 'newpassword123'}
+        """Resetting member password as owner emails the link and changes nothing."""
+        self.member_user.set_password('memberpass123')
+        self.member_user.save()
+
         data = self.put(
             f'/api/workspaces/{self.workspace.id}/members/{self.member_user.id}/reset-password',
-            payload,
+            {},
             **self.auth_headers(),
         )
         self.assertStatus(200)
         self.assertIn('message', data)
 
-        # Verify password was actually changed
+        # The password is untouched - the member sets their own via the emailed link
         self.member_user.refresh_from_db()
-        self.assertTrue(self.member_user.check_password('newpassword123'))
+        self.assertTrue(self.member_user.check_password('memberpass123'))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.member_user.email])
+        self.assertIn('administrator', mail.outbox[0].body)
 
     def test_reset_own_password_fails(self):
         """Test that resetting your own password fails."""
-        payload = {'new_password': 'newpassword123'}
         self.put(
-            f'/api/workspaces/{self.workspace.id}/members/{self.user.id}/reset-password', payload, **self.auth_headers()
+            f'/api/workspaces/{self.workspace.id}/members/{self.user.id}/reset-password', {}, **self.auth_headers()
         )
         self.assertStatus(400)
         self.assertEqual(len(mail.outbox), 0)
 
     def test_reset_owner_password_fails(self):
-        """Test that resetting owner's password fails."""
-        payload = {'new_password': 'newpassword123'}
-        self.put(
-            f'/api/workspaces/{self.workspace.id}/members/{self.user.id}/reset-password', payload, **self.auth_headers()
-        )
+        """Test that triggering the link for the owner fails (admin targets owner)."""
+        self.admin_user.current_workspace = self.workspace
+        self.admin_user.save()
+
+        token = self.create_token_for_user(self.admin_user)
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
+
+        self.put(f'/api/workspaces/{self.workspace.id}/members/{self.user.id}/reset-password', {}, **headers)
         self.assertStatus(400)
         self.assertEqual(len(mail.outbox), 0)
 
@@ -908,10 +919,7 @@ class TestResetMemberPassword(WorkspaceTestCase):
         token = self.create_token_for_user(self.admin_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
 
-        payload = {'new_password': 'newpassword123'}
-        self.put(
-            f'/api/workspaces/{self.workspace.id}/members/{self.member_user.id}/reset-password', payload, **headers
-        )
+        self.put(f'/api/workspaces/{self.workspace.id}/members/{self.member_user.id}/reset-password', {}, **headers)
         self.assertStatus(403)
         self.assertEqual(len(mail.outbox), 0)
 
@@ -923,10 +931,7 @@ class TestResetMemberPassword(WorkspaceTestCase):
         token = self.create_token_for_user(self.member_user)
         headers = {'HTTP_AUTHORIZATION': f'Bearer {token}'}
 
-        payload = {'new_password': 'newpassword123'}
-        self.put(
-            f'/api/workspaces/{self.workspace.id}/members/{self.viewer_user.id}/reset-password', payload, **headers
-        )
+        self.put(f'/api/workspaces/{self.workspace.id}/members/{self.viewer_user.id}/reset-password', {}, **headers)
         self.assertStatus(403)
         self.assertEqual(len(mail.outbox), 0)
 

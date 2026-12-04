@@ -23,7 +23,6 @@ from currencies.services import CurrencyCatalogService
 from users.two_factor import TwoFactorService
 from workspaces.models import ADMIN_ROLES, OWNER_ROLES, Role, WorkspaceInvitation
 from workspaces.schemas import (
-    MemberPasswordReset,
     UserWorkspaceSettingsOut,
     UserWorkspaceSettingsUpdate,
     WorkspaceCreate,
@@ -454,21 +453,24 @@ def reset_member_password(
     request: HttpRequest,
     workspace_id: int,
     user_id: int,
-    data: MemberPasswordReset,
 ):
     """
-    Reset a workspace member's password (admin action).
+    Send a workspace member a password reset link (admin action, D23).
+
+    The admin never sets a password: the member sets their own through the
+    emailed single-use link (the forgot-password token flow), and the reset
+    email itself notifies them that an admin requested the reset.
 
     Security rules:
-    - Owner can reset password for: admin, member, viewer
-    - Admin can reset password for: member, viewer only (NOT other admins)
-    - Cannot reset own password (use change password feature instead)
-    - Cannot reset owner's password
+    - Owner can trigger the link for: admin, member, viewer
+    - Admin can trigger the link for: member, viewer only (NOT other admins)
+    - Cannot trigger for yourself (use change password feature instead)
+    - Cannot trigger for the owner
     """
     user = request.auth
     WorkspaceMemberService.validate_access(workspace_id, user)
     current_role = require_role(user, workspace_id, ADMIN_ROLES)
-    return WorkspaceMemberService.reset_password(user, workspace_id, user_id, data.new_password, current_role)
+    return WorkspaceMemberService.reset_password(user, workspace_id, user_id, current_role)
 
 
 @router.post(

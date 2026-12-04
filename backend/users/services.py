@@ -178,6 +178,27 @@ class UserService:
         UserService.send_password_changed_email(user)
 
     @staticmethod
+    def _send_reset_password_email(user, requested_by_admin: bool = False) -> None:
+        """Send the password reset link email (shared side-effect helper).
+
+        Same link the forgot-password flow sends: the existing
+        default_token_generator token, consumed by POST /api/auth/reset-password.
+        `requested_by_admin` adds the administrator-requested notice so an
+        admin-triggered send (D23) still notifies the member it targets.
+        """
+        uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        reset_url = f'{settings.FRONTEND_URL}/reset-password?uid={uidb64}&token={token}'
+        user_name = user.full_name or user.email
+
+        EmailService.send_email(
+            to=user.email,
+            subject='Reset your password — Owlgarth Finances',
+            template_name='email/reset_password',
+            context={'user_name': user_name, 'reset_url': reset_url, 'requested_by_admin': requested_by_admin},
+        )
+
+    @staticmethod
     def send_reset_password_email(email: str) -> None:
         """Send a password reset email if the user exists.
 
@@ -189,17 +210,17 @@ class UserService:
             time.sleep(random.uniform(0.1, 0.3))
             return
 
-        uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
-        token = default_token_generator.make_token(user)
-        reset_url = f'{settings.FRONTEND_URL}/reset-password?uid={uidb64}&token={token}'
-        user_name = user.full_name or user.email
+        UserService._send_reset_password_email(user)
 
-        EmailService.send_email(
-            to=user.email,
-            subject='Reset your password — Owlgarth Finances',
-            template_name='email/reset_password',
-            context={'user_name': user_name, 'reset_url': reset_url},
-        )
+    @staticmethod
+    def send_admin_password_reset_email(user) -> None:
+        """Send a workspace member the password reset link (D23).
+
+        The admin-triggered variant of the forgot-password flow: the member
+        sets their own password through the emailed link. The reset email
+        itself is the notification that an admin requested the reset.
+        """
+        UserService._send_reset_password_email(user, requested_by_admin=True)
 
     @staticmethod
     def send_password_changed_email(user, changed_by_admin: bool = False) -> None:
