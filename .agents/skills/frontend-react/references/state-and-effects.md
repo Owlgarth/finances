@@ -72,6 +72,8 @@ useEffect(() => {
 
 **Guards inside closures created before an early return are NOT dead.** After `if (!x) { return }`, JSX guards on the narrowed `const` are dead (TS narrows; delete them). But the same guards inside handlers/closures declared BEFORE the return are live - the closure's `x` keeps its declared nullable type because the closure is created where `x` was still nullable, and `tsc` fails if you remove them. Check closure creation order, not just runtime reachability, before deleting "redundant" guards.
 
+**A handler that fires through a closure captured earlier - a toast action button above all - re-reads current state at call time from sources that outlive renders: the query cache and `window.location`.** A long-lived toast's action can run minutes later and after the component that raised it unmounted, where hook values and refs are frozen at the raising render: the switch notice's "Switch back" originally compared the remembered workspace against itself and would have silently no-op'd every tap. The `Latest-ref for context callbacks` rule above covers callbacks consumed in EFFECTS of a mounted component; it does not reach a closure that outlives them. Exemplar: `useWorkspaceSwitch` reads `queryClient.getQueryData<Workspace>(['workspace-current'])` and `window.location.pathname + search` inside `switchTo` at call time, never its render-time `workspace` closure value.
+
 ## Contexts
 
 ```typescript

@@ -32,21 +32,26 @@ is `design/patterns.md` §14.
   lights by pathname
   prefix, not per-route matching.
 - **Account menu** (sheet, opened from the page-header profile button on every page; no
-  More tab exists): Search (global page search), Accounts, Planned, Members, Settings,
-  logout, then a bookmarks section (the user's pinned bookmarks, with a
-  Manage link to `/bookmarks` - shown only
-  when they have any), then workspace switching
-  (with role badges), a create-workspace row (closes the sheet and opens the
+  More tab exists): Search (global page search) at the top, then the **Workspace**
+  group: the workspace's own row (its mark and name; opens the workspace
+  settings sheet, which opens with the overview), Members, and - from two
+  workspaces up - a collapsed **Switch workspace** disclosure (one row per
+  workspace with its mark and role badge; rows run through the shared switch
+  handler, so a switch lands the app somewhere that exists and raises a
+  "Switch back" notice), then a create-workspace row (closes the sheet and opens the
   create-workspace modal - a bottom sheet with the ordered currency multi-select - as the
-  only overlay layer), workspace settings, then a user section (labeled with the user's
-  full name or email): reload, dark mode, language (closes the sheet
+  only overlay layer; creating never switches on its own - the created
+  notice offers "Switch to it now"). Then a bookmarks section (the user's pinned
+  bookmarks, with a Manage link to `/bookmarks` - shown only
+  when they have any), then the **You** group: Settings, dark mode, language (closes
+  the sheet
   and opens the language picker - one card per registry language, showing the
   active one's native name on the row; a tap applies the switch immediately),
   disable-zoom toggle (opt-in,
-  per-device: kills double-tap/pinch zoom for a native feel), close. Logout lives mid-sheet
-  (below Settings, away from the thumb). The bottom-most row (logout's old slot, kept as a
-  misclick guard) holds a Close button on its left side only - the rest of the row
-  is deliberately inert so a stray tap there does nothing.
+  per-device: kills double-tap/pinch zoom for a native feel), and Reload only
+  in the installed app (a browser tab has its own refresh). Log out is the
+  sheet's last row, under its own divider - the workspace rows sit together at
+  the top, so reaching for them cannot land on it.
 - **The three activity routes share one scope chrome**: `/transactions`, `/planned` and
   `/transfers` all head the page with the same "Activity" title, a breadcrumb naming the
   current scope (the month label when the URL date range is an exact calendar month, the

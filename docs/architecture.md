@@ -137,8 +137,14 @@ qualified pairs).
   exactly an explicit `currency_codes` list, first = primary), and seeds a
   "Main" account (flagged as the default for its currency) + a "General"
   budget (currency set = the primary). Registration can optionally add
-  sample data.
+  sample data. `switch_to=false` in the payload creates the workspace
+  WITHOUT making it the user's current one (default `true` keeps the
+  historical auto-switch); the app's create form sends `false` and offers
+  the switch from the created notice instead.
 - **Switching**: `POST /api/workspaces/{id}/switch` changes the active workspace.
+- **Overview**: `GET /api/workspaces/current/summary` returns the current
+  workspace's member/account/budget counts for the workspace overview
+  (any member; accounts count non-archived rows, budgets active ones).
 - **Deletion**: `DELETE /api/workspaces/{id}` removes a workspace and all its data
   (owner only), in PROTECT-safe dependency order.
 
@@ -277,7 +283,7 @@ Fernet-encrypted with a dedicated `TWO_FACTOR_ENCRYPTION_KEY` (empty → legacy
 frontend/src/
 ├── api/client.ts           # Axios instance + typed API modules
 ├── components/
-│   ├── layout/             # MainLayout, Sidebar (Home/Activity/Accounts/Budgets + Members/Settings footer), BottomNav + AccountMenuSheet (mobile), UserMenu, LanguageModal
+│   ├── layout/             # MainLayout, Sidebar (Home/Activity/Accounts/Budgets + Workspace/Settings footer), BottomNav + AccountMenuSheet (mobile), UserMenu, LanguageModal
 │   ├── common/             # Modal, Select, ConfirmDialog, formStyles, Pagination…
 │   ├── accounts/           # Account/SetBalance modals
 │   ├── bookmarks/          # bookmarkMeta (bookmark icon + color registry),
