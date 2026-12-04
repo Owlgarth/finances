@@ -22,6 +22,7 @@ interface WorkspaceContextValue {
     icon?: string | null,
     color?: string | null,
     switchTo?: boolean,
+    copyFromWorkspaceId?: number | null,
   ) => Promise<Workspace>;
   deleteWorkspace: (id: number) => Promise<void>;
   updateWorkspace: (data: { name: string; icon?: string | null; color?: string | null }) => Promise<Workspace>;
@@ -125,7 +126,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: { name: string; currency_codes?: string[]; icon?: string | null; color?: string | null; switch_to?: boolean }) =>
+    mutationFn: (data: { name: string; currency_codes?: string[]; icon?: string | null; color?: string | null; switch_to?: boolean; copy_from_workspace_id?: number | null }) =>
       workspacesApi.create(data),
     onSuccess: (_created, variables) => {
       // A create that leaves the user in the current workspace (creating does
@@ -170,8 +171,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // Default true keeps today's behavior for callers that do not care:
     // only the create form sends false (creating must not switch by itself).
     switchTo: boolean = true,
+    copyFromWorkspaceId?: number | null,
   ): Promise<Workspace> => {
-    const ws = await createMutation.mutateAsync({ name, currency_codes: currencyCodes, icon, color, switch_to: switchTo });
+    const ws = await createMutation.mutateAsync({ name, currency_codes: currencyCodes, icon, color, switch_to: switchTo, copy_from_workspace_id: copyFromWorkspaceId });
     return ws;
   };
 

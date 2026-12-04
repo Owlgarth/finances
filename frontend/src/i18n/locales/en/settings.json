@@ -322,11 +322,17 @@
     "whenBudget": "Most people need one. Create another only for money you keep fully apart, such as a business. For a different plan inside the same money, create a budget instead.",
     "nameLabel": "Name",
     "namePlaceholder": "Workspace name",
+    "startingPointLabel": "Starting point",
+    "startEmpty": "Start empty",
+    "startEmptyHint": "A starter account and budget in the currencies you pick below.",
+    "copyCurrent": "Copy \u201c{{name}}\u201d",
+    "copyHint": "Brings this workspace's currencies, its accounts at zero balance and its budgets with categories and planned amounts.",
+    "copyCurrenciesNote": "Currencies come with the copy: {{name}}'s set, in the same order.",
     "cancel": "Cancel",
     "submitting": "Creating...",
     "submit": "Create",
     "createButton": "Create Workspace",
-    "created": "Workspace created",
+    "created": "Created {{name}}",
     "switchNow": "Switch to it now",
     "failed": "Failed to create workspace"
   },
@@ -343,6 +349,9 @@
     "explanation": "A workspace is a separate set of books: its own accounts, budgets, categories, currencies and members. Nothing is shared between workspaces.",
     "nowIn": "Now in {{name}}",
     "switchBack": "Switch back",
+    "switcherTitle": "Switch workspace",
+    "memberCount_one": "{{count}} member",
+    "memberCount_other": "{{count}} members",
     "switchFailed": "Failed to switch workspace"
   },
   "currencies": {

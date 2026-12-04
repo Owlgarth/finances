@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AxiosError } from 'axios'
-import { Plus } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import MainCurrencyField from '../currencies/MainCurrencyField'
@@ -14,6 +14,7 @@ import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useWorkspaceSwitch } from '../../hooks/useWorkspaceSwitch'
 import { getApiErrorMessage } from '../../utils/errors'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import WorkspaceMark from '../workspace/WorkspaceMark'
 
 interface CreateWorkspaceFormProps {
   onClose: () => void
@@ -27,6 +28,14 @@ const CREATED_NOTICE_MS = 6000
  *  notice instead of stacking. */
 const CREATED_NOTICE_TOAST_ID = 'workspace-created'
 
+// Starting-point choice rows (the language-picker row idiom): full-width
+// selectable cards with a title and description line and a fixed-width
+// check slot, press feedback, focus ring.
+const choiceRowClass = (active: boolean) =>
+  `w-full flex items-center gap-3 p-3 rounded-sm text-left transition-colors active:bg-surface-hover ` +
+  `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ` +
+  (active ? 'border border-primary ring-1 ring-primary' : 'border border-border hover:bg-surface-hover')
+
 /**
  * Create-workspace modal. Mount-per-use: the caller renders this component
  * ONLY while the flow is open - that conditional render is the open/close
@@ -37,14 +46,25 @@ const CREATED_NOTICE_TOAST_ID = 'workspace-created'
  * notice carries a "switch to it now" action that moves the user through the
  * shared switch handler, so the switch's landing and switch-back notice
  * apply; until then the app stays exactly where it was.
+ *
+ * The starting point is a choice when the user already has a workspace:
+ * empty books, or a copy of the current one (its currencies, active accounts
+ * at zero balance, budgets with categories and planned amounts - the server
+ * seeds them; the copied workspace's currency set wins over the picker
+ * below, so the picker steps aside while copying). The first workspace keeps
+ * the plain form.
  */
 export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProps) {
   const { t } = useTranslation('settings')
-  const { createWorkspace } = useWorkspace()
+  const { workspace, createWorkspace } = useWorkspace()
   const { switchTo } = useWorkspaceSwitch()
   // No autofocus on touch - don't yank the keyboard up over a fresh sheet.
   const isTouch = useIsTouch()
   const [name, setName] = useState('')
+  // Starting point: empty books or a copy of the workspace the user is in
+  // (the copy row only renders when a current workspace exists, so 'copy'
+  // with workspace == null is unreachable).
+  const [startFrom, setStartFrom] = useState<'empty' | 'copy'>('empty')
   // Workspace appearance keys; a null pair creates the workspace without one
   // (the update path has no clear-to-null either, so the picker never offers
   // an unset choice - picking a key is the only way a value appears).
@@ -82,28 +102,31 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
   const handleCreate = async () => {
     if (!name.trim()) return
     // Mirror of the name guard: Enter fires handleCreate even while the
-    // submit button is disabled (see handleKeyDown). Main is seeded at
-    // mount and every pick replaces it, so this is structural - the payload
-    // below always carries at least one code.
-    if (!currencyChoice.main) return
+    // submit button is disabled (see handleKeyDown). In empty-start mode
+    // main is seeded at mount and every pick replaces it, so the guard is
+    // structural; in copy mode no currency list is sent at all - the copied
+    // workspace's set wins server-side.
+    if (startFrom === 'empty' && !currencyChoice.main) return
     setIsSubmitting(true)
     try {
       // Creating stays in the current workspace; the notice below offers the
       // switch. The response is the workspace just created (id, name) - the
-      // payload the switch action needs.
+      // payload the switch action needs. Copy mode omits the currency list
+      // (undefined, so the key leaves the wire) and names the copy source.
       const created = await createWorkspace(
         name.trim(),
-        [currencyChoice.main, ...currencyChoice.extras],
+        startFrom === 'copy' ? undefined : [currencyChoice.main, ...currencyChoice.extras],
         icon,
         color,
         false,
+        startFrom === 'copy' && workspace ? workspace.id : undefined,
       )
       // The UndoToast idiom: the action button rides inside the message span
       // (the library has no action option), the caller keeps the id and
       // dismisses it when the action runs.
       toast(
         <span className="flex items-center">
-          <span>{t('createWorkspace.created')}</span>
+          <span>{t('createWorkspace.created', { name: created.name })}</span>
           <button
             type="button"
             onClick={() => {
@@ -145,6 +168,50 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
           <p className="text-sm text-text-muted">{t('createWorkspace.explanation')}</p>
           <p className="text-sm text-text-muted">{t('createWorkspace.whenBudget')}</p>
         </div>
+        {workspace != null && (
+          // Starting-point choice: offered whenever a current workspace
+          // exists (the first-workspace form has nothing to copy). The
+          // explanation states what a copy brings, so a near-empty current
+          // workspace is not a trap choice.
+          <div>
+            <span id="create-workspace-start-label" className={labelClass}>
+              {t('createWorkspace.startingPointLabel')}
+            </span>
+            <div role="group" aria-labelledby="create-workspace-start-label" className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setStartFrom('empty')}
+                aria-pressed={startFrom === 'empty'}
+                className={choiceRowClass(startFrom === 'empty')}
+              >
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-medium text-text">{t('createWorkspace.startEmpty')}</span>
+                  <span className="block text-xs text-text-muted">{t('createWorkspace.startEmptyHint')}</span>
+                </span>
+                <span className="w-4 shrink-0 flex items-center justify-center">
+                  {startFrom === 'empty' && <Check size={16} className="text-primary" />}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStartFrom('copy')}
+                aria-pressed={startFrom === 'copy'}
+                className={choiceRowClass(startFrom === 'copy')}
+              >
+                <WorkspaceMark workspace={workspace} />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-medium text-text truncate">
+                    {t('createWorkspace.copyCurrent', { name: workspace.name })}
+                  </span>
+                  <span className="block text-xs text-text-muted">{t('createWorkspace.copyHint')}</span>
+                </span>
+                <span className="w-4 shrink-0 flex items-center justify-center">
+                  {startFrom === 'copy' && <Check size={16} className="text-primary" />}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
         <div>
           <label htmlFor="create-workspace-name" className={labelClass}>{t('createWorkspace.nameLabel')}</label>
           <input
@@ -154,7 +221,11 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
             onChange={(e) => setName(e.target.value)}
             placeholder={t('createWorkspace.namePlaceholder')}
             maxLength={100}
-            className={inputClass}
+            // Sans, not the shared mono register: a workspace name is prose,
+            // not data. Page-local override - every other input keeps the
+            // shared class unchanged (font-sans sorts after font-mono in the
+            // compiled sheet, so the override wins at equal specificity).
+            className={`${inputClass} font-sans`}
             autoFocus={!isTouch}
             onKeyDown={handleKeyDown}
           />
@@ -165,11 +236,19 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
           name={name}
           onChange={(next) => { setIcon(next.icon); setColor(next.color) }}
         />
-        <MainCurrencyField
-          value={currencyChoice}
-          onChange={setCurrencyChoice}
-          currencies={catalog}
-        />
+        {workspace != null && startFrom === 'copy' ? (
+          // The copied workspace's currency set wins, so the picker would
+          // mislead - it says what to enable in an empty workspace.
+          <p className="text-xs text-text-muted">
+            {t('createWorkspace.copyCurrenciesNote', { name: workspace.name })}
+          </p>
+        ) : (
+          <MainCurrencyField
+            value={currencyChoice}
+            onChange={setCurrencyChoice}
+            currencies={catalog}
+          />
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
@@ -181,7 +260,7 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
           </button>
           <button
             onClick={handleCreate}
-            disabled={isSubmitting || !name.trim() || !currencyChoice.main}
+            disabled={isSubmitting || !name.trim() || (startFrom === 'empty' && !currencyChoice.main)}
             className={primaryButtonClass}
           >
             {isSubmitting ? t('createWorkspace.submitting') : t('createWorkspace.submit')}

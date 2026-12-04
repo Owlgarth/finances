@@ -18,8 +18,9 @@ const SWITCH_NOTICE_MS = 6000
 const SWITCH_NOTICE_TOAST_ID = 'workspace-switched'
 
 /**
- * Shared workspace-switch handler for the two switcher surfaces (sidebar
- * WorkspaceSelector dropdown + mobile AccountMenuSheet workspace rows).
+ * Shared workspace-switch handler for the switcher surfaces (sidebar
+ * WorkspaceSelector dropdown, mobile AccountMenuSheet workspace rows, phone
+ * header's WorkspaceSwitcherSheet).
  * `switchTo` runs `onDone` (close the host surface) on a same-workspace tap
  * and on success; on failure the surface stays open and a single unified
  * toast reports the error - no console.error, the toast is the signal.
