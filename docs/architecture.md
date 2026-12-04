@@ -45,7 +45,9 @@ Workspace (top-level container)
 │
 ├── WorkspaceMember          (user access + role)
 ├── WorkspaceCurrency        (which catalog currencies are enabled here; stored
-│                             position orders them - first = workspace primary)
+│                             position orders them - first = workspace primary;
+│                             an is_hidden row stays out of new-record pickers,
+│                             never on the primary)
 ├── Bookmark                 (personal quick links - one user's saved views: a
 │                             budget + currency, or a transactions/planned
 │                             filter set)
@@ -98,7 +100,7 @@ Workspace (top-level container)
 | Concept | Rule |
 |---------|------|
 | **Account balance** | Computed: `opening_balance + Σ(transactions) ± Σ(transfers)`. Never stored. |
-| **Currency** | A global ISO 4217 catalog; each workspace enables a subset, ordered by a user-reorderable position (first = primary). A transaction stores its own currency - it equals the account's currency whenever an account is set, and account-less rows carry their own (cash exchanged while traveling; a closed account's history). A budget picks an ordered currency set from the enabled subset (`BudgetCurrency`, first = default view). |
+| **Currency** | A global ISO 4217 catalog; each workspace enables a subset, ordered by a user-reorderable position (first = primary). A transaction stores its own currency - it equals the account's currency whenever an account is set, and account-less rows carry their own (cash exchanged while traveling; a closed account's history). A budget picks an ordered currency set from the enabled subset (`BudgetCurrency`, first = default view) that is never empty: create resolves an omitted/empty payload to the main currency, update rejects an empty list, and a disable that removes a set's last member refills it. Enabled rows carry an `is_hidden` flag - hidden currencies stay out of the pickers that offer currencies for new records while existing records keep using them; the primary row can never be hidden, and promoting a hidden row to primary clears the flag. |
 | **Default account** | An account may be flagged the default for its currency - at most one per `(workspace, currency)`, enforced by a partial-unique constraint (`one_default_account_per_currency`). It drives the account a ready receipt suggests for its parsed currency: the flagged active account, else the workspace's only active one; with several accounts and no flag, no suggestion (`ReceiptService._suggest_account`). |
 | **Periods** | Derived from a budget's cadence (monthly / every-N-weeks) and materialized on demand - not a table of pre-created rows. Monthly windows run from the budget's month start day (1-28, default 1; weeks/custom budgets ignore the field). Custom-cadence budgets skip derivation: their periods are explicit, non-overlapping, user-defined ranges (admin-managed). |
 | **Transfers** | Replace the old currency-exchange records. Cross-currency transfers carry both amounts + an implied rate. |
@@ -276,7 +278,8 @@ frontend/src/
 │   ├── common/             # Modal, Select, ConfirmDialog, formStyles, Pagination…
 │   ├── accounts/           # Account/SetBalance modals
 │   ├── bookmarks/          # bookmarkMeta (bookmark icon + color registry)
-│   ├── currencies/         # CurrencySetField (ordered set picker), CurrenciesSettingsSection
+│   ├── currencies/         # CurrencyPicker (local-name currency listbox), CurrencySetField
+│   │                       #   (pre-auth ordered set picker), CurrenciesSettingsSection
 │   ├── budgets/            # PeriodPicker (period listbox), PeriodCard (periods page),
 │   │                       #   BudgetCard (list-page card) + BudgetOutsideLines (the
 │   │                       #   under-ledger uncategorized/income lines),

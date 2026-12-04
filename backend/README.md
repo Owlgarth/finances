@@ -252,10 +252,12 @@ Both endpoints live in the `core` app (`core/legal_api.py`); the database is the
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/currencies` | List the global ISO 4217 catalog |
-| GET | `/api/workspaces/enabled-currencies` | List currencies enabled in the current workspace (stored position order - the primary first) |
+| GET | `/api/workspaces/enabled-currencies` | List currencies enabled in the current workspace (stored position order - the primary first), each row carrying its usage summary (six reference counts plus the budgets whose currency set holds the code) and its hidden flag |
+| GET | `/api/workspaces/enabled-currencies/{code}/usage` | What references one enabled currency (the six counts plus the budgets holding it, with id and name) - any member |
 | POST | `/api/workspaces/enabled-currencies` | Enable a catalog currency, or create a custom one (`custom: true`; custom currencies are always 2-decimal - no `decimals` param) (admin+) |
-| PUT | `/api/workspaces/enabled-currencies` | Reorder the enabled set (`currency_codes` = the full enabled set in its new order, any permutation; 400 `currency_order_mismatch` otherwise; first = primary) (admin+) |
-| DELETE | `/api/workspaces/enabled-currencies/{code}` | Disable a currency (admin+; blocked while referenced by accounts, planned amounts, budget currency sets, planned transactions, transactions storing it as their own currency, or recurring rules - the error enumerates the counts; the transaction original-amount facet never blocks) |
+| PUT | `/api/workspaces/enabled-currencies` | Reorder the enabled set (`currency_codes` = the full enabled set in its new order, any permutation; 400 `currency_order_mismatch` otherwise; first = primary; making a hidden currency primary clears its hidden flag) (admin+) |
+| PATCH | `/api/workspaces/enabled-currencies/{code}` | Hide or un-hide an enabled currency (`is_hidden`; hidden rows stay out of the pickers for new records while existing records keep using it; 400 `main_currency_hidden` on the first row) (admin+) |
+| DELETE | `/api/workspaces/enabled-currencies/{code}` | Disable a currency (admin+; blocked while referenced by accounts, planned amounts, planned transactions, transactions storing it as their own currency, or recurring rules - the error names the counts; with `remove_from_budgets=true` the budget currency-set rows holding it are deleted in the same transaction and budgets the delete empties are refilled with the post-removal main currency, while every other reference still blocks; the transaction original-amount facet never blocks) |
 
 ### Workspace Members
 
@@ -289,8 +291,8 @@ Budget + period CRUD is admin+; categories and category-budget amounts are write
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET/POST | `/api/budgets` | List (`include_inactive`) / create budget (payload carries an ordered `currency_codes` set, max 10, first = default view) |
-| GET/PUT/DELETE | `/api/budgets/{id}` | Get / update (incl. `currency_codes`) / delete budget |
+| GET/POST | `/api/budgets` | List (`include_inactive`) / create budget (payload carries an ordered `currency_codes` set, max 10, first = default view; an omitted or empty list resolves to the workspace's main currency) |
+| GET/PUT/DELETE | `/api/budgets/{id}` | Get / update (incl. `currency_codes` - an explicitly empty list is rejected with 422: a budget always plans in at least one currency) / delete budget |
 | PATCH | `/api/budgets/{id}/archive` | Activate / deactivate budget |
 | GET/POST | `/api/budgets/{id}/periods` | List / create period |
 | GET | `/api/budgets/{id}/periods/current` | Current period (`date`) - materialized on demand |

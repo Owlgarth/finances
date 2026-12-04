@@ -53,9 +53,10 @@ Two role groups drive enforcement:
 
 | Action | Owner | Admin | Member | Viewer |
 |--------|:-----:|:-----:|:------:|:------:|
-| View catalog + enabled currencies | ✓ | ✓ | ✓ | ✓ |
+| View catalog + enabled currencies (usage included) | ✓ | ✓ | ✓ | ✓ |
 | Enable / disable / create custom currency | ✓ | ✓ | ✗ | ✗ |
 | Reorder enabled currencies (first = primary) | ✓ | ✓ | ✗ | ✗ |
+| Hide / un-hide an enabled currency (new-record pickers) | ✓ | ✓ | ✗ | ✗ |
 
 ### Budget & Period Management (`ADMIN_ROLES`)
 

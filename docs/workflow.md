@@ -282,19 +282,37 @@ row as the rule's first occurrence instead of duplicating it.
   workspace's stored order (`WorkspaceCurrency.position`, the primary first);
   new enablements append at the end, and account grids and other totals
   surfaces order by it.
-- **Management** (admin+, Workspace Settings → Currencies): enable catalog
-  currencies, create custom ones (always 2 decimals - storage and display are
-  2dp everywhere), reorder the enabled set (per-row arrows; position 0 becomes
-  the primary that leads every currency dropdown), and disable. A currency in
-  use cannot be disabled: the guard counts per-type references (accounts,
-  planned amounts, budget currency sets, planned transactions, transactions
-  storing it as their own currency, recurring rules) and the error names them; the
-  original-amount facet never blocks (a custom row it references stays in the
-  catalog, re-enablable). The budget modal and the account form link here
-  through "Manage currencies..." bridges.
+- **Management** (admin+, Workspace Settings → Currencies): one row per enabled
+  currency - code, local name, symbol, state chips (Main / Hidden / Custom) and a
+  usage line - with one menu per row: make main, move up/down, hide or show, and
+  remove. The add-currencies sheet (over the catalog rows not enabled yet, with a
+  custom-currency form link at the bottom - custom ones are always 2 decimals,
+  storage and display are 2dp everywhere) accumulates a multi pick behind a
+  confirm button. Hide/show only changes what the pickers offer for NEW records:
+  existing records keep using the currency, the main currency cannot be hidden
+  (400 `main_currency_hidden`), and making a hidden currency main clears the flag.
+  Remove routes on the usage summary fetched on open: a record-free currency
+  removes with an Undo notice (re-enable + restore the position); one referenced
+  only by budget currency sets removes and clears those sets, naming the budgets
+  first (each emptied set refills with the post-removal main currency; no Undo);
+  one referenced by records offers Hide from new entries instead of Remove. A
+  disable that still hits a guarded reference fails with "Currency X is used by
+  ..." naming the counts; the original-amount facet never blocks (a custom row it
+  references stays in the catalog, re-enablable). The transaction, account and
+  budget forms embed the currency picker with an add-in-place action (admins):
+  a pick enables the currency and the form selects it.
 - **Budget currency sets**: budgets carry an ordered set (max 10) from the
-  enabled subset; the first entry is the default view in the budget table and
-  the periods page's history charts, which share one derivation.
+  enabled subset, and the set is never empty: create resolves an omitted or
+  empty payload to the workspace's main currency, update rejects an explicitly
+  empty list (422), and a remove that empties a set refills it with the main
+  currency. The first entry is the default view in the budget table and the
+  periods page's history charts, which share one derivation. Create and budget
+  settings edit the set through a checklist of the workspace's currencies:
+  checked rows lead in stored order (the checklist order is the budget page's
+  currency order), every other checked row offers "Make first", unchecking the
+  last remaining checkbox is refused, and a currency the budget already plans
+  in stays listed even after it is hidden; admins get an add-currencies
+  affordance under the list.
 
 ## Workspaces & Members
 
