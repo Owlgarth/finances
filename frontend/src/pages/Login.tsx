@@ -39,6 +39,14 @@ function passwordChangedFromState(state: unknown): boolean {
   return (state as { passwordChanged?: unknown }).passwordChanged === true;
 }
 
+/** The account-created notice carried in router state by the invitation
+ *  accept page's sign-in link. Router state is untyped - accept only the
+ *  exact flag this app writes. */
+function invitationAcceptedFromState(state: unknown): boolean {
+  if (typeof state !== 'object' || state === null) return false;
+  return (state as { invitationAccepted?: unknown }).invitationAccepted === true;
+}
+
 /** The inline sign-in error plus its recovery affordance: the rate-limit
  *  copy stands alone, every other failure is most likely a wrong password
  *  and carries the password-reset entry. */
@@ -66,6 +74,7 @@ export default function Login() {
   // state, not navigation, so the value survives it.
   const from = returnToFromState(location.state);
   const passwordChanged = passwordChangedFromState(location.state);
+  const invitationAccepted = invitationAcceptedFromState(location.state);
 
   if (!isLoading && isAuthenticated) {
     return <Navigate to={from ?? '/'} replace />;
@@ -146,6 +155,15 @@ export default function Login() {
           className="mb-6 rounded-sm border border-positive/30 bg-positive-bg px-3 py-2 text-sm text-positive-text"
         >
           {t('loginForm.passwordChangedNotice')}
+        </div>
+      )}
+
+      {invitationAccepted && (
+        <div
+          role="status"
+          className="mb-6 rounded-sm border border-positive/30 bg-positive-bg px-3 py-2 text-sm text-positive-text"
+        >
+          {t('loginForm.invitationAcceptedNotice')}
         </div>
       )}
 

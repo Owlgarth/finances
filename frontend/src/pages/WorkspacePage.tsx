@@ -9,6 +9,7 @@ import WorkspaceOverview from '../components/workspace/WorkspaceOverview'
 import WorkspaceGeneralSection from '../components/workspace/WorkspaceGeneralSection'
 import WorkspaceMembersSection from '../components/workspace/WorkspaceMembersSection'
 import WorkspaceDangerSection from '../components/workspace/WorkspaceDangerSection'
+import PendingInvitations from '../components/workspace/PendingInvitations'
 import CurrenciesSettingsSection from '../components/currencies/CurrenciesSettingsSection'
 import {
   WORKSPACE_SECTIONS,
@@ -26,7 +27,7 @@ import {
 export default function WorkspacePage() {
   const { t } = useTranslation('settings')
   const { workspace } = useWorkspace()
-  const { canManageCurrencies } = usePermissions()
+  const { canManageCurrencies, canManageMembers } = usePermissions()
   const { isMobile } = useBreakpoint()
   const [searchParams] = useSearchParams()
 
@@ -34,7 +35,8 @@ export default function WorkspacePage() {
   // effect. An unknown (or unpermitted) key resolves per tier - the section
   // list on phones, the overview on wide screens.
   const sectionParam = searchParams.get('section')
-  const permitted = (key: WorkspaceSectionKey) => key !== 'currencies' || canManageCurrencies
+  const permitted = (key: WorkspaceSectionKey) =>
+    (key !== 'currencies' || canManageCurrencies) && (key !== 'invitations' || canManageMembers)
   const activeKey = isWorkspaceSectionKey(sectionParam) && permitted(sectionParam) ? sectionParam : null
   const shownKey: WorkspaceSectionKey | null = activeKey
 
@@ -111,6 +113,8 @@ export default function WorkspacePage() {
           {shownKey === 'currencies' && <CurrenciesSettingsSection />}
 
           {shownKey === 'members' && <WorkspaceMembersSection />}
+
+          {shownKey === 'invitations' && <PendingInvitations />}
 
           {shownKey === 'danger' && <WorkspaceDangerSection />}
         </div>

@@ -32,6 +32,7 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
+import AcceptInvitationPage from './pages/AcceptInvitationPage'
 import WorkspacePage from './pages/WorkspacePage'
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
 import TermsPage from './pages/TermsPage'
@@ -164,6 +165,10 @@ function App() {
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            {/* The invitation email links here (?token=...); public so an
+                anonymous invitee can create their account through it, and a
+                signed-in invitee can join with one tap. */}
+            <Route path="/invite" element={<AcceptInvitationPage />} />
             {/* Requires auth: email change token is validated against the logged-in user's ID.
                 Users opening the link in a new session must log in first, then re-click the link. */}
             <Route path="/confirm-email-change" element={<ProtectedRoute><ConfirmEmailChangePage /></ProtectedRoute>} />

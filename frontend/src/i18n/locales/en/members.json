@@ -43,6 +43,8 @@
     "twoFactorReset": "Two-factor authentication disabled",
     "twoFactorResetFailed": "Failed to disable 2FA",
     "invitationSent": "Invitation sent",
+    "resendFailed": "Failed to resend invitation",
+    "revokeFailed": "Failed to revoke invitation",
     "passwordResetLinkSent": "Password reset link sent to {{email}}"
   },
   "removeConfirm": {
@@ -81,5 +83,18 @@
     "title": "Send password reset link",
     "message": "Send a password reset link to {{name}}? They will set a new password through the emailed link.",
     "confirm": "Send link"
+  },
+  "invitations": {
+    "loadError": "Failed to load invitations",
+    "empty": "No pending invitations.",
+    "sentAt": "Sent {{date}}",
+    "expiresAt": "Expires {{date}}",
+    "resend": "Resend",
+    "revoke": "Revoke"
+  },
+  "revokeConfirm": {
+    "title": "Revoke invitation",
+    "message": "Revoke the invitation for {{email}}? The emailed link will stop working.",
+    "confirm": "Revoke"
   }
 }

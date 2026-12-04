@@ -774,6 +774,28 @@ export interface AddMemberResponse {
   message: string;
 }
 
+/** A pending email invitation (unknown address, not yet accepted). The
+ *  list endpoint serves pending rows only: unaccepted, unrevoked, unexpired. */
+export interface WorkspaceInvitation {
+  id: number;
+  workspace_id: number;
+  email: string;
+  role: Role;
+  invited_by_id: number | null;
+  created_at: string;
+  expires_at: string;
+}
+
+/** Public accept payload. password + full_name ride only on the anonymous
+ *  acceptance of an address that has no account yet (the invitee's OWN
+ *  password); a signed-in caller sends the token alone and the backend
+ *  attaches the signed-in account when the email matches. */
+export interface AcceptInvitationInput {
+  token: string;
+  password?: string;
+  full_name?: string;
+}
+
 // ============= Workspace Member Settings Types =============
 // Per-user, per-workspace page defaults (the member-settings blob). Every
 // facet is nullable: null = unset, and the page resolves it to its built-in

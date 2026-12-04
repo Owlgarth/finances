@@ -69,8 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // login, verify2FA and register reject with the raw API error: the page
   // owns the error display (an inline alert block above the submit button),
-  // so none of the auth flows toast here. Landing on Home after registering
-  // is the success confirmation - no success toast either.
+  // so none of the auth flows toast here. Registration lands wherever the
+  // Register page's return state points - no success toast either.
   const login = useCallback(async (credentials: LoginRequest) => {
     const response = await authApi.login(credentials);
 
@@ -114,10 +114,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const currentUser = await authApi.getCurrentUser();
     setUser(currentUser);
 
-    // Registration keeps its own navigation: landing on Home is the
-    // confirmation. (Sign-in's return navigation stays page-owned.)
-    navigate('/');
-  }, [navigate, t]);
+    // No navigation here: post-registration navigation is owned by the
+    // Register page (its already-authenticated guard returns the user to
+    // an invitation continuation when one is pending, Home otherwise).
+    // Two owners of one navigation double-fire with conflicting orderings.
+  }, [t]);
 
   const verify2FA = useCallback(async (tempToken: string, code: string) => {
     const response = await authApi.verify2FA(tempToken, code);

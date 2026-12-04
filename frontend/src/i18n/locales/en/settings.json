@@ -305,12 +305,14 @@
       "general": "General",
       "currencies": "Currencies",
       "members": "Members",
+      "invitations": "Invitations",
       "danger": "Danger zone"
     },
     "summaries": {
       "general": "Name, icon and color",
       "currencies": "The currencies this workspace uses",
       "members": "People with access and their roles",
+      "invitations": "Pending email invitations",
       "danger": "Transfer ownership, leave or delete"
     }
   },

@@ -325,12 +325,14 @@
       "general": "Ogólne",
       "currencies": "Waluty",
       "members": "Członkowie",
+      "invitations": "Zaproszenia",
       "danger": "Strefa zagrożenia"
     },
     "summaries": {
       "general": "Nazwa, ikona i kolor",
       "currencies": "Waluty tego obszaru roboczego",
       "members": "Osoby z dostępem i ich role",
+      "invitations": "Oczekujące zaproszenia e-mail",
       "danger": "Przekazanie własności, opuszczenie lub usunięcie"
     }
   },

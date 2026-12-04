@@ -43,6 +43,8 @@
     "twoFactorReset": "Wyłączono uwierzytelnianie dwuskładnikowe",
     "twoFactorResetFailed": "Nie udało się wyłączyć 2FA",
     "invitationSent": "Wysłano zaproszenie",
+    "resendFailed": "Nie udało się ponownie wysłać zaproszenia",
+    "revokeFailed": "Nie udało się odwołać zaproszenia",
     "passwordResetLinkSent": "Link do resetowania hasła został wysłany do {{email}}"
   },
   "removeConfirm": {
@@ -81,5 +83,18 @@
     "title": "Wyślij link do resetowania hasła",
     "message": "Wysłać {{name}} link do resetowania hasła? Ta osoba ustawi nowe hasło przez link z wiadomości e-mail.",
     "confirm": "Wyślij link"
+  },
+  "invitations": {
+    "loadError": "Nie udało się załadować zaproszeń",
+    "empty": "Brak oczekujących zaproszeń.",
+    "sentAt": "Wysłano {{date}}",
+    "expiresAt": "Wygasa {{date}}",
+    "resend": "Wyślij ponownie",
+    "revoke": "Odwołaj"
+  },
+  "revokeConfirm": {
+    "title": "Odwołać zaproszenie",
+    "message": "Odwołać zaproszenie dla {{email}}? Link z wiadomości e-mail przestanie działać.",
+    "confirm": "Odwołaj"
   }
 }

@@ -3,7 +3,7 @@ import type { AxiosError } from 'axios';
 import { getRuntimeApiUrl } from '../runtimeConfig';
 import type {
   User, Token, LoginRequest, RegisterRequest, Workspace, WorkspaceSummary, WorkspaceMember, AddMemberRequest,
-  AddMemberResponse, UserPreferences, UserWorkspaceSettings, PlannedPageSettings, TransactionsPageSettings,
+  AddMemberResponse, WorkspaceInvitation, AcceptInvitationInput, UserPreferences, UserWorkspaceSettings, PlannedPageSettings, TransactionsPageSettings,
   TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
@@ -848,6 +848,13 @@ export const authApi = {
 
   resetPassword: (data: { uidb64: string; token: string; new_password: string }) =>
     api.post('/auth/reset-password', data),
+
+  /** Public invitation accept (no auth class): anonymous callers carry the
+   *  new account's password in the payload, signed-in callers send nothing
+   *  extra - the default bearer header lets the backend attach this
+   *  account, so the header must NOT be stripped here. */
+  acceptInvitation: (data: AcceptInvitationInput): Promise<{ message: string }> =>
+    api.post('/workspaces/invitations/accept', data).then(res => res.data),
 };
 
 // ============= Workspaces API =============
@@ -907,6 +914,22 @@ export const workspaceMembersApi = {
 
   reset2FA: (workspaceId: number, userId: number): Promise<{ message: string }> =>
     api.post(`/workspaces/${workspaceId}/members/${userId}/reset-2fa`).then(res => res.data),
+};
+
+// ============= Workspace Invitations API =============
+export const workspaceInvitationsApi = {
+  /** Pending = unaccepted, unrevoked and unexpired, newest first (owner/admin only). */
+  list: (workspaceId: number): Promise<WorkspaceInvitation[]> =>
+    api.get<WorkspaceInvitation[]>(`/workspaces/${workspaceId}/invitations`).then(res => res.data),
+
+  /** Re-send a pending invitation: rotates the token (the previous link
+   *  stops working) and restarts the expiry. */
+  resend: (workspaceId: number, invitationId: number): Promise<{ message: string }> =>
+    api.post(`/workspaces/${workspaceId}/invitations/${invitationId}/resend`).then(res => res.data),
+
+  /** Revoke a pending invitation; the emailed link stops working at once. */
+  revoke: (workspaceId: number, invitationId: number): Promise<void> =>
+    api.delete(`/workspaces/${workspaceId}/invitations/${invitationId}`).then(() => undefined),
 };
 
 // ============= Workspace Member Settings API =============

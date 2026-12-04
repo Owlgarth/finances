@@ -24,10 +24,11 @@ import ActionSheet from '../common/ActionSheet'
 import ConfirmDialog from '../common/ConfirmDialog'
 import Modal from '../common/Modal'
 import Select from '../common/Select'
-import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import { labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 import { getApiErrorMessage } from '../../utils/errors'
 import { tappableProps } from '../../utils/tappable'
-import type { WorkspaceMember, AddMemberRequest } from '../../types'
+import InviteForm from './InviteForm'
+import type { WorkspaceMember } from '../../types'
 
 /** The workspace page's Members section: the member list with its actions
  *  (change role, send a password reset link, disable 2FA, remove) plus the
@@ -65,18 +66,6 @@ export default function WorkspaceMembersSection() {
   // with no 2FA-enabled flag, so "member has 2FA enabled" cannot gate the
   // action client-side; the backend enforces it.
   const canReset2FAFor = canResetPasswordFor
-
-  const addMutation = useMutation({
-    mutationFn: (data: AddMemberRequest) => workspaceMembersApi.add(workspaceId!, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
-      // The address may belong to an existing account or a brand-new one,
-      // and the backend answers the same either way - the invite is out.
-      toast.success(t('toasts.invitationSent'))
-      setIsAddModalOpen(false)
-    },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('toasts.addFailed'))),
-  })
 
   const updateRoleMutation = useMutation({
     mutationFn: ({ userId, role }: { userId: number; role: string }) =>
@@ -233,13 +222,9 @@ export default function WorkspaceMembersSection() {
         }
       />
 
-      {/* AddMemberModal */}
-      {isAddModalOpen && (
-        <AddMemberModal
-          onClose={() => setIsAddModalOpen(false)}
-          onSubmit={(data) => addMutation.mutate(data)}
-          isSubmitting={addMutation.isPending}
-        />
+      {/* Invite form (mount = open); the modal lives in InviteForm.tsx */}
+      {isAddModalOpen && workspaceId != null && (
+        <InviteForm workspaceId={workspaceId} onClose={() => setIsAddModalOpen(false)} />
       )}
 
       {/* EditRoleModal */}
@@ -516,84 +501,6 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
         </td>
       )}
     </tr>
-  )
-}
-
-interface AddMemberModalProps {
-  onClose: () => void
-  onSubmit: (data: AddMemberRequest) => void
-  isSubmitting: boolean
-}
-
-/** Email + role only: the invitation email carries the link through which
- *  the person sets their own password (and name), so there is nothing here
- *  to type for them. */
-function AddMemberModal({ onClose, onSubmit, isSubmitting }: AddMemberModalProps) {
-  const { t } = useTranslation('members')
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<'admin' | 'member' | 'viewer'>('member')
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    onSubmit({ email, role })
-  }
-
-  return (
-    <Modal open={true} onClose={onClose} size="md" className="p-6" title={t('addModal.title')}>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className={labelClass}>
-              {t('addModal.emailLabel')}
-            </label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={inputClass}
-              placeholder={t('addModal.emailPlaceholder')}
-            />
-            <p className="text-xs text-text-muted mt-1">
-              {t('addModal.inviteHelper')}
-            </p>
-          </div>
-
-          <div>
-            <label className={labelClass}>
-              {t('addModal.roleLabel')}
-            </label>
-            <Select
-              value={role}
-              onChange={(v) => setRole(v)}
-              options={[
-                { value: 'viewer', label: t('addModal.roleViewer') },
-                { value: 'member', label: t('addModal.roleMember') },
-                { value: 'admin', label: t('addModal.roleAdmin') },
-              ]}
-              aria-label={t('addModal.roleAria')}
-              className="w-full"
-            />
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className={`flex-1 ${secondaryButtonClass}`}
-              disabled={isSubmitting}
-            >
-              {t('addModal.cancel')}
-            </button>
-            <button
-              type="submit"
-              className={`flex-1 ${primaryButtonClass}`}
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? t('addModal.submitting') : t('addModal.submit')}
-            </button>
-          </div>
-        </form>
-    </Modal>
   )
 }
 
