@@ -20,6 +20,14 @@ function returnToFromState(state: unknown): Partial<Path> | null {
   return from as Partial<Path>;
 }
 
+/** The post-reset notice carried in router state by the reset-password
+ *  page's success navigation. Router state is untyped - accept only the
+ *  exact flag this app writes. */
+function passwordChangedFromState(state: unknown): boolean {
+  if (typeof state !== 'object' || state === null) return false;
+  return (state as { passwordChanged?: unknown }).passwordChanged === true;
+}
+
 export default function Login() {
   const { t } = useTranslation('auth');
   const { login, verify2FA, isAuthenticated, isLoading } = useAuth();
@@ -36,6 +44,7 @@ export default function Login() {
   // for direct visits. Recomputed per render; the 2FA step is component
   // state, not navigation, so the value survives it.
   const from = returnToFromState(location.state);
+  const passwordChanged = passwordChangedFromState(location.state);
 
   if (!isLoading && isAuthenticated) {
     return <Navigate to={from ?? '/'} replace />;
@@ -102,6 +111,15 @@ export default function Login() {
           )}
         </div>
 
+        {passwordChanged && (
+          <div
+            role="status"
+            className="mb-6 rounded-sm border border-positive/30 bg-positive-bg px-3 py-2 text-sm text-positive-text"
+          >
+            {t('loginForm.passwordChangedNotice')}
+          </div>
+        )}
+
         {!requires2FA ? (
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
@@ -136,6 +154,15 @@ export default function Login() {
                 className={authInputClass}
                 placeholder={t('loginForm.passwordPlaceholder')}
               />
+            </div>
+
+            <div className="text-right">
+              <Link
+                to="/forgot-password"
+                className="text-xs font-medium text-primary hover:text-primary-hover"
+              >
+                {t('loginForm.forgotPasswordLink')}
+              </Link>
             </div>
 
             <div>
