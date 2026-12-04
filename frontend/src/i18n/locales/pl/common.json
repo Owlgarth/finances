@@ -65,6 +65,7 @@
   },
   "currencyPicker": {
     "defaultSheetLabel": "Wybierz walutę",
+    "addAction": "Dodaj inną walutę...",
     "suggested": "Sugerowane"
   },
   "palette": {

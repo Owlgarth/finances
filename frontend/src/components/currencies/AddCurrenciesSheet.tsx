@@ -11,24 +11,36 @@ import Modal from '../common/Modal'
 import { primaryButtonClass } from '../common/formStyles'
 
 interface AddCurrenciesSheetProps {
+  /** 'multi' (default): the settings section's flow - pick several,
+   *  confirm adds them all. 'single': the in-form add flow - a pick
+   *  enables it, closes the sheet and hands the code to `onPicked`. */
+  mode?: 'multi' | 'single'
+  /** Single mode: called with the enabled code after a successful pick,
+   *  right before the sheet closes - the enable has already run, so the
+   *  opener only selects the currency. */
+  onPicked?: (code: string) => void
   onClose: () => void
 }
 
 /**
- * The add-currencies sheet: the currency picker in multi mode over the
- * catalog rows that are not enabled yet, a confirm button whose label
- * counts the selection, and the custom-currency form's link at the bottom.
- * Mount-per-use modal shape: the caller's conditional render IS the
- * open/close mechanism, so the selection seeds empty on every open.
+ * The add-currencies sheet: the currency picker over the catalog rows that
+ * are not enabled yet, and the custom-currency form's link at the bottom.
+ * In the default multi mode the picker accumulates a selection behind a
+ * confirm button whose label counts it. In single mode every pick is an
+ * immediate action (the form add flow has nothing to confirm): the enable
+ * runs, both cache keys invalidate, the code returns through `onPicked`
+ * and the sheet closes. Mount-per-use modal shape: the caller's
+ * conditional render IS the open/close mechanism, so the selection seeds
+ * empty on every open.
  *
- * The enables run as a client-side sequence over the existing enable
- * endpoint (no batch endpoint): saved codes leave the selection, failed
- * codes stay selected for a retry with their server message toasted, and
- * the enabled-catalog invalidation runs once after the loop - a parallel
- * Promise.all batch could not express partial failure. The sheet closes
- * only when every pick succeeded.
+ * The multi-mode enables run as a client-side sequence over the existing
+ * enable endpoint (no batch endpoint): saved codes leave the selection,
+ * failed codes stay selected for a retry with their server message
+ * toasted, and the enabled-catalog invalidation runs once after the loop
+ * - a parallel Promise.all batch could not express partial failure. The
+ * sheet closes only when every pick succeeded.
  */
-export default function AddCurrenciesSheet({ onClose }: AddCurrenciesSheetProps) {
+export default function AddCurrenciesSheet({ mode = 'multi', onPicked, onClose }: AddCurrenciesSheetProps) {
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const { data: enabled = [] } = useEnabledCurrencies()
@@ -41,6 +53,7 @@ export default function AddCurrenciesSheet({ onClose }: AddCurrenciesSheetProps)
 
   const [values, setValues] = useState<string[]>([])
   const [customOpen, setCustomOpen] = useState(false)
+  const single = mode === 'single'
 
   const enabledCodes = new Set(enabled.map((c) => c.code))
   // The sheet lists the catalog rows that are not enabled yet; the picker
@@ -81,36 +94,80 @@ export default function AddCurrenciesSheet({ onClose }: AddCurrenciesSheetProps)
     },
   })
 
+  // Single mode's immediate action: enable the picked code, refresh both
+  // keys, hand the code back and close. A failure toasts and keeps the
+  // sheet open for a retry - the opener's currency field stays untouched.
+  // No success toast: the opener selecting the returned code IS the
+  // feedback, and the sheet's close confirms it.
+  const pickMutation = useMutation({
+    mutationFn: (code: string) => currenciesApi.enable(code),
+    onSuccess: (_data, code) => {
+      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+      queryClient.invalidateQueries({ queryKey: ['currency-catalog'] })
+      onPicked?.(code)
+      onClose()
+    },
+    onError: (error) => toast.error(getApiErrorMessage(error, t('currencies.enableFailed'))),
+  })
+
+  // A custom currency is enabled the moment it is created, so in single
+  // mode a finished create IS a pick: the new code returns to the opener
+  // like one (the create's own toast already fired).
+  const handleSingleCreated = (code: string) => {
+    onPicked?.(code)
+    onClose()
+  }
+
   return (
     <>
       <Modal open onClose={onClose} title={t('currencies.addCurrencies')} size="md" className="p-6">
         <div className="space-y-4">
-          {/* Immediate-action list, multi flavor: picks accumulate in the
-              selection until Add fires; the refetch after the batch removes
-              the enabled rows from the derived option list. No visible
-              label - the sheet title names the surface, and the picker's
-              aria-label carries the accessible name. */}
-          <CurrencyPicker
-            mode="multi"
-            values={values}
-            onChange={setValues}
-            currencies={addableCurrencies}
-            primaryCode={enabled[0]?.code}
-            placeholder={t('currencies.selectPlaceholder')}
-            aria-label={t('currencies.addPickerAria')}
-            disabled={addMutation.isPending}
-            className="w-full"
-          />
-          <button
-            type="button"
-            onClick={() => addMutation.mutate(values)}
-            disabled={values.length === 0 || addMutation.isPending}
-            className={`${primaryButtonClass} w-full`}
-          >
-            {addMutation.isPending
-              ? t('currencies.adding')
-              : t('currencies.addSheetConfirm', { count: values.length })}
-          </button>
+          {/* Single mode: the immediate-action picker idiom - value pinned
+              to null, no selection state, every pick fires its action
+              (the refetch after the enable would shrink the derived list,
+              but the sheet closes first anyway). No visible label - the
+              sheet title names the surface, and the picker's aria-label
+              carries the accessible name. */}
+          {single ? (
+            <CurrencyPicker
+              mode="single"
+              value={null}
+              onChange={(code) => pickMutation.mutate(code)}
+              currencies={addableCurrencies}
+              primaryCode={enabled[0]?.code}
+              placeholder={t('currencies.selectPlaceholder')}
+              aria-label={t('currencies.addPickerAria')}
+              disabled={pickMutation.isPending}
+              className="w-full"
+            />
+          ) : (
+            <>
+              {/* Immediate-action list, multi flavor: picks accumulate in the
+                  selection until Add fires; the refetch after the batch removes
+                  the enabled rows from the derived option list. */}
+              <CurrencyPicker
+                mode="multi"
+                values={values}
+                onChange={setValues}
+                currencies={addableCurrencies}
+                primaryCode={enabled[0]?.code}
+                placeholder={t('currencies.selectPlaceholder')}
+                aria-label={t('currencies.addPickerAria')}
+                disabled={addMutation.isPending}
+                className="w-full"
+              />
+              <button
+                type="button"
+                onClick={() => addMutation.mutate(values)}
+                disabled={values.length === 0 || addMutation.isPending}
+                className={`${primaryButtonClass} w-full`}
+              >
+                {addMutation.isPending
+                  ? t('currencies.adding')
+                  : t('currencies.addSheetConfirm', { count: values.length })}
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setCustomOpen(true)}
@@ -128,7 +185,7 @@ export default function AddCurrenciesSheet({ onClose }: AddCurrenciesSheetProps)
       {customOpen && (
         <CustomCurrencyForm
           onClose={() => setCustomOpen(false)}
-          onCreated={(code) => setValues((prev) => prev.filter((v) => v !== code))}
+          onCreated={single ? handleSingleCreated : (code) => setValues((prev) => prev.filter((v) => v !== code))}
         />
       )}
     </>

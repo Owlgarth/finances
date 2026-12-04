@@ -20,6 +20,7 @@ import DatePicker from '../components/DatePicker'
 import IconColorPicker from '../components/common/IconColorPicker'
 import UndoToast from '../components/common/UndoToast'
 import BudgetCurrencyChecklist from '../components/currencies/BudgetCurrencyChecklist'
+import AddCurrenciesSheet from '../components/currencies/AddCurrenciesSheet'
 import PageHeader from '../components/layout/PageHeader'
 import {
   inputClass,
@@ -80,6 +81,7 @@ function GeneralSection({ budget }: { budget: Budget }) {
   const queryClient = useQueryClient()
   // No autofocus on touch - don't yank the keyboard up over a fresh form.
   const isTouch = useIsTouch()
+  const { canManageCurrencies } = usePermissions()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [icon, setIcon] = useState<string | null>(null)
@@ -87,6 +89,9 @@ function GeneralSection({ budget }: { budget: Budget }) {
   // Order-significant (index 0 = shown first): the checklist shows the
   // checked rows in this order; "Make first" moves a code to the front.
   const [currencyCodes, setCurrencyCodes] = useState<string[]>([])
+  // The add-in-place sheet behind the checklist's "Add another currency..."
+  // affordance (owners and admins only).
+  const [addCurrenciesOpen, setAddCurrenciesOpen] = useState(false)
   // The workspace's enabled rows, hidden flag included - the checklist
   // derives its rows from them. With at most one shown currency there is
   // nothing to choose, so the checklist field stays hidden and a save keeps
@@ -154,10 +159,21 @@ function GeneralSection({ budget }: { budget: Budget }) {
             value={currencyCodes}
             onChange={setCurrencyCodes}
             currencies={currencies}
+            onAdd={canManageCurrencies ? () => setAddCurrenciesOpen(true) : undefined}
           />
         )}
         <SectionSaveRow label={mutation.isPending ? t('settingsPage.saving') : t('settingsPage.save')} pending={mutation.isPending} />
       </form>
+      {/* The checklist's add-in-place sheet. The picked code joins the
+          budget's set (the enable already ran inside the sheet; the
+          refetch brings the row's data for the checklist). */}
+      {addCurrenciesOpen && (
+        <AddCurrenciesSheet
+          mode="single"
+          onPicked={(code) => setCurrencyCodes((prev) => (prev.includes(code) ? prev : [...prev, code]))}
+          onClose={() => setAddCurrenciesOpen(false)}
+        />
+      )}
     </div>
   )
 }

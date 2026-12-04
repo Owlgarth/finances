@@ -63,6 +63,7 @@
   },
   "currencyPicker": {
     "defaultSheetLabel": "Choose a currency",
+    "addAction": "Add another currency...",
     "suggested": "Suggested"
   },
   "palette": {

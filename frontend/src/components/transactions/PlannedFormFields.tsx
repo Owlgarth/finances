@@ -119,7 +119,8 @@ export default function PlannedFormFields({ form }: Props) {
       </div>
 
       {/* Amount with the trailing currency code button; locked to the
-          account's currency while an account is set. */}
+          account's currency while an account is set. One shown currency
+          and no account: the code as text, nothing to pick at. */}
       <AmountField
         id="planned-amount"
         label={t('form.amountLabel')}
@@ -133,6 +134,7 @@ export default function PlannedFormFields({ form }: Props) {
           onChange: form.setCurrencyCode,
           placeholder: t('form.selectCurrency'),
           locked: form.accountId !== null,
+          staticCode: currencies.length === 1 && form.accountId === null,
           ariaLabel: t('form.currencyAria'),
           error: currencyError,
         }}

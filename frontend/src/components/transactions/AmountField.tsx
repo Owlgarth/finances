@@ -21,6 +21,10 @@ export interface AmountFieldCurrency {
   /** Locked to the account's currency: the button renders disabled but
    *  still shows the code. */
   locked: boolean
+  /** Renders the code as plain text instead of the picker: with exactly
+   *  one shown currency there is nothing to pick at (the one-currency
+   *  form), so the row reads the code without a control. */
+  staticCode?: boolean
   ariaLabel: string
   /** Error line under the button (the same idiom as the amount's). */
   error?: string
@@ -122,24 +126,29 @@ export default function AmountField({
       </div>
       {currency && (
         <div className="w-24 shrink-0">
-          <label htmlFor={`${id}-currency`} className={labelClass}>{currency.label}</label>
+          <label htmlFor={currency.staticCode ? undefined : `${id}-currency`} className={labelClass}>{currency.label}</label>
           {/* The compact code button is the shared currency picker (one
               pinned width). Locked while an account is set: disabled, still
-              showing the code. aria-label gives the accessible name beyond
-              the visible code. */}
-          <CurrencyPicker
-            id={`${id}-currency`}
-            mode="single"
-            value={currency.code}
-            onChange={currency.onChange}
-            currencies={currency.currencies}
-            placeholder={currency.placeholder}
-            aria-label={currency.ariaLabel}
-            aria-describedby={currency['aria-describedby']}
-            disabled={currency.locked}
-            error={currency.error}
-            className="w-full"
-          />
+              showing the code. Static in a one-shown-currency form: the
+              code as plain text, no control. aria-label gives the
+              accessible name beyond the visible code. */}
+          {currency.staticCode ? (
+            <p className="py-1.5 text-sm font-mono text-text">{currency.code ?? ''}</p>
+          ) : (
+            <CurrencyPicker
+              id={`${id}-currency`}
+              mode="single"
+              value={currency.code}
+              onChange={currency.onChange}
+              currencies={currency.currencies}
+              placeholder={currency.placeholder}
+              aria-label={currency.ariaLabel}
+              aria-describedby={currency['aria-describedby']}
+              disabled={currency.locked}
+              error={currency.error}
+              className="w-full"
+            />
+          )}
         </div>
       )}
     </div>

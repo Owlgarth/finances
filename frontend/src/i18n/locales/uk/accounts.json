@@ -102,7 +102,6 @@
     "willBeDefault": "Цей рахунок буде типовим для {{code}}",
     "hintAria": "Про {{field}}"
   },
-  "manageCurrencies": "Керувати валютами...",
   "formActions": {
     "cancel": "Скасувати",
     "saving": "Збереження…",

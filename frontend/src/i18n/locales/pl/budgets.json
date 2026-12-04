@@ -75,6 +75,7 @@
     "shownFirst": "Pokazywana jako pierwsza",
     "makeFirst": "Ustaw jako pierwszą",
     "makeFirstAria": "Ustaw {{code}} jako pierwszą walutę",
+    "addCurrency": "Dodaj inną walutę...",
     "hint": "Waluty, w których planujesz. Wydatki w innych walutach nadal pojawiają się na stronie budżetu."
   },
   "settingsPage": {

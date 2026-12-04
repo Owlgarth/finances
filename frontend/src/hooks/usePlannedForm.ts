@@ -44,8 +44,9 @@ export interface PlannedFieldOptions {
    *  sentinel last) - preceded by the stored account when no active
    *  account has its id. */
   accountOptions: SelectOption<number>[]
-  /** Every enabled currency, in stored order (the workspace's primary
-   *  first) - the currency picker's raw rows. */
+  /** Every shown enabled currency, in stored order (the workspace's primary
+   *  first) - the currency picker's raw rows. A hidden currency that is
+   *  the stored or current pick stays in the list. */
   currencies: CatalogCurrency[]
   /** The no-category sentinel first, then every active category of the
    *  workspace - preceded by the stored category when no active category
@@ -74,6 +75,12 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
   const { data: budgets = [] } = useBudgets(false)
   const { data: categories = [] } = useWorkspaceCategories(false)
   const { data: currencies = [] } = useEnabledCurrencies()
+  // Hidden currencies drop out of the picker's option list; the row's own
+  // currency stays even when hidden (an edited or copied row keeps its
+  // value offered - the stored code for the record editors, the form's
+  // current pick for the create form). With both absent nothing is kept.
+  const currentCode = currency ?? stored?.currency_code ?? null
+  const shownCurrencies = currencies.filter((c) => !c.is_hidden || c.code === currentCode)
 
   // One shared account option builder (components/accounts/accountOptions):
   // kind icon leading, plain name, balance secondary with the currency code
@@ -132,7 +139,7 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
       ...(storedAccount ? [storedAccount] : []),
       ...activeAccountOptions,
     ],
-    currencies,
+    currencies: shownCurrencies,
     categoryOptions: [
       { value: NO_CATEGORY, label: t('form.uncategorized') },
       ...(storedCategoryOption ? [storedCategoryOption] : []),

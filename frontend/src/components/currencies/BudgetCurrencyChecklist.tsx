@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { EnabledCurrencyRow } from '../../types'
 import { currencyName } from '../../utils/currencyNames'
@@ -17,6 +18,10 @@ interface BudgetCurrencyChecklistProps {
    *  that currency is hidden, so the set stays visible and editable.
    *  Hidden currencies outside the set are never offered. */
   currencies: EnabledCurrencyRow[]
+  /** When set, an "Add another currency..." affordance renders under the
+   *  list; activation opens the host's add-currencies sheet. Only passed
+   *  for owners and admins (the manage-currencies gate is the caller's). */
+  onAdd?: () => void
 }
 
 /** Checklist of the workspace's currencies a budget plans in. The checked
@@ -27,7 +32,7 @@ interface BudgetCurrencyChecklistProps {
  *  Unchecking the last remaining checkbox is refused: a budget always plans
  *  in at least one currency (the backend rejects an empty set too). Zero
  *  useState/useEffect - structurally lint-quiet. */
-export default function BudgetCurrencyChecklist({ value, onChange, currencies }: BudgetCurrencyChecklistProps) {
+export default function BudgetCurrencyChecklist({ value, onChange, currencies, onAdd }: BudgetCurrencyChecklistProps) {
   const { t } = useTranslation('budgets')
   const listLabelId = useId()
   // Checked codes first, in stored order. A configured code missing from the
@@ -89,6 +94,18 @@ export default function BudgetCurrencyChecklist({ value, onChange, currencies }:
         })}
       </ul>
       <p className="mt-1 text-[11px] text-text-muted">{t('checklist.hint')}</p>
+      {/* The add-in-place entry: enables a currency mid-form without the
+          settings detour, then the host adds its code to the set. */}
+      {onAdd && (
+        <button
+          type="button"
+          onClick={onAdd}
+          className="mt-2 inline-flex items-center gap-1 text-xs text-text-muted hover:text-text transition-colors touch-hit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+        >
+          <Plus size={13} aria-hidden="true" />
+          {t('checklist.addCurrency')}
+        </button>
+      )}
     </div>
   )
 }

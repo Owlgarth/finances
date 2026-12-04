@@ -196,7 +196,7 @@ export function useTransactionForm({
   // Every active category of the workspace: the category picker lists them
   // all grouped by budget, so a pick from any budget lands in one step.
   const { data: allCategories = [] } = useWorkspaceCategories(false)
-  const { data: currencies = [] } = useEnabledCurrencies()
+  const { data: enabledCurrencies = [] } = useEnabledCurrencies()
   const balances = useCurrentBalances()
   const multiCurrency = useMultiCurrency()
 
@@ -243,8 +243,9 @@ export function useTransactionForm({
     source: Transaction | null
     reseedNonce: number
   }>({ open: false, mode: 'none', source: null, reseedNonce: 0 })
-  // Reference-list lengths the create-mode seeding last saw.
-  const [seededLens, setSeededLens] = useState({ a: accounts.length, b: budgets.length, c: currencies.length })
+  // Reference-list lengths the create-mode seeding last saw (the raw
+  // enabled-currency list: only data arrival moves them).
+  const [seededLens, setSeededLens] = useState({ a: accounts.length, b: budgets.length, c: enabledCurrencies.length })
   // Length of the category list the draft-category guard last saw.
   const [seededAllCategoriesLen, setSeededAllCategoriesLen] = useState(0)
   // Description autocomplete: keyboard highlight index into `suggestions`
@@ -323,6 +324,16 @@ export function useTransactionForm({
   // values it just queued.
   const mode = transaction ? 'edit' : copyFrom ? 'copy' : 'create'
   const source = transaction ?? copyFrom ?? null
+  // The pickers' option list: hidden currencies drop out for a new record;
+  // an edited or copied row keeps its own currency in the list even when
+  // hidden, so the trigger never reads as an empty field. The create
+  // defaults below pick the first shown entry (the workspace's main
+  // currency, which cannot hide). A draft-restored currency that is hidden
+  // fails the arrival adjust's list-membership guard and heals to the
+  // first shown code - a draft is a new record, so hidden is out for it.
+  const currencies = enabledCurrencies.filter(
+    (c) => !c.is_hidden || (mode !== 'create' && c.code === currencyCode),
+  )
   // Receipt save target, honored in create mode only: edit and copy always
   // save through their own endpoints.
   const receiptSave = mode === 'create' ? saveAsReceipt : null
@@ -448,8 +459,8 @@ export function useTransactionForm({
   // default budget) when the reference lists' lengths change, only for
   // fields still at their seed values - never clears typed edits, never
   // remints the idempotency key.
-  if (accounts.length !== seededLens.a || budgets.length !== seededLens.b || currencies.length !== seededLens.c) {
-    setSeededLens({ a: accounts.length, b: budgets.length, c: currencies.length })
+  if (accounts.length !== seededLens.a || budgets.length !== seededLens.b || enabledCurrencies.length !== seededLens.c) {
+    setSeededLens({ a: accounts.length, b: budgets.length, c: enabledCurrencies.length })
     if (open && !source) {
       const dv = draft?.values ?? null
       // A draft that carries an account choice made it EXPLICITLY (null =

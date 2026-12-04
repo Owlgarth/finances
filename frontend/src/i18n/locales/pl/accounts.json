@@ -102,7 +102,6 @@
     "willBeDefault": "To konto będzie domyślne dla {{code}}",
     "hintAria": "O {{field}}"
   },
-  "manageCurrencies": "Zarządzaj walutami...",
   "formActions": {
     "cancel": "Anuluj",
     "saving": "Zapisywanie…",

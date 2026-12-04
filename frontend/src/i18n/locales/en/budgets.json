@@ -73,6 +73,7 @@
     "shownFirst": "Shown first",
     "makeFirst": "Make first",
     "makeFirstAria": "Make {{code}} the first currency",
+    "addCurrency": "Add another currency...",
     "hint": "Currencies you plan in. Spending in other currencies still shows on the budget page."
   },
   "settingsPage": {

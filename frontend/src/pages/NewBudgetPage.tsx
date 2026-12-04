@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import FormPage from '../components/layout/FormPage'
 import IconColorPicker from '../components/common/IconColorPicker'
 import BudgetCurrencyChecklist from '../components/currencies/BudgetCurrencyChecklist'
+import AddCurrenciesSheet from '../components/currencies/AddCurrenciesSheet'
 import Select from '../components/common/Select'
 import DatePicker from '../components/DatePicker'
 import { budgetsApi } from '../api/client'
@@ -81,7 +82,7 @@ export default function NewBudgetPage() {
   // No autofocus on touch - don't yank the keyboard up over a fresh form.
   const isTouch = useIsTouch()
   const { workspace, isLoading: workspaceLoading } = useWorkspace()
-  const { canManageAccounts } = usePermissions()
+  const { canManageAccounts, canManageCurrencies } = usePermissions()
 
   const [name, setName] = useState('')
   const [icon, setIcon] = useState<string | null>(null)
@@ -103,6 +104,9 @@ export default function NewBudgetPage() {
   const { data: currencies = [] } = useEnabledCurrencies()
   const [currencyCodes, setCurrencyCodes] = useState<string[]>([])
   const [currencyTouched, setCurrencyTouched] = useState(false)
+  // The add-in-place sheet for the checklist's "Add another currency..."
+  // affordance (owners and admins only).
+  const [addCurrenciesOpen, setAddCurrenciesOpen] = useState(false)
   const effectiveCurrencyCodes =
     currencyTouched || currencies.length === 0 ? currencyCodes : [currencies[0].code]
   // Hidden currencies are not offered for a new budget. With at most one
@@ -331,6 +335,7 @@ export default function NewBudgetPage() {
                 value={effectiveCurrencyCodes}
                 onChange={(next) => { setCurrencyTouched(true); setCurrencyCodes(next) }}
                 currencies={currencies}
+                onAdd={canManageCurrencies ? () => setAddCurrenciesOpen(true) : undefined}
               />
             )}
             <div>
@@ -377,6 +382,19 @@ export default function NewBudgetPage() {
           </form>
         </FormPage>
       </div>
+      {/* The checklist's add-in-place sheet. The picked code joins the
+          budget's set (the enable already ran inside the sheet; the
+          refetch brings the row's data for the checklist). */}
+      {addCurrenciesOpen && (
+        <AddCurrenciesSheet
+          mode="single"
+          onPicked={(code) => {
+            setCurrencyTouched(true)
+            setCurrencyCodes((prev) => (prev.includes(code) ? prev : [...effectiveCurrencyCodes, code]))
+          }}
+          onClose={() => setAddCurrenciesOpen(false)}
+        />
+      )}
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertCircle, ChevronDown } from 'lucide-react'
+import { AlertCircle, ChevronDown, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useListboxPanel, type ListboxOption } from '../../hooks/useListboxPanel'
@@ -25,6 +25,12 @@ import {
  *  Select's empty trigger - a plain space collapses and the trigger loses
  *  height. Authored escape sequence, never a raw nbsp byte. */
 const NO_SELECTION_LABEL = '\u00A0'
+
+/** Value of the add-currency pseudo-option appended to the hook's options
+ *  when the caller passes `onAdd`. Underscores cannot collide with a real
+ *  ISO 4217 code (3 uppercase letters) or the custom form's code pattern
+ *  (3-8 uppercase letters), so no currency row can ever match it. */
+const ADD_ACTION_VALUE = '__add__'
 
 /** One display group over the hook's FILTERED option list: the heading plus
  *  the rows with their flat indices into filteredOptions, so optionId, the
@@ -58,6 +64,12 @@ interface CurrencyPickerBase {
   id?: string
   /** Disable the trigger (e.g. the currency locked to the picked account). */
   disabled?: boolean
+  /** When set, the list ends with an "Add another currency..." action row:
+   *  a pseudo-option (aria-selected false, its own activation branch) whose
+   *  activation fires the callback and closes the panel - never a pick.
+   *  Form hosts open their add-currency sheet from it; the permission gate
+   *  is the caller's (the row renders only for owners and admins). */
+  onAdd?: () => void
   /** Error message. Applies the error treatment to the trigger + renders the message below. */
   error?: string
   /** Width/layout pass-through. The base carries no width: pass `w-full`
@@ -82,7 +94,10 @@ export type CurrencyPickerProps = CurrencyPickerBase &
  * fixed coordinates on desktop - every host is an in-flow form surface
  * whose scroll containers would clip an anchored panel - and a bottom
  * sheet on mobile. Callers pass their currency data and selection
- * handlers; the naming, ordering and search live here.
+ * handlers; the naming, ordering and search live here. An optional trailing
+ * add-currency action row (`onAdd`) lets a form host open its add sheet
+ * from inside the list; the caller gates it on the manage-currencies
+ * permission.
  */
 export default function CurrencyPicker(props: CurrencyPickerProps) {
   const {
@@ -93,6 +108,7 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
     'aria-label': ariaLabel,
     id,
     disabled = false,
+    onAdd,
     error,
     className,
   } = props
@@ -128,16 +144,24 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
   // the shared right-hand slot. The label is a node, so type-ahead matches
   // the raw value - the code - which is why the search predicate below
   // carries the broader matching.
-  const options: ListboxOption<string>[] = ordered.map((c) => ({
-    value: c.code,
-    label: (
-      <>
-        <span className="font-mono">{c.code}</span>
-        <span className="ml-2">{currencyName(c.code, c.name)}</span>
-      </>
-    ),
-    secondary: c.symbol,
-  }))
+  const options: ListboxOption<string>[] = [
+    ...ordered.map((c) => ({
+      value: c.code,
+      label: (
+        <>
+          <span className="font-mono">{c.code}</span>
+          <span className="ml-2">{currencyName(c.code, c.name)}</span>
+        </>
+      ),
+      secondary: c.symbol,
+    })),
+    // The add-currency pseudo-option, appended LAST so arrows / Home / End /
+    // type-ahead treat it as an ordinary option: End lands on it, Enter on it
+    // opens the caller's add flow (activateIndex branches on the sentinel -
+    // activation, never a selection). The label is a plain string, so it
+    // renders through the same row components as the currency rows.
+    ...(onAdd !== undefined ? [{ value: ADD_ACTION_VALUE, label: t('currencyPicker.addAction') }] : []),
+  ]
 
   // Selection, per mode: multi works on the values array, single on the one
   // code (null = placeholder). Bundled per branch, so neither handler can
@@ -168,8 +192,12 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
 
   // The panel's search matches more than the rendered label: the code, the
   // name in the UI language, the English catalog name, and the symbol.
-  // Diacritics stay as typed ("Szwajcar" reaches CHF in Polish).
+  // Diacritics stay as typed ("Szwajcar" reaches CHF in Polish). The add
+  // action always matches: a search that misses every currency is exactly
+  // when adding one matters, so the row stays at the list's end under any
+  // query (and is then the Enter target of an empty result set).
   function matchesSearch(opt: ListboxOption<string>, query: string): boolean {
+    if (opt.value === ADD_ACTION_VALUE) return true
     const currency = byCode.get(opt.value)
     return currency !== undefined && matchesCurrency(query, currency, lang)
   }
@@ -216,10 +244,17 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
     getSheetTitle: resolveSheetTitle,
   })
 
-  // Single mode picks and closes; multi mode toggles and stays open.
+  // Single mode picks and closes; multi mode toggles and stays open. The
+  // add-currency pseudo-option is activation, not selection: it fires the
+  // caller's callback and closes, never routing through onChange.
   function activateIndex(i: number) {
     const opt = filteredOptions[i]
     if (!opt) return
+    if (opt.value === ADD_ACTION_VALUE) {
+      onAdd?.()
+      closePanel(true)
+      return
+    }
     if (multi !== null) {
       multi.onChange(
         selected.has(opt.value) ? multi.values.filter((v) => v !== opt.value) : [...multi.values, opt.value],
@@ -244,7 +279,13 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
 
   // Display groups over the FILTERED list, so a search that empties the
   // suggested group drops its heading too: consecutive same-heading runs.
-  const displayGroups = filteredOptions.reduce<DisplayGroup[]>((acc, opt, index) => {
+  // The add-currency pseudo-option sits OUTSIDE the groups (it always
+  // matches, so it is filteredOptions' last entry whenever present) and
+  // renders as its own divider-separated row at the list's end.
+  const addActionIndex = onAdd !== undefined ? filteredOptions.length - 1 : -1
+  const addActionLabel = addActionIndex >= 0 ? t('currencyPicker.addAction') : null
+  const currencyMatches = addActionIndex >= 0 ? filteredOptions.slice(0, -1) : filteredOptions
+  const displayGroups = currencyMatches.reduce<DisplayGroup[]>((acc, opt, index) => {
     const heading = suggestedSet.has(opt.value) ? suggestedLabel : null
     const last = acc[acc.length - 1]
     if (last && last.heading === heading) last.items.push({ opt, index })
@@ -346,6 +387,21 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
                 </Fragment>
               ))
             )}
+            {/* The add-currency pseudo-option, under a divider so it reads
+                as an action, not a currency row: role="option" +
+                aria-selected={false} (an action is never the selected
+                value), activation fires onAdd and closes. */}
+            {addActionIndex >= 0 && addActionLabel !== null && (
+              <Fragment>
+                <div className="h-px bg-border my-1 mx-2" aria-hidden="true" />
+                <SheetOptionRow
+                  label={addActionLabel}
+                  leading={<Plus size={16} className="text-text-muted shrink-0" />}
+                  selected={false}
+                  onClick={() => activateIndex(addActionIndex)}
+                />
+              </Fragment>
+            )}
           </div>
         </BottomSheet>
       )}
@@ -398,6 +454,22 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
                   ))}
                 </Fragment>
               ))
+            )}
+            {/* The add-currency pseudo-option, under a divider: the hook's
+                option id keeps aria-activedescendant working, activation
+                fires onAdd and closes. */}
+            {addActionIndex >= 0 && addActionLabel !== null && (
+              <Fragment>
+                <div className="h-px bg-border my-1 mx-2" aria-hidden="true" />
+                <DropdownOptionRow
+                  id={optionId(addActionIndex)}
+                  label={addActionLabel}
+                  leading={<Plus size={12} className="text-text-muted shrink-0" />}
+                  selected={false}
+                  highlighted={addActionIndex === highlightedIndex}
+                  onClick={() => activateIndex(addActionIndex)}
+                />
+              </Fragment>
             )}
           </div>,
           document.body,

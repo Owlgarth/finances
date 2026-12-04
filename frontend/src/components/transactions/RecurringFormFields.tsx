@@ -220,7 +220,8 @@ export default function RecurringFormFields({ form }: Props) {
         {nameError}
       </div>
 
-      {/* 4. Amount with the account-locked currency code button. */}
+      {/* 4. Amount with the account-locked currency code button. One shown
+          currency and no account: the code as text, nothing to pick at. */}
       <AmountField
         id="recurring-amount"
         label={t('form.amountLabel')}
@@ -234,6 +235,7 @@ export default function RecurringFormFields({ form }: Props) {
           onChange: form.setCurrencyCode,
           placeholder: t('form.selectCurrency'),
           locked: form.accountId !== null,
+          staticCode: form.currencies.length === 1 && form.accountId === null,
           ariaLabel: t('form.currencyAria'),
           error: currencyError,
         }}

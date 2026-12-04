@@ -65,6 +65,7 @@
   },
   "currencyPicker": {
     "defaultSheetLabel": "Виберіть валюту",
+    "addAction": "Додати іншу валюту...",
     "suggested": "Пропоновані"
   },
   "palette": {

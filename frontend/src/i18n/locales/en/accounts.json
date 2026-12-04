@@ -94,7 +94,6 @@
     "willBeDefault": "This will be the default for {{code}}",
     "hintAria": "About {{field}}"
   },
-  "manageCurrencies": "Manage currencies...",
   "formActions": {
     "cancel": "Cancel",
     "saving": "Saving\u2026",
