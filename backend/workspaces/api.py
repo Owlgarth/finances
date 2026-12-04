@@ -27,6 +27,7 @@ from workspaces.schemas import (
     WorkspaceMemberOut,
     WorkspaceMemberRoleUpdate,
     WorkspaceOut,
+    WorkspaceSummaryOut,
     WorkspaceUpdate,
 )
 from workspaces.services import UserWorkspaceSettingsService, WorkspaceMemberService, WorkspaceService
@@ -163,7 +164,8 @@ def list_workspaces(request: HttpRequest):
 
 @router.post('', response={201: WorkspaceOut, 404: DetailOut}, auth=JWTAuth())
 def create_workspace_endpoint(request: HttpRequest, data: WorkspaceCreate):
-    """Create a new workspace. User becomes owner and is auto-switched to it.
+    """Create a new workspace. User becomes owner; switch_to=false (D83)
+    leaves the current workspace unchanged instead of auto-switching.
 
     ``currency_codes`` (optional, first = primary) is enabled verbatim when
     sent; otherwise ``currency_code`` plus silent defaults. Unknown codes in
@@ -177,6 +179,7 @@ def create_workspace_endpoint(request: HttpRequest, data: WorkspaceCreate):
         currency_codes=data.currency_codes,
         icon=data.icon,
         color=data.color,
+        switch_to=data.switch_to,
     )
     return Status(201, WorkspaceService._to_response(workspace, Role.OWNER))
 
@@ -186,6 +189,20 @@ def create_workspace_endpoint(request: HttpRequest, data: WorkspaceCreate):
 def get_current_workspace_info(request: HttpRequest):
     """Get current workspace details."""
     return WorkspaceService.get_current(request.auth)
+
+
+@router.get(
+    '/current/summary',
+    response={200: WorkspaceSummaryOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def get_current_workspace_summary(request: HttpRequest):
+    """Member/account/budget counts for the current workspace's overview (D81).
+
+    No role gate - any member may read it (it feeds the overview cards).
+    Accounts count non-archived rows; budgets count active rows.
+    """
+    return WorkspaceService.get_current_summary(request.auth)
 
 
 @router.put('/current', response={200: WorkspaceOut, 403: DetailOut}, auth=WorkspaceJWTAuth())
