@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from unittest import mock
 
+from django.apps import apps
 from django.test import TestCase
 
 from accounts.factories import AccountFactory
@@ -18,6 +19,7 @@ from categories.factories import CategoryFactory
 from categories.models import Category
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
+from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
 from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
 from transactions.factories import TransactionFactory, TransactionItemFactory
@@ -222,15 +224,37 @@ class TestBudgetCurrenciesAPI(AuthMixin, APIClientMixin, TestCase):
         )
         self.assertEqual(positions, ['EUR', 'PLN'])
 
-    def test_create_without_currency_codes_defaults_to_empty(self):
+    def test_create_without_currency_codes_defaults_to_main(self):
+        """D68: an omitted currency_codes fills the workspace's main currency
+        (position 0 of the enabled list - PLN in this setUp's enable order)."""
         data = self.post('/api/budgets', {'name': 'Plain'}, **self.auth_headers())
         self.assertStatus(201)
-        self.assertEqual(data['currency_codes'], [])
+        self.assertEqual(data['currency_codes'], ['PLN'])
 
-    def test_create_with_empty_list_allowed(self):
+        budget = Budget.objects.get(workspace=self.workspace, name='Plain')
+        positions = list(
+            BudgetCurrency.objects.filter(budget=budget).order_by('position').values_list('currency__code', flat=True)
+        )
+        self.assertEqual(positions, ['PLN'])
+
+    def test_create_with_empty_list_defaults_to_main(self):
+        """D68: an explicitly empty list behaves like an omitted one on
+        create (it is only an error on update)."""
         data = self.post('/api/budgets', {'name': 'Empty', 'currency_codes': []}, **self.auth_headers())
         self.assertStatus(201)
-        self.assertEqual(data['currency_codes'], [])
+        self.assertEqual(data['currency_codes'], ['PLN'])
+
+    def test_create_with_no_enabled_currencies_leaves_set_empty(self):
+        """Degenerate guard: a workspace without enablements (only reachable
+        from bare test fixtures) cannot resolve a main currency, so the
+        create succeeds with an empty set instead of failing."""
+        from budgeting.schemas import BudgetCreate
+        from budgeting.services import BudgetService
+        from workspaces.factories import WorkspaceFactory
+
+        bare = WorkspaceFactory()
+        budget = BudgetService.create(self.user, bare.id, BudgetCreate(name='Bare'))
+        self.assertEqual(list(budget.currency_codes), [])
 
     def test_create_dedupes_codes_keeping_first_occurrence(self):
         data = self.post(
@@ -275,14 +299,16 @@ class TestBudgetCurrenciesAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(data['currency_codes'], ['PLN'])
         self.assertEqual(BudgetCurrency.objects.filter(budget=budget).count(), 1)
 
-    def test_update_with_empty_list_clears_set(self):
+    def test_update_with_empty_list_rejected(self):
+        """D68/AD-8: an explicitly empty list is a schema 422 - a budget
+        always plans in at least one currency; the stored set is untouched."""
         budget = BudgetFactory(workspace=self.workspace)
         BudgetCurrencyFactory(budget=budget, currency=self.pln, position=0)
 
-        data = self.put(f'/api/budgets/{budget.id}', {'currency_codes': []}, **self.auth_headers())
-        self.assertStatus(200)
-        self.assertEqual(data['currency_codes'], [])
-        self.assertEqual(BudgetCurrency.objects.filter(budget=budget).count(), 0)
+        self.put(f'/api/budgets/{budget.id}', {'currency_codes': []}, **self.auth_headers())
+        self.assertStatus(422)
+        self.assertEqual(BudgetCurrency.objects.filter(budget=budget).count(), 1)
+        self.assertEqual(BudgetCurrency.objects.filter(budget=budget).get().currency_id, self.pln.id)
 
     def test_update_with_not_enabled_code_returns_404(self):
         budget = BudgetFactory(workspace=self.workspace)
@@ -301,6 +327,117 @@ class TestBudgetCurrenciesAPI(AuthMixin, APIClientMixin, TestCase):
         listing = self.get('/api/budgets', **self.auth_headers())
         entry = next(b for b in listing if b['id'] == budget.id)
         self.assertEqual(entry['currency_codes'], ['PLN', 'EUR'])
+
+
+class TestBudgetCurrencySetMigration(TestCase):
+    """0007 fills empty BudgetCurrency sets (D68/AD-10): direct-call against
+    seeded rows - bypassing the migration recorder by design, proving the
+    function's effect, not Django's migration-state machinery."""
+
+    def setUp(self):
+        self.user = UserFactory()
+        self.workspace = WorkspaceFactory()
+        self.pln = CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        self.eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        self.usd = CurrencyCatalogService.enable(self.user, self.workspace.id, 'USD')
+        self.gbp = Currency.objects.get(workspace__isnull=True, code='GBP')
+
+    @staticmethod
+    def _fill():
+        migration = importlib.import_module('budgeting.migrations.0007_fill_empty_budget_currency_sets')
+        migration.fill_empty_currency_sets(apps, None)
+
+    def _codes(self, budget):
+        return list(
+            BudgetCurrency.objects.filter(budget=budget)
+            .order_by('position', 'id')
+            .values_list('currency__code', flat=True)
+        )
+
+    def _period_for(self, budget):
+        """One period per budget, created once - PeriodFactory defaults every
+        row to the current month start, and a budget's periods are unique on
+        (budget, start_date)."""
+        if not hasattr(self, '_period_by_budget'):
+            self._period_by_budget = {}
+        if budget.id not in self._period_by_budget:
+            self._period_by_budget[budget.id] = PeriodFactory(budget=budget)
+        return self._period_by_budget[budget.id]
+
+    def _plan(self, budget, currency):
+        """One category + one plan row in the given currency (shared period)."""
+        category = CategoryFactory(budget=budget, workspace=self.workspace)
+        CategoryBudget.objects.create(
+            period=self._period_for(budget),
+            workspace_id=self.workspace.id,
+            category=category,
+            currency=currency,
+            amount=Decimal('10.00'),
+            created_by=self.user,
+        )
+
+    def test_fills_main_then_plans_in_workspace_order(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        self._plan(budget, self.usd)
+        self._plan(budget, self.eur)
+
+        self._fill()
+
+        # Main currency (position 0) first, then the planned currencies in
+        # enabled-list order - EUR before USD despite the creation order.
+        self.assertEqual(self._codes(budget), ['PLN', 'EUR', 'USD'])
+        positions = list(BudgetCurrency.objects.filter(budget=budget).values_list('position', flat=True))
+        self.assertEqual(positions, [0, 1, 2])
+
+    def test_unenabled_plan_currency_appends_by_code(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        self._plan(budget, self.gbp)
+        self._plan(budget, self.eur)
+
+        self._fill()
+
+        # GBP has plans but no enablement row: it appends after the enabled
+        # ones, alphabetically among the unenabled leftovers.
+        self.assertEqual(self._codes(budget), ['PLN', 'EUR', 'GBP'])
+
+    def test_budget_without_plans_gets_main_only(self):
+        budget = BudgetFactory(workspace=self.workspace)
+
+        self._fill()
+
+        self.assertEqual(self._codes(budget), ['PLN'])
+        positions = list(BudgetCurrency.objects.filter(budget=budget).values_list('position', flat=True))
+        self.assertEqual(positions, [0])
+
+    def test_non_empty_set_untouched(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=self.eur, position=0)
+
+        self._fill()
+
+        self.assertEqual(self._codes(budget), ['EUR'])
+
+    def test_second_run_is_a_noop(self):
+        budget = BudgetFactory(workspace=self.workspace)
+        self._plan(budget, self.eur)
+        self._fill()
+        snapshot = list(
+            BudgetCurrency.objects.filter(budget=budget)
+            .order_by('position', 'id')
+            .values_list('budget_id', 'currency_id', 'position')
+        )
+        self.assertEqual(snapshot, [(budget.id, self.pln.id, 0), (budget.id, self.eur.id, 1)])
+
+        self._fill()
+
+        self.assertEqual(
+            list(
+                BudgetCurrency.objects.filter(budget=budget)
+                .order_by('position', 'id')
+                .values_list('budget_id', 'currency_id', 'position')
+            ),
+            snapshot,
+        )
 
 
 class TestBudgetRolePermissions(AuthMixin, APIClientMixin, TestCase):

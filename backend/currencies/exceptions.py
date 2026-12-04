@@ -45,13 +45,15 @@ def _reference_label(kind: str, count: int) -> str:
 
     Iteration order of the dict passed to CurrencyInUseError drives the
     sentence order, so a new reference kind appends its branch LAST.
+    There is deliberately no budget_currencies branch: budget-list
+    references no longer block removal with the remove_from_budgets flag
+    (AD-2), and the usage endpoint reports them as budget names instead of
+    a count label - the error summary excludes the kind entirely.
     """
     if kind == 'accounts':
         return ngettext('account', 'accounts', count)
     if kind == 'category_budgets':
         return ngettext('planned amount', 'planned amounts', count)
-    if kind == 'budget_currencies':
-        return ngettext('budget currency set', 'budget currency sets', count)
     if kind == 'planned_transactions':
         return ngettext('planned transaction', 'planned transactions', count)
     if kind == 'transactions':
@@ -65,9 +67,17 @@ class CurrencyInUseError(ValidationError):
     default_code = 'currency_in_use'
 
     def __init__(self, code: str, breakdown: dict[str, int]):
-        parts = [f'{count} {_reference_label(kind, count)}' for kind, count in breakdown.items() if count]
-        summary = ', '.join(parts) if parts else str(gettext_lazy('other records'))
+        parts = [
+            f'{count} {_reference_label(kind, count)}'
+            for kind, count in breakdown.items()
+            if count and kind != 'budget_currencies'
+        ]
+        if not parts:
+            summary = str(gettext_lazy('other records'))
+        elif len(parts) == 1:
+            summary = parts[0]
+        else:
+            summary = ', '.join(parts[:-1]) + f' {gettext_lazy("and")} ' + parts[-1]
         super().__init__(
-            gettext_lazy('Currency %(code)s is in use: %(summary)s. Remove those references before disabling it.')
-            % {'code': code, 'summary': summary},
+            gettext_lazy('Currency %(code)s is used by %(summary)s.') % {'code': code, 'summary': summary},
         )

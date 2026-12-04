@@ -258,6 +258,65 @@ class TestCurrencyCatalogService(TestCase):
         with self.assertRaises(CurrencyInUseError):
             CurrencyCatalogService.disable(self.workspace.id, 'EUR')
 
+    def test_disable_with_remove_from_budgets_deletes_budget_rows(self):
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+        pln = Currency.objects.get(workspace__isnull=True, code='PLN')
+        other = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=other, currency=pln, position=0)
+
+        CurrencyCatalogService.disable(self.workspace.id, 'EUR', remove_from_budgets=True)
+
+        codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
+        self.assertEqual(codes, ['PLN'])
+        self.assertFalse(BudgetCurrency.objects.filter(budget=budget, currency=eur).exists())
+        # The other budget's set is untouched.
+        self.assertEqual(list(other.currency_codes), ['PLN'])
+
+    def test_disable_remove_from_budgets_still_blocked_by_account(self):
+        from accounts.factories import AccountFactory
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        AccountFactory(workspace=self.workspace, currency=eur)
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+
+        with self.assertRaises(CurrencyInUseError) as ctx:
+            CurrencyCatalogService.disable(self.workspace.id, 'EUR', remove_from_budgets=True)
+        # The new message frame (AD-2), without the removed labels.
+        self.assertIn('is used by', str(ctx.exception))
+        self.assertIn('1 account', str(ctx.exception))
+        # EUR stays enabled, and the atomic block rolled the budget-row
+        # deletion back with the rest - the set keeps EUR.
+        codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
+        self.assertIn('EUR', codes)
+        self.assertTrue(BudgetCurrency.objects.filter(budget=budget, currency=eur).exists())
+
+    def test_disable_without_flag_keeps_budget_reference_blocking(self):
+        """Byte-for-byte today's behavior without the flag: a budget-currency
+        reference blocks disable even though the flag would delete it."""
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        budget = BudgetFactory(workspace=self.workspace)
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+
+        with self.assertRaises(CurrencyInUseError):
+            CurrencyCatalogService.disable(self.workspace.id, 'EUR')
+
+        codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
+        self.assertIn('EUR', codes)
+        self.assertIn('EUR', list(budget.currency_codes))
+
     def test_disable_blocked_by_account_enumerates_blockers(self):
         from accounts.factories import AccountFactory
 
@@ -529,6 +588,72 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
         data = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
         self.assertEqual(data, [])
 
+    def test_list_enabled_includes_usage_summary(self):
+        from accounts.factories import AccountFactory
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        AccountFactory(workspace=self.workspace, currency=eur)
+
+        data = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        self.assertStatus(200)
+        by_code = {row['code']: row for row in data}
+        self.assertEqual(by_code['EUR']['usage']['accounts'], 1)
+        self.assertEqual(by_code['EUR']['usage']['transactions'], 0)
+        self.assertEqual(by_code['EUR']['usage']['budgets'], [])
+        self.assertEqual(by_code['PLN']['usage']['accounts'], 0)
+        self.assertEqual(by_code['PLN']['usage']['transactions'], 0)
+
+    def test_list_enabled_usage_constant_in_currency_count(self):
+        """The usage summaries are batched: the list endpoint's query count
+        does not scale with the number of enabled currencies."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'USD'}, **self.auth_headers())
+        with CaptureQueriesContext(connection) as one_currency:
+            self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        for code in ('EUR', 'PLN', 'GBP', 'CHF'):
+            self.post('/api/workspaces/enabled-currencies', {'code': code}, **self.auth_headers())
+            self.assertStatus(201)
+        with CaptureQueriesContext(connection) as five_currencies:
+            self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        self.assertEqual(len(one_currency.captured_queries), len(five_currencies.captured_queries))
+
+    def test_usage_endpoint_returns_counts_and_budgets(self):
+        from accounts.factories import AccountFactory
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from transactions.factories import TransactionFactory
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        pln = Currency.objects.get(workspace__isnull=True, code='PLN')
+        eur_account = AccountFactory(workspace=self.workspace, currency=eur)
+        TransactionFactory(account=eur_account, workspace=self.workspace)
+        pln_account = AccountFactory(workspace=self.workspace, currency=pln)
+        TransactionFactory(account=pln_account, workspace=self.workspace)
+        budget = BudgetFactory(workspace=self.workspace, name='General')
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+        other = BudgetFactory(workspace=self.workspace, name='Savings')
+        BudgetCurrencyFactory(budget=other, currency=pln, position=0)
+
+        data = self.get('/api/workspaces/enabled-currencies/EUR/usage', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['accounts'], 1)
+        self.assertEqual(data['transactions'], 1)
+        self.assertEqual(data['budget_currencies'], 1)
+        self.assertEqual(data['category_budgets'], 0)
+        self.assertEqual(data['planned_transactions'], 0)
+        self.assertEqual(data['recurring_rules'], 0)
+        # Only the budgets whose currency set holds EUR, by id and name.
+        self.assertEqual(data['budgets'], [{'id': budget.id, 'name': 'General'}])
+
+    def test_usage_endpoint_not_enabled_returns_404(self):
+        self.get('/api/workspaces/enabled-currencies/GBP/usage', **self.auth_headers())
+        self.assertStatus(404)
+
     def test_disable_currency(self):
         self.post('/api/workspaces/enabled-currencies', {'code': 'USD'}, **self.auth_headers())
         self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
@@ -567,6 +692,40 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
         self.delete('/api/workspaces/enabled-currencies/EUR', **self.auth_headers())
         self.assertStatus(400)
         self.assertIn('1 recurring rule', self.response.json()['detail'])
+
+    def test_disable_with_remove_from_budgets_query_flag(self):
+        from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
+        from budgeting.models import BudgetCurrency
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        budget = BudgetFactory(workspace=self.workspace, name='General')
+        BudgetCurrencyFactory(budget=budget, currency=eur, position=0)
+
+        self.delete('/api/workspaces/enabled-currencies/EUR?remove_from_budgets=true', **self.auth_headers())
+        self.assertStatus(204)
+
+        data = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
+        self.assertEqual([row['code'] for row in data], ['PLN'])
+        # Removed from General's currency set too (done criterion 1's static equivalent).
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', flat=True)), []
+        )
+
+    def test_disable_flag_still_blocked_by_account_returns_used_by_message(self):
+        from accounts.factories import AccountFactory
+
+        self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
+        self.post('/api/workspaces/enabled-currencies', {'code': 'EUR'}, **self.auth_headers())
+        eur = Currency.objects.get(workspace__isnull=True, code='EUR')
+        AccountFactory(workspace=self.workspace, currency=eur)
+
+        self.delete('/api/workspaces/enabled-currencies/EUR?remove_from_budgets=true', **self.auth_headers())
+        self.assertStatus(400)
+        detail = self.response.json()['detail']
+        self.assertIn('is used by', detail)
+        self.assertIn('1 account', detail)
 
     def test_disable_not_enabled_returns_404(self):
         self.delete('/api/workspaces/enabled-currencies/EUR', **self.auth_headers())

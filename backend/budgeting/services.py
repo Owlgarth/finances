@@ -207,6 +207,20 @@ class BudgetService:
         return budget
 
     @staticmethod
+    def _default_currency_codes(workspace_id: int) -> list[str]:
+        """The create-time fill for an omitted/empty currency_codes (D68):
+        the workspace's main currency, i.e. position 0 of the enabled list.
+
+        A production workspace always has at least one enabled currency
+        (create_workspace enables the primary first and disable refuses to
+        remove the last one); a workspace without any enablement - reachable
+        only from bare test fixtures - cannot resolve a main currency, so
+        the set stays empty rather than failing the create.
+        """
+        enabled = CurrencyCatalogService.list_enabled(workspace_id)
+        return [enabled[0].code] if enabled else []
+
+    @staticmethod
     @db_transaction.atomic
     def create(user, workspace_id: int, data: BudgetCreate) -> Budget:
         """Create a new budget with a validated cadence."""
@@ -231,7 +245,10 @@ class BudgetService:
             created_by=user,
             updated_by=user,
         )
-        BudgetService._set_currencies(workspace_id, budget, data.currency_codes)
+        # D68: an empty payload is not an error on create - it resolves to
+        # the workspace's main currency (update-empty is rejected instead).
+        codes = data.currency_codes or BudgetService._default_currency_codes(workspace_id)
+        BudgetService._set_currencies(workspace_id, budget, codes)
         BudgetService._create_starter_categories(user, workspace_id, budget, data.category_names)
         if data.copy_from_budget_id is not None:
             BudgetService._copy_starting_point_from_budget(user, workspace_id, budget, data.copy_from_budget_id)

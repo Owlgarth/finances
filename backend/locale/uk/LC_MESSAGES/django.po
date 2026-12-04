@@ -259,58 +259,53 @@ msgid ""
 "(same set, no duplicates, none missing, none extra)"
 msgstr "Порядок валют має точно відтворювати увімкнені валюти робочого простору (той самий набір, без дублікатів, без пропущених і зайвих)"
 
-#: currencies/exceptions.py:50
+#: currencies/exceptions.py:54
 msgid "account"
 msgid_plural "accounts"
 msgstr[0] "рахунок"
 msgstr[1] "рахунки"
 msgstr[2] "рахунків"
 
-#: currencies/exceptions.py:52
+#: currencies/exceptions.py:56
 msgid "planned amount"
 msgid_plural "planned amounts"
 msgstr[0] "запланована сума"
 msgstr[1] "заплановані суми"
 msgstr[2] "запланованих сум"
 
-#: currencies/exceptions.py:54
-msgid "budget currency set"
-msgid_plural "budget currency sets"
-msgstr[0] "набір валют бюджету"
-msgstr[1] "набори валют бюджету"
-msgstr[2] "наборів валют бюджету"
-
-#: currencies/exceptions.py:56
+#: currencies/exceptions.py:58
 msgid "planned transaction"
 msgid_plural "planned transactions"
 msgstr[0] "запланована транзакція"
 msgstr[1] "заплановані транзакції"
 msgstr[2] "запланованих транзакцій"
 
-#: currencies/exceptions.py:58
+#: currencies/exceptions.py:60
 msgid "transaction"
 msgid_plural "transactions"
 msgstr[0] "транзакція"
 msgstr[1] "транзакції"
 msgstr[2] "транзакцій"
 
-#: currencies/exceptions.py:60
+#: currencies/exceptions.py:62
 msgid "recurring rule"
 msgid_plural "recurring rules"
 msgstr[0] "регулярне правило"
 msgstr[1] "регулярні правила"
 msgstr[2] "регулярних правил"
 
-#: currencies/exceptions.py:69
+#: currencies/exceptions.py:76
 msgid "other records"
 msgstr "інші записи"
 
-#: currencies/exceptions.py:71
+#: currencies/exceptions.py:80
+msgid "and"
+msgstr "та"
+
+#: currencies/exceptions.py:82
 #, python-format
-msgid ""
-"Currency %(code)s is in use: %(summary)s. Remove those references before "
-"disabling it."
-msgstr "Валюта %(code)s використовується: %(summary)s. Видаліть ці посилання, перш ніж вимкнути її."
+msgid "Currency %(code)s is used by %(summary)s."
+msgstr "Валюта %(code)s використовується: %(summary)s."
 
 #: currencies/schemas.py:43
 msgid "Value cannot be blank"

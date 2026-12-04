@@ -6,7 +6,13 @@ from ninja import Router, Status
 from common.auth import JWTAuth, WorkspaceJWTAuth
 from common.permissions import require_role
 from core.schemas import DetailOut, MessageOut
-from currencies.schemas import CurrencyCatalogOut, EnableCurrencyIn, EnabledCurrenciesOrderIn
+from currencies.schemas import (
+    CurrencyCatalogOut,
+    CurrencyUsageOut,
+    EnableCurrencyIn,
+    EnabledCurrenciesOrderIn,
+    EnabledCurrencyOut,
+)
 from currencies.services import CurrencyCatalogService
 from users.two_factor import TwoFactorService
 from workspaces.models import ADMIN_ROLES, OWNER_ROLES, Role
@@ -32,10 +38,33 @@ router = Router(tags=['Workspaces'])
 # =============================================================================
 
 
-@router.get('/enabled-currencies', response=list[CurrencyCatalogOut], auth=WorkspaceJWTAuth())
+@router.get('/enabled-currencies', response=list[EnabledCurrencyOut], auth=WorkspaceJWTAuth())
 def list_enabled_currencies(request: HttpRequest):
-    """List the catalog currencies enabled for the current workspace."""
-    return CurrencyCatalogService.list_enabled(request.auth.current_workspace_id)
+    """List the catalog currencies enabled for the current workspace, with usage.
+
+    Each row carries a ``usage`` summary (counts plus the budgets whose
+    currency set holds the code) so the settings section renders its usage
+    lines from this one request (D65).
+    """
+    workspace_id = request.auth.current_workspace_id
+    currencies = CurrencyCatalogService.list_enabled(workspace_id)
+    usage_by_id = CurrencyCatalogService.usage_by_currency(workspace_id, currencies)
+    for currency in currencies:
+        currency.usage = usage_by_id[currency.id]
+    return currencies
+
+
+@router.get(
+    '/enabled-currencies/{code}/usage',
+    response={200: CurrencyUsageOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def get_enabled_currency_usage(request: HttpRequest, code: str):
+    """Report what references an enabled currency (counts + budget names).
+
+    No role gate - any member may read it (it feeds the row labels).
+    """
+    return CurrencyCatalogService.usage(request.auth.current_workspace_id, code)
 
 
 @router.post(
@@ -60,11 +89,16 @@ def enable_currency(request: HttpRequest, data: EnableCurrencyIn):
     response={204: None, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
-def disable_currency(request: HttpRequest, code: str):
-    """Disable a currency for the current workspace."""
+def disable_currency(request: HttpRequest, code: str, remove_from_budgets: bool = False):
+    """Disable a currency for the current workspace (owner or admin).
+
+    With ``remove_from_budgets=true`` the budget currency-set rows holding
+    it are deleted too, in the same transaction; every other reference
+    (accounts, transactions, plans, rules, category budgets) still blocks.
+    """
     workspace_id = request.auth.current_workspace_id
     require_role(request.auth, workspace_id, ADMIN_ROLES)
-    CurrencyCatalogService.disable(workspace_id, code)
+    CurrencyCatalogService.disable(workspace_id, code, remove_from_budgets=remove_from_budgets)
     return Status(204, None)
 
 

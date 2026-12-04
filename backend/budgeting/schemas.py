@@ -71,6 +71,17 @@ class BudgetUpdate(BaseModel):
     # (house 400, cadence-dependent), other cadences ignore it.
     month_start_day: int | None = None
 
+    @field_validator('currency_codes')
+    @classmethod
+    def currency_codes_not_empty(cls, v):
+        """D68: an explicitly empty list is rejected (422) - a budget always
+        plans in at least one currency. None (key omitted) leaves the set
+        untouched, so only the empty-list shape raises here; the create path
+        fills its empty payload with the main currency instead."""
+        if v is not None and not v:
+            raise ValueError(_('A budget must plan in at least one currency'))
+        return v
+
     @field_validator('name')
     @classmethod
     def name_not_empty(cls, v):

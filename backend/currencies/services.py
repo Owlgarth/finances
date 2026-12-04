@@ -1,7 +1,7 @@
 """Business logic for the currencies app."""
 
 from django.db import transaction as db_transaction
-from django.db.models import Max, Q, QuerySet
+from django.db.models import Count, Max, Q, QuerySet
 
 from currencies.exceptions import (
     CurrencyInUseError,
@@ -80,6 +80,76 @@ class CurrencyCatalogService:
         ]
 
     @staticmethod
+    def usage(workspace_id: int, code: str) -> dict:
+        """Usage summary for one enabled currency (D65).
+
+        Counts mirror _reference_count plus the budgets whose currency set
+        holds the code (with their names and ids - the remove sheet names
+        them). 404 via get_enabled when the code is not enabled.
+        """
+        currency = CurrencyCatalogService.get_enabled(workspace_id, code)
+        return CurrencyCatalogService.usage_by_currency(workspace_id, [currency])[currency.id]
+
+    @staticmethod
+    def usage_by_currency(workspace_id: int, currencies: list[Currency]) -> dict[int, dict]:
+        """Usage summaries keyed by currency id, batched (D65/D66).
+
+        One aggregate query per reference kind plus one budget join for the
+        whole workspace - never per-currency queries, so the settings list
+        renders usage lines from a single request. The six kinds and their
+        filters are exactly _reference_count's; each summary adds budgets:
+        the workspace budgets whose BudgetCurrency set holds the currency,
+        in budget display order.
+        """
+        from accounts.models import Account
+        from budgeting.models import Budget, BudgetCurrency, CategoryBudget
+        from planned_transactions.models import PlannedTransaction, RecurringTransaction
+        from transactions.models import Transaction
+
+        summaries = {
+            currency.id: {
+                'accounts': 0,
+                'category_budgets': 0,
+                'budget_currencies': 0,
+                'planned_transactions': 0,
+                'transactions': 0,
+                'recurring_rules': 0,
+                'budgets': [],
+            }
+            for currency in currencies
+        }
+        if not summaries:
+            return summaries
+
+        currency_ids = list(summaries)
+        counted = [
+            ('accounts', Account, 'workspace_id'),
+            ('category_budgets', CategoryBudget, 'workspace_id'),
+            ('budget_currencies', BudgetCurrency, 'budget__workspace_id'),
+            ('planned_transactions', PlannedTransaction, 'workspace_id'),
+            ('transactions', Transaction, 'workspace_id'),
+            ('recurring_rules', RecurringTransaction, 'workspace_id'),
+        ]
+        for kind, model, workspace_lookup in counted:
+            rows = (
+                model.objects.filter(**{workspace_lookup: workspace_id}, currency_id__in=currency_ids)
+                .values('currency_id')
+                .annotate(total=Count('id'))
+                .order_by()  # Meta.ordering would split every row into its own group
+            )
+            for row in rows:
+                summaries[row['currency_id']][kind] = row['total']
+
+        budget_rows = (
+            Budget.objects.filter(workspace_id=workspace_id, currencies__currency_id__in=currency_ids)
+            .values('id', 'name', 'currencies__currency_id')
+            .order_by('display_order', 'name', 'id')
+        )
+        for row in budget_rows:
+            summaries[row['currencies__currency_id']]['budgets'].append({'id': row['id'], 'name': row['name']})
+        return summaries
+
+    @staticmethod
     def get_enabled(workspace_id: int, code: str) -> Currency:
         """Get an enabled currency by code, or raise CurrencyNotEnabledError."""
         enablement = (
@@ -149,11 +219,19 @@ class CurrencyCatalogService:
 
     @staticmethod
     @db_transaction.atomic
-    def disable(workspace_id: int, code: str) -> None:
+    def disable(workspace_id: int, code: str, remove_from_budgets: bool = False) -> None:
         """Disable a currency for a workspace.
 
         Blocked when it is the last enabled currency or still referenced.
         Orphaned custom rows (no enablements left) are deleted with it.
+
+        With remove_from_budgets the matching BudgetCurrency rows are
+        deleted first, inside this same transaction - "still referenced"
+        then means every non-budget-list reference is gone. The flag never
+        bypasses accounts, transactions, planned transactions, recurring
+        rules, category budgets or the last-currency guard; a failed
+        disable rolls the budget-row deletion back with the rest. Without
+        the flag a budget-currency reference still blocks, unchanged.
         """
         enablement = (
             WorkspaceCurrency.objects.filter(workspace_id=workspace_id, currency__code=code)
@@ -167,6 +245,10 @@ class CurrencyCatalogService:
             raise LastCurrencyError()
 
         currency = enablement.currency
+        if remove_from_budgets:
+            from budgeting.models import BudgetCurrency
+
+            BudgetCurrency.objects.filter(budget__workspace_id=workspace_id, currency=currency).delete()
         references = CurrencyCatalogService._reference_count(workspace_id, currency)
         if any(references.values()):
             raise CurrencyInUseError(code, references)

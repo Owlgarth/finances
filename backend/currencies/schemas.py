@@ -22,6 +22,42 @@ class CurrencyCatalogOut(BaseModel):
     is_custom: bool
 
 
+class CurrencyUsageBudgetOut(BaseModel):
+    """A budget whose currency set holds the code (the remove sheet names them)."""
+
+    id: int
+    name: str
+
+
+class CurrencyUsageOut(BaseModel):
+    """What references an enabled currency (D65/D66 usage reporting).
+
+    The six counts are exactly _reference_count's keys in its order
+    (budget_currencies included - the list summary needs it even though the
+    error message excludes the kind); budgets carries the id and name of
+    every budget whose BudgetCurrency set holds the code.
+    """
+
+    accounts: int
+    category_budgets: int
+    budget_currencies: int
+    planned_transactions: int
+    transactions: int
+    recurring_rules: int
+    budgets: list[CurrencyUsageBudgetOut]
+
+
+class EnabledCurrencyOut(CurrencyCatalogOut):
+    """One workspace-enabled currency row with its usage summary.
+
+    The list endpoint stamps the summary as a transient attribute on each
+    Currency instance it already returns (from_attributes picks it up),
+    so the settings section renders usage lines from one request.
+    """
+
+    usage: CurrencyUsageOut
+
+
 class EnableCurrencyIn(BaseModel):
     """Schema for enabling a catalog currency or creating a custom one.
 
