@@ -12,11 +12,11 @@ from workspaces.models import UserWorkspaceSettings
 # 2026-10-27): every facet null = "no preference" (the page falls back
 # to its built-in).
 FRESH_SHAPE = {
-    'version': 2,
+    'version': 3,
     'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
     'transactions': {'range': None, 'type': None, 'ordering': None},
     'transfers': {'range': None},
-    'home': {'sections': None},
+    'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
 }
 
 
@@ -65,12 +65,12 @@ class TestGetMemberSettings(MemberSettingsAPITestCase):
         self.get('/api/workspaces/member-settings', **self.auth_headers())
         self.assertStatus(200)
         row = UserWorkspaceSettings.objects.for_workspace(self.workspace.id).get(user=self.user)
-        self.assertEqual(row.version, 2)
+        self.assertEqual(row.version, 3)
 
-    def test_get_carries_home_with_null_sections_on_fresh_row(self):
+    def test_get_carries_home_with_null_facets_on_fresh_row(self):
         data = self.get('/api/workspaces/member-settings', **self.auth_headers())
         self.assertStatus(200)
-        self.assertEqual(data['home'], {'sections': None})
+        self.assertEqual(data['home'], {'sections': None, 'charts': None, 'pinned_category_ids': None})
 
     def test_get_twice_leaves_one_row(self):
         self.get('/api/workspaces/member-settings', **self.auth_headers())
@@ -151,7 +151,7 @@ class TestPatchMemberSettings(MemberSettingsAPITestCase):
             **self.auth_headers(),
         )
         self.assertStatus(200)
-        self.assertEqual(data['home'], {'sections': sections})
+        self.assertEqual(data['home'], {'sections': sections, 'charts': None, 'pinned_category_ids': None})
 
     def test_patch_home_empty_sections_stores_null(self):
         data = self.patch(
@@ -160,7 +160,7 @@ class TestPatchMemberSettings(MemberSettingsAPITestCase):
             **self.auth_headers(),
         )
         self.assertStatus(200)
-        self.assertEqual(data['home'], {'sections': None})
+        self.assertEqual(data['home'], {'sections': None, 'charts': None, 'pinned_category_ids': None})
 
     def test_patch_home_unknown_section_key_returns_422(self):
         self.patch(
@@ -180,6 +180,106 @@ class TestPatchMemberSettings(MemberSettingsAPITestCase):
         )
         self.assertStatus(422)
         self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
+
+    def test_patch_charts_and_pins_echo_and_persist(self):
+        payload = {
+            'home': {
+                'charts': {
+                    'budget': {
+                        'range': 6,
+                        'compare': 'last_year',
+                        'hidden_series': ['a', 'b', 'a'],
+                    }
+                },
+                'pinned_category_ids': [3, 7],
+            }
+        }
+        data = self.patch('/api/workspaces/member-settings', payload, **self.auth_headers())
+        self.assertStatus(200)
+        expected_entry = {
+            'range': 6,
+            'currency': None,
+            'view': None,
+            'sort': None,
+            'metric': None,
+            'top_n': None,
+            'compare': 'last_year',
+            'hidden_series': ['a', 'b'],
+            'width': None,
+        }
+        self.assertEqual(data['home']['charts'], {'budget': expected_entry})
+        self.assertEqual(data['home']['pinned_category_ids'], [3, 7])
+
+        # A fresh GET re-normalizes the stored blob to the same shape.
+        data = self.get('/api/workspaces/member-settings', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['home']['charts'], {'budget': expected_entry})
+        self.assertEqual(data['home']['pinned_category_ids'], [3, 7])
+        row = UserWorkspaceSettings.objects.for_workspace(self.workspace.id).get(user=self.user)
+        self.assertEqual(row.settings['home']['charts'], {'budget': expected_entry})
+        self.assertEqual(row.settings['home']['pinned_category_ids'], [3, 7])
+
+    def test_patch_unknown_widget_key_in_charts_returns_422(self):
+        # 'gauge' stays unknown on purpose - never a key a later phase
+        # task may turn into a real widget.
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'charts': {'gauge': {'range': 6}}}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+        # The 422 fires at body parsing - the service (and its get_or_create) never ran.
+        self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
+
+    def test_patch_unknown_chart_literal_returns_422(self):
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'charts': {'budget': {'range': 4}}}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+        self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
+
+    def test_patch_unknown_field_in_chart_entry_is_dropped(self):
+        # Pydantic's extra='ignore': an unknown field can never persist.
+        data = self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'charts': {'budget': {'range': 6, 'frobnicate': 'x'}}}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertNotIn('frobnicate', data['home']['charts']['budget'])
+
+    def test_patch_fifth_pinned_category_returns_422(self):
+        # The done criterion: a fifth pinned category is rejected with a
+        # field error (max_length=4), straight from Pydantic, no DB hit.
+        # Every id is per-item valid so only the collection cap can fire.
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'pinned_category_ids': [11, 12, 13, 14, 15]}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+        self.assertIn('pinned_category_ids', str(self.response.json()))
+        self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
+
+    def test_patch_non_positive_pinned_id_returns_422(self):
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'pinned_category_ids': [3, -2]}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+        self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
+
+    def test_patch_empty_charts_and_pins_store_null(self):
+        data = self.patch(
+            '/api/workspaces/member-settings',
+            {'home': {'charts': {}, 'pinned_category_ids': []}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['home'], {'sections': None, 'charts': None, 'pinned_category_ids': None})
 
 
 class TestMemberSettingsViewerRoleAPI(MemberSettingsAPITestCase):

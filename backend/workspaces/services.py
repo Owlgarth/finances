@@ -1,5 +1,6 @@
 """Business logic for the workspaces app."""
 
+import re
 from collections.abc import Callable
 from datetime import timedelta
 from decimal import Decimal
@@ -51,6 +52,15 @@ from workspaces.models import (
     WorkspaceMember,
 )
 from workspaces.schemas import (
+    CHART_HIDDEN_SERIES_MAX,
+    PINNED_CATEGORY_MAX,
+    ChartCompareValue,
+    ChartMetricValue,
+    ChartRangeValue,
+    ChartSortValue,
+    ChartTopNValue,
+    ChartViewValue,
+    ChartWidthValue,
     HomeSectionKey,
     PlannedOrdering,
     PlannedStatus,
@@ -1264,6 +1274,38 @@ def _v1_to_v2(blob: dict) -> dict:
     return upgraded
 
 
+# Write-side currency-code shape (currencies.schemas.CurrencyCode's
+# pattern); the read side degrades a malformed stored code to None instead
+# of raising - compiled once, used by _chart_field_or_none.
+_CURRENCY_CODE_RE = re.compile(r'^[A-Z]{3,8}$')
+
+
+def _v2_to_v3(blob: dict) -> dict:
+    """Upgrade a v2 member-settings blob to v3: add the chart settings and
+    pinned categories to the home facet with no stored preference.
+
+    Pure module-level function (the _UPGRADE_STEPS contract): no DB access,
+    never mutates the input - returns a shallow copy with the facets added
+    only when absent (a defensive setdefault: v2 blobs cannot carry them).
+    A blob whose home facet is not a dict passes through unchanged: the
+    pipeline runs before the garbage-tolerant normalizer, which degrades it
+    on read (and _v1_to_v2 has already ensured a fresh-shaped home facet for
+    any blob it upgrades, so only hand-crafted rows can lack one).
+    """
+    if not isinstance(blob, dict):
+        return blob
+    upgraded = dict(blob)
+    home = upgraded.get('home')
+    if not isinstance(home, dict):
+        upgraded['home'] = {'sections': None, 'charts': None, 'pinned_category_ids': None}
+        return upgraded
+    home = dict(home)
+    home.setdefault('charts', None)
+    home.setdefault('pinned_category_ids', None)
+    upgraded['home'] = home
+    return upgraded
+
+
 class UserWorkspaceSettingsService:
     """Personal per-(user, workspace) page-defaults blob; no role gate.
 
@@ -1275,14 +1317,15 @@ class UserWorkspaceSettingsService:
     upgrades persist only through update().
     """
 
-    CURRENT_VERSION = 2
+    CURRENT_VERSION = 3
 
     # Upgrade pipeline: _UPGRADE_STEPS[source - 1] upgrades a blob from
     # `source` to `source + 1` (pure functions, no DB access). v1 is the
     # greenfield schema; _v1_to_v2 adds the home layout facet, so an
-    # older blob reads as the default layout. A future v3 appends its
-    # step to the end of this tuple.
-    _UPGRADE_STEPS: tuple[Callable[[dict], dict], ...] = (_v1_to_v2,)
+    # older blob reads as the default layout; _v2_to_v3 adds the chart
+    # settings and pinned categories to that facet. A future v4 appends
+    # its step to the end of this tuple.
+    _UPGRADE_STEPS: tuple[Callable[[dict], dict], ...] = (_v1_to_v2, _v2_to_v3)
 
     # Read-side allowlists derived from the schema Literals (get_args) so
     # the garbage filter and the PATCH 422 gates cannot drift apart.
@@ -1290,8 +1333,27 @@ class UserWorkspaceSettingsService:
 
     # Home layout allowlist AND default order, from the schema Literal's
     # declaration order (get_args preserves it): the garbage filter, the
-    # PATCH 422 gate and the missing-section merge all read this one tuple.
+    # PATCH 422 gate, the missing-section merge and the charts map's
+    # widget-key filter all read this one tuple.
     _HOME_SECTION_ORDER: tuple[str, ...] = get_args(HomeSectionKey)
+
+    # Chart-settings entry fields per widget key: frozenset = allowed
+    # scalar literals (derived from the schema Literals via get_args so
+    # the garbage filter and the PATCH 422 gates cannot drift apart),
+    # None = the two non-scalar fields handled by name in
+    # _chart_field_or_none (the CurrencyCode-pattern currency, and the
+    # string-list hidden_series). Declaration order matches the schema.
+    _CHART_FIELDS: dict[str, frozenset | None] = {
+        'range': frozenset(get_args(ChartRangeValue)),
+        'currency': None,
+        'view': frozenset(get_args(ChartViewValue)),
+        'sort': frozenset(get_args(ChartSortValue)),
+        'metric': frozenset(get_args(ChartMetricValue)),
+        'top_n': frozenset(get_args(ChartTopNValue)),
+        'compare': frozenset(get_args(ChartCompareValue)),
+        'hidden_series': None,
+        'width': frozenset(get_args(ChartWidthValue)),
+    }
 
     # Facet table per page: frozenset = allowed scalar literals,
     # None = the list-typed facet (transactions.type, see _types_or_none).
@@ -1320,7 +1382,7 @@ class UserWorkspaceSettingsService:
             'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
             'transactions': {'range': None, 'type': None, 'ordering': None},
             'transfers': {'range': None},
-            'home': {'sections': None},
+            'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
         }
 
     @staticmethod
@@ -1350,8 +1412,106 @@ class UserWorkspaceSettingsService:
         return known or None
 
     @staticmethod
-    def _home_or_none(value: object) -> dict:
-        """home facet from a stored blob: the user's known sections in
+    def _hidden_series_or_none(value: object) -> list[str] | None:
+        """hidden_series from a stored blob: strings only (series keys are
+        widget-specific, so there is no server-side vocabulary to filter
+        against), deduped preserving first occurrence, capped at the
+        schema bound; a non-list or nothing valid degrades to None (every
+        series shown - the widget falls back to its built-in).
+        """
+        if not isinstance(value, list):
+            return None
+        known = list(dict.fromkeys(item for item in value if isinstance(item, str)))
+        return known[:CHART_HIDDEN_SERIES_MAX] or None
+
+    @staticmethod
+    def _chart_field_or_none(field: str, value: object) -> object:
+        """One chart-settings field from a stored blob: a known literal (or
+        a well-formed value for the non-scalar fields) passes through;
+        anything else - unknown value, wrong type, absent - degrades to
+        None and the widget falls back to its built-in default (invalid
+        values fall back to defaults, phase 21.6).
+        """
+        service = UserWorkspaceSettingsService
+        allowed = service._CHART_FIELDS[field]
+        if allowed is not None:
+            # bool is an int subclass: exclude it so a hand-edited true
+            # can never pass an int literal set.
+            return value if not isinstance(value, bool) and value in allowed else None
+        if field == 'currency':
+            # Write side: the CurrencyCode pattern. Read side degrades a
+            # malformed code to None (the widget's D34 default currency).
+            return value if isinstance(value, str) and _CURRENCY_CODE_RE.fullmatch(value) else None
+        return service._hidden_series_or_none(value)
+
+    @staticmethod
+    def _charts_or_none(value: object) -> dict[str, dict] | None:
+        """charts map from a stored blob: known widget keys only (the same
+        tuple as the section layout - the charts map's allowlist and the
+        PATCH 422 gate read one Literal), each surviving entry normalized
+        field-by-field into the full 9-field shape (unknown fields
+        dropped, invalid values -> None); an entry that is not a dict or
+        carries no known field is dropped.
+
+        Worked examples (widget keys today: accounts, budget, upcoming,
+        recent):
+          _charts_or_none({'budget': {'range': 6, 'bogus': 'x', 'view': 'desk'},
+                           'gauge': {'range': 12},
+                           'recent': 'garbage'})
+            -> {'budget': {'range': 6, 'currency': None, 'view': None,
+                           'sort': None, 'metric': None, 'top_n': None,
+                           'compare': None, 'hidden_series': None,
+                           'width': None}}
+          ('bogus' dropped as an unknown field, 'desk' degraded as an
+          unknown literal, 'gauge' dropped as an unknown widget key,
+          'recent' dropped as a non-dict entry - the remaining known
+          fields still produce the full entry shape).
+          _charts_or_none({'budget': {'frobnicate': 1}}) -> None
+          (the only entry carried no known field).
+        A non-dict map, or one with no surviving entry, degrades to None
+        (every widget keeps its built-in chart defaults - any degraded
+        facet behaves exactly like a fresh no-preference row).
+        """
+        service = UserWorkspaceSettingsService
+        if not isinstance(value, dict):
+            return None
+        charts: dict[str, dict] = {}
+        for widget_key, raw_entry in value.items():
+            if widget_key not in service._HOME_SECTION_ORDER or not isinstance(raw_entry, dict):
+                continue
+            if not any(field in raw_entry for field in service._CHART_FIELDS):
+                continue  # no known field: nothing to normalize, drop the entry
+            entry = {
+                field: service._chart_field_or_none(field, raw_entry.get(field)) for field in service._CHART_FIELDS
+            }
+            charts[widget_key] = entry
+        return charts or None
+
+    @staticmethod
+    def _pinned_ids_or_none(value: object) -> list[int] | None:
+        """pinned_category_ids from a stored blob: positive integer ids
+        only (bool excluded - an int subclass that would smuggle true in
+        as 1), deduped preserving first occurrence, capped at the schema
+        bound (a hand-edited blob keeps its first pins). A non-list or
+        nothing valid degrades to None (no pins - the widget renders its
+        empty state).
+
+        Worked examples:
+          _pinned_ids_or_none([7, 'x', 7, 0, -2, True, 3, 11, 5, 9])
+            -> [7, 3, 11, 5]  ('x' wrong type, 7 duplicate, 0/-2 not
+            positive, True a bool, the rest capped at four)
+          _pinned_ids_or_none('garbage') -> None
+        """
+        if not isinstance(value, list):
+            return None
+        known = list(
+            dict.fromkeys(item for item in value if isinstance(item, int) and not isinstance(item, bool) and item > 0)
+        )
+        return known[:PINNED_CATEGORY_MAX] or None
+
+    @staticmethod
+    def _sections_or_none(value: object) -> list[dict] | None:
+        """sections list from a stored blob: the user's known sections in
         stored order, then every default section MISSING from the list
         merged in at its default place - each after its nearest
         default-order predecessor already present in the list, or at the
@@ -1360,20 +1520,17 @@ class UserWorkspaceSettingsService:
         wrong shapes drop, the first occurrence of a key wins, a missing
         ``visible`` reads True.
 
-        Absent/null/not-a-list/no-known-entry degrades to
-        ``sections: None`` (no preference - the Dashboard falls back to
-        its built-in order client-side, so any degraded facet behaves
-        exactly like a fresh no-preference row).
+        Absent/null/not-a-list/no-known-entry degrades to None (no
+        preference - the Dashboard falls back to its built-in order
+        client-side, so any degraded facet behaves exactly like a fresh
+        no-preference row).
         """
         service = UserWorkspaceSettingsService
-        if not isinstance(value, dict):
-            return {'sections': None}
-        raw_sections = value.get('sections')
-        if not isinstance(raw_sections, list):
-            return {'sections': None}
+        if not isinstance(value, list):
+            return None
         order = service._HOME_SECTION_ORDER
         seen: dict[str, dict] = {}
-        for entry in raw_sections:
+        for entry in value:
             if not isinstance(entry, dict):
                 continue
             key = entry.get('key')
@@ -1381,7 +1538,7 @@ class UserWorkspaceSettingsService:
                 continue
             seen[key] = {'key': key, 'visible': bool(entry.get('visible', True))}
         if not seen:
-            return {'sections': None}
+            return None
         sections = list(seen.values())
         for default_key in order:
             if default_key in seen:
@@ -1393,7 +1550,25 @@ class UserWorkspaceSettingsService:
                     insert_at = positions[predecessor] + 1
                     break
             sections.insert(insert_at, {'key': default_key, 'visible': True})
-        return {'sections': sections}
+        return sections
+
+    @staticmethod
+    def _home_or_none(value: object) -> dict:
+        """home facet from a stored blob: the three sub-facets (the
+        section layout, the per-widget chart settings map, the pinned
+        category ids) normalize independently via _sections_or_none,
+        _charts_or_none and _pinned_ids_or_none - a degraded sub-facet
+        behaves exactly like a fresh no-preference row. The chart
+        normalizers' docblocks carry the worked examples the frontend
+        mirrors client-side.
+        """
+        service = UserWorkspaceSettingsService
+        raw = value if isinstance(value, dict) else {}
+        return {
+            'sections': service._sections_or_none(raw.get('sections')),
+            'charts': service._charts_or_none(raw.get('charts')),
+            'pinned_category_ids': service._pinned_ids_or_none(raw.get('pinned_category_ids')),
+        }
 
     @staticmethod
     def _normalize_settings(blob: object) -> dict:
