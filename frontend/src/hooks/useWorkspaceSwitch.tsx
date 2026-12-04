@@ -72,7 +72,7 @@ export function useWorkspaceSwitch() {
         // switching back keeps a stale notice from outliving its purpose.
         toast(
           <span className="flex items-center">
-            <span>{t('workspaceSelector.nowIn', { name: previous.name })}</span>
+            <span>{t('workspaceSelector.nowIn', { name: ws.name })}</span>
             <button
               type="button"
               onClick={() => {
