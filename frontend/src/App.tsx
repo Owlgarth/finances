@@ -30,6 +30,8 @@ import ReceiptsPage from './pages/ReceiptsPage'
 import ProfilePage from './pages/ProfilePage'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
 import WorkspaceMembersPage from './pages/WorkspaceMembersPage'
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
 import TermsPage from './pages/TermsPage'
@@ -156,6 +158,8 @@ function App() {
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/reconsent" element={<ProtectedRoute><ReConsentPage /></ProtectedRoute>} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             {/* Requires auth: email change token is validated against the logged-in user's ID.
                 Users opening the link in a new session must log in first, then re-click the link. */}
             <Route path="/confirm-email-change" element={<ProtectedRoute><ConfirmEmailChangePage /></ProtectedRoute>} />

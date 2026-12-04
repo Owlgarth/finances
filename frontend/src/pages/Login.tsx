@@ -1,9 +1,20 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, type Path } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import axios from 'axios';
 import { useTranslation } from 'react-i18next';
-import { authInputClass } from '../components/common/formStyles';
+import AuthLayout from '../components/auth/AuthLayout';
+import FormError from '../components/auth/FormError';
+import PasswordField from '../components/auth/PasswordField';
+import {
+  iconButtonClass,
+  inputClass,
+  labelClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from '../components/common/formStyles';
 import { useAuth } from '../contexts/AuthContext';
+import { getApiErrorMessage } from '../utils/errors';
 import { getRuntimeDemoMode } from '../runtimeConfig';
 
 /** The protected-route return target carried in router state by
@@ -20,6 +31,22 @@ function returnToFromState(state: unknown): Partial<Path> | null {
   return from as Partial<Path>;
 }
 
+/** The post-reset notice carried in router state by the reset-password
+ *  page's success navigation. Router state is untyped - accept only the
+ *  exact flag this app writes. */
+function passwordChangedFromState(state: unknown): boolean {
+  if (typeof state !== 'object' || state === null) return false;
+  return (state as { passwordChanged?: unknown }).passwordChanged === true;
+}
+
+/** The inline sign-in error plus its recovery affordance: the rate-limit
+ *  copy stands alone, every other failure is most likely a wrong password
+ *  and carries the password-reset entry. */
+interface SignInError {
+  message: string;
+  withForgotPasswordLink: boolean;
+}
+
 export default function Login() {
   const { t } = useTranslation('auth');
   const { login, verify2FA, isAuthenticated, isLoading } = useAuth();
@@ -30,12 +57,15 @@ export default function Login() {
   const [tempToken, setTempToken] = useState('');
   const [twoFACode, setTwoFACode] = useState('');
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
+  const [signInError, setSignInError] = useState<SignInError | null>(null);
+  const [twoFAError, setTwoFAError] = useState<string | null>(null);
   const location = useLocation();
   // Where a successful sign-in returns to: the protected route that bounced
   // here (carried in router state, search string included), or the dashboard
   // for direct visits. Recomputed per render; the 2FA step is component
   // state, not navigation, so the value survives it.
   const from = returnToFromState(location.state);
+  const passwordChanged = passwordChangedFromState(location.state);
 
   if (!isLoading && isAuthenticated) {
     return <Navigate to={from ?? '/'} replace />;
@@ -44,6 +74,7 @@ export default function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setSignInError(null);
 
     try {
       const result = await login({ email, password });
@@ -51,23 +82,50 @@ export default function Login() {
         setRequires2FA(true);
         setTempToken(result.temp_token);
       }
-    } catch {
-      // Error already displayed by AuthContext
+    } catch (error) {
+      // The context rejects with the raw API error; it renders here, above
+      // the submit button, instead of a toast.
+      if (axios.isAxiosError(error) && error.response?.status === 429) {
+        setSignInError({ message: t('loginForm.rateLimitedBody'), withForgotPasswordLink: false });
+      } else {
+        setSignInError({
+          message: getApiErrorMessage(error, t('loginForm.loginFailed')),
+          withForgotPasswordLink: true,
+        });
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handle2FAVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Verifies the two-factor step. The code field calls this directly once the
+  // full six-digit code is in - the sixth keystroke and a pasted complete code
+  // both land here - while the recovery-code path stays manual, since its
+  // codes vary in length. Takes the code as an argument so the auto-submit
+  // never reads the not-yet-committed state.
+  const handle2FAVerify = async (code: string) => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
+    setTwoFAError(null);
 
     try {
-      await verify2FA(tempToken, twoFACode);
-    } catch {
-      // Error already displayed by AuthContext
+      await verify2FA(tempToken, code);
+    } catch (error) {
+      setTwoFAError(getApiErrorMessage(error, t('twoFactor.verificationFailed')));
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handle2FAFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void handle2FAVerify(twoFACode);
+  };
+
+  const handleCodeChange = (value: string) => {
+    setTwoFACode(value);
+    if (!useRecoveryCode && value.length === 6) {
+      void handle2FAVerify(value);
     }
   };
 
@@ -77,35 +135,32 @@ export default function Login() {
     setTwoFACode('');
     setUseRecoveryCode(false);
     setIsSubmitting(false);
+    setTwoFAError(null);
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background py-12 px-4 sm:px-6 lg:px-8">
-      <div className="bg-surface border border-border rounded-sm p-8 w-full max-w-md">
-        <div className="text-center mb-8">
-          <h2 className="font-sans font-semibold text-primary text-base tracking-tight">
-            Owlgarth Finances
-          </h2>
-          {!requires2FA ? (
+    <AuthLayout>
+      {passwordChanged && (
+        <div
+          role="status"
+          className="mb-6 rounded-sm border border-positive/30 bg-positive-bg px-3 py-2 text-sm text-positive-text"
+        >
+          {t('loginForm.passwordChangedNotice')}
+        </div>
+      )}
+
+      {!requires2FA ? (
+        <>
+          <div className="text-center mb-8">
+            <h1 className="text-base font-semibold text-text">{t('loginForm.title')}</h1>
             <p className="mt-2 text-sm text-text-muted">
               {t('loginForm.subtitle')}
             </p>
-          ) : (
-            <>
-              <p className="mt-2 text-sm font-medium text-text">
-                {t('twoFactor.title')}
-              </p>
-              <p className="mt-1 text-sm text-text-muted">
-                {t('twoFactor.subtitle')}
-              </p>
-            </>
-          )}
-        </div>
+          </div>
 
-        {!requires2FA ? (
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
-              <label htmlFor="email" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-1">
+              <label htmlFor="email" className={labelClass}>
                 {t('loginForm.emailLabel')}
               </label>
               <input
@@ -116,33 +171,45 @@ export default function Login() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className={authInputClass}
+                className={inputClass}
                 placeholder={t('loginForm.emailPlaceholder')}
               />
             </div>
 
-            <div>
-              <label htmlFor="password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-1">
-                {t('loginForm.passwordLabel')}
-              </label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={authInputClass}
-                placeholder={t('loginForm.passwordPlaceholder')}
-              />
+            <PasswordField
+              id="password"
+              label={t('loginForm.passwordLabel')}
+              value={password}
+              onChange={setPassword}
+              autoComplete="current-password"
+              required
+            />
+
+            <div className="text-right">
+              <Link
+                to="/forgot-password"
+                className="text-xs font-medium text-primary hover:text-primary-hover"
+              >
+                {t('loginForm.forgotPasswordLink')}
+              </Link>
             </div>
+
+            {signInError && (
+              <FormError
+                message={signInError.message}
+                action={
+                  signInError.withForgotPasswordLink
+                    ? { label: t('loginForm.forgotPasswordLink'), to: '/forgot-password' }
+                    : undefined
+                }
+              />
+            )}
 
             <div>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-sm text-white bg-primary hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`w-full flex items-center justify-center gap-1.5 ${primaryButtonClass}`}
               >
                 {isSubmitting ? (
                   <>
@@ -156,26 +223,39 @@ export default function Login() {
             </div>
 
             {!getRuntimeDemoMode() && (
-              <div className="text-center">
+              <div>
                 <Link
                   to="/register"
-                  className="font-medium text-primary hover:text-primary-hover"
+                  className={`w-full flex items-center justify-center ${secondaryButtonClass}`}
                 >
-                  {t('loginForm.registerLink')}
+                  {t('loginForm.createAccount')}
                 </Link>
               </div>
             )}
-
-            <div className="text-center text-xs text-text-muted">
-              <Link to="/privacy" className="hover:text-text">{t('loginForm.privacyLink')}</Link>
-              {' · '}
-              <Link to="/terms" className="hover:text-text">{t('loginForm.termsLink')}</Link>
-            </div>
           </form>
-        ) : (
-          <form className="space-y-6" onSubmit={handle2FAVerify}>
+        </>
+      ) : (
+        <>
+          <div className="mb-2">
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label={t('twoFactor.backToSignIn')}
+              className={iconButtonClass}
+            >
+              <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="text-center mb-8">
+            <h1 className="text-base font-semibold text-text">{t('twoFactor.title')}</h1>
+            <p className="mt-1 text-sm text-text-muted">
+              {t('twoFactor.subtitle')}
+            </p>
+          </div>
+
+          <form className="space-y-6" onSubmit={handle2FAFormSubmit}>
             <div>
-              <label htmlFor="2fa-code" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-1">
+              <label htmlFor="2fa-code" className={labelClass}>
                 {useRecoveryCode ? t('twoFactor.recoveryLabel') : t('twoFactor.codeLabel')}
               </label>
               <input
@@ -185,19 +265,23 @@ export default function Login() {
                 autoComplete="one-time-code"
                 required
                 value={twoFACode}
-              onChange={(e) => setTwoFACode(e.target.value)}
-              className={authInputClass}
-              placeholder={useRecoveryCode ? 'XXXX-XXXX' : '000000'}
+                onChange={(e) => handleCodeChange(e.target.value)}
+                className={inputClass}
+                placeholder={useRecoveryCode ? 'XXXX-XXXX' : '000000'}
                 maxLength={useRecoveryCode ? 9 : 6}
+                inputMode={useRecoveryCode ? undefined : 'numeric'}
+                pattern={useRecoveryCode ? undefined : '[0-9]*'}
                 autoFocus
               />
             </div>
+
+            {twoFAError && <FormError message={twoFAError} />}
 
             <div>
               <button
                 type="submit"
                 disabled={isSubmitting || !twoFACode}
-                className="w-full flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-sm text-white bg-primary hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`w-full flex items-center justify-center gap-1.5 ${primaryButtonClass}`}
               >
                 {isSubmitting ? (
                   <>
@@ -210,30 +294,22 @@ export default function Login() {
               </button>
             </div>
 
-            <div className="text-center space-y-2">
+            <div className="text-center">
               <button
                 type="button"
                 onClick={() => {
                   setUseRecoveryCode(!useRecoveryCode);
                   setTwoFACode('');
+                  setTwoFAError(null);
                 }}
                 className="text-sm text-primary hover:text-primary-hover"
               >
                 {useRecoveryCode ? t('twoFactor.useAuthenticatorCode') : t('twoFactor.useRecoveryCode')}
               </button>
-              <div>
-                <button
-                  type="button"
-                  onClick={handleBack}
-                  className="text-sm text-text-muted hover:text-text"
-                >
-                  {t('twoFactor.backToSignIn')}
-                </button>
-              </div>
             </div>
           </form>
-        )}
-      </div>
-    </div>
+        </>
+      )}
+    </AuthLayout>
   );
 }

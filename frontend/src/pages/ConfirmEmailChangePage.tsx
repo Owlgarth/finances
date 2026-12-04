@@ -4,6 +4,8 @@ import { CircleCheck, CircleX } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { authApi, getAuthToken } from '../api/client'
 import { useAuth } from '../contexts/AuthContext'
+import AuthLayout from '../components/auth/AuthLayout'
+import { primaryButtonClass } from '../components/common/formStyles'
 
 type State = 'loading' | 'success' | 'error'
 
@@ -52,57 +54,46 @@ export default function ConfirmEmailChangePage() {
   }, [searchParams])
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface py-12 px-4 sm:px-6 lg:px-8">
-      <div className="bg-surface border border-border rounded-sm p-8 w-full max-w-md">
-        <div className="text-center mb-8">
-          <h2 className="font-sans font-semibold text-text text-base tracking-tight">
-            Owlgarth Finances
-          </h2>
-        </div>
+    <AuthLayout>
+      <div className="text-center">
+        {state === 'loading' && (
+          <div className="flex flex-col items-center gap-3">
+            <div className="h-8 w-8 rounded-sm bg-primary animate-pulse" />
+            <p className="text-sm text-text-muted">{t('confirmEmailChange.loading')}</p>
+          </div>
+        )}
 
-        <div className="text-center">
-          {state === 'loading' && (
-            <div className="flex flex-col items-center gap-3">
-              <div className="h-8 w-8 rounded-sm bg-primary animate-pulse" />
-              <p className="text-sm text-text-muted">{t('confirmEmailChange.loading')}</p>
+        {state === 'success' && (
+          <div className="space-y-4">
+            <div className="flex justify-center">
+              <CircleCheck size={16} className="text-positive" />
             </div>
-          )}
+            <h3 className="font-sans font-medium text-text text-sm">{t('confirmEmailChange.successTitle')}</h3>
+            <p className="text-sm text-text-muted">{t('confirmEmailChange.successBody')}</p>
+            <Link to="/" className={`inline-block ${primaryButtonClass}`}>
+              {t('shared.goToDashboard')}
+            </Link>
+          </div>
+        )}
 
-          {state === 'success' && (
-            <div className="space-y-4">
-              <div className="flex justify-center">
-                <CircleCheck size={16} className="text-positive" />
-              </div>
-              <h3 className="font-sans font-medium text-text text-sm">{t('confirmEmailChange.successTitle')}</h3>
-              <p className="text-sm text-text-muted">{t('confirmEmailChange.successBody')}</p>
-              <Link
-                to="/"
-                className="inline-block bg-primary text-white px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-primary-hover transition-colors"
-              >
-                {t('shared.goToDashboard')}
-              </Link>
+        {state === 'error' && (
+          <div className="space-y-4">
+            <div className="flex justify-center">
+              <CircleX size={16} className="text-negative" />
             </div>
-          )}
-
-          {state === 'error' && (
-            <div className="space-y-4">
-              <div className="flex justify-center">
-                <CircleX size={16} className="text-negative" />
-              </div>
-              <h3 className="font-sans font-medium text-text text-sm">{t('shared.invalidLinkTitle')}</h3>
-              <p className="text-sm text-text-muted">
-                {t('confirmEmailChange.errorBody')}
-              </p>
-              <Link
-                to="/settings"
-                className="text-primary hover:text-primary-hover text-sm font-medium"
-              >
-                {t('confirmEmailChange.goToSettings')}
-              </Link>
-            </div>
-          )}
-        </div>
+            <h3 className="font-sans font-medium text-text text-sm">{t('shared.invalidLinkTitle')}</h3>
+            <p className="text-sm text-text-muted">
+              {t('confirmEmailChange.errorBody')}
+            </p>
+            <Link
+              to="/settings"
+              className="text-primary hover:text-primary-hover text-sm font-medium"
+            >
+              {t('confirmEmailChange.goToSettings')}
+            </Link>
+          </div>
+        )}
       </div>
-    </div>
+    </AuthLayout>
   )
 }

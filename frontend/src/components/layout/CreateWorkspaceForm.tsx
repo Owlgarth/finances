@@ -4,11 +4,12 @@ import type { AxiosError } from 'axios'
 import { Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
-import CurrencySetField from '../currencies/CurrencySetField'
+import MainCurrencyField from '../currencies/MainCurrencyField'
 import IconColorPicker from '../common/IconColorPicker'
 import Modal from '../common/Modal'
 import { currenciesApi } from '../../api/client'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { useMainCurrency } from '../../hooks/useMainCurrency'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useWorkspaceSwitch } from '../../hooks/useWorkspaceSwitch'
 import { getApiErrorMessage } from '../../utils/errors'
@@ -44,10 +45,6 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
   // No autofocus on touch - don't yank the keyboard up over a fresh sheet.
   const isTouch = useIsTouch()
   const [name, setName] = useState('')
-  // Ordered set of ISO codes sent as currency_codes; index 0 = the main
-  // currency (shown first in every list). Preselected with the light default
-  // (the backend's own default primary); the user opts in to more.
-  const [currencyCodes, setCurrencyCodes] = useState<string[]>(['PLN'])
   // Workspace appearance keys; a null pair creates the workspace without one
   // (the update path has no clear-to-null either, so the picker never offers
   // an unset choice - picking a key is the only way a value appears).
@@ -57,10 +54,8 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
 
   // Options for a workspace that does not exist yet: the workspace-scoped
   // enabled-currencies hook reads the CURRENT workspace's set, which is wrong
-  // here, so read the global catalog instead and drop custom rows - custom
-  // currencies belong to an existing workspace and a brand-new one cannot
-  // select them. The query key is shared with the currencies settings
-  // section (coordinated name).
+  // here, so read the global catalog instead. The query key is shared with
+  // the currencies settings section (coordinated name).
   const { data: catalog = [] } = useQuery({
     queryKey: ['currency-catalog'],
     queryFn: currenciesApi.catalog,
@@ -74,20 +69,35 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
       return failureCount < 1
     },
   })
-  const catalogCurrencies = catalog.filter((c) => !c.is_custom)
+  // The main currency plus the tapped extras; serialized [main, ...extras]
+  // as currency_codes, index 0 = the main currency (shown first in every
+  // list). Seeded with the standing default and upgraded to the likeliest
+  // suggestion once the catalog above holds one - also the fallback shape
+  // when this first-workspace query 400s and the catalog stays empty.
+  // Custom rows ride in the list but cannot be picked: the field drops
+  // them itself (a custom currency belongs to an existing workspace, and
+  // a brand-new one cannot select it).
+  const { value: currencyChoice, change: setCurrencyChoice } = useMainCurrency(catalog)
 
   const handleCreate = async () => {
     if (!name.trim()) return
     // Mirror of the name guard: Enter fires handleCreate even while the
-    // submit button is disabled (see handleKeyDown), so the empty-set case
-    // needs the same silent guard.
-    if (currencyCodes.length === 0) return
+    // submit button is disabled (see handleKeyDown). Main is seeded at
+    // mount and every pick replaces it, so this is structural - the payload
+    // below always carries at least one code.
+    if (!currencyChoice.main) return
     setIsSubmitting(true)
     try {
       // Creating stays in the current workspace; the notice below offers the
       // switch. The response is the workspace just created (id, name) - the
       // payload the switch action needs.
-      const created = await createWorkspace(name.trim(), currencyCodes, icon, color, false)
+      const created = await createWorkspace(
+        name.trim(),
+        [currencyChoice.main, ...currencyChoice.extras],
+        icon,
+        color,
+        false,
+      )
       // The UndoToast idiom: the action button rides inside the message span
       // (the library has no action option), the caller keeps the id and
       // dismisses it when the action runs.
@@ -155,16 +165,11 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
           name={name}
           onChange={(next) => { setIcon(next.icon); setColor(next.color) }}
         />
-        <div>
-          <CurrencySetField
-            value={currencyCodes}
-            onChange={setCurrencyCodes}
-            primaryLabel={t('createWorkspace.mainAccount')}
-            placeholder={t('createWorkspace.selectCurrencies')}
-            helperText={t('createWorkspace.helper')}
-            currencies={catalogCurrencies}
-          />
-        </div>
+        <MainCurrencyField
+          value={currencyChoice}
+          onChange={setCurrencyChoice}
+          currencies={catalog}
+        />
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
@@ -176,7 +181,7 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
           </button>
           <button
             onClick={handleCreate}
-            disabled={isSubmitting || !name.trim() || currencyCodes.length === 0}
+            disabled={isSubmitting || !name.trim() || !currencyChoice.main}
             className={primaryButtonClass}
           >
             {isSubmitting ? t('createWorkspace.submitting') : t('createWorkspace.submit')}

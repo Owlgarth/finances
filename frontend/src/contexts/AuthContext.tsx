@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { authApi, setAuthToken, setRefreshToken, clearAuthToken, getAuthToken } from '../api/client';
 import { queryClient } from '../api/queryClient';
 import type { User, LoginRequest, RegisterRequest } from '../types';
-import { getApiErrorMessage } from '../utils/errors';
 import { removeDraftsForUser } from '../utils/formDraft';
 
 interface AuthContextType {
@@ -68,86 +67,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadUser();
   }, [checkConsentStatus]);
 
+  // login, verify2FA and register reject with the raw API error: the page
+  // owns the error display (an inline alert block above the submit button),
+  // so none of the auth flows toast here. Landing on Home after registering
+  // is the success confirmation - no success toast either.
   const login = useCallback(async (credentials: LoginRequest) => {
-    try {
-      const response = await authApi.login(credentials);
+    const response = await authApi.login(credentials);
 
-      if (response.requires_2fa && response.temp_token) {
-        return { requires_2fa: true, temp_token: response.temp_token };
-      }
+    if (response.requires_2fa && response.temp_token) {
+      return { requires_2fa: true, temp_token: response.temp_token };
+    }
 
-      if (response.access_token) {
-        setAuthToken(response.access_token);
-        if (response.refresh_token) {
-          setRefreshToken(response.refresh_token);
-        }
-        queryClient.clear();
-        const currentUser = await authApi.getCurrentUser();
-        setUser(currentUser);
-        toast.success(t('toasts.loggedIn'));
-        // Post-sign-in navigation is owned by the Login page (it returns the
-        // user to the protected route they came from, via its
-        // already-authenticated guard). Reconsent still redirects from inside
-        // checkConsentStatus - it is mandatory before any page.
-        await checkConsentStatus();
-      } else {
-        toast.error(t('toasts.unexpectedResponse'));
+    if (response.access_token) {
+      setAuthToken(response.access_token);
+      if (response.refresh_token) {
+        setRefreshToken(response.refresh_token);
       }
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error, t('toasts.loginFailed')));
-      throw error;
+      queryClient.clear();
+      const currentUser = await authApi.getCurrentUser();
+      setUser(currentUser);
+      // Post-sign-in navigation is owned by the Login page (it returns the
+      // user to the protected route they came from, via its
+      // already-authenticated guard). Reconsent still redirects from inside
+      // checkConsentStatus - it is mandatory before any page.
+      await checkConsentStatus();
+    } else {
+      toast.error(t('toasts.unexpectedResponse'));
     }
   }, [checkConsentStatus, t]);
 
   const register = useCallback(async (data: RegisterRequest) => {
-    try {
-      const response = await authApi.register(data);
-      if (response.access_token) {
-        setAuthToken(response.access_token);
-        if (response.refresh_token) {
-          setRefreshToken(response.refresh_token);
-        }
-      } else {
-        toast.error(t('toasts.unexpectedResponse'));
-        return;
+    const response = await authApi.register(data);
+
+    if (response.access_token) {
+      setAuthToken(response.access_token);
+      if (response.refresh_token) {
+        setRefreshToken(response.refresh_token);
       }
-
-      queryClient.clear();
-
-      const currentUser = await authApi.getCurrentUser();
-      setUser(currentUser);
-
-      toast.success(t('toasts.registered'));
-      navigate('/');
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error, t('toasts.registrationFailed')));
-      throw error;
+    } else {
+      toast.error(t('toasts.unexpectedResponse'));
+      return;
     }
+
+    queryClient.clear();
+
+    const currentUser = await authApi.getCurrentUser();
+    setUser(currentUser);
+
+    // Registration keeps its own navigation: landing on Home is the
+    // confirmation. (Sign-in's return navigation stays page-owned.)
+    navigate('/');
   }, [navigate, t]);
 
   const verify2FA = useCallback(async (tempToken: string, code: string) => {
-    try {
-      const response = await authApi.verify2FA(tempToken, code);
-      if (response.access_token) {
-        setAuthToken(response.access_token);
-        if (response.refresh_token) {
-          setRefreshToken(response.refresh_token);
-        }
-        queryClient.clear();
-        const currentUser = await authApi.getCurrentUser();
-        setUser(currentUser);
-        toast.success(t('toasts.loggedIn'));
-        // Post-sign-in navigation is owned by the Login page (it returns the
-        // user to the protected route they came from, via its
-        // already-authenticated guard). Reconsent still redirects from inside
-        // checkConsentStatus - it is mandatory before any page.
-        await checkConsentStatus();
-      } else {
-        toast.error(t('toasts.unexpectedResponse'));
+    const response = await authApi.verify2FA(tempToken, code);
+    if (response.access_token) {
+      setAuthToken(response.access_token);
+      if (response.refresh_token) {
+        setRefreshToken(response.refresh_token);
       }
-    } catch (error: unknown) {
-      toast.error(getApiErrorMessage(error, t('toasts.verificationFailed')));
-      throw error;
+      queryClient.clear();
+      const currentUser = await authApi.getCurrentUser();
+      setUser(currentUser);
+      // Post-sign-in navigation is owned by the Login page (it returns the
+      // user to the protected route they came from, via its
+      // already-authenticated guard). Reconsent still redirects from inside
+      // checkConsentStatus - it is mandatory before any page.
+      await checkConsentStatus();
+    } else {
+      toast.error(t('toasts.unexpectedResponse'));
     }
   }, [checkConsentStatus, t]);
 

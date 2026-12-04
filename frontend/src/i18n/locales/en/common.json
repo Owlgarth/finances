@@ -66,6 +66,12 @@
     "addAction": "Add another currency...",
     "suggested": "Suggested"
   },
+  "mainCurrency": {
+    "question": "Which currency do you use most?",
+    "hint": "It is shown first in every list. You can enable more currencies later in the workspace settings.",
+    "alsoUse": "I also use",
+    "other": "Other currency..."
+  },
   "palette": {
     "searchPlaceholder": "Search pages and data\u2026",
     "searchLabel": "Search",

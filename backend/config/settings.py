@@ -306,6 +306,10 @@ RATE_LIMIT_RESET_PASSWORD_PERIOD = int(os.getenv('RATE_LIMIT_RESET_PASSWORD_PERI
 RATE_LIMIT_DATA_IMPORT = int(os.getenv('RATE_LIMIT_DATA_IMPORT', '3'))
 # Time window (seconds) for data-import rate limiting
 RATE_LIMIT_DATA_IMPORT_PERIOD = int(os.getenv('RATE_LIMIT_DATA_IMPORT_PERIOD', '3600'))
+# Max public currency catalog requests per IP within the period window (unauthenticated D87 endpoint)
+RATE_LIMIT_PUBLIC_CATALOG = int(os.getenv('RATE_LIMIT_PUBLIC_CATALOG', '60'))
+# Time window (seconds) for public catalog rate limiting
+RATE_LIMIT_PUBLIC_CATALOG_PERIOD = int(os.getenv('RATE_LIMIT_PUBLIC_CATALOG_PERIOD', '60'))
 
 # Cache configuration (used for rate limiting)
 REDIS_URL = os.getenv('REDIS_URL', 'redis://localhost:6379')

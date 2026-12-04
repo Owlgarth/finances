@@ -226,13 +226,9 @@
     "body": "Delete all workspaces you own and every record in them, then start over with a fresh empty workspace \u2014 as if you had just registered. Your login, preferences, and other member users are kept. Memberships in workspaces owned by others are untouched. This action is irreversible.",
     "workspaceNameLabel": "New workspace name",
     "defaultWorkspaceName": "My Workspace",
-    "mainAccount": "Main currency",
-    "selectCurrencies": "Select currencies",
     "confirmShared": "Also delete workspaces I own that other members are using",
     "passwordLabel": "Confirm your password",
     "passwordPlaceholder": "Enter your password",
-    "currencyRequired": "Select at least one currency",
-    "currencyHelper": "Shown first in every list and used when nothing else picks a currency. Your first account uses it.",
     "submitting": "Resetting…",
     "submit": "Reset Account Data",
     "success": "Account reset \u2014 \u201c{{name}}\u201d is ready.",
@@ -285,9 +281,6 @@
     "whenBudget": "Most people need one. Create another only for money you keep fully apart, such as a business. For a different plan inside the same money, create a budget instead.",
     "nameLabel": "Name",
     "namePlaceholder": "Workspace name",
-    "mainAccount": "Main currency",
-    "selectCurrencies": "Select currencies",
-    "helper": "Shown first in every list and used when nothing else picks a currency. Your first account uses it.",
     "cancel": "Cancel",
     "submitting": "Creating...",
     "submit": "Create",
@@ -336,8 +329,6 @@
     "usageTransactions_other": "{{count}} transactions",
     "usageRules_one": "{{count}} recurring rule",
     "usageRules_other": "{{count}} recurring rules",
-    "moveUp": "Move {{code}} up",
-    "moveDown": "Move {{code}} down",
     "primaryHelper": "Shown first in every list and used when nothing else picks a currency.",
     "selectPlaceholder": "Select currency",
     "addCurrencies": "Add currencies",
@@ -392,9 +383,5 @@
     "deleted": "Favorite deleted",
     "deleteRejected": "Could not delete favorite",
     "updateFailed": "Could not save favorite"
-  },
-  "currencySet": {
-    "label": "Currencies",
-    "ariaLabel": "Currencies"
   }
 }

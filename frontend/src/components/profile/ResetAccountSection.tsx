@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { AxiosError } from 'axios';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { authApi } from '../../api/client';
-import CurrencySetField from '../currencies/CurrencySetField';
-import { PRE_AUTH_CURRENCIES } from '../../utils/currencies';
+import { authApi, currenciesApi } from '../../api/client';
+import MainCurrencyField from '../currencies/MainCurrencyField';
+import { useMainCurrency } from '../../hooks/useMainCurrency';
 import { getApiErrorMessage } from '../../utils/errors';
 
 const inputClassName =
@@ -18,7 +19,21 @@ export default function ResetAccountSection() {
   // The name default is a translatable UI seed: it becomes user-editable
   // persisted data the moment the form is submitted.
   const [workspaceName, setWorkspaceName] = useState(() => t('resetAccount.defaultWorkspaceName'));
-  const [currencyCodes, setCurrencyCodes] = useState<string[]>(['PLN']);
+  // Signed-in source: the authenticated catalog (same key and retry shape
+  // as the create-workspace form's query - keep the two in sync), not the
+  // current workspace's enabled set: the reset creates a fresh workspace,
+  // and its choices must not be limited by the old one. Custom rows ride
+  // in the list but cannot be picked - the field drops them itself.
+  const { data: catalog = [] } = useQuery({
+    queryKey: ['currency-catalog'],
+    queryFn: currenciesApi.catalog,
+    retry: (failureCount, error) => {
+      const status = (error as AxiosError)?.response?.status;
+      if (status === 400 || status === 403) return false;
+      return failureCount < 1;
+    },
+  });
+  const { value: currencyChoice, change: setCurrencyChoice } = useMainCurrency(catalog);
   const [password, setPassword] = useState('');
   const [confirmShared, setConfirmShared] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
@@ -26,14 +41,17 @@ export default function ResetAccountSection() {
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!password) return;
-    if (currencyCodes.length === 0) return toast.error(t('resetAccount.currencyRequired'));
+    // Main is seeded at mount and every pick replaces it, so this is a
+    // structural guard (matching the workspace form's): the payload below
+    // always carries at least one code.
+    if (!currencyChoice.main) return;
 
     setIsResetting(true);
     try {
       const result = await authApi.resetAccount({
         password,
         workspace_name: workspaceName.trim() || t('resetAccount.defaultWorkspaceName'),
-        currency_codes: currencyCodes,
+        currency_codes: [currencyChoice.main, ...currencyChoice.extras],
         confirm_shared: confirmShared,
       });
       queryClient.clear();
@@ -70,13 +88,10 @@ export default function ResetAccountSection() {
           />
         </div>
 
-        <CurrencySetField
-          value={currencyCodes}
-          onChange={setCurrencyCodes}
-          currencies={PRE_AUTH_CURRENCIES}
-          primaryLabel={t('resetAccount.mainAccount')}
-          placeholder={t('resetAccount.selectCurrencies')}
-          helperText={t('resetAccount.currencyHelper')}
+        <MainCurrencyField
+          value={currencyChoice}
+          onChange={setCurrencyChoice}
+          currencies={catalog}
         />
 
         <label className="flex items-start gap-2 text-sm text-text-muted cursor-pointer">

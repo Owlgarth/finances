@@ -7,7 +7,7 @@ import type {
   TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
-  ImportResult, LegacyImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, EnabledCurrencyRow, CurrencyUsage, Bookmark, Budget,
+  ImportResult, LegacyImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, EnabledCurrencyRow, CurrencyUsage, PublicCurrency, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
   Cadence, Period, PeriodRange, Category, CategoryBudget, CategoryMergeRecord, CategoryMergeResult,
   MergePreview, Transaction, TransactionType, Transfer, PlannedTransaction,
@@ -199,6 +199,12 @@ export const legalApi = {
 export const currenciesApi = {
   catalog: (): Promise<CatalogCurrency[]> =>
     api.get<CatalogCurrency[]>('/currencies').then(res => res.data),
+  /** Signed-out surfaces (the register form) read the public catalog: the
+      full ISO 4217 list without an auth header, server-cached for a day.
+      Returns plain {code, name, symbol, decimals} rows - no ids, no custom
+      flag. */
+  publicCatalog: (): Promise<PublicCurrency[]> =>
+    api.get<PublicCurrency[]>('/currencies/public-catalog').then(res => res.data),
   /** The enabled list rows carry the usage summary and the hidden flag
       (EnabledCurrencyOut) - the POST enable/custom and PUT reorder
       responses below stay plain catalog rows. */

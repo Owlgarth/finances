@@ -760,6 +760,10 @@ msgstr "Nagłówek Idempotency-Key może mieć co najwyżej %(max_length)s znak�
 msgid "Registration is disabled in demo mode"
 msgstr "Rejestracja jest wyłączona w trybie demo"
 
+#: core/services.py:78
+msgid "We can't create an account with this email."
+msgstr "Nie możemy utworzyć konta z tym adresem e-mail."
+
 #: core/services.py:119 core/services.py:121
 msgid "Invalid email or password"
 msgstr "Nieprawidłowy adres e-mail lub hasło"

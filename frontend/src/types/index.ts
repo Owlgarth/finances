@@ -64,6 +64,16 @@ export interface CatalogCurrency {
   is_hidden?: boolean;
 }
 
+/** A public-catalog row (GET /currencies/public-catalog): the plain ISO 4217
+    fields without id or custom flag - signed-out surfaces (the register
+    form) get the unauthenticated list. Satisfies CurrencyRef structurally. */
+export interface PublicCurrency {
+  code: string;
+  name: string;
+  symbol: string;
+  decimals: number;
+}
+
 /** A budget whose currency set holds a code (the remove sheet names them). */
 export interface CurrencyUsageBudget {
   id: number;

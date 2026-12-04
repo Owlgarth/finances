@@ -1,5 +1,6 @@
 """Tests for the currencies app (catalog, enablement, API, workspace creation)."""
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase
@@ -66,6 +67,19 @@ class TestCurrencyCatalogService(TestCase):
         self.assertNotIn(other_custom, catalog)
         codes = [c.code for c in catalog]
         self.assertIn('USD', codes)
+        self.assertEqual(codes, sorted(codes))
+
+    def test_list_public_catalog_global_rows_only(self):
+        own_custom = CustomCurrencyFactory(workspace=self.workspace, code='GOLD')
+        other_custom = CustomCurrencyFactory(workspace=self.other_workspace, code='SILV')
+
+        catalog = list(CurrencyCatalogService.list_public_catalog())
+
+        self.assertNotIn(own_custom, catalog)
+        self.assertNotIn(other_custom, catalog)
+        codes = [c.code for c in catalog]
+        # Exactly the global catalog rows (Meta.ordering orders both sides by code).
+        self.assertEqual(codes, list(Currency.objects.filter(workspace__isnull=True).values_list('code', flat=True)))
         self.assertEqual(codes, sorted(codes))
 
     def test_enable_is_idempotent(self):
@@ -885,6 +899,38 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
     def test_reorder_bad_pattern_returns_422(self):
         self.put('/api/workspaces/enabled-currencies', {'currency_codes': ['pln']}, **self.auth_headers())
         self.assertStatus(422)
+
+
+class TestPublicCurrencyCatalog(APIClientMixin, TestCase):
+    """Tests for GET /api/currencies/public-catalog (D87): no auth, global rows only."""
+
+    def test_public_catalog_matches_global_rows_and_excludes_custom(self):
+        CustomCurrencyFactory(code='GOLD')
+        CustomCurrencyFactory(code='SILV', workspace=WorkspaceFactory())
+
+        data = self.get('/api/currencies/public-catalog')
+
+        self.assertStatus(200)
+        codes = [row['code'] for row in data]
+        # Exactly the global catalog rows (Meta.ordering orders both sides by code).
+        self.assertEqual(codes, list(Currency.objects.filter(workspace__isnull=True).values_list('code', flat=True)))
+        self.assertIn('USD', codes)
+        self.assertNotIn('GOLD', codes)
+        self.assertNotIn('SILV', codes)
+        # Only the public fields: id and is_custom stay off the response.
+        self.assertEqual(set(data[0]), {'code', 'name', 'symbol', 'decimals'})
+
+    def test_public_catalog_sets_cache_header(self):
+        self.get('/api/currencies/public-catalog')
+        self.assertStatus(200)
+        self.assertEqual(self.response['Cache-Control'], 'public, max-age=86400')
+
+    def test_public_catalog_rate_limited_per_ip(self):
+        for _ in range(settings.RATE_LIMIT_PUBLIC_CATALOG):
+            self.get('/api/currencies/public-catalog')
+            self.assertStatus(200)
+        self.get('/api/currencies/public-catalog')
+        self.assertStatus(429)
 
 
 class TestCurrencyRolePermissions(AuthMixin, APIClientMixin, TestCase):

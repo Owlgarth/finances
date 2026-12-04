@@ -1,7 +1,9 @@
 """Tests for authentication endpoints."""
 
 import datetime
+import shutil
 import time
+import unittest
 import uuid
 from unittest.mock import patch
 
@@ -10,6 +12,7 @@ import pyotp
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.management import call_command
 from django.test import override_settings
 
 from common.auth import create_temp_token
@@ -165,7 +168,7 @@ class TestAuthRegister(AuthTestCase):
         )
         self.assertStatus(400)
         error = data['error']
-        self.assertEqual(error, 'Unable to register with this email address.')
+        self.assertEqual(error, "We can't create an account with this email.")
         self.assertNotIn('already exists', error.lower())
 
         # The existing address owner is notified (the 201 path's on_commit emails
@@ -353,6 +356,60 @@ class TestAuthRegister(AuthTestCase):
         )
         self.assertStatus(404)
         self.assertEqual(data['code'], 'unknown_currency')
+
+
+@unittest.skipUnless(shutil.which('msgfmt'), 'gettext not installed')
+class TestRegisterMessageLocalization(AuthTestCase):
+    """Accept-Language selection for the generic taken-email registration error (D91).
+
+    Requires compiled catalogs: setUpClass compiles them via
+    ``manage.py compilemessages`` (msgfmt must be on PATH - hence the class
+    skip guard; the Docker image ships gettext and its entrypoint compiles).
+    Without .mo files the translated assertions fail by design.
+    """
+
+    POLISH_ERROR = 'Nie możemy utworzyć konta z tym adresem e-mail.'
+    UKRAINIAN_ERROR = 'Не вдається створити обліковий запис із цією адресою електронної пошти.'
+    ENGLISH_ERROR = "We can't create an account with this email."
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        call_command('compilemessages', verbosity=0)
+
+    def _register_taken_email(self, accept_language: str | None):
+        kwargs = {'HTTP_ACCEPT_LANGUAGE': accept_language} if accept_language else {}
+        self.create_user(email='taken@example.com', full_name='Taken User')
+        with patch('core.services.time.sleep'):
+            data = self.post(
+                '/api/auth/register',
+                {
+                    'email': 'taken@example.com',
+                    'password': 'securepassword123',
+                    'workspace_name': 'Not Yours',
+                    'accepted_terms_version': '2.1',
+                    'accepted_privacy_version': '2.7',
+                },
+                **kwargs,
+            )
+        # One call asserts both the error status and the language selection.
+        self.assertStatus(400)
+        return data['error']
+
+    def test_taken_email_error_polish(self):
+        """The taken-email error renders in Polish under an Accept-Language: pl header."""
+        error = self._register_taken_email('pl')
+        self.assertEqual(error, self.POLISH_ERROR)
+
+    def test_taken_email_error_ukrainian(self):
+        """The taken-email error renders in Ukrainian under an Accept-Language: uk header."""
+        error = self._register_taken_email('uk')
+        self.assertEqual(error, self.UKRAINIAN_ERROR)
+
+    def test_taken_email_error_english_without_header(self):
+        """Without an Accept-Language header the message falls back to the English source msgid."""
+        error = self._register_taken_email(None)
+        self.assertEqual(error, self.ENGLISH_ERROR)
 
 
 class TestAuthLogin(AuthTestCase):
