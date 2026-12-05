@@ -365,62 +365,69 @@ export default function Planned() {
           route changes move focus to the page h1, and chrome that pops in
           after the gate is churn. The gated region is everything below the
           tab row. */}
-      <PageHeader
-        title={activityTitle}
-        breadcrumb={breadcrumb}
-        actions={
-          <>
-            {/* Desktop-only since the phone sheet hosts the export (its
-                own row there): 640+ keeps the title-row button. */}
-            <button
-              type="button"
-              onClick={handleExportView}
-              disabled={isExporting}
-              title={t('exportTitle')}
-              className={`${secondaryButtonClass} max-sm:hidden`}
-            >
-              <Download size={13} className="inline mr-1" /> {t('exportView')}
-            </button>
-            {/* Under 640 this button is the view switch (the segmented row is
-                hidden below sm): opens the recurring view, toggles back from
-                it - the same param write the segmented control performs. */}
-            <button
-              type="button"
-              onClick={() => switchView(view === 'recurring' ? 'planned' : 'recurring')}
-              aria-pressed={view === 'recurring'}
-              title={rulesButtonLabel}
-              aria-label={rulesButtonLabel}
-              className={
-                'sm:hidden shrink-0 flex items-center justify-center rounded-sm transition-colors ' +
-                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
-                `${controlHeightClass} pointer-coarse:min-w-[44px] ` +
-                (view === 'recurring'
-                  ? 'bg-primary text-white hover:bg-primary/90'
-                  : 'text-text-muted hover:text-text hover:bg-surface-hover')
-              }
-            >
-              <Repeat size={14} strokeWidth={1.5} aria-hidden="true" />
-            </button>
-            {/* Planned and recurring creation lives on this tab, not behind
-                the FAB - the button is visible on every tier, phones
-                included, because nothing else offers it. */}
-            {canWrite && (
+      {/* Phone-only: pull in the shared header's trailing margin so the
+          stacked toolbar below fits the phone compactness budget. The child
+          selector scopes this to this page's header element (never the
+          workspace sheet sibling), leaving PageHeader itself untouched for
+          every other page. */}
+      <div className="[&>header]:max-sm:mb-2">
+        <PageHeader
+          title={activityTitle}
+          breadcrumb={breadcrumb}
+          actions={
+            <>
+              {/* Desktop-only since the phone sheet hosts the export (its
+                  own row there): 640+ keeps the title-row button. */}
               <button
                 type="button"
-                onClick={openCreate}
-                className={primaryButtonClass}
+                onClick={handleExportView}
+                disabled={isExporting}
+                title={t('exportTitle')}
+                className={`${secondaryButtonClass} max-sm:hidden`}
               >
-                <Plus size={13} className="inline mr-1" /> {view === 'recurring' ? t('recurring.newRecurring') : t('newPlanned')}
+                <Download size={13} className="inline mr-1" /> {t('exportView')}
               </button>
-            )}
-          </>
-        }
-        showAccountActions
-      />
+              {/* Under 640 this button is the view switch (the segmented row is
+                  hidden below sm): opens the recurring view, toggles back from
+                  it - the same param write the segmented control performs. */}
+              <button
+                type="button"
+                onClick={() => switchView(view === 'recurring' ? 'planned' : 'recurring')}
+                aria-pressed={view === 'recurring'}
+                title={rulesButtonLabel}
+                aria-label={rulesButtonLabel}
+                className={
+                  'sm:hidden shrink-0 flex items-center justify-center rounded-sm transition-colors ' +
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
+                  `${controlHeightClass} pointer-coarse:min-w-[44px] ` +
+                  (view === 'recurring'
+                    ? 'bg-primary text-white hover:bg-primary/90'
+                    : 'text-text-muted hover:text-text hover:bg-surface-hover')
+                }
+              >
+                <Repeat size={14} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+              {/* Planned and recurring creation lives on this tab, not behind
+                  the FAB - the button is visible on every tier, phones
+                  included, because nothing else offers it. */}
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  className={primaryButtonClass}
+                >
+                  <Plus size={13} className="inline mr-1" /> {view === 'recurring' ? t('recurring.newRecurring') : t('newPlanned')}
+                </button>
+              )}
+            </>
+          }
+          showAccountActions
+        />
+      </div>
       {/* Tab row: navigation chrome like the title row, mounted above the
           arrival gate. Later header actions append at this row's end - the
           control sizes to its segments and leaves the row's end free. */}
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex items-center gap-2 mb-3 max-sm:mb-1.5">
         <ActivityTabs />
       </div>
       {/* Saved-view chips: phone navigation chrome like the tab row, so it
@@ -1348,7 +1355,11 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           while the range is an exact calendar month. The label opens the
           phone filter sheet. */}
       {view === 'planned' && (
-        <div className="sm:hidden">
+        // Phone-only: the shared stepper bakes a non-inline bottom margin
+        // into its root div; this wrapper tightens it under 640 without
+        // editing MonthStepper (the toolbar's inline twin has no margin to
+        // tighten and never matches this selector).
+        <div className="sm:hidden [&>div]:max-sm:mb-1.5">
           <MonthStepper
             label={stepperLabel}
             onShift={exactMonth ? handleMonthShift : undefined}
@@ -1358,7 +1369,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
       )}
 
       {view === 'planned' && (
-        <div className="mb-3 flex items-center gap-2">
+        <div className="mb-3 max-sm:mb-1.5 flex items-center gap-2">
           {/* The Filters trigger rides the status row on phones: the two
               control rows between the Activity tabs and the list are the
               month stepper and this row. The trigger hides itself from sm
