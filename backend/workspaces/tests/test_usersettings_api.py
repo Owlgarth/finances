@@ -204,6 +204,7 @@ class TestPatchMemberSettings(MemberSettingsAPITestCase):
             'metric': None,
             'top_n': None,
             'compare': 'last_year',
+            'scope': None,
             'hidden_series': ['a', 'b'],
             'width': None,
         }

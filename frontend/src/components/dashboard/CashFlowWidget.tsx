@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useTranslation } from 'react-i18next'
+import toast from 'react-hot-toast'
 import ChartCard, {
   DataTable,
   SERIES_1,
@@ -9,14 +10,17 @@ import ChartCard, {
   type HiddenSeries,
   type TableCell,
 } from '../charts/ChartCard'
+import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import { ChartDetails, Tooltip, useChartDetails, useTip, type DetailRow } from '../charts/ChartDetails'
 import { axisTicks, compact, niceMax } from '../charts/ticks'
 import { reportsApi } from '../../api/client'
+import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
 import { useIsTouch } from '../../hooks/useBreakpoint'
+import { getApiErrorMessage } from '../../utils/errors'
 import { formatAmount, formatMonthShort, formatMonthYear, subtractAmounts, sumAmounts } from '../../utils/format'
 import { monthRange } from '../../utils/dates'
-import type { CashFlowMonth } from '../../types'
+import type { CashFlowMonth, ChartSettingsChange } from '../../types'
 
 /* Chart geometry shared with the kit's column and line charts (Columns.tsx,
    Lines.tsx): plot height in px, and the SVG coordinate system for the net
@@ -30,9 +34,17 @@ const VIEW_BOX = '0 0 100 150'
    Lines.tsx's NEUTRAL. */
 const NEUTRAL = 'var(--color-text-muted)'
 
-/* Months the widget requests. Six paired columns stay readable at phone
-   width; a longer history belongs to the reports page. */
+/* Months the widget requests when no range is stored. Six paired columns
+   stay readable at phone width; a longer history belongs to the reports
+   page. The chart settings menu offers 3, 6 and 12 around this
+   built-in. */
 const MONTHS = 6
+const CHART_RANGES = [3, 6, 12] as const
+
+/* The currency option that clears the stored pick: a string sentinel a
+   currency code can never collide with (codes are uppercase letters
+   only). Same idiom as the workspace defaults' NO_DEFAULT. */
+const NO_CURRENCY = '__default'
 
 /* One equal track per month: a track keeps one width whatever its label,
    so a long label wraps instead of widening its column. Mirrors columnGrid
@@ -268,14 +280,19 @@ export default function CashFlowWidget() {
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   const { data: enabledCurrencies } = useEnabledCurrencies()
+  const chartSettings = useChartSettings('cashflow')
+  // The menu's range choices (3/6/12) ride the months param; null keeps
+  // the built-in half-year.
+  const months = chartSettings.settings.range ?? MONTHS
 
   // Nested under the 'transactions' family: the widget aggregates the same
   // rows the lists show, so every transaction mutation's invalidation
   // refetches it too. No workspace id in the key - the API serves the
-  // current workspace.
+  // current workspace. The months param rides the key so a range change
+  // can never serve the other window's entry.
   const { data } = useQuery({
-    queryKey: ['transactions', 'cashflow'],
-    queryFn: () => reportsApi.cashFlow(MONTHS),
+    queryKey: ['transactions', 'cashflow', months],
+    queryFn: () => reportsApi.cashFlow(months),
     placeholderData: (prev) => prev,
   })
 
@@ -284,14 +301,17 @@ export default function CashFlowWidget() {
     { key: 'spending', label: t('cashflow.seriesSpending'), color: SERIES_2 },
   ]
 
-  // One currency per chart, never converted: the first shown enabled
-  // currency the window carries, else the window's own first code (the
-  // budget widget's pick rule).
+  // One currency per chart, never converted: the stored pick when the
+  // window carries it, else the first shown enabled currency the window
+  // carries, else the window's own first code (the budget widget's pick
+  // rule).
+  const storedCurrency = chartSettings.settings.currency
   const currency = useMemo(() => {
     const codes = Object.keys(data?.months[0]?.currencies ?? {})
     if (codes.length === 0) return null
+    if (storedCurrency != null && codes.includes(storedCurrency)) return storedCurrency
     return (enabledCurrencies ?? []).find((c) => !c.is_hidden && codes.includes(c.code))?.code ?? codes[0]
-  }, [data, enabledCurrencies])
+  }, [data, enabledCurrencies, storedCurrency])
 
   const rows = useMemo(
     () => (data != null && currency != null ? monthRows(data.months, currency) : []),
@@ -366,8 +386,46 @@ export default function CashFlowWidget() {
     formatAmount(r.net),
   ])
 
+  // The chart's settings groups: range and currency. Choosing a field's
+  // built-in default stores null (no preference); the membership checks
+  // re-narrow the menu's loose choice values instead of casting them.
+  const saveChange = (change: ChartSettingsChange) => {
+    chartSettings.change(change).catch((error) => {
+      toast.error(getApiErrorMessage(error, t('chartSettings.saveFailed')))
+    })
+  }
+  const rangeGroup: ChartSettingsGroup = {
+    key: 'range',
+    label: t('chartSettings.groupRange'),
+    value: months,
+    defaultOption: MONTHS,
+    options: CHART_RANGES.map((count) => ({ value: count, label: t('chartSettings.rangeMonths', { count }) })),
+    changeFor: (value) => ({ range: value === 3 || value === 6 || value === 12 ? value : null }),
+  }
+  const currencyGroup: ChartSettingsGroup = {
+    key: 'currency',
+    label: t('chartSettings.groupCurrency'),
+    value: currency ?? NO_CURRENCY,
+    defaultOption: NO_CURRENCY,
+    options: [
+      { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
+      ...(enabledCurrencies ?? []).filter((c) => !c.is_hidden).map((c) => ({ value: c.code, label: c.code })),
+    ],
+    changeFor: (value) => ({ currency: typeof value === 'string' ? value : null }),
+  }
+
   return (
-    <ChartCard title={t('cashflow.title')} legend={legend} table={<DataTable head={tableHead} rows={tableRows} />}>
+    <ChartCard
+      title={t('cashflow.title')}
+      legend={legend}
+      table={<DataTable head={tableHead} rows={tableRows} />}
+      view={
+        chartSettings.ready
+          ? { stored: chartSettings.settings.view, onSave: (next) => saveChange({ view: next }) }
+          : undefined
+      }
+      settings={chartSettings.ready ? { groups: [rangeGroup, currencyGroup], onChange: saveChange } : undefined}
+    >
       {(hidden) => (
         <CashFlowChart
           rows={rows}

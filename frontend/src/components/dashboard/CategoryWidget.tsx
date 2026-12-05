@@ -3,23 +3,27 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import toast from 'react-hot-toast'
 import { budgetsApi, reportsApi, transactionsApi } from '../../api/client'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
+import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import ChartCard, { DataTable, SERIES_1, type TableCell } from '../charts/ChartCard'
+import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import { niceMax } from '../charts/ticks'
 import { bookmarkColorVar } from '../bookmarks/bookmarkMeta'
+import { getApiErrorMessage } from '../../utils/errors'
 import { displayPeriodName, formatAmount, formatQuickPickDate, subtractAmounts, sumAmounts } from '../../utils/format'
 import { parseAmountNumber } from '../../utils/amountInput'
 import { sortByCategoryOrder } from '../../utils/categorySelect'
 import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
-import type { BudgetSummaryItem, Period } from '../../types'
+import type { BudgetSummaryItem, ChartSettingsChange, Period } from '../../types'
 
-/* The widget's chart settings: the metric the bars measure, the row order,
-   and how many rows show before the rest fold into "Other". The settings
-   menu that sets them is not built yet, so the widget renders its built-in
-   defaults below until then; the drawing paths are complete, so the menu
-   only threads stored values through the same code. */
+/* The widget's chart settings: the metric the bars measure, the row
+   order, how many rows show before the rest fold into "Other", and the
+   currency. The stored values (null = these built-ins) come from the
+   chart settings menu; the drawing paths below are keyed on the resolved
+   values. */
 type CategoryMetric = 'spent' | 'share' | 'left'
 type CategorySort = 'attention' | 'largest' | 'name'
 type CategoryTopN = 5 | 8 | 'all'
@@ -27,6 +31,11 @@ type CategoryTopN = 5 | 8 | 'all'
 const DEFAULT_METRIC: CategoryMetric = 'spent'
 const DEFAULT_SORT: CategorySort = 'attention'
 const DEFAULT_TOP_N: CategoryTopN = 5
+
+/* The currency option that clears the stored pick: a string sentinel a
+   currency code can never collide with (codes are uppercase letters
+   only). Same idiom as the workspace defaults' NO_DEFAULT. */
+const NO_CURRENCY = '__default'
 
 /* The dashed plan marker's color - deliberately not a series token: a plan
    is a reference, not data the bars measure. Same value as Lines.tsx's
@@ -220,6 +229,12 @@ export default function CategoryWidget() {
   const multiCurrency = useMultiCurrency()
   const { workspace } = useWorkspace()
   const { data: budgets = [], isLoading: budgetsLoading } = useBudgets(false)
+  const chartSettings = useChartSettings('category')
+  // The stored metric, sort and count; null keeps the built-in default
+  // each constant carries.
+  const metric = chartSettings.settings.metric ?? DEFAULT_METRIC
+  const sort = chartSettings.settings.sort ?? DEFAULT_SORT
+  const topN = chartSettings.settings.top_n ?? DEFAULT_TOP_N
   const budgetId =
     budgets.find((b) => b.id === workspace?.default_budget_id)?.id ?? budgets[0]?.id ?? null
   const budget = budgets.find((b) => b.id === budgetId) ?? null
@@ -256,15 +271,18 @@ export default function CategoryWidget() {
   // would flash the empty branch meanwhile.
   const pending = budgetsLoading || (budgetId != null && summary == null && budget?.cadence !== 'custom')
 
-  // One currency per chart, never converted: the budget's first configured
-  // currency that the period's rows carry, else the rows' own first code
-  // (the budget widget's pick rule).
+  // One currency per chart, never converted: the stored pick when the
+  // period's rows carry it, else the budget's first configured currency
+  // that the period's rows carry, else the rows' own first code (the
+  // budget widget's pick rule).
+  const storedCurrency = chartSettings.settings.currency
   const currency = useMemo(() => {
     const items = summary?.items ?? []
     if (items.length === 0) return null
     const codes = new Set(items.map((i) => i.currency_code))
+    if (storedCurrency != null && codes.has(storedCurrency)) return storedCurrency
     return (budget?.currency_codes ?? []).find((c) => codes.has(c)) ?? items[0].currency_code
-  }, [summary, budget])
+  }, [summary, budget, storedCurrency])
 
   const colorByCategory = useMemo(
     () => new Map<number, string | null>(categories.map((c): [number, string | null] => [c.id, c.color])),
@@ -292,21 +310,21 @@ export default function CategoryWidget() {
       row,
       over: isOverPlan(row),
       share: attentionShare(row),
-      value: metricValue(DEFAULT_METRIC, row),
+      value: metricValue(metric, row),
     }))
-    if (DEFAULT_SORT === 'attention') {
+    if (sort === 'attention') {
       return decorated.sort((a, b) => (a.over === b.over ? b.share - a.share : a.over ? -1 : 1)).map((d) => d.row)
     }
-    if (DEFAULT_SORT === 'largest') {
+    if (sort === 'largest') {
       return decorated.sort((a, b) => b.value - a.value).map((d) => d.row)
     }
     return decorated.sort((a, b) => a.row.name.localeCompare(b.row.name)).map((d) => d.row)
-  }, [rows])
+  }, [rows, metric, sort])
 
   // Rows past the cap fold into one Other row; opening it reveals the
   // categories it holds, each still a full row with its own drill-down.
-  const shown = DEFAULT_TOP_N === 'all' ? sortedRows : sortedRows.slice(0, DEFAULT_TOP_N)
-  const rest = DEFAULT_TOP_N === 'all' ? [] : sortedRows.slice(DEFAULT_TOP_N)
+  const shown = topN === 'all' ? sortedRows : sortedRows.slice(0, topN)
+  const rest = topN === 'all' ? [] : sortedRows.slice(topN)
   const other: DisplayRow | null =
     rest.length > 0
       ? {
@@ -324,16 +342,16 @@ export default function CategoryWidget() {
   // spending, the plan markers ride the same scale, so a plan can sit
   // past every bar (nobody at their plan yet) without clipping.
   const metricPeak =
-    displayRowsPeak(shown, other)
-  const planPeak = DEFAULT_METRIC === 'spent' ? displayRowsPlanPeak(shown, other) : 0
-  const scaleMax = DEFAULT_METRIC === 'share' ? 100 : niceMax(Math.max(metricPeak, planPeak, 1))
+    displayRowsPeak(metric, shown, other)
+  const planPeak = metric === 'spent' ? displayRowsPlanPeak(shown, other) : 0
+  const scaleMax = metric === 'share' ? 100 : niceMax(Math.max(metricPeak, planPeak, 1))
   const fillPct = (row: DisplayRow) => {
-    const value = metricValue(DEFAULT_METRIC, row)
-    const width = DEFAULT_METRIC === 'share' ? value : (Math.max(value, 0) / scaleMax) * 100
+    const value = metricValue(metric, row)
+    const width = metric === 'share' ? value : (Math.max(value, 0) / scaleMax) * 100
     return Math.min(Math.max(width, 0), 100)
   }
   const planPct = (row: DisplayRow): number | null => {
-    if (DEFAULT_METRIC !== 'spent') return null
+    if (metric !== 'spent') return null
     const planned = Math.max(parseAmountNumber(row.planned) ?? 0, 0)
     if (planned <= 0) return null
     return Math.min((planned / scaleMax) * 100, 100)
@@ -365,9 +383,76 @@ export default function CategoryWidget() {
     formatAmount(r.remaining),
   ])
 
+  // The chart's settings groups: currency and the widget's own metric,
+  // sort and count choices. Choosing a field's built-in default stores
+  // null (no preference); the membership checks re-narrow the menu's
+  // loose choice values instead of casting them.
+  const saveChange = (change: ChartSettingsChange) => {
+    chartSettings.change(change).catch((error) => {
+      toast.error(getApiErrorMessage(error, t('chartSettings.saveFailed')))
+    })
+  }
+  const currencyGroup: ChartSettingsGroup = {
+    key: 'currency',
+    label: t('chartSettings.groupCurrency'),
+    value: currency ?? NO_CURRENCY,
+    defaultOption: NO_CURRENCY,
+    options: [
+      { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
+      ...(budget?.currency_codes ?? []).map((code) => ({ value: code, label: code })),
+    ],
+    changeFor: (value) => ({ currency: typeof value === 'string' ? value : null }),
+  }
+  const metricGroup: ChartSettingsGroup = {
+    key: 'metric',
+    label: t('chartSettings.groupMetric'),
+    value: metric,
+    defaultOption: DEFAULT_METRIC,
+    options: [
+      { value: 'spent', label: t('chartSettings.metricSpent') },
+      { value: 'share', label: t('chartSettings.metricShare') },
+      { value: 'left', label: t('chartSettings.metricLeft') },
+    ],
+    changeFor: (value) => ({ metric: value === 'spent' || value === 'share' || value === 'left' ? value : null }),
+  }
+  const sortGroup: ChartSettingsGroup = {
+    key: 'sort',
+    label: t('chartSettings.groupSort'),
+    value: sort,
+    defaultOption: DEFAULT_SORT,
+    options: [
+      { value: 'attention', label: t('chartSettings.sortAttention') },
+      { value: 'largest', label: t('chartSettings.sortLargest') },
+      { value: 'name', label: t('chartSettings.sortName') },
+    ],
+    changeFor: (value) => ({ sort: value === 'attention' || value === 'largest' || value === 'name' ? value : null }),
+  }
+  const topNGroup: ChartSettingsGroup = {
+    key: 'top_n',
+    label: t('chartSettings.groupCount'),
+    value: topN,
+    defaultOption: DEFAULT_TOP_N,
+    options: [
+      { value: 5, label: '5' },
+      { value: 8, label: '8' },
+      { value: 'all', label: t('chartSettings.topAll') },
+    ],
+    changeFor: (value) => ({ top_n: value === 5 || value === 8 || value === 'all' ? value : null }),
+  }
+
   return (
     <ChartCard
       title={t('category.title')}
+      view={
+        chartSettings.ready
+          ? { stored: chartSettings.settings.view, onSave: (next) => saveChange({ view: next }) }
+          : undefined
+      }
+      settings={
+        chartSettings.ready
+          ? { groups: [currencyGroup, metricGroup, sortGroup, topNGroup], onChange: saveChange }
+          : undefined
+      }
       table={
         <DataTable
           head={[t('category.colCategory'), t('category.colSpent'), t('category.colPlanned'), t('category.colLeft')]}
@@ -465,10 +550,10 @@ export default function CategoryWidget() {
 /** Peak of the metric across the drawn rows (the aggregate included),
  *  clamped at zero per row so an overspent "left" row cannot make the
  *  scale negative. */
-function displayRowsPeak(shown: DisplayRow[], other: DisplayRow | null): number {
+function displayRowsPeak(metric: CategoryMetric, shown: DisplayRow[], other: DisplayRow | null): number {
   const drawn = other != null ? [...shown, other] : shown
   if (drawn.length === 0) return 0
-  return Math.max(...drawn.map((row) => Math.max(metricValue(DEFAULT_METRIC, row), 0)))
+  return Math.max(...drawn.map((row) => Math.max(metricValue(metric, row), 0)))
 }
 
 /** Peak of the plans across the drawn rows, for the spent metric's

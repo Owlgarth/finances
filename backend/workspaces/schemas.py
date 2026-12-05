@@ -251,6 +251,7 @@ ChartSortValue = Literal['attention', 'largest', 'name']
 ChartMetricValue = Literal['spent', 'share', 'left']
 ChartTopNValue = Literal[5, 8, 'all']
 ChartCompareValue = Literal['previous', 'last_year', 'none']
+ChartScopeValue = Literal['total', 'accounts']
 ChartWidthValue = Literal['half', 'full']
 
 # Facet bounds; the settings service imports them for the read-side caps so
@@ -282,6 +283,7 @@ class WidgetChartSettingsOut(BaseModel):
     metric: ChartMetricValue | None
     top_n: ChartTopNValue | None
     compare: ChartCompareValue | None
+    scope: ChartScopeValue | None
     hidden_series: list[str] | None
     width: ChartWidthValue | None
 
@@ -304,6 +306,7 @@ class WidgetChartSettingsUpdate(BaseModel):
     metric: ChartMetricValue | None = None
     top_n: ChartTopNValue | None = None
     compare: ChartCompareValue | None = None
+    scope: ChartScopeValue | None = None
     hidden_series: list[str] | None = Field(None, max_length=CHART_HIDDEN_SERIES_MAX)
     width: ChartWidthValue | None = None
 

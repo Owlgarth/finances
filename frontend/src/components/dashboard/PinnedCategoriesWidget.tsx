@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { budgetsApi, reportsApi } from '../../api/client'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
-import { MAX_PINNED_CATEGORIES, usePinnedCategoryIds } from '../../hooks/useWorkspaceSettings'
+import { MAX_PINNED_CATEGORIES, useChartSettings, usePinnedCategoryIds } from '../../hooks/useWorkspaceSettings'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import ChartCard, { DataTable, type TableCell } from '../charts/ChartCard'
 import BudgetBar from '../budgets/BudgetBar'
@@ -193,11 +193,26 @@ export default function PinnedCategoriesWidget() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const pickerAvailable = pinsReady && budgetId != null
 
+  // The card's chart-or-table toggle persists like every other chart's
+  // (the pinned list keeps a table view too); the pins picker stays on
+  // the plain gear via onOpenSettings - this card hosts no settings menu.
+  const chartSettings = useChartSettings('pinned')
+  const saveView = (view: 'chart' | 'table') => {
+    chartSettings.change({ view }).catch((error) => {
+      toast.error(getApiErrorMessage(error, t('chartSettings.saveFailed')))
+    })
+  }
+
   return (
     <>
       <ChartCard
         title={t('pinned.title')}
         onOpenSettings={pickerAvailable ? () => setPickerOpen(true) : undefined}
+        view={
+          chartSettings.ready
+            ? { stored: chartSettings.settings.view, onSave: saveView }
+            : undefined
+        }
         table={<DataTable head={[t('pinned.colCategory'), t('pinned.colSpent'), t('pinned.colPlanned'), t('pinned.colLeft')]} rows={tableRows} />}
       >
         {() => {

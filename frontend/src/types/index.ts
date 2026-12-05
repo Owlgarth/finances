@@ -970,9 +970,18 @@ export interface WidgetChartSettings {
   metric: 'spent' | 'share' | 'left' | null;
   top_n: 5 | 8 | 'all' | null;
   compare: 'previous' | 'last_year' | 'none' | null;
+  scope: 'total' | 'accounts' | null;
   hidden_series: string[] | null;
   width: 'half' | 'full' | null;
 }
+
+/** The chart-settings fields the settings surfaces write: the chart
+    menu's choice groups, the chart-or-table toggle, and the catalog's
+    half/full width choice. hidden_series stays out - the card legend
+    owns it and nothing persists it yet. */
+export type ChartSettingsChange = Partial<
+  Pick<WidgetChartSettings, 'range' | 'currency' | 'view' | 'sort' | 'metric' | 'top_n' | 'compare' | 'scope' | 'width'>
+>;
 
 /** The home facet of the member-settings blob: the saved section order,
     the per-widget chart settings, and the pinned category ids - null =

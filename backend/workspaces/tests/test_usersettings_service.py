@@ -315,6 +315,7 @@ class TestHomeFacet(TestCase):
                     'metric': None,
                     'top_n': None,
                     'compare': None,
+                    'scope': None,
                     'hidden_series': None,
                     'width': None,
                 }
@@ -569,7 +570,7 @@ class TestChartSettingsFacet(TestCase):
     later phase task may turn into a real widget (the cashflow precedent).
     """
 
-    # The full 9-field chart entry the read side always produces (None
+    # The full 10-field chart entry the read side always produces (None
     # where nothing valid was stored) - the Out schema's full-shape,
     # never-partial rule.
     FULL_CHART_ENTRY = {
@@ -580,6 +581,7 @@ class TestChartSettingsFacet(TestCase):
         'metric': None,
         'top_n': None,
         'compare': None,
+        'scope': None,
         'hidden_series': None,
         'width': None,
     }
@@ -593,13 +595,16 @@ class TestChartSettingsFacet(TestCase):
 
     def test_update_schema_rejects_unknown_chart_literals(self):
         # compare mirrors the reports pace endpoint's vocabulary
-        # (previous | last_year | none), so 'next' is invalid there too.
+        # (previous | last_year | none), so 'next' is invalid there too;
+        # scope is the balance-trend totals/accounts choice.
         with self.assertRaises(PydanticValidationError):
             UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'range': 4}}})
         with self.assertRaises(PydanticValidationError):
             UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'compare': 'next'}}})
         with self.assertRaises(PydanticValidationError):
             UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'view': 'grid'}}})
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'charts': {'balance-trend': {'scope': 'per-account'}}})
 
     def test_update_schema_ignores_unknown_fields_in_chart_entry(self):
         # Pydantic's extra='ignore': an unknown field can never persist
@@ -654,14 +659,21 @@ class TestChartSettingsFacet(TestCase):
             {
                 'home': {
                     'charts': {
-                        'budget': {'range': 6, 'bogus': 'x', 'view': 'desk'},
+                        'budget': {'range': 6, 'bogus': 'x', 'view': 'desk', 'scope': 'lines'},
+                        'balance-trend': {'scope': 'accounts'},
                         'gauge': {'range': 12},  # unknown widget key
                         'recent': 'garbage',  # non-dict entry
                     }
                 }
             }
         )
-        self.assertEqual(result['home']['charts'], {'budget': {**self.FULL_CHART_ENTRY, 'range': 6}})
+        self.assertEqual(
+            result['home']['charts'],
+            {
+                'budget': {**self.FULL_CHART_ENTRY, 'range': 6},
+                'balance-trend': {**self.FULL_CHART_ENTRY, 'scope': 'accounts'},
+            },
+        )
 
     def test_normalize_charts_degrades_non_dict_map(self):
         result = UserWorkspaceSettingsService._normalize_settings({'home': {'charts': 'garbage'}})
@@ -707,15 +719,19 @@ class TestChartSettingsFacet(TestCase):
             user,
             workspace.id,
             UserWorkspaceSettingsUpdate(
-                home={'charts': {'budget': {'range': 6, 'compare': 'last_year'}}, 'pinned_category_ids': [3, 7]}
+                home={
+                    'charts': {'budget': {'range': 6, 'compare': 'last_year'}, 'balance-trend': {'scope': 'accounts'}},
+                    'pinned_category_ids': [3, 7],
+                }
             ),
         )
 
         expected_entry = {**self.FULL_CHART_ENTRY, 'range': 6, 'compare': 'last_year'}
-        self.assertEqual(result['home']['charts'], {'budget': expected_entry})
+        expected_trend = {**self.FULL_CHART_ENTRY, 'scope': 'accounts'}
+        self.assertEqual(result['home']['charts'], {'budget': expected_entry, 'balance-trend': expected_trend})
         self.assertEqual(result['home']['pinned_category_ids'], [3, 7])
         row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
-        self.assertEqual(row.settings['home']['charts'], {'budget': expected_entry})
+        self.assertEqual(row.settings['home']['charts'], {'budget': expected_entry, 'balance-trend': expected_trend})
         self.assertEqual(row.settings['home']['pinned_category_ids'], [3, 7])
 
     def test_get_on_v2_row_reads_default_chart_settings_without_writeback(self):

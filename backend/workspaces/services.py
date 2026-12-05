@@ -57,6 +57,7 @@ from workspaces.schemas import (
     ChartCompareValue,
     ChartMetricValue,
     ChartRangeValue,
+    ChartScopeValue,
     ChartSortValue,
     ChartTopNValue,
     ChartViewValue,
@@ -1371,6 +1372,7 @@ class UserWorkspaceSettingsService:
         'metric': frozenset(get_args(ChartMetricValue)),
         'top_n': frozenset(get_args(ChartTopNValue)),
         'compare': frozenset(get_args(ChartCompareValue)),
+        'scope': frozenset(get_args(ChartScopeValue)),
         'hidden_series': None,
         'width': frozenset(get_args(ChartWidthValue)),
     }
@@ -1469,7 +1471,7 @@ class UserWorkspaceSettingsService:
         """charts map from a stored blob: known widget keys only (the same
         tuple as the section layout - the charts map's allowlist and the
         PATCH 422 gate read one Literal), each surviving entry normalized
-        field-by-field into the full 9-field shape (unknown fields
+        field-by-field into the full 10-field shape (unknown fields
         dropped, invalid values -> None); an entry that is not a dict or
         carries no known field is dropped.
 
@@ -1480,8 +1482,8 @@ class UserWorkspaceSettingsService:
                            'recent': 'garbage'})
             -> {'budget': {'range': 6, 'currency': None, 'view': None,
                            'sort': None, 'metric': None, 'top_n': None,
-                           'compare': None, 'hidden_series': None,
-                           'width': None}}
+                           'compare': None, 'scope': None,
+                           'hidden_series': None, 'width': None}}
           ('bogus' dropped as an unknown field, 'desk' degraded as an
           unknown literal, 'gauge' dropped as an unknown widget key,
           'recent' dropped as a non-dict entry - the remaining known

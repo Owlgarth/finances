@@ -60,11 +60,18 @@ export default function Dashboard() {
       {/* Widget order is the user's saved home layout (the stored section
           list, merged with the defaults); a hidden section mounts nothing.
           The checklist and the attention strip above are attention rows,
-          not sections - they stay for every layout. */}
+          not sections - they stay for every layout. A stored 'full' width
+          spans both grid columns from md up; 'half' (the built-in) and
+          anything unrecognised take one column. */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {layout.filter((section) => section.visible).map(({ key }) => {
           const Widget = SECTION_WIDGETS[key]
-          return <Widget key={key} />
+          const width = settings?.home?.charts?.[key]?.width
+          return (
+            <div key={key} className={width === 'full' ? 'md:col-span-2' : undefined}>
+              <Widget />
+            </div>
+          )
         })}
       </div>
       {customizeOpen && <CustomizeHomeSheet onClose={() => setCustomizeOpen(false)} />}

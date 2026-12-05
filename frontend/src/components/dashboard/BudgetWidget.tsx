@@ -6,16 +6,21 @@ import { PieChart } from 'lucide-react'
 import { Trans, useTranslation } from 'react-i18next'
 import BudgetBar from '../budgets/BudgetBar'
 import ChartCard, { DataTable, SERIES_1, type TableCell } from '../charts/ChartCard'
+import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import Lines, { type LinePoint, type NeutralLine } from '../charts/Lines'
 import { budgetsApi, reportsApi } from '../../api/client'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
+import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { recordGlyph } from '../common/IconColorPicker'
+import { getApiErrorMessage } from '../../utils/errors'
+import toast from 'react-hot-toast'
 import { displayPeriodName, formatAmount, formatDayMonth, subtractAmounts } from '../../utils/format'
 import { parseAmountNumber } from '../../utils/amountInput'
 import { sortByCategoryOrder } from '../../utils/categorySelect'
 import { elapsedShare, evenPaceAmount } from '../../utils/budgetPace'
 import { toIsoDate } from '../../utils/dates'
+import type { ChartSettingsChange } from '../../types'
 
 /** Display-only ratio rows: parseAmountNumber, never a raw float coercion
  *  of a persisted Decimal string (money rule). */
@@ -31,11 +36,24 @@ function attentionRows(items: { category_id: number; category_name: string; curr
   return scored.filter((r) => r.over || r.pct >= 75).slice(0, 3)
 }
 
+/* The currency option that clears the stored pick: a string sentinel a
+   currency code can never collide with (codes are uppercase letters
+   only). Same idiom as the workspace defaults' NO_DEFAULT. */
+const NO_CURRENCY = '__default'
+
+/* The built-in comparison: the previous period by the same day. */
+const DEFAULT_COMPARE = 'previous' as const
+
 export default function BudgetWidget() {
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   const { workspace } = useWorkspace()
   const { data: budgets = [], isLoading: budgetsLoading } = useBudgets(false)
+  const chartSettings = useChartSettings('budget')
+  // The pace chart's comparison choice: the built-in compares the
+  // previous period by the same day; 'none' turns the comparison line
+  // and the compare sentence off.
+  const compare = chartSettings.settings.compare ?? DEFAULT_COMPARE
   const budgetId =
     budgets.find((b) => b.id === workspace?.default_budget_id)?.id ?? budgets[0]?.id ?? null
   const budget = budgets.find((b) => b.id === budgetId) ?? null
@@ -95,21 +113,26 @@ export default function BudgetWidget() {
   // The pace series rides the budget-summary family: it reads the same
   // actuals as the totals above, so every save that invalidates the
   // summary refetches this chart too ('pace' distinguishes the entry).
+  // The compare param rides the key: each comparison choice has its own
+  // cache entry, and the param mirrors the query (the derived-query
+  // rule).
   const { data: paceData } = useQuery({
-    queryKey: ['budget-summary', budgetId, currentPeriod?.id ?? null, 'pace'],
-    queryFn: () => reportsApi.periodPace(budgetId!, currentPeriod!.id),
+    queryKey: ['budget-summary', budgetId, currentPeriod?.id ?? null, 'pace', compare],
+    queryFn: () => reportsApi.periodPace(budgetId!, currentPeriod!.id, compare),
     enabled: budgetId != null && currentPeriod != null,
     placeholderData: (prev) => prev,
   })
 
-  // One currency per chart, never converted: the budget's first
-  // configured currency when the pace data carries it, else the pace
-  // data's own first code. No picker - the widget renders its default
-  // view until chart settings exist for it.
+  // One currency per chart, never converted: the stored pick when the
+  // pace data carries it, else the budget's first configured currency
+  // when the pace data carries it, else the pace data's own first code.
   const paceCurrency = paceData
-    ? ((budget?.currency_codes ?? []).find((c) => c in paceData.currencies) ??
-      Object.keys(paceData.currencies)[0] ??
-      null)
+    ? (() => {
+        const codes = Object.keys(paceData.currencies)
+        const stored = chartSettings.settings.currency
+        if (stored != null && codes.includes(stored)) return stored
+        return (budget?.currency_codes ?? []).find((c) => c in paceData.currencies) ?? codes[0] ?? null
+      })()
     : null
   const pace = paceCurrency != null ? (paceData?.currencies[paceCurrency] ?? null) : null
 
@@ -235,6 +258,42 @@ export default function BudgetWidget() {
   // Nothing spent yet: the chart stays out (it would draw only the plan
   // line) and the sentence carries the day on its own.
   const paceHasSpent = pace != null && pace.cumulative.some((v) => (parseAmountNumber(v) ?? 0) > 0)
+
+  // The pace chart's settings groups: comparison and currency (the chart
+  // shows one period, so there is no range to pick). Choosing a field's
+  // built-in default stores null (no preference); the membership checks
+  // re-narrow the menu's loose choice values instead of casting them.
+  const saveChange = (change: ChartSettingsChange) => {
+    chartSettings.change(change).catch((error) => {
+      toast.error(getApiErrorMessage(error, t('chartSettings.saveFailed')))
+    })
+  }
+  const compareGroup: ChartSettingsGroup = {
+    key: 'compare',
+    label: t('chartSettings.groupCompare'),
+    value: compare,
+    defaultOption: DEFAULT_COMPARE,
+    options: [
+      { value: 'previous', label: t('chartSettings.comparePrevious') },
+      { value: 'last_year', label: t('chartSettings.compareLastYear') },
+      { value: 'none', label: t('chartSettings.compareNone') },
+    ],
+    changeFor: (value) => ({
+      compare: value === 'previous' || value === 'last_year' || value === 'none' ? value : null,
+    }),
+  }
+  const currencyGroup: ChartSettingsGroup = {
+    key: 'currency',
+    label: t('chartSettings.groupCurrency'),
+    value: paceCurrency ?? NO_CURRENCY,
+    defaultOption: NO_CURRENCY,
+    options: [
+      { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
+      ...(budget?.currency_codes ?? []).map((code) => ({ value: code, label: code })),
+    ],
+    changeFor: (value) => ({ currency: typeof value === 'string' ? value : null }),
+  }
+
   const paceSection =
     paceSentenceNode == null ? null : (
       <>
@@ -242,6 +301,14 @@ export default function BudgetWidget() {
           <ChartCard
             title={t('budget.paceTitle')}
             table={<DataTable head={paceTableHead} rows={paceTableRows} />}
+            view={
+              chartSettings.ready
+                ? { stored: chartSettings.settings.view, onSave: (next) => saveChange({ view: next }) }
+                : undefined
+            }
+            settings={
+              chartSettings.ready ? { groups: [compareGroup, currencyGroup], onChange: saveChange } : undefined
+            }
           >
             {(hidden) => (
               <Lines

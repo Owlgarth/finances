@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useTranslation } from 'react-i18next'
+import toast from 'react-hot-toast'
 import ChartCard, {
   DataTable,
   SERIES_1,
@@ -9,13 +10,17 @@ import ChartCard, {
   type HiddenSeries,
   type TableCell,
 } from '../charts/ChartCard'
+import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import Lines, { type LinePoint } from '../charts/Lines'
 import { ChartDetails, Tooltip, useChartDetails, useTip, type DetailRow } from '../charts/ChartDetails'
 import { axisTicks, compact, niceMax } from '../charts/ticks'
 import { reportsApi } from '../../api/client'
+import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { useIsTouch } from '../../hooks/useBreakpoint'
+import { getApiErrorMessage } from '../../utils/errors'
 import { formatAmount, formatMonthPhrase, formatMonthShort, formatMonthYear, subtractAmounts } from '../../utils/format'
+import type { ChartSettingsChange } from '../../types'
 
 /* Chart geometry shared with the kit's line chart (Lines.tsx): plot height
    in px, and the SVG coordinate system - x runs 0..100 so a horizontal
@@ -23,17 +28,17 @@ import { formatAmount, formatMonthPhrase, formatMonthShort, formatMonthYear, sub
 const PLOT_H = 150
 const VIEW_BOX = '0 0 100 150'
 
-/* Months the widget requests. A year of month-end points stays readable
-   at phone width; a longer history belongs to the reports page. */
+/* Months the widget requests when no range is stored. A year of
+   month-end points stays readable at phone width; a longer history
+   belongs to the reports page. The chart settings menu offers 3, 6 and
+   12 around this built-in. */
 const MONTHS = 12
+const CHART_RANGES = [3, 6, 12] as const
 
-/* The per-account view is a chart setting ("Lines per account"); the
-   chart settings menu that sets it is not built yet, so the widget draws
-   the currency total until then. The drawing path below is complete: one
-   line per account of the chosen currency, the two series colors at
-   most, and the table view with a note when the currency holds more
-   accounts than that. */
-const PER_ACCOUNT_VIEW: boolean = false
+/* The currency option that clears the stored pick: a string sentinel a
+   currency code can never collide with (codes are uppercase letters
+   only). Same idiom as the workspace defaults' NO_DEFAULT. */
+const NO_CURRENCY = '__default'
 
 /* One equal track per month: a track keeps one width whatever its label,
    so a long label wraps instead of widening its column. Mirrors
@@ -219,26 +224,37 @@ function BalanceTrendChart({ months, series, hidden, loading }: {
 export default function BalanceTrendWidget() {
   const { t } = useTranslation('dashboard')
   const { data: enabledCurrencies } = useEnabledCurrencies()
+  const chartSettings = useChartSettings('balance-trend')
+  // The menu's range choices (3/6/12) ride the months param; null keeps
+  // the built-in year.
+  const monthCount = chartSettings.settings.range ?? MONTHS
+  // "Lines per account" draws one line per account of the chosen
+  // currency instead of the total; more accounts than the two series
+  // colors can name fall back to the table.
+  const perAccount = chartSettings.settings.scope === 'accounts'
 
   // Nested under the 'current-balances' family: the report is the same
   // computed balances the Accounts widget shows, worked back month by
   // month, so every mutation that refreshes those figures refreshes this
-  // chart too. No workspace id in the key - the API serves the current
-  // workspace.
+  // chart too. The months param rides the key so a range change can
+  // never serve the other window's entry.
   const { data } = useQuery({
-    queryKey: ['current-balances', 'history'],
-    queryFn: () => reportsApi.balanceHistory(MONTHS),
+    queryKey: ['current-balances', 'history', monthCount],
+    queryFn: () => reportsApi.balanceHistory(monthCount),
     placeholderData: (prev) => prev,
   })
 
-  // One currency per chart, never converted: the first shown enabled
-  // currency the window carries, else the window's own first code (the
-  // budget widget's pick rule).
+  // One currency per chart, never converted: the stored pick when the
+  // window carries it, else the first shown enabled currency the window
+  // carries, else the window's own first code (the budget widget's pick
+  // rule).
+  const storedCurrency = chartSettings.settings.currency
   const currency = useMemo(() => {
     const codes = Object.keys(data?.totals ?? {})
     if (codes.length === 0) return null
+    if (storedCurrency != null && codes.includes(storedCurrency)) return storedCurrency
     return (enabledCurrencies ?? []).find((c) => !c.is_hidden && codes.includes(c.code))?.code ?? codes[0]
-  }, [data, enabledCurrencies])
+  }, [data, enabledCurrencies, storedCurrency])
 
   const months = data?.months ?? []
   // The chosen currency's total, and its accounts, oldest first. The
@@ -255,8 +271,8 @@ export default function BalanceTrendWidget() {
   // total. Per-account view: one line per account of the chosen currency;
   // more accounts than the two series colors can name fall back to the
   // table, which carries every account.
-  const fallbackToTable = PER_ACCOUNT_VIEW && accounts.length > 2
-  const chartSeries: TrendSeries[] = PER_ACCOUNT_VIEW
+  const fallbackToTable = perAccount && accounts.length > 2
+  const chartSeries: TrendSeries[] = perAccount
     ? accounts.slice(0, 2).map((a) => ({ key: String(a.id), label: a.name, values: a.balances }))
     : [{ key: 'total', label: t('balanceTrend.seriesTotal'), values: total }]
   const tableSeries = fallbackToTable
@@ -266,7 +282,7 @@ export default function BalanceTrendWidget() {
   // The kit's Lines draws a single series; the legend exists only for the
   // per-account pair (a lone toggle has nothing to switch back to).
   const chartLegend: ChartSeries[] | undefined =
-    PER_ACCOUNT_VIEW && chartSeries.length > 1
+    perAccount && chartSeries.length > 1
       ? chartSeries.map((s, i) => ({ key: s.key, label: s.label, color: i === 0 ? SERIES_1 : SERIES_2 }))
       : undefined
 
@@ -324,8 +340,59 @@ export default function BalanceTrendWidget() {
   // instead of the kit's budget-phrased one.
   const totalsPeak = total.length > 0 ? Math.max(...total.map((v) => parseFloat(v))) : 0
 
+  // The chart's settings groups: range, currency and the totals /
+  // per-account choice. Choosing a field's built-in default stores null
+  // (no preference), so the widget keeps following its built-in; the
+  // membership checks re-narrow the menu's loose choice values instead
+  // of casting them.
+  const saveChange = (change: ChartSettingsChange) => {
+    chartSettings.change(change).catch((error) => {
+      toast.error(getApiErrorMessage(error, t('chartSettings.saveFailed')))
+    })
+  }
+  const rangeGroup: ChartSettingsGroup = {
+    key: 'range',
+    label: t('chartSettings.groupRange'),
+    value: monthCount,
+    defaultOption: MONTHS,
+    options: CHART_RANGES.map((count) => ({ value: count, label: t('chartSettings.rangeMonths', { count }) })),
+    changeFor: (value) => ({ range: value === 3 || value === 6 || value === 12 ? value : null }),
+  }
+  const currencyGroup: ChartSettingsGroup = {
+    key: 'currency',
+    label: t('chartSettings.groupCurrency'),
+    value: currency ?? NO_CURRENCY,
+    defaultOption: NO_CURRENCY,
+    options: [
+      { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
+      ...(enabledCurrencies ?? []).filter((c) => !c.is_hidden).map((c) => ({ value: c.code, label: c.code })),
+    ],
+    changeFor: (value) => ({ currency: typeof value === 'string' ? value : null }),
+  }
+  const scopeGroup: ChartSettingsGroup = {
+    key: 'scope',
+    label: t('chartSettings.groupLines'),
+    value: perAccount ? 'accounts' : 'total',
+    defaultOption: 'total',
+    options: [
+      { value: 'total', label: t('balanceTrend.seriesTotal') },
+      { value: 'accounts', label: t('chartSettings.scopeAccounts') },
+    ],
+    changeFor: (value) => ({ scope: value === 'accounts' ? 'accounts' : value === 'total' ? 'total' : null }),
+  }
+
   return (
-    <ChartCard title={t('balanceTrend.title')} legend={chartLegend} table={table}>
+    <ChartCard
+      title={t('balanceTrend.title')}
+      legend={chartLegend}
+      table={table}
+      view={
+        chartSettings.ready
+          ? { stored: chartSettings.settings.view, onSave: (next) => saveChange({ view: next }) }
+          : undefined
+      }
+      settings={chartSettings.ready ? { groups: [rangeGroup, currencyGroup, scopeGroup], onChange: saveChange } : undefined}
+    >
       {(hidden) => {
         if (data == null) return <div className="h-44 bg-surface-muted rounded-sm animate-pulse" />
         if (fallbackToTable) {
