@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../api/client'
-import type { CatalogCurrency, PlannedTransaction } from '../types'
+import type { Account, CatalogCurrency, PlannedTransaction } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useWorkspaceCategories } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
@@ -157,6 +157,38 @@ interface Options {
   /** Copy mode: prefill every field from this planned transaction except
    *  the date (today instead) and save as a NEW pending one. */
   copyFrom?: PlannedTransaction | null
+  /** Create-mode starting account (the page's active account filter):
+   *  seeds the account and its currency. Null (the default) starts from
+   *  the default-flagged account of the form's currency, else the single
+   *  account. Ignored in copy mode - a copy seeds from its source. */
+  initialAccountId?: number | null
+}
+
+/** The default-flagged account for a currency code - the account the
+ *  currency's option list floats to the top. Null when no code is given or
+ *  no account is flagged for it. */
+const defaultAccountForCurrency = (accounts: Account[], code: string | null | undefined): Account | null => {
+  if (!code) return null
+  const upper = code.toUpperCase()
+  return accounts.find((a) => a.is_default_for_currency && a.currency_code.toUpperCase() === upper) ?? null
+}
+
+/** The create-mode starting account and its currency: the page's account
+ *  filter first, else the default-flagged account of the currency, else
+ *  the single account. The currency follows the picked account (the
+ *  backend rejects a plan whose currency differs from its account's);
+ *  account-less plans start in the primary currency. */
+const createSeed = (
+  accounts: Account[],
+  primaryCode: string | null,
+  initialAccountId: number | null,
+): { accountId: number | null; currencyCode: string | null } => {
+  const accountId =
+    initialAccountId ??
+    defaultAccountForCurrency(accounts, primaryCode)?.id ??
+    (accounts.length === 1 ? accounts[0].id : null)
+  const picked = accountId !== null ? (accounts.find((a) => a.id === accountId) ?? null) : null
+  return { accountId, currencyCode: picked ? picked.currency_code : primaryCode }
 }
 
 /** Every value a user can edit, as the isDirty baseline records it. */
@@ -174,12 +206,13 @@ interface SeedSnapshot {
  * Form state machine for creating a planned transaction, plain or as a copy
  * of an existing one, split from its original host so a page and a panel
  * can host the same form inline. Owns the field state and its session
- * seeding render-adjust (copy prefill, the single-account and primary
- * currency create defaults), the idempotency key, validation and the create
- * mutation. The HOST owns all DOM, shows the field errors inline and leaves
- * after submit() resolves ok.
+ * seeding render-adjust (copy prefill; the create defaults: the page's
+ * account filter, the currency's default-flagged account, else the single
+ * account, over the primary currency), the idempotency key, validation and
+ * the create mutation. The HOST owns all DOM, shows the field errors inline
+ * and leaves after submit() resolves ok.
  */
-export function usePlannedForm({ open, copyFrom = null }: Options) {
+export function usePlannedForm({ open, copyFrom = null, initialAccountId = null }: Options) {
   const { t } = useTranslation('planned')
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
@@ -243,12 +276,15 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
       setType('expense')
       setName('')
       setAmount('')
-      // Single account: prefill it and its currency. Otherwise the plan
-      // starts account-less in the workspace's primary currency (the first
-      // enabled one). Until the currencies query lands that is null and the
-      // submit guard holds.
-      setAccountId(accounts.length === 1 ? accounts[0].id : null)
-      setCurrencyCode(accounts.length === 1 ? accounts[0].currency_code : (currencies[0]?.code ?? null))
+      // Starting account: the page's account filter > the currency's
+      // default-flagged account > the single account (createSeed); the
+      // account-less plan starts in the primary currency (the first
+      // enabled one). Until the currencies query lands that is null and
+      // the submit guard holds; the arrival adjust below re-applies the
+      // same chain once the reference lists land.
+      const seed = createSeed(accounts, currencies[0]?.code ?? null, initialAccountId)
+      setAccountId(seed.accountId)
+      setCurrencyCode(seed.currencyCode)
       setCategoryId(null)
       setPlannedDate(todayIsoDate())
       // Fresh key per session. Persists across submit retries within the
@@ -259,22 +295,37 @@ export function usePlannedForm({ open, copyFrom = null }: Options) {
   }
 
   // Create-mode arrival adjust: apply the data-derived create defaults
-  // (single-account prefill, primary currency) when the reference lists'
-  // lengths change, only for fields still at their seed values - a mid-edit
-  // refetch never clears typed values. The clean baseline moves with the
-  // fill: a default the data applied is not user work, so a cold open must
-  // not read as dirty once the lists land.
+  // (account-filter / currency-default / single-account prefill, primary
+  // currency) when the reference lists' lengths change, only for fields
+  // still at their seed values - a mid-edit refetch never clears typed
+  // values. The clean baseline moves with the fill: a default the data
+  // applied is not user work, so a cold open must not read as dirty once
+  // the lists land.
   if (accounts.length !== seededLens.a || currencies.length !== seededLens.c) {
     setSeededLens({ a: accounts.length, c: currencies.length })
     if (open && !copyFrom && accountId === null) {
-      const nextId = accounts.length === 1 ? accounts[0].id : null
-      const nextCode = accounts.length === 1 ? accounts[0].currency_code : (currencyCode ?? currencies[0]?.code ?? null)
-      setAccountId(nextId)
-      setCurrencyCode(nextCode)
+      const nextCurrency = currencyCode ?? currencies[0]?.code ?? null
+      const seed = createSeed(accounts, nextCurrency, initialAccountId)
+      setAccountId(seed.accountId)
+      setCurrencyCode(seed.currencyCode)
       // The baseline follows only while both fields still sit at it: a
       // value the user chose stays user work.
       if (seedSnapshot !== null && accountId === seedSnapshot.accountId && currencyCode === seedSnapshot.currencyCode)
-        setSeedSnapshot({ ...seedSnapshot, accountId: nextId, currencyCode: nextCode })
+        setSeedSnapshot({ ...seedSnapshot, accountId: seed.accountId, currencyCode: seed.currencyCode })
+    } else if (open && !copyFrom && currencyCode === null) {
+      // A cold open with an explicit account filter seeds the account
+      // before the accounts list arrives, so its currency could not be
+      // derived at seed time and the locked currency select would sit on
+      // its placeholder forever (submit then refuses on a missing
+      // currency). Heal it here, once the list lands - and move the clean
+      // baseline with it, so a never-touched cold open does not read as
+      // dirty.
+      const account = accounts.find((a) => a.id === accountId)
+      if (account) {
+        setCurrencyCode(account.currency_code)
+        if (seedSnapshot !== null && currencyCode === seedSnapshot.currencyCode)
+          setSeedSnapshot({ ...seedSnapshot, currencyCode: account.currency_code })
+      }
     }
   }
 

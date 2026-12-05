@@ -24,7 +24,7 @@ import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { normalizeAmountInput } from '../../utils/amountInput'
 import { getApiErrorMessage } from '../../utils/errors'
-import { formatAmount, formatFullDate, formatQuickPickDate, subtractAmounts } from '../../utils/format'
+import { formatAmount, formatFullDate, formatQuickPickDate, formatShortDate, subtractAmounts } from '../../utils/format'
 import { controlHeightClass, destructiveButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
 /** The amount row's draft: the typed amount plus the currency picked on the
@@ -164,6 +164,21 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   const plannedValue = t('record.plannedValue', { value: formatAmount(planned.amount, planned.currency_code) })
   const paidNote = t('record.paidNote')
   const transactionPendingNote = t('record.transactionPending')
+  // The paid summary line: what the payment booked, in one sentence. It
+  // reads the same values the rows below show - the linked transaction is
+  // the truth for a paid item - so the line and the rows cannot disagree.
+  // (The wire's paid_* fields carry the same server-side reads; the record
+  // uses its loaded transaction, whose stand-in chain keeps the line honest
+  // while the link is still pending or the transaction was deleted.) The
+  // account and category clauses drop out when the payment carries none.
+  const paidSummaryKey =
+    values.accountId != null && values.categoryId != null
+      ? 'record.paidSummaryFull'
+      : values.accountId != null
+        ? 'record.paidSummaryAccount'
+        : values.categoryId != null
+          ? 'record.paidSummaryCategory'
+          : 'record.paidSummary'
   // Exact cents: comparing the strings would call "100.0" and "100.00"
   // different amounts.
   const paidDiffers =
@@ -242,14 +257,31 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   return (
     <div className="space-y-6">
       {/* 1. Summary: the name as plain text (the Name row is its only
-            editor), the status chip, the amount. */}
+            editor), the status chip, and - on a paid item - the payment as
+            one sentence in place of the bare amount. */}
       <div className="space-y-1">
         <p className="text-base font-medium text-text break-words">{planned.name}</p>
         <div className="flex flex-wrap items-center gap-2">
           <PlannedStatusChip planned={planned} />
-          <span className="font-mono text-base whitespace-nowrap text-text">
-            {formatAmount(values.amount)} {multiCurrency ? values.currencyCode : ''}
-          </span>
+          {isPaid ? (
+            <p className="text-sm text-text">
+              <Trans
+                ns="planned"
+                i18nKey={paidSummaryKey}
+                values={{
+                  amount: `${formatAmount(values.amount)} ${values.currencyCode}`,
+                  date: formatShortDate(values.date),
+                  account: values.accountName ?? '',
+                  category: values.categoryName ?? '',
+                }}
+                components={{ amount: <span className="font-mono tabular-nums whitespace-nowrap" /> }}
+              />
+            </p>
+          ) : (
+            <span className="font-mono text-base whitespace-nowrap text-text">
+              {formatAmount(values.amount)} {multiCurrency ? values.currencyCode : ''}
+            </span>
+          )}
           {paidDiffers && <p className="font-mono text-xs text-text-muted">{plannedValue}</p>}
         </div>
       </div>

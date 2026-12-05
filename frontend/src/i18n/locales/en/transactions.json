@@ -222,6 +222,7 @@
     "openCategoryAria": "Show {{name}} transactions",
     "title": "Transaction",
     "backToList": "Back to transactions",
+    "fromPlanned": "From planned: <link>{{name}}</link>",
     "spentOf": "{{spent}} of {{planned}} spent"
   },
   "leftOut": "Left out",

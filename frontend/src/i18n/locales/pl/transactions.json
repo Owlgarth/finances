@@ -226,6 +226,7 @@
     "openCategoryAria": "Pokaż transakcje: {{name}}",
     "title": "Transakcja",
     "backToList": "Wróć do transakcji",
+    "fromPlanned": "Z zaplanowanego: <link>{{name}}</link>",
     "spentOf": "Wydano {{spent}} z {{planned}}"
   },
   "leftOut": "Poza sumą",

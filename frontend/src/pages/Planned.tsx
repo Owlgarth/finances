@@ -346,7 +346,11 @@ export default function Planned() {
       return
     }
     if (!isDesktop) {
-      navigate('/planned/new')
+      // The account filter carries only when it resolves to exactly one
+      // id (the transactions create's carry rule), so the form's starting
+      // account can follow the list's account facet.
+      const accountIds = intListParam(searchParams, 'account')
+      navigate(accountIds.length === 1 ? `/planned/new?account=${accountIds[0]}` : '/planned/new')
       return
     }
     const next = new URLSearchParams(searchParams)
@@ -366,13 +370,14 @@ export default function Planned() {
         breadcrumb={breadcrumb}
         actions={
           <>
-            {/* Visible on mobile too: export is a read action with no FAB twin. */}
+            {/* Desktop-only since the phone sheet hosts the export (its
+                own row there): 640+ keeps the title-row button. */}
             <button
               type="button"
               onClick={handleExportView}
               disabled={isExporting}
               title={t('exportTitle')}
-              className={secondaryButtonClass}
+              className={`${secondaryButtonClass} max-sm:hidden`}
             >
               <Download size={13} className="inline mr-1" /> {t('exportView')}
             </button>
@@ -441,7 +446,7 @@ export default function Planned() {
           </div>
         ) : null
       ) : (
-        <PlannedContent settings={settings} calendarStartDay={calendarStartDay} />
+        <PlannedContent settings={settings} calendarStartDay={calendarStartDay} exportAction={{ label: t('exportView'), pending: isExporting, onSelect: () => void handleExportView() }} />
       )}
     </div>
   )
@@ -453,9 +458,12 @@ interface PlannedContentProps {
   settings: UserWorkspaceSettings | undefined
   /** Calendar start day (1 = Monday .. 7 = Sunday) for the week default. */
   calendarStartDay: number
+  /** The page's view export, built where the title-row button lives: the
+      sheet's export row is that button's phone twin. */
+  exportAction: { label: string; pending: boolean; onSelect: () => void }
 }
 
-function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
+function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedContentProps) {
   const { t } = useTranslation('planned')
   const { t: tCommon } = useTranslation('common')
   // Shared filter strings live in the transactions namespace (the
@@ -1350,13 +1358,19 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
       )}
 
       {view === 'planned' && (
-        <div className="mb-3">
+        <div className="mb-3 flex items-center gap-2">
+          {/* The Filters trigger rides the status row on phones: the two
+              control rows between the Activity tabs and the list are the
+              month stepper and this row. The trigger hides itself from sm
+              up (its own gate), where the status control keeps the row. */}
           <SegmentedControl
             value={statusFilter}
             onChange={(v) => updateParams({ status: v === 'all' ? null : v })}
             options={statusOptions}
             aria-label={t('statusAria')}
+            className="flex-1 min-w-0"
           />
+          <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
         </div>
       )}
 
@@ -1405,25 +1419,6 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
           }
           saveView={saveViewSpec}
         />
-      )}
-
-      {/* Below sm the row holds the search box (full wrap line) and the
-          phone Filters trigger; the bookmark/save/sort actions live in the
-          phone filter sheet's save rows. Phones therefore carry three
-          control rows in this view (month stepper, status, search +
-          filters) - folding search into the sheet is a planned later trim,
-          deliberately not done here. */}
-      {view === 'planned' && (
-      <div className="flex max-sm:flex-wrap gap-2 mb-3 sm:hidden">
-        <SearchInput
-          value={search}
-          onChange={handleSearchChange}
-          placeholder={t('searchPlaceholder')}
-          aria-label={t('searchAria')}
-          className="flex-1 min-w-0 max-w-sm max-sm:max-w-none max-sm:basis-full"
-        />
-        <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
-      </div>
       )}
 
       {/* Hidden while the list itself is unknown/empty: no rows, no totals. */}
@@ -1711,7 +1706,10 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
       {/* Mounted before the bookmark modal so the chained modal (opened by
           the sheet's bookmark row, which closes the sheet first) stacks
           above the sheet during its exit animation. The recurring view gets
-          no filter UI, sheet included. */}
+          no filter UI, sheet included. The page's search input and its
+          export action live in the sheet on phones - no visible toolbar row
+          carries them anymore - and the remembered-search clear is the
+          page's own (param + stored value + restored hint die together). */}
       {view === 'planned' && isMobile && (
         <FilterSheet
           open={sheetOpen}
@@ -1722,12 +1720,28 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
           filterLabel={filterLabel}
           updateParams={updateParams}
           renderEditor={renderFilterEditor}
+          search={{
+            node: (
+              <SearchInput
+                value={search}
+                onChange={handleSearchChange}
+                placeholder={t('searchPlaceholder')}
+                aria-label={t('searchAria')}
+                className="w-full"
+              />
+            ),
+            onClear: () => {
+              forgetStoredSearch()
+              updateParams({ search: null })
+            },
+          }}
           sort={{
             value: ordering || DEFAULT_SORT,
             options: sortOptions,
             onChange: (v) => updateParams({ ordering: v === DEFAULT_SORT ? null : v }),
           }}
           saveView={saveViewSpec}
+          exportAction={exportAction}
           total={data?.total ?? 0}
           footerNoun={t('sheetNoun', { count: data?.total ?? 0 })}
         />

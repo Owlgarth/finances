@@ -277,6 +277,11 @@ export interface Transaction {
   source_transaction_id: number | null;
   /** Account of this facet's linked auto-adjustment (null = informational-only). */
   original_account_id: number | null;
+  /** The planned item this transaction was booked from - the record links
+   *  back to it. Optional so an older backend's absent field stays
+   *  representable; read with `!= null`. */
+  planned_id?: number | null;
+  planned_name?: string | null;
   created_at: string;
   updated_at: string | null;
 }
