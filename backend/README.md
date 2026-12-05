@@ -19,7 +19,7 @@ backend/
 ├── transactions/           # Transactions, line items, attachments, extraction, receipts
 ├── transfers/              # Transfers between accounts
 ├── planned_transactions/   # Scheduled + recurring transactions
-└── reports/                # Budget summaries, balances, cash flow, pace, home attention
+└── reports/                # Budget summaries, balances, cash flow, pace, home attention, calendar
 ```
 
 ## Apps Overview
@@ -37,7 +37,7 @@ backend/
 | `transfers` | Money moved between accounts, incl. cross-currency with implied rate |
 | `planned_transactions` | Scheduled transactions with status tracking (pending/done/cancelled); `RecurringTransaction` rules that materialize planned rows ahead of their due date |
 | `favorites` | Personal transaction favorites - one user's saved create-form quick fills per workspace, position-ordered |
-| `reports` | Read models for the dashboards: budget summary (planned vs actual), budget history, current balances (per account + per currency), balance history (month-end), cash flow (monthly income/spending/net), period pace (cumulative daily actuals with optional comparison), home attention counts |
+| `reports` | Read models for the dashboards: budget summary (planned vs actual), budget history, current balances (per account + per currency), balance history (month-end), cash flow (monthly income/spending/net), period pace (cumulative daily actuals with optional comparison), home attention counts, the calendar grid (day entries + per-currency day totals over a range of at most 42 days) |
 
 ## Common Module (`common/`)
 
@@ -402,6 +402,7 @@ generates inline.
 | Method | Endpoint | Query Params | Description |
 |--------|----------|--------------|-------------|
 | GET | `/api/recurring-transactions` | `include_inactive` | List rules (non-paginated; active only by default, `include_inactive=true` also returns paused) |
+| GET | `/api/recurring-transactions/forecast` | `start_date`, `end_date` | Forecast upcoming occurrences of the workspace's active rules over the range (read-only projection of the schedules - no rows created, no generation pointers moved; each rule contributes from its next unmaterialized occurrence through the range's end and its own end date; dates already holding a planned item from the same rule are skipped; paused and ended rules forecast nothing; the range spans at most 62 days - a longer one answers 400 `calendar_range_too_long`) |
 | POST | `/api/recurring-transactions` | - | Create (the window materializes immediately; `adopt_planned_id` in the payload adopts an existing pending planned transaction as the first occurrence instead of duplicating it) |
 | GET | `/api/recurring-transactions/{id}` | - | Get a rule (schedule grammar: `interval_kind` x `interval_count` anchored at `start_date`, optional `end_date`, `upfront_count` materialization window + `materialize_all`, `is_active` pause flag) |
 | PUT | `/api/recurring-transactions/{id}` | - | Update (full-replace; `is_active` rides the payload - omitted it re-activates a paused rule, `false` pauses; edits are future-only, already-materialized pending rows untouched) |
@@ -430,6 +431,7 @@ deterministic id tiebreaker is always appended so pagination stays stable.
 | GET | `/api/reports/cash-flow` | `months` | Monthly income/spending/net per currency, oldest first, ending with the current month - its row carries `days_counted` because the month is partial until it ends (`months` 1-24, default 6; figures stay in their own currency, never converted) |
 | GET | `/api/reports/period-pace` | `budget_id`, `period_id`, `compare` | Spending pace for one budget period: cumulative actuals per day per currency, plus an optional comparison series (`compare` `previous`/`last_year`/`none`, default `previous`; a missing comparison period returns `comparison_period` null with every `compare_cumulative` null, not an error) |
 | GET | `/api/reports/home-attention` | - | Home attention counts only, no rows: `uncategorized_count` (current calendar month's expenses with no category on themselves or any item), `overdue_planned_count`, `last_transaction_date`, `receipts_to_check` |
+| GET | `/api/reports/calendar` | `start_date`, `end_date`, `layers`, `per_day`, `account_id`, `category_id`, `currency_code` | The calendar grid over the range (at most 42 days - a longer one answers 400 `calendar_range_too_long`): per-day entries of the selected `layers` (any of `transactions`, `transfers`, `planned`, `forecast`; default all but transfers - unknown names ignored), each day capped at `per_day` entries (1-50, default 4) with `more` counting the rest, plus per-currency day totals and a whole-range summary; the list-filter params mirror the list endpoints, so a day's spent equals the Transactions list total for the same day and filters; figures stay in their own currency (balance adjustments appear as entries but count in no total, and a paid planned item appears only as its transaction) |
 
 ## Import/Export
 

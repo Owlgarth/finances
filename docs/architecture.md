@@ -205,7 +205,7 @@ backend/
 │                           #   fills for the /new create flow, position-ordered)
 ├── reports/                # budget-summary, budget-history (planned vs actual),
 │                           #   current-balances, balance-history, cash-flow,
-│                           #   period-pace, home-attention
+│                           #   period-pace, home-attention, calendar
 └── locale/                 # gettext catalogs (uk/pl) for translated API error messages
 ```
 
@@ -310,7 +310,7 @@ so the signed-out registration picker has its options. It is rate-limited per IP
 frontend/src/
 ├── api/client.ts           # Axios instance + typed API modules
 ├── components/
-│   ├── layout/             # MainLayout, Sidebar (Home/Activity/Accounts/Budgets + Workspace/Settings footer), BottomNav + AccountMenuSheet (mobile), UserMenu, LanguageModal
+│   ├── layout/             # MainLayout, Sidebar (Home/Activity/Calendar/Accounts/Budgets + Workspace/Settings footer), BottomNav + AccountMenuSheet (mobile), UserMenu, LanguageModal
 │   ├── common/             # Modal, Select, ConfirmDialog, formStyles, Pagination…
 │   ├── auth/               # AuthLayout (the public auth pages' shell + signed-out
 │   │                       #   language picker), FormError (inline form-level error
@@ -406,7 +406,9 @@ frontend/src/
 │                           #   BudgetPeriods, Transactions, Planned,
 │                           #   Transfers (part of the Activity scope - reached
 │                           #   from the Activity tab, Accounts, and the
-│                           #   command palette), Receipts (/receipts list and
+│                           #   command palette), Calendar (/calendar - the
+│                           #   month/week/day view over booked and planned
+│                           #   money), Receipts (/receipts list and
 │                           #   /receipts/:id - a full page below 1024px,
 │                           #   the three-pane check host at 1024px+), the
 │                           #   Transaction/Transfer
