@@ -1,0 +1,149 @@
+import { useState } from 'react'
+import { ChartColumn, Settings2, Table2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { controlHeightClass, iconButtonClass } from '../common/formStyles'
+
+/* The two chart series tokens (see index.css): slot 1 for the first series,
+   slot 2 for the second. Every chart draws its series from these two slots
+   only, and text never wears series color. */
+export const SERIES_1 = 'var(--chart-series-1)'
+export const SERIES_2 = 'var(--chart-series-2)'
+
+/** One toggleable series: the key the chart's marks hide by, plus the label
+ *  and swatch color shown in the legend. */
+export interface ChartSeries {
+  key: string
+  label: string
+  color: string
+}
+
+/** The series keys a card's legend has switched off. The paired charts draw
+ *  the keys 'planned' and 'actual'; a legend for them carries the same
+ *  keys. */
+export type HiddenSeries = ReadonlySet<string>
+
+function Legend({ items, hidden, onToggle }: { items: ChartSeries[]; hidden: HiddenSeries; onToggle: (key: string) => void }) {
+  const visibleCount = items.filter((s) => !hidden.has(s.key)).length
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {items.map((s) => {
+        const off = hidden.has(s.key)
+        return (
+          <button
+            key={s.key}
+            type="button"
+            onClick={() => onToggle(s.key)}
+            aria-pressed={!off}
+            disabled={visibleCount === 1 && !off}
+            className={`flex items-center gap-1.5 rounded-sm px-1.5 text-[10px] capitalize text-text-muted transition-colors hover:bg-surface-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-not-allowed ${controlHeightClass} ${off ? 'opacity-50' : ''}`}
+          >
+            <span className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: s.color }} aria-hidden="true" />
+            {s.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A label that fills the rest of its row in the muted tone, in place of
+ *  the row's value cells: a month without a period has no figures. */
+export interface SpanningLabel {
+  text: string
+  colSpan: number
+}
+
+export type TableCell = string | number | SpanningLabel
+
+export function DataTable({ head, rows }: { head: string[]; rows: TableCell[][] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-xs">
+        <thead>
+          <tr className="text-[9px] font-mono uppercase tracking-widest text-text-muted border-b border-border">
+            {head.map((h, i) => (
+              <th key={h} className={`py-1.5 px-2 ${i === 0 ? 'text-left' : 'text-right'}`}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {rows.map((r, ri) => (
+            <tr key={ri}>
+              {r.map((cell, ci) =>
+                typeof cell === 'object' ? (
+                  <td key={ci} colSpan={cell.colSpan} className="py-1.5 px-2 text-left text-text-muted">
+                    {cell.text}
+                  </td>
+                ) : (
+                  <td key={ci} className={`py-1.5 px-2 ${ci === 0 ? 'text-left text-text' : 'text-right font-mono tabular-nums text-text-muted'}`}>{cell}</td>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+interface ChartCardProps {
+  title: string
+  /** The card's toggleable series and its legend row. Omit for a chart
+   *  with a single series - a lone toggle has nothing to switch back to. */
+  legend?: ChartSeries[]
+  table: React.ReactNode
+  /** Opens the host's chart settings menu; omit while the host has no menu
+   *  and the button stays out of the header. */
+  onOpenSettings?: () => void
+  children: (hidden: HiddenSeries) => React.ReactNode
+}
+
+export default function ChartCard({ title, legend, table, onOpenSettings, children }: ChartCardProps) {
+  const { t } = useTranslation('numbers')
+  const [showTable, setShowTable] = useState(false)
+  const [hidden, setHidden] = useState<HiddenSeries>(new Set())
+  const toggleSeries = (key: string) => {
+    setHidden((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+  const toggleLabel = showTable ? t('charts.showChart') : t('charts.showTable')
+  return (
+    <div className="border border-border rounded-sm bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h3 className="text-sm font-medium text-text">{title}</h3>
+        <div className="flex items-center gap-1">
+          {legend && <Legend items={legend} hidden={hidden} onToggle={toggleSeries} />}
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label={t('charts.settings')}
+              title={t('charts.settings')}
+              className={iconButtonClass}
+            >
+              <Settings2 size={13} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowTable((v) => !v)}
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            className={iconButtonClass}
+          >
+            {showTable ? (
+              <ChartColumn size={13} strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <Table2 size={13} strokeWidth={1.5} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+      {showTable ? table : children(hidden)}
+    </div>
+  )
+}

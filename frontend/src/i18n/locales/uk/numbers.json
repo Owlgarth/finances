@@ -3,6 +3,12 @@
     "selectDate": "Виберіть дату",
     "today": "Сьогодні"
   },
+  "charts": {
+    "settings": "Налаштування діаграми",
+    "showChart": "Показати діаграму",
+    "showTable": "Показати таблицю",
+    "showTransactions": "Показати транзакції"
+  },
   "insights": {
     "currencyAriaLabel": "Валюта",
     "viewBudget": "Відкрити бюджет \u2192",
@@ -21,8 +27,6 @@
     "noCategoriesWithData": "У цьому періоді немає категорій із даними.",
     "noPeriodsYet": "Періодів ще немає.",
     "noFigures": "Ще нічого не заплановано і не витрачено.",
-    "showChart": "Показати діаграму",
-    "showTable": "Показати таблицю",
     "byCategoryTitle": "Цей період за категоріями",
     "byPeriodTitle": "Заплановано і витрачено за періодами",
     "colCategory": "Категорія",

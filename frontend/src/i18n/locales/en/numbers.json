@@ -3,6 +3,12 @@
     "selectDate": "Select date",
     "today": "Today"
   },
+  "charts": {
+    "settings": "Chart settings",
+    "showChart": "Show chart",
+    "showTable": "Show table",
+    "showTransactions": "Show transactions"
+  },
   "insights": {
     "currencyAriaLabel": "Currency",
     "viewBudget": "View budget \u2192",
@@ -21,8 +27,6 @@
     "noCategoriesWithData": "No categories with data this period.",
     "noPeriodsYet": "No periods yet.",
     "noFigures": "Nothing planned or spent yet.",
-    "showChart": "Show chart",
-    "showTable": "Show table",
     "byCategoryTitle": "This period by category",
     "byPeriodTitle": "Planned vs spent by period",
     "colCategory": "Category",

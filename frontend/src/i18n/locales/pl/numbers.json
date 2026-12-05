@@ -3,6 +3,12 @@
     "selectDate": "Wybierz datę",
     "today": "Dzisiaj"
   },
+  "charts": {
+    "settings": "Ustawienia wykresu",
+    "showChart": "Pokaż wykres",
+    "showTable": "Pokaż tabelę",
+    "showTransactions": "Pokaż transakcje"
+  },
   "insights": {
     "currencyAriaLabel": "Waluta",
     "viewBudget": "Zobacz budżet \u2192",
@@ -21,8 +27,6 @@
     "noCategoriesWithData": "Brak kategorii z danymi w tym okresie.",
     "noPeriodsYet": "Brak okresów.",
     "noFigures": "Nic jeszcze nie zaplanowano i nie wydano.",
-    "showChart": "Pokaż wykres",
-    "showTable": "Pokaż tabelę",
     "byCategoryTitle": "Ten okres według kategorii",
     "byPeriodTitle": "Zaplanowane i wydane według okresów",
     "colCategory": "Kategoria",
