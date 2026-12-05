@@ -622,7 +622,9 @@ class PlannedTransactionService:
         the transaction; the type stays the plan's own and is not mirrored.
         Reverting a done item's status still raises - unpay is the way back.
         A pending item PUT to done books its transaction in-request (D94)
-        and returns with transaction_id set.
+        and returns with transaction_id set. A status flip between pending
+        and cancelled is a plain field update and books nothing (the Skip
+        path).
         """
         planned = PlannedTransactionService._get_planned_locked(planned_id, workspace_id)
 
@@ -643,6 +645,11 @@ class PlannedTransactionService:
         planned.category_id = data.category_id
         planned.planned_date = data.planned_date
         planned.updated_by = user
+        # Guarded: 'done' is assigned only by the booking branch below - an
+        # unguarded assignment here would satisfy its planned.status != 'done'
+        # condition before the branch fires and silently skip the booking.
+        if data.status != 'done':
+            planned.status = data.status
 
         if data.status == 'done' and planned.status != 'done':
             paid_date = PlannedTransactionService._derive_payment_date(planned.planned_date, None)

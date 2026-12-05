@@ -568,6 +568,41 @@ class TestUpdatePlannedTransaction(PlannedTransactionTestCase):
         self.assertEqual(data['status'], 'cancelled')
         self.assertEqual(data['name'], 'Renamed')
 
+    def test_update_pending_to_cancelled_persists(self):
+        """The Skip flow: a PUT flipping a pending item to cancelled
+        persists the flip and books nothing. This exact transition went
+        silent once (reviewer-verified: 200 with the row still pending)."""
+        initial_count = Transaction.objects.count()
+
+        data = self.put(
+            f'/api/planned-transactions/{self.planned1.id}',
+            self._payload(status='cancelled'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['status'], 'cancelled')
+        self.planned1.refresh_from_db()
+        self.assertEqual(self.planned1.status, 'cancelled')
+        self.assertEqual(Transaction.objects.count(), initial_count)
+
+    def test_update_cancelled_to_pending_persists(self):
+        """The symmetric flip: a PUT bringing a cancelled item back to
+        pending persists it and books nothing."""
+        self.planned1.status = 'cancelled'
+        self.planned1.save()
+        initial_count = Transaction.objects.count()
+
+        data = self.put(
+            f'/api/planned-transactions/{self.planned1.id}',
+            self._payload(status='pending'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['status'], 'pending')
+        self.planned1.refresh_from_db()
+        self.assertEqual(self.planned1.status, 'pending')
+        self.assertEqual(Transaction.objects.count(), initial_count)
+
     def test_update_pending_type_stored(self):
         data = self.put(
             f'/api/planned-transactions/{self.planned1.id}',
