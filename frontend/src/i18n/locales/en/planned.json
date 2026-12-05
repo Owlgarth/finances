@@ -17,9 +17,9 @@
   "sortAria": "Sort",
   "status": {
     "all": "All",
-    "pending": "Pending",
-    "done": "Done",
-    "cancelled": "Cancelled"
+    "pending": "To pay",
+    "done": "Paid",
+    "cancelled": "Skipped"
   },
   "statusAria": "Filter by status",
   "sort": {
@@ -42,7 +42,9 @@
   },
   "emptyFiltered": "No planned transactions match your search or filters.",
   "empty": "No planned transactions.",
-  "emptyWithStatus": "No {{status}} planned transactions.",
+  "emptyPending": "Nothing to pay yet.",
+  "emptyPaid": "No paid planned transactions.",
+  "emptySkipped": "No skipped planned transactions.",
   "emptyMonth": {
     "message": "Nothing planned for this month.",
     "showAll": "Show all dates"

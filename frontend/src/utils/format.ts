@@ -509,3 +509,62 @@ export function formatFullDate(isoDate: string): string {
 export function formatDayMonth(isoDate: string): string {
   return format(parseISO(isoDate), 'd MMMM', { locale: formattingConfig.dateLocale })
 }
+
+/**
+ * A compact date for tight list rows: "25 Oct" (en), "25 paź" (pl),
+ * "25 жовт." (uk) - day and abbreviated month, no weekday. The year rides
+ * along only when the date sits outside the current one (the same auto-year
+ * shape formatQuickPickDate applies), so a planned date in another year
+ * stays unambiguous among mostly this-year rows.
+ *
+ * Abbreviated months come from the configured date-fns locale (the same
+ * unconditional `{ locale }` wiring formatDayMonth uses, so the label
+ * tracks the UI language); the Slavic spellings keep the locale's own dot
+ * (uk abbreviates with one, pl without). numberStyle deliberately has no
+ * effect: this is a month-name shape, not a numeric one (contrast
+ * formatFullDate).
+ *
+ * Worked examples (docblock examples are the contract - the frontend has no
+ * test runner, so they are the review reference; keep them in sync if the
+ * format ever changes):
+ *   enUS locale (default, run during 2026): formatShortDate('2026-10-25') === '25 Oct'
+ *   pl locale:                              formatShortDate('2026-10-25') === '25 paź'
+ *   uk locale:                              formatShortDate('2026-10-25') === '25 жовт.'
+ *   other year (enUS):                      formatShortDate('2027-10-25') === '25 Oct 2027'
+ *
+ * parseISO reads date-only strings as local time - no UTC-midnight day
+ * shift in negative-offset zones (see formatPeriodName's note).
+ */
+export function formatShortDate(isoDate: string): string {
+  const date = parseISO(isoDate)
+  const withYear = date.getFullYear() !== new Date().getFullYear()
+  return format(date, withYear ? 'd MMM y' : 'd MMM', { locale: formattingConfig.dateLocale })
+}
+
+/**
+ * A weekday-first date for list rows: "Sun 25 Oct" (en), "niedz. 25 paź"
+ * (pl), "нд 25 жовт." (uk) - formatShortDate with the abbreviated weekday
+ * in front, so a planned row reads at a glance without opening it. The
+ * year rides along only when the date sits outside the current one (the
+ * same auto-year shape formatQuickPickDate applies).
+ *
+ * Weekday and month abbreviations both come from the configured date-fns
+ * locale; the Slavic dot conventions are the locale's own (pl abbreviates
+ * weekdays with a dot and months without, uk the reverse).
+ *
+ * Worked examples (docblock examples are the contract - the frontend has no
+ * test runner, so they are the review reference; keep them in sync if the
+ * format ever changes):
+ *   enUS locale (default, run during 2026): formatWeekdayDate('2026-10-25') === 'Sun 25 Oct'
+ *   pl locale:                              formatWeekdayDate('2026-10-25') === 'niedz. 25 paź'
+ *   uk locale:                              formatWeekdayDate('2026-10-25') === 'нд 25 жовт.'
+ *   other year (enUS):                      formatWeekdayDate('2027-10-25') === 'Mon 25 Oct 2027'
+ *
+ * parseISO reads date-only strings as local time - no UTC-midnight day
+ * shift in negative-offset zones (see formatPeriodName's note).
+ */
+export function formatWeekdayDate(isoDate: string): string {
+  const date = parseISO(isoDate)
+  const withYear = date.getFullYear() !== new Date().getFullYear()
+  return format(date, withYear ? 'EEE d MMM y' : 'EEE d MMM', { locale: formattingConfig.dateLocale })
+}

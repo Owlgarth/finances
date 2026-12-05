@@ -19,9 +19,9 @@
   "sortAria": "Sortowanie",
   "status": {
     "all": "Wszystkie",
-    "pending": "Oczekujące",
-    "done": "Zrobione",
-    "cancelled": "Anulowane"
+    "pending": "Do zapłaty",
+    "done": "Opłacone",
+    "cancelled": "Pominięte"
   },
   "statusAria": "Filtruj według statusu",
   "sort": {
@@ -46,7 +46,9 @@
   },
   "emptyFiltered": "Żadna planowana transakcja nie pasuje do wyszukiwania ani filtrów.",
   "empty": "Brak planowanych transakcji.",
-  "emptyWithStatus": "Brak planowanych transakcji ze statusem „{{status}}”.",
+  "emptyPending": "Nic do zapłaty.",
+  "emptyPaid": "Brak opłaconych planowanych transakcji.",
+  "emptySkipped": "Brak pominiętych planowanych transakcji.",
   "emptyMonth": {
     "message": "Na ten miesiąc nic nie zaplanowano.",
     "showAll": "Pokaż wszystkie daty"

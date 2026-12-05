@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -15,17 +16,42 @@ import { getApiErrorMessage } from '../utils/errors'
 function usePaidEffects() {
   const { t } = useTranslation('planned')
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const onPaid = (updated: PlannedTransaction) => {
     queryClient.invalidateQueries({ queryKey: ['planned'] })
     queryClient.invalidateQueries({ queryKey: ['transactions'] })
     queryClient.invalidateQueries({ queryKey: ['current-balances'] })
     queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
     queryClient.invalidateQueries({ queryKey: ['account-balance'] })
-    toast.success(
-      updated.transaction_id != null
-        ? t(updated.type === 'income' ? 'paidToastIncome' : 'paidToast', { name: updated.name })
-        : t(updated.type === 'income' ? 'markedPaidToastIncome' : 'markedPaidToast'),
-    )
+    // The response proves the transaction exists only when it carries its
+    // id: then the notice carries the way to it, one tap opening the
+    // created transaction. Otherwise it claims nothing beyond the marking.
+    // This toast library has no action option, so the button is part of
+    // the message ReactNode - the same inline shape, duration and id
+    // derivation as the archive Undo toast (common/UndoToast consumers).
+    const transactionId = updated.transaction_id
+    if (transactionId != null) {
+      const toastId = `planned-paid-${updated.id}`
+      const message = t(updated.type === 'income' ? 'paidToastIncome' : 'paidToast', { name: updated.name })
+      toast.success(
+        <span className="flex items-center">
+          <span>{message}</span>
+          <button
+            type="button"
+            onClick={() => {
+              toast.dismiss(toastId)
+              navigate(`/transactions/${transactionId}`)
+            }}
+            className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
+          >
+            {t('record.openTransaction')}
+          </button>
+        </span>,
+        { duration: 5000, id: toastId },
+      )
+    } else {
+      toast.success(t(updated.type === 'income' ? 'markedPaidToastIncome' : 'markedPaidToast'))
+    }
   }
   const onPayFailed = (error: unknown) => toast.error(getApiErrorMessage(error, t('payFailed')))
   return { onPaid, onPayFailed }

@@ -15,7 +15,7 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
-import { formatAmount, formatFullDate, formatMonthYear } from '../utils/format'
+import { formatAmount, formatFullDate, formatMonthYear, formatWeekdayDate } from '../utils/format'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
@@ -69,6 +69,15 @@ const STATUS_OPTIONS = [
   { value: 'done', labelKey: 'status.done' },
   { value: 'cancelled', labelKey: 'status.cancelled' },
 ] as const
+
+// Empty-state sentence per status tab, keyed by the wire enum like every
+// option map. Each message stands as a whole sentence in the catalog, so no
+// status word sits capitalised mid-sentence (the tab labels keep theirs).
+const EMPTY_BY_STATUS = {
+  pending: 'emptyPending',
+  done: 'emptyPaid',
+  cancelled: 'emptySkipped',
+} as const
 
 // Signed-amount color per item type - the same semantic mapping the
 // Activity table uses (TYPE_STYLE in components/transactions/TransactionsTable.tsx;
@@ -483,7 +492,6 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
 
   const statusOptions = STATUS_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   const sortOptions = SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
-  const statusLabel = (value: StatusFilter) => t(STATUS_OPTIONS.find((o) => o.value === value)!.labelKey)
   const typeTotalsOptions = TYPE_TOTALS_OPTIONS.map((o) => ({ value: o.value, label: tTx(o.labelKey) }))
 
   // Resolved in the body, not inside the JSX: the literal-string lint only
@@ -1389,7 +1397,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
               search || (activeCount > 0 && !onlyMonthRange) ? (
                 <p className="text-sm text-text-muted">{t('emptyFiltered')}</p>
               ) : statusFilter !== 'all' ? (
-                <p className="text-sm text-text-muted">{t('emptyWithStatus', { status: statusLabel(statusFilter) })}</p>
+                <p className="text-sm text-text-muted">{t(EMPTY_BY_STATUS[statusFilter])}</p>
               ) : exactMonth ? (
                 <EmptyState
                   icon={<CalendarClock size={48} strokeWidth={1.5} className="text-text-muted/30" />}
@@ -1429,7 +1437,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
                         )}
                       </div>
                       <div className="text-[10px] font-mono text-text-muted density-compact:hidden">
-                        {p.planned_date}{p.category?.name ? ` · ${p.category.name}` : ''} · {p.account_name ?? t('noAccount')}
+                        {formatWeekdayDate(p.planned_date)}{p.category?.name ? ` · ${p.category.name}` : ''} · {p.account_name ?? t('noAccount')}
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0 pl-3">
