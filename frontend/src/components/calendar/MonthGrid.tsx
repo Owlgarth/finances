@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -84,6 +84,10 @@ export default function MonthGrid({ date, daysByDate, onOpenDay, onShift, action
   const { canWrite } = usePermissions()
   const isTouch = useIsTouch()
   const gridRef = useRef<HTMLDivElement>(null)
+  // One-shot flag: the PageUp/PageDown handler arms it, the effect below
+  // consumes it once the month shift has committed. A plain ref keeps the
+  // effect free of state writes.
+  const pendingShiftFocusRef = useRef(false)
   const locale = getDateLocale(language)
 
   const grid = monthGrid(date, calendarStartDay)
@@ -115,6 +119,19 @@ export default function MonthGrid({ date, daysByDate, onOpenDay, onShift, action
   // latch equals `date` after the pass that copies it.
   const [focusedIso, setFocusedIso] = useState(date)
   const [prevDate, setPrevDate] = useState(date)
+
+  // PageUp/PageDown hand focus to the new month's seeded cell, the one the
+  // render-adjust below pins tabIndex 0 on. The handler fires before the
+  // shift commits, so the target node only exists by the time this effect
+  // runs - it re-runs on every seed move and no-ops while the flag is
+  // unarmed (arrows move the seed too). Clearing the flag before focusing
+  // keeps StrictMode's double run idempotent.
+  useEffect(() => {
+    if (!pendingShiftFocusRef.current) return
+    pendingShiftFocusRef.current = false
+    gridRef.current?.querySelector<HTMLElement>(`[data-date="${focusedIso}"]`)?.focus()
+  }, [focusedIso])
+
   if (date !== prevDate) {
     setPrevDate(date)
     setFocusedIso(date)
@@ -159,9 +176,11 @@ export default function MonthGrid({ date, daysByDate, onOpenDay, onShift, action
     }
     if (e.key === 'PageUp' || e.key === 'PageDown') {
       onShift(e.key === 'PageUp' ? -1 : 1)
-      // The month swap moves the roving cell; hand focus back to the grid
-      // so Tab re-enters on the new month's focused cell.
-      gridRef.current?.focus()
+      // The month swap remounts the grid's cells, so the seeded cell of the
+      // new month does not exist yet - the effect above hands focus to it
+      // once the swap commits. Focusing here would park on this keyless
+      // container, where every key except another Page press is dead.
+      pendingShiftFocusRef.current = true
       return
     }
     const delta =
