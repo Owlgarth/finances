@@ -620,6 +620,44 @@ export interface BudgetHistoryResponse {
   periods: BudgetHistoryPeriod[];
 }
 
+/** The pace report's period (or comparison period) descriptor. */
+export interface PeriodPacePeriod {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+}
+
+/** Which comparison period the report looked up. */
+export type PeriodPaceCompare = 'previous' | 'last_year' | 'none';
+
+/** Pace figures for one currency of the period. Values are never
+ *  converted across currencies: one chart shows one currency's own
+ *  figures.
+ *
+ *  `cumulative` holds one running-actual value per day from the period
+ *  start through today or the period end, whichever is earlier (a
+ *  future period yields an empty list). `compare_cumulative` mirrors the
+ *  comparison period by day index - entry i is that period's own running
+ *  total through its i-th day, truncated at today - and is null when
+ *  there is no comparison period; it can be shorter than `cumulative`
+ *  when the comparison period ended before today's day index. */
+export interface PeriodPaceCurrency {
+  planned: string;
+  /** The period's full length in days. */
+  days: number;
+  cumulative: string[];
+  compare_cumulative: string[] | null;
+}
+
+export interface PeriodPaceResponse {
+  budget: { id: number; name: string };
+  period: PeriodPacePeriod;
+  compare: PeriodPaceCompare;
+  comparison_period: PeriodPacePeriod | null;
+  currencies: Record<string, PeriodPaceCurrency>;
+}
+
 export interface AccountBalanceRow {
   account_id: number;
   account_name: string;

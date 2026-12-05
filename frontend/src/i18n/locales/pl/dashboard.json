@@ -22,7 +22,19 @@
     "customCadence": "Budżet z własnymi okresami - otwórz historię budżetu.",
     "statusOver": "Ponad plan",
     "statusNearLimit": "Blisko limitu",
-    "freeAfterScheduled": "Wolne po zaplanowanych płatnościach {{amount}}"
+    "freeAfterScheduled": "Wolne po zaplanowanych płatnościach {{amount}}",
+    "paceTitle": "Tempo wydatków",
+    "paceSeriesSpent": "wydane",
+    "paceColDay": "Dzień",
+    "paceColSpent": "Wydano",
+    "paceColPace": "Równomierne tempo",
+    "paceColCompare": "Porównanie",
+    "paceEvenUnder": "Poniżej równomiernego tempa o <amount>{{amount}}</amount> na dzień <date>{{date}}</date>",
+    "paceEvenOver": "Powyżej równomiernego tempa o <amount>{{amount}}</amount> na dzień <date>{{date}}</date>",
+    "paceEvenSame": "Dokładnie w tempie na dzień <date>{{date}}</date>",
+    "paceCompareFaster": "Wydano o {{pct}}% szybciej na ten dzień (<period>{{period}}</period>)",
+    "paceCompareSlower": "Wydano o {{pct}}% wolniej na ten dzień (<period>{{period}}</period>)",
+    "paceCompareSame": "Wydano tyle samo na ten dzień (<period>{{period}}</period>)"
   },
   "upcoming": {
     "title": "Nadchodzące",

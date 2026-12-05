@@ -22,7 +22,19 @@
     "customCadence": "Бюджет із власними періодами - відкрийте історію бюджету.",
     "statusOver": "Перевищено",
     "statusNearLimit": "Близько межі",
-    "freeAfterScheduled": "Вільно після запланованих платежів {{amount}}"
+    "freeAfterScheduled": "Вільно після запланованих платежів {{amount}}",
+    "paceTitle": "Темп витрат",
+    "paceSeriesSpent": "витрачено",
+    "paceColDay": "День",
+    "paceColSpent": "Витрачено",
+    "paceColPace": "Рівномірний темп",
+    "paceColCompare": "Порівняння",
+    "paceEvenUnder": "На <amount>{{amount}}</amount> менше від рівномірного темпу станом на <date>{{date}}</date>",
+    "paceEvenOver": "На <amount>{{amount}}</amount> більше від рівномірного темпу станом на <date>{{date}}</date>",
+    "paceEvenSame": "Точно за рівномірним темпом станом на <date>{{date}}</date>",
+    "paceCompareFaster": "Витрачено на {{pct}}% швидше за цей день (<period>{{period}}</period>)",
+    "paceCompareSlower": "Витрачено на {{pct}}% повільніше за цей день (<period>{{period}}</period>)",
+    "paceCompareSame": "Витрачено стільки само за цей день (<period>{{period}}</period>)"
   },
   "upcoming": {
     "title": "Найближчі",

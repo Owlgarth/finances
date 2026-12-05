@@ -152,6 +152,37 @@ export function sumAmounts(values: string[]): string {
 }
 
 /**
+ * Exact proration of a money string by numerator/denominator, as a
+ * 2-decimal string: whole x numerator / denominator in BigInt cents,
+ * rounded half-up. Never a float, because a claim decided against the
+ * result (an under/over even-pace figure whose sign picks a sentence)
+ * can flip at exact equality when the reference figure carries float
+ * error. `denominator` is a positive count (a period's days); a
+ * non-positive one has no share to prorate and returns '0.00'.
+ *
+ * Worked examples (docblock examples are the contract - the frontend
+ * has no test runner, so they are the review reference; keep them in
+ * sync if the behavior ever changes):
+ *   prorateAmount('300.00', 17, 30) === '170.00'
+ *   prorateAmount('100.00', 1, 3) === '33.33'
+ *   prorateAmount('100.00', 2, 3) === '66.67'   (3333.33... and 6666.66... cents round half-up)
+ *   prorateAmount('100.00', 30, 30) === '100.00'
+ *   prorateAmount('0.00', 17, 30) === '0.00'
+ *   prorateAmount('10.00', 5, 0) === '0.00'
+ *   prorateAmount('0.05', 1, 2) === '0.03'      (0.025 rounds half-up on the 3rd digit)
+ */
+export function prorateAmount(whole: string, numerator: number, denominator: number): string {
+  if (denominator <= 0) return '0.00'
+  const cents = toCents(whole)
+  // Doubling both sides before the truncating division moves the rounding
+  // point to half-up without floats; the result is exact cents.
+  const prorated = (cents * BigInt(numerator) * 2n + BigInt(denominator)) / (BigInt(denominator) * 2n)
+  const isNegative = prorated < 0n
+  const abs = (isNegative ? -prorated : prorated).toString().padStart(3, '0')
+  return `${isNegative ? '-' : ''}${abs.slice(0, -2) || '0'}.${abs.slice(-2)}`
+}
+
+/**
  * Exact share test: is `part` MORE than `shareBps` basis points (a
  * 10,000th) of `whole`? Cross-multiplied in BigInt cents, so there is no
  * division and no rounding, and an exact tie reads "not more". A whole of
@@ -431,4 +462,26 @@ export function formatQuickPickDate(isoDate: string, variant: 'weekday' | 'date'
 export function formatFullDate(isoDate: string): string {
   const pattern = formattingConfig.numberStyle === 'eu' ? 'dd.MM.yyyy' : 'MMM d y'
   return format(parseISO(isoDate), pattern, { locale: formattingConfig.dateLocale })
+}
+
+/**
+ * A day-and-month date phrase without the year: "17 November" (en),
+ * "17 listopada" (pl), "17 листопада" (uk). The 'd MMMM' token is what a
+ * date phrase inside a sentence takes in the Slavic languages - the
+ * genitive month form - while a stand-alone caption naming the month
+ * takes the nominative token ('LLLL', see formatMonthYear). Month names
+ * come from the configured date-fns locale, never a catalog.
+ *
+ * Worked examples (docblock examples are the contract - the frontend
+ * has no test runner, so they are the review reference; keep them in
+ * sync if the format ever changes):
+ *   enUS locale (default): formatDayMonth('2026-11-17') === '17 November'
+ *   pl locale:             formatDayMonth('2026-11-17') === '17 listopada'
+ *   uk locale:             formatDayMonth('2026-11-17') === '17 листопада'
+ *
+ * parseISO reads date-only strings as local time - no UTC-midnight day
+ * shift in negative-offset zones (see formatPeriodName's note).
+ */
+export function formatDayMonth(isoDate: string): string {
+  return format(parseISO(isoDate), 'd MMMM', { locale: formattingConfig.dateLocale })
 }

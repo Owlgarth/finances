@@ -22,7 +22,19 @@
     "customCadence": "Budget with your own periods - open Budget history for its periods.",
     "statusOver": "Over",
     "statusNearLimit": "Near limit",
-    "freeAfterScheduled": "Free after scheduled payments {{amount}}"
+    "freeAfterScheduled": "Free after scheduled payments {{amount}}",
+    "paceTitle": "Spending pace",
+    "paceSeriesSpent": "spent",
+    "paceColDay": "Day",
+    "paceColSpent": "Spent",
+    "paceColPace": "Even pace",
+    "paceColCompare": "Comparison",
+    "paceEvenUnder": "<amount>{{amount}}</amount> under even pace for <date>{{date}}</date>",
+    "paceEvenOver": "<amount>{{amount}}</amount> over even pace for <date>{{date}}</date>",
+    "paceEvenSame": "On even pace for <date>{{date}}</date>",
+    "paceCompareFaster": "Spent {{pct}}% faster by this day (<period>{{period}}</period>)",
+    "paceCompareSlower": "Spent {{pct}}% slower by this day (<period>{{period}}</period>)",
+    "paceCompareSame": "Spent the same by this day (<period>{{period}}</period>)"
   },
   "upcoming": {
     "title": "Upcoming",

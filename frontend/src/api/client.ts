@@ -7,6 +7,7 @@ import type {
   TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
+  PeriodPaceResponse, PeriodPaceCompare,
   ImportResult, LegacyImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, EnabledCurrencyRow, CurrencyUsage, PublicCurrency, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
   Cadence, Period, PeriodRange, Category, CategoryBudget, CategoryMergeRecord, CategoryMergeResult,
@@ -671,6 +672,13 @@ export const reportsApi = {
     api.get<BudgetHistoryResponse>('/reports/budget-history', { params: { budget_id: budgetId, limit } }).then(res => res.data),
   currentBalances: (includeArchived = false): Promise<CurrentBalancesResponse> =>
     api.get<CurrentBalancesResponse>('/reports/current-balances', { params: { include_archived: includeArchived } }).then(res => res.data),
+  /** Cumulative spending pace for one budget period, per currency, with
+      the comparison period's own series when one exists (a missing
+      comparison period comes back with comparison_period null and every
+      compare_cumulative null - the caller treats that as no comparison,
+      not an error). */
+  periodPace: (budgetId: number, periodId: number, compare: PeriodPaceCompare = 'previous'): Promise<PeriodPaceResponse> =>
+    api.get<PeriodPaceResponse>('/reports/period-pace', { params: { budget_id: budgetId, period_id: periodId, compare } }).then(res => res.data),
 };
 
 // ============= Planned Transactions API =============

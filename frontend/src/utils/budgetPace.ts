@@ -2,7 +2,7 @@
 // spending runs ahead of it. Pure date and exact-money math, no React.
 
 import { toIsoDate } from './dates'
-import { exceedsShare } from './format'
+import { exceedsShare, prorateAmount } from './format'
 
 /** An ISO calendar date (yyyy-MM-dd) as a UTC-midnight day number, so a day
  *  difference is plain subtraction and a daylight-saving change inside the
@@ -68,4 +68,25 @@ export function isAheadOfPace(spent: string, planned: string, elapsed: number | 
   if (elapsed === null) return false
   const elapsedBps = Math.round(elapsed * 10000)
   return exceedsShare(spent, planned, elapsedBps + AHEAD_BAND_BPS)
+}
+
+/**
+ * The even-pace figure for day `day` of a `days`-day period planned at
+ * `planned`: the plan prorated by day/days as an exact 2-decimal string
+ * (prorateAmount in utils/format.ts). Day 17 of 30 of a 300.00 plan sits
+ * at 170.00. The pace chart's dashed reference line and the sentence's
+ * under/over figure both read this one helper, so they cannot disagree
+ * for the same day. Day and days are the period's own day counts
+ * (day >= 1, days >= 1); the helper never answers for day 0.
+ *
+ * Worked examples (docblock examples are the contract - the frontend
+ * has no test runner, so they are the review reference; keep them in
+ * sync if the behavior ever changes):
+ *   evenPaceAmount('300.00', 17, 30) === '170.00'   // 300 x 17/30
+ *   evenPaceAmount('300.00', 1, 30) === '10.00'
+ *   evenPaceAmount('300.00', 30, 30) === '300.00'   // the last day: the full plan
+ *   evenPaceAmount('0.00', 17, 30) === '0.00'       // no plan: no pace figure
+ */
+export function evenPaceAmount(planned: string, day: number, days: number): string {
+  return prorateAmount(planned, day, days)
 }
