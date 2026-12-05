@@ -2,6 +2,23 @@
 
 All notable changes to Owlgarth Finances will be documented in this file.
 
+## [0.7.0] - 2026-12-05
+
+### Features
+
+- Calendar view across Activity (phase 30) (#77)
+
+
+
+### Documentation
+
+- Post-merge follow-up for calendar (#78)
+
+
+### Miscellaneous
+
+- Compose-digest refresh (rustfs 1.0.7) ahead of v0.7.0 cut
+
 ## [0.6.4] - 2026-12-05
 
 ### Features
