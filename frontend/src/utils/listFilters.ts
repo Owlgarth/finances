@@ -435,6 +435,70 @@ export function buildTransfersFilters(
   ]
 }
 
+/** EFFECTIVE facet values (Calendar): the three list filters the calendar
+ *  endpoint mirrors. No date facet - the calendar header owns the range -
+ *  and no budget/search/amount/tag facets (the endpoint has no params for
+ *  them). */
+export interface CalendarFilterValues {
+  account: number[]
+  category: number[]
+  currency: string[]
+}
+
+/** Calendar lookups: the facet lists the three defs read, plus the count
+ *  idiom. No budgets and no tags - those facets do not exist here. */
+export interface CalendarFilterLookups {
+  accounts: Account[]
+  categories: Category[]
+  multiCurrency: boolean
+  selectedCount: (count: number) => string
+}
+
+/** The calendar's three list filters: the same defs the Activity lists
+ *  offer for the facets the calendar endpoint accepts, with the same
+ *  availability rules (a single account and a mono-currency workspace
+ *  offer nothing to bind). Labels live in the calendar namespace's own
+ *  filters section - every host resolves them through its own
+ *  filterLabel helper. */
+export function buildCalendarFilters(
+  lookups: CalendarFilterLookups,
+): FilterDef<CalendarFilterValues, CalendarFilterLookups>[] {
+  return [
+    {
+      id: 'account',
+      paramKeys: ['account'],
+      labelKey: 'filters.account',
+      editor: 'multi',
+      available: lookups.accounts.length > 1,
+      isActive: (v) => v.account.length > 0,
+      summarize: (v, l) => summarizeMulti(v.account, (id) => l.accounts.find((a) => a.id === id)?.name, l.selectedCount),
+      clear: () => ({ account: null }),
+    },
+    {
+      id: 'category',
+      paramKeys: ['category'],
+      labelKey: 'filters.category',
+      editor: 'multi',
+      available: lookups.categories.length > 0,
+      isActive: (v) => v.category.length > 0,
+      summarize: (v, l) => summarizeMulti(v.category, (id) => l.categories.find((c) => c.id === id)?.name, l.selectedCount),
+      clear: () => ({ category: null }),
+    },
+    {
+      id: 'currency',
+      paramKeys: ['currency'],
+      labelKey: 'filters.currency',
+      editor: 'multi',
+      available: lookups.multiCurrency,
+      // The code is the fragment (registry data renders verbatim; the long
+      // "CODE - Name" form is the panel option label, not a chip fragment).
+      summarize: (v, l) => summarizeMulti(v.currency, (code) => code, l.selectedCount),
+      isActive: (v) => v.currency.length > 0,
+      clear: () => ({ currency: null }),
+    },
+  ]
+}
+
 /** Registry-driven badge count: each facet counts once, however many
  *  values it holds, over the FULL def list (availability never gates it). */
 export function activeFilterCount<V, L>(filters: FilterDef<V, L>[], values: V, lookups: L): number {

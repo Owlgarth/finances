@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MoreHorizontal } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import type { ActionSheetAction } from './ActionSheet'
 import { controlHeightClass } from './formStyles'
 import { listboxPanelClass } from './listboxParts'
@@ -36,6 +37,14 @@ interface OverflowMenuProps {
    *  off. Any scroll while open closes the menu, so the fixed coordinates can
    *  never drift from their anchor. */
   floating?: boolean
+  /** Replaces the default trigger register for compact hosts - a calendar
+   *  chip's kebab, a day cell's "+" - whose size the host slot owns. Must
+   *  carry the whole register the default provides (hover tone, focus ring,
+   *  and `.touch-hit` when the host drops the height floor). */
+  triggerClassName?: string
+  /** Trigger glyph. Defaults to the overflow dots; a menu that opens an
+   *  add affordance renders a plus instead. */
+  icon?: LucideIcon
 }
 
 /** Fine-pointer anchored overflow menu (header buttons and list rows):
@@ -46,8 +55,13 @@ interface OverflowMenuProps {
  *  nothing focusable. Rows close the menu before running (the touch
  *  ActionSheet's close-then-run chaining, so an action can safely open a
  *  modal or confirm dialog). */
-export default function OverflowMenu({ label, actions, floating = false }: OverflowMenuProps) {
+export default function OverflowMenu({ label, actions, floating = false, triggerClassName, icon }: OverflowMenuProps) {
   const [open, setOpen] = useState(false)
+  // The blessed registry-lookup shape (REGISTRY[key] || Fallback): a prop
+  // component with a default, never a resolver call - the render-time
+  // component rule reads a call-assigned identifier as a component created
+  // during render.
+  const TriggerIcon = icon ?? MoreHorizontal
   const anchorRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // The floating panel's viewport offset, captured from the trigger at the
@@ -147,9 +161,9 @@ export default function OverflowMenu({ label, actions, floating = false }: Overf
         aria-expanded={open}
         aria-label={label}
         onClick={openMenu}
-        className={OVERFLOW_TRIGGER_CLASS}
+        className={triggerClassName ?? OVERFLOW_TRIGGER_CLASS}
       >
-        <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+        <TriggerIcon size={16} strokeWidth={1.5} aria-hidden="true" />
       </button>
       {open && !floating && (
         // Same z-popover append as the filter bar's menus - the panel

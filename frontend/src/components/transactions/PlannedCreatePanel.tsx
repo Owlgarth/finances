@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { usePlannedTransaction } from '../../hooks/useDomain'
 import { usePlannedForm } from '../../hooks/usePlannedForm'
 import { intParam } from '../../utils/params'
+import { isIsoDate } from '../../utils/dates'
 import DetailPanel from '../layout/DetailPanel'
 import ConfirmDialog from '../common/ConfirmDialog'
 import PlannedFormFields from './PlannedFormFields'
@@ -46,10 +47,19 @@ export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCre
   // open form never re-pick over typed edits.
   const [searchParams] = useSearchParams()
   const [initialAccountId] = useState(() => intParam(searchParams, 'account'))
+  // ?date= (the calendar's add affordance): the create form's starting
+  // date. A value that is not a whole ISO date reads as unset - today -
+  // the same degrade the /calendar page applies to its own date param.
+  // Read once at mount - the create page's seed contract; later URL
+  // changes under an open form never re-seed over typed edits.
+  const [initialDate] = useState(() => {
+    const value = searchParams.get('date')
+    return value !== null && isIsoDate(value) ? value : null
+  })
 
   // The gate: the form hook seeds exactly once, with the final copy source.
   // Without a copy source the flag is true on the first render.
-  const form = usePlannedForm({ open: copyKnown, copyFrom: copyQuery.data ?? null, initialAccountId })
+  const form = usePlannedForm({ open: copyKnown, copyFrom: copyQuery.data ?? null, initialAccountId, initialDate })
 
   const [confirmOpen, setConfirmOpen] = useState(false)
   // Escape, X and Cancel over typed text must not lose data the create page

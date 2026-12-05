@@ -7,6 +7,7 @@
 
 import { monthRange, weekRange, yearRange } from './dates'
 import type {
+  CalendarLayerValue, CalendarPageSettings, CalendarViewValue,
   HomeSection, HomeSectionKey, PageKey, PlannedOrderingValue, PlannedPageSettings, PlannedStatusValue,
   PlannedViewValue, RangePreset, TransactionType, TransactionsOrderingValue, TransactionsPageSettings,
   TransfersPageSettings, UserWorkspaceSettings,
@@ -26,6 +27,7 @@ export const PAGE_BUILTIN_DEFAULTS = {
   planned: { status: 'all', range: 'month', view: 'planned', ordering: 'planned_date' },
   transactions: { range: 'month', type: [] as TransactionType[], ordering: '-date' },
   transfers: { range: 'month' },
+  calendar: { view: 'month', layers: null },
 } as const
 
 // Runtime allowlists for normalizing stored values - the pages apply the
@@ -39,6 +41,8 @@ const RANGE_PRESET_VALUES: readonly RangePreset[] = ['month', 'week', 'year', 'a
 const PLANNED_ORDERING_VALUES: readonly PlannedOrderingValue[] = ['planned_date', '-planned_date', '-amount', 'amount', 'name']
 const TRANSACTIONS_ORDERING_VALUES: readonly TransactionsOrderingValue[] = ['-date', 'date', '-amount', 'amount', 'description']
 const TYPE_VALUES: readonly TransactionType[] = ['income', 'expense', 'adjustment']
+const CALENDAR_VIEW_VALUES: readonly CalendarViewValue[] = ['month', 'week', 'day']
+const CALENDAR_LAYER_VALUES: readonly CalendarLayerValue[] = ['transactions', 'transfers', 'planned', 'forecast']
 
 /** Membership check - the pages' option-array idiom applied to stored
  *  settings: a value outside the union reads as null. The axios response
@@ -77,6 +81,34 @@ export function normalizeTransactionsPage(raw: TransactionsPageSettings | undefi
 /** Stored transfers settings, same discipline. */
 export function normalizeTransfersPage(raw: TransfersPageSettings | undefined): TransfersPageSettings {
   return { range: oneOf(RANGE_PRESET_VALUES, raw?.range) }
+}
+
+/** Stored calendar settings, same discipline: the view degrades to null
+ *  (the Month built-in) outside the union, and a stored layers list drops
+ *  unknown entries (the pages' CSV type-filter idiom); a non-array reads
+ *  as null. */
+export function normalizeCalendarPage(raw: CalendarPageSettings | undefined): CalendarPageSettings {
+  const layers = raw?.layers
+  return {
+    view: oneOf(CALENDAR_VIEW_VALUES, raw?.view),
+    layers: Array.isArray(layers) ? CALENDAR_LAYER_VALUES.filter((v) => layers.includes(v)) : null,
+  }
+}
+
+/** The layers the calendar shows when neither the URL nor the saved view
+ *  names any: every layer except transfers. Synced with backend
+ *  reports/services.py CALENDAR_DEFAULT_LAYERS - change both together. */
+export const CALENDAR_DEFAULT_LAYERS: readonly CalendarLayerValue[] = ['transactions', 'planned', 'forecast']
+
+/** A `show=` CSV parsed into the canonical layer order: unknown entries
+ *  drop and duplicates collapse (the pages' CSV type-filter idiom), so
+ *  re-parsing a written param is the identity and the calendar query key
+ *  can never flip on hand-edited ordering. Returns an EMPTY array for an
+ *  empty or unknown-only CSV - an explicit "show nothing" - which is why
+ *  the caller checks param PRESENCE, never truthiness, before calling. */
+export function parseCalendarLayersParam(raw: string): CalendarLayerValue[] {
+  const entries = new Set(raw.split(','))
+  return CALENDAR_LAYER_VALUES.filter((v) => entries.has(v))
 }
 
 /** Home layout section keys in their default display order - the read

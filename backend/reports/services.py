@@ -3,6 +3,7 @@
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import get_args
 
 from django.db.models import Case, DateField, DecimalField, F, Max, Q, Sum, Value, When
 from django.db.models.functions import Coalesce, Trunc
@@ -11,12 +12,38 @@ from django.utils import timezone
 from accounts.services import AccountService
 from budgeting.models import CategoryBudget
 from budgeting.services import BudgetService, PeriodService
+from categories.models import Category
+from planned_transactions.exceptions import CalendarRangeTooLongError
 from planned_transactions.models import PlannedTransaction
-from planned_transactions.services import PlannedTransactionService
+from planned_transactions.services import PlannedTransactionService, RecurringTransactionService
+from reports.schemas import CalendarLayer
 from transactions.models import ReceiptCapture, Transaction, TransactionItem
 from transactions.receipts import ReceiptService
 from transactions.services import EFFECTIVE_TOTAL, TransactionService
 from transfers.models import Transfer
+
+# Upper bound on the /reports/calendar query range, inclusive of both
+# endpoints - the six weeks of a month grid (D100). A longer range raises
+# CalendarRangeTooLongError (the same domain error the forecast endpoint
+# raises past its wider 62-day cap; a calendar request can never trip
+# that one, since 42 < 62).
+MAX_CALENDAR_RANGE_DAYS = 42
+
+# Layers /reports/calendar renders when the request omits `layers` (D103):
+# every layer except transfers. The saved calendar view's null layers
+# facet (workspaces settings) resolves to the same set client-side.
+CALENDAR_DEFAULT_LAYERS = frozenset({'transactions', 'planned', 'forecast'})
+
+# The overdue section's entry preview size (D104): `count` is exact, the
+# `items` list stops here.
+CALENDAR_OVERDUE_PREVIEW = 10
+
+# Entry order within a day (D103): overdue planned first, then upcoming
+# planned, forecasts, transactions by size, transfers. planned carries
+# ranks 0 (overdue) and 1 (upcoming) inline - one layer, two positions;
+# the rest read this map. The per-layer tiebreak rides the sort tuple
+# built next to each entry.
+_CALENDAR_LAYER_RANK = {'forecast': 2, 'transaction': 3, 'transfer': 4}
 
 
 class ReportService:
@@ -643,4 +670,348 @@ class ReportService:
             'overdue_planned_count': overdue_planned_count,
             'last_transaction_date': last_transaction_date,
             'receipts_to_check': receipts_to_check,
+        }
+
+    # ---- Calendar (phase 30.2, D100-D108) ----
+
+    @staticmethod
+    def _calendar_empty_totals() -> dict[str, Decimal]:
+        """A zeroed five-figure totals row (the shape CalendarDayTotals pins)."""
+        return {
+            'spent': Decimal('0'),
+            'received': Decimal('0'),
+            'to_pay': Decimal('0'),
+            'to_receive': Decimal('0'),
+            'forecast': Decimal('0'),
+        }
+
+    @staticmethod
+    def _calendar_add_total(day_totals: dict, day: date, currency_code: str, figure: str, amount: Decimal) -> None:
+        """Fold one row's amount into (day, currency, figure). Creates the
+        nested rows on first touch; amounts are unquantized here, callers
+        quantize when the response is built."""
+        per_currency = day_totals.setdefault(day, {})
+        figures = per_currency.setdefault(currency_code, ReportService._calendar_empty_totals())
+        figures[figure] += amount
+
+    @staticmethod
+    def _calendar_category(category: Category | None) -> dict | None:
+        """The entry's category shape: id, name and the appearance keys;
+        None when the record carries no category."""
+        if category is None:
+            return None
+        return {'id': category.id, 'name': category.name, 'color': category.color, 'icon': category.icon}
+
+    @staticmethod
+    def _calendar_transaction_entry(trans: Transaction) -> tuple[tuple, dict]:
+        """One transaction's (sort key, entry) pair.
+
+        The planned link reads through the prefetch cache (the model
+        property's documented read pattern), so the queryset must come
+        with prefetch_related('planned_transactions').
+        """
+        entry = {
+            'kind': 'transaction',
+            'id': trans.id,
+            'name': trans.description,
+            'amount': trans.amount,
+            'currency_code': trans.currency.code,
+            'start_date': trans.date,
+            'end_date': trans.date,
+            'status': None,
+            'type': trans.type,
+            'category': ReportService._calendar_category(trans.category),
+            'account_name': trans.account.name if trans.account else None,
+            'planned_id': trans.planned_id,
+            'rule_id': None,
+        }
+        # Transactions sit after the forecast layer, largest first (D103).
+        return (_CALENDAR_LAYER_RANK['transaction'], -trans.amount, -trans.id), entry
+
+    @staticmethod
+    def _calendar_transfer_entry(transfer: Transfer) -> tuple[tuple, dict]:
+        """One transfer's (sort key, entry) pair: the from leg (the
+        outflow) is the entry's amount, currency and account."""
+        entry = {
+            'kind': 'transfer',
+            'id': transfer.id,
+            'name': transfer.description,
+            'amount': transfer.from_amount,
+            'currency_code': transfer.from_account.currency.code,
+            'start_date': transfer.date,
+            'end_date': transfer.date,
+            'status': None,
+            'type': None,
+            'category': None,
+            'account_name': transfer.from_account.name,
+            'planned_id': None,
+            'rule_id': None,
+        }
+        # Transfers render last within a day, largest first.
+        return (_CALENDAR_LAYER_RANK['transfer'], -transfer.from_amount, -transfer.id), entry
+
+    @staticmethod
+    def _calendar_planned_entry(planned: PlannedTransaction, today: date) -> tuple[tuple, dict]:
+        """One pending planned item's (sort key, entry) pair.
+
+        status is 'overdue' for a pending item dated before today (the
+        model's is_overdue semantics: due-today is upcoming), 'upcoming'
+        otherwise. Overdue sorts ahead of upcoming regardless of the day.
+        """
+        status = 'overdue' if planned.planned_date < today else 'upcoming'
+        entry = {
+            'kind': 'planned',
+            'id': planned.id,
+            'name': planned.name,
+            'amount': planned.amount,
+            'currency_code': planned.currency.code,
+            'start_date': planned.planned_date,
+            'end_date': planned.planned_date,
+            'status': status,
+            'type': planned.type,
+            'category': ReportService._calendar_category(planned.category),
+            'account_name': planned.account_name,
+            'planned_id': None,
+            'rule_id': None,
+        }
+        rank = 0 if status == 'overdue' else 1
+        return (rank, planned.id), entry
+
+    @staticmethod
+    def _calendar_forecast_entry(row: dict, category: Category | None) -> tuple[tuple, dict]:
+        """One forecast occurrence's (sort key, entry) pair.
+
+        A projected occurrence has no row of its own: `id` and `rule_id`
+        both carry the rule id (the actionable record to open). The
+        category's color/icon resolve through the pre-fetched map - the
+        forecast helper returns ids and names only.
+        """
+        entry = {
+            'kind': 'forecast',
+            'id': row['rule_id'],
+            'name': row['name'],
+            'amount': row['amount'],
+            'currency_code': row['currency_code'],
+            'start_date': row['date'],
+            'end_date': row['date'],
+            'status': None,
+            'type': row['type'],
+            'category': ReportService._calendar_category(category),
+            'account_name': row['account_name'],
+            'planned_id': None,
+            'rule_id': row['rule_id'],
+        }
+        return (_CALENDAR_LAYER_RANK['forecast'], row['rule_id']), entry
+
+    @staticmethod
+    def get_calendar(
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        layers: list[str] | None = None,
+        per_day: int = 4,
+        account_id: list | None = None,
+        category_id: list | None = None,
+        currency_code: list | None = None,
+    ) -> dict:
+        """The calendar grid over [start_date, end_date] (D100-D104).
+
+        Every date of the range - up to MAX_CALENDAR_RANGE_DAYS (the six
+        weeks of a month grid) - comes back with `entries` (at most
+        `per_day`, overdue planned first, then upcoming planned,
+        forecasts, transactions by size, transfers), `more` (how many
+        were left out) and per-currency `totals`: spent/received (whole
+        transaction amounts, adjustments count in no total - D61),
+        to_pay/to_receive (pending planned items by type) and the
+        forecast layer's net expected movement. `summary` folds the same
+        figures for the whole range. When the range contains today,
+        `overdue` lists the pending planned items dated before the range
+        (the exact count and the first ten) - those items sit on no day
+        of the grid.
+
+        `layers` selects which entry layers render and which figures the
+        totals fold (a hidden layer's figures would summarize nothing
+        visible); unknown names are ignored and an omitted list means
+        CALENDAR_DEFAULT_LAYERS. `overdue` is a response section, not a
+        layer - it never depends on `layers`.
+
+        Nothing appears twice (D101): only pending planned items render
+        (a paid one exists solely as its transaction, linked through
+        planned_id), and the forecast layer skips dates a materialized
+        row of the same rule already occupies - the shared range-check
+        and forecast math come from RecurringTransactionService (30.1).
+
+        Same rules as the lists (D104): the day figures reuse the
+        Transactions, Transfers and Planned lists' filter builders, so a
+        day's spent equals the Transactions list total for the same day
+        and filters. Values stay per currency, never converted (D34).
+        The query count is constant in the range length and in per_day:
+        one query per selected layer over the whole range (the forecast
+        layer's own two plus one category map), then Python-side
+        bucketing by date.
+        """
+        if (end_date - start_date).days + 1 > MAX_CALENDAR_RANGE_DAYS:
+            raise CalendarRangeTooLongError(MAX_CALENDAR_RANGE_DAYS)
+
+        if layers is None:
+            selected_layers = CALENDAR_DEFAULT_LAYERS
+        else:
+            selected_layers = {layer for layer in layers if layer in frozenset(get_args(CalendarLayer))}
+
+        today = timezone.now().date()
+        days = ReportService._days_through(start_date, end_date)
+        cents = Decimal('0.01')
+
+        # (sort key, entry) pairs per day; totals per (day, currency).
+        buckets: dict[date, list[tuple[tuple, dict]]] = defaultdict(list)
+        day_totals: dict[date, dict[str, dict[str, Decimal]]] = defaultdict(dict)
+
+        if 'transactions' in selected_layers:
+            # Filter parity with the transactions list (D104): the same
+            # builder feeds the list, its totals strip and these days, so
+            # a day's spent equals the list total for the same filters.
+            transactions = (
+                TransactionService._build_filtered_queryset(
+                    workspace_id=workspace_id,
+                    date_from=start_date,
+                    date_to=end_date,
+                    account_id=account_id,
+                    category_id=category_id,
+                    currency_code=currency_code,
+                )
+                # select_related feeds the entry's category/account/
+                # currency reads; the prefetch serves the planned_id
+                # property without N+1 (the model's documented pattern).
+                .select_related('currency', 'account', 'category')
+                .prefetch_related('planned_transactions')
+            )
+            for trans in transactions:
+                day = trans.date
+                key, entry = ReportService._calendar_transaction_entry(trans)
+                buckets[day].append((key, entry))
+                if trans.type == 'expense':
+                    ReportService._calendar_add_total(day_totals, day, trans.currency.code, 'spent', trans.amount)
+                elif trans.type == 'income':
+                    ReportService._calendar_add_total(day_totals, day, trans.currency.code, 'received', trans.amount)
+                # Adjustments count in no total (D61); they still render.
+
+        if 'transfers' in selected_layers:
+            # The transfers list' filter shape (date range + account on
+            # either side), widened to the list-form account filter.
+            transfers = Transfer.objects.for_workspace(workspace_id).filter(date__gte=start_date, date__lte=end_date)
+            if account_id:
+                transfers = transfers.filter(Q(from_account_id__in=account_id) | Q(to_account_id__in=account_id))
+            transfers = transfers.select_related('from_account', 'from_account__currency', 'to_account')
+            for transfer in transfers:
+                key, entry = ReportService._calendar_transfer_entry(transfer)
+                buckets[transfer.date].append((key, entry))
+                # Transfers move money between the workspace's own
+                # accounts - never an income/expense figure.
+
+        if 'planned' in selected_layers:
+            # Pending items only (D101): a done item exists solely as its
+            # transaction, a cancelled one nowhere.
+            planned_rows = (
+                PlannedTransactionService._build_filtered_queryset(
+                    workspace_id,
+                    'pending',
+                    account_id,
+                    start_date,
+                    end_date,
+                    category_id=category_id,
+                    currency_code=currency_code,
+                )
+                .select_related('account', 'category', 'currency')
+                .order_by('planned_date', '-id')
+            )
+            for planned in planned_rows:
+                key, entry = ReportService._calendar_planned_entry(planned, today)
+                buckets[planned.planned_date].append((key, entry))
+                figure = 'to_pay' if planned.type == 'expense' else 'to_receive'
+                ReportService._calendar_add_total(
+                    day_totals, planned.planned_date, planned.currency.code, figure, planned.amount
+                )
+
+        if 'forecast' in selected_layers:
+            # 30.1's seam: pure projection, no rows created, dates a
+            # materialized row of the rule already occupies skipped.
+            forecast_rows = RecurringTransactionService.forecast(workspace_id, start_date, end_date)
+            # The forecast helper returns category ids and names only;
+            # one map query adds the appearance keys (color/icon).
+            forecast_category_ids = {row['category_id'] for row in forecast_rows if row['category_id'] is not None}
+            forecast_categories = {}
+            if forecast_category_ids:
+                forecast_categories = {
+                    category.id: category
+                    for category in Category.objects.for_workspace(workspace_id).filter(id__in=forecast_category_ids)
+                }
+            for row in forecast_rows:
+                key, entry = ReportService._calendar_forecast_entry(row, forecast_categories.get(row['category_id']))
+                buckets[row['date']].append((key, entry))
+                # Net expected movement: income occurrences forward,
+                # expense ones backward (the cash-flow net arithmetic).
+                figure = 'forecast'
+                sign = 1 if row['type'] == 'income' else -1
+                ReportService._calendar_add_total(
+                    day_totals, row['date'], row['currency_code'], figure, sign * row['amount']
+                )
+
+        days_out = []
+        summary: dict[str, dict[str, Decimal]] = {}
+        for day in days:
+            pairs = sorted(buckets.get(day, []), key=lambda pair: pair[0])
+            entries = [entry for _key, entry in pairs]
+            totals = {
+                currency_code_key: {figure: value.quantize(cents) for figure, value in figures.items()}
+                for currency_code_key, figures in day_totals.get(day, {}).items()
+            }
+            for currency_code_key, figures in totals.items():
+                fold = summary.setdefault(currency_code_key, ReportService._calendar_empty_totals())
+                for figure, value in figures.items():
+                    # Both operands already quantized, so the sum stays exact.
+                    fold[figure] += value
+            days_out.append(
+                {
+                    'date': day,
+                    'entries': entries[:per_day],
+                    'more': max(len(entries) - per_day, 0),
+                    'totals': totals,
+                }
+            )
+
+        overdue = None
+        if days and days[0] <= today <= days[-1]:
+            # D104: pending items dated before the range, list filters
+            # applied (filter parity). end_date = the day before the
+            # range start; a cancelled/done item never matches.
+            overdue_queryset = (
+                PlannedTransactionService._build_filtered_queryset(
+                    workspace_id,
+                    'pending',
+                    account_id,
+                    None,
+                    start_date - timedelta(days=1),
+                    category_id=category_id,
+                    currency_code=currency_code,
+                )
+                .select_related('account', 'category', 'currency')
+                .order_by('planned_date', '-id')
+            )
+            overdue = {
+                'count': overdue_queryset.count(),
+                'items': [
+                    ReportService._calendar_planned_entry(row, today)[1]
+                    for row in overdue_queryset[:CALENDAR_OVERDUE_PREVIEW]
+                ],
+            }
+
+        return {
+            'start_date': start_date,
+            'end_date': end_date,
+            'days': days_out,
+            'summary': {
+                currency_code_key: {figure: value.quantize(cents) for figure, value in figures.items()}
+                for currency_code_key, figures in summary.items()
+            },
+            'overdue': overdue,
         }

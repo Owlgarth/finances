@@ -6,6 +6,7 @@ import { usePermissions } from '../hooks/usePermissions'
 import { usePlannedTransaction } from '../hooks/useDomain'
 import { usePlannedForm } from '../hooks/usePlannedForm'
 import { intParam } from '../utils/params'
+import { isIsoDate } from '../utils/dates'
 import FormPage from '../components/layout/FormPage'
 import PlannedFormFields from '../components/transactions/PlannedFormFields'
 import ConfirmDialog from '../components/common/ConfirmDialog'
@@ -31,6 +32,14 @@ export default function NewPlannedPage() {
   // The list page's account filter is the create form's starting account
   // when it names exactly one (the create affordances carry it here).
   const [initialAccountId] = useState(() => intParam(searchParams, 'account'))
+  // ?date= (the calendar's add affordance): the create form's starting
+  // date. A value that is not a whole ISO date reads as unset - today -
+  // the same degrade the /calendar page applies to its own date param.
+  // Read once at mount like every seed param; nothing writes the URL.
+  const [initialDate] = useState(() => {
+    const value = searchParams.get('date')
+    return value !== null && isIsoDate(value) ? value : null
+  })
   const copyQuery = usePlannedTransaction(copyId)
   // Terminal error counts as known: a failed or foreign copy fetch degrades
   // to plain create mode (silent - the URL keeps ?copy=).
@@ -39,7 +48,7 @@ export default function NewPlannedPage() {
 
   // The gate: the form hook seeds exactly once, with the final copy source.
   // Without ?copy= the flag is true on the first render.
-  const form = usePlannedForm({ open: copyKnown, copyFrom: copySource, initialAccountId })
+  const form = usePlannedForm({ open: copyKnown, copyFrom: copySource, initialAccountId, initialDate })
 
   const [confirmOpen, setConfirmOpen] = useState(false)
 

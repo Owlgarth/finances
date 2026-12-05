@@ -64,8 +64,11 @@ interface FilterChipsBarProps<V, L> {
    *  immediately (the editors' own full-snapshot contract). */
   renderEditor: (def: FilterDef<V, L>) => ReactNode
   /** Stepper member: wire `openDateEditor` into the stepper label's
-   *  open-editor handler and `dateEditorOpen` into its expanded state. */
-  renderStepper: (helpers: { openDateEditor: () => void; dateEditorOpen: boolean }) => ReactNode
+   *  open-editor handler and `dateEditorOpen` into its expanded state.
+   *  Omit on a host whose date control lives outside this row (the
+   *  calendar's range label is its header) - no stepper wrapper renders,
+   *  and no date editor can open from here. */
+  renderStepper?: (helpers: { openDateEditor: () => void; dateEditorOpen: boolean }) => ReactNode
   /** Search member (pages with a search param). Give it a min-width floor
    *  so the wrapping row wraps instead of collapsing it. */
   search?: ReactNode
@@ -233,14 +236,17 @@ export default function FilterChipsBar<V, L>({
           wrapper (not the label button) receives Escape focus return: the
           stepper component owns its own button and ships no focus
           contract, and a programmatically focusable wrapper is the
-          smallest host-side seam. */}
-      <div ref={stepperWrapRef} tabIndex={-1} className="relative shrink-0">
-        {renderStepper({
-          openDateEditor: toggleDateEditor,
-          dateEditorOpen,
-        })}
-        {dateEditorOpen && dateDef !== null && editorPanel(dateDef)}
-      </div>
+          smallest host-side seam. Hosts without a stepper in this row
+          (the calendar) omit the member and the whole wrapper. */}
+      {renderStepper !== undefined && (
+        <div ref={stepperWrapRef} tabIndex={-1} className="relative shrink-0">
+          {renderStepper({
+            openDateEditor: toggleDateEditor,
+            dateEditorOpen,
+          })}
+          {dateEditorOpen && dateDef !== null && editorPanel(dateDef)}
+        </div>
+      )}
 
       {/* Applied chips: the chips group also hosts chip-opened editors
           (anchored under the chip that was clicked). */}

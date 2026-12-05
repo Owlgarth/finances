@@ -2,6 +2,7 @@ import { NavLink, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import { intListParam } from '../../utils/params'
+import ActivityCalendarButton from './ActivityCalendarButton'
 import ActivityReceiptsButton from './ActivityReceiptsButton'
 
 const SEGMENT_CLASS =
@@ -42,11 +43,12 @@ function carrySearch(tab: ActivityTab, params: URLSearchParams): string {
   return search ? `?${search}` : ''
 }
 
-/** The Activity tab row: the three-segment control, and the row's trailing
- *  Receipts button, which this component renders itself
- *  (`ActivityReceiptsButton`, carrying the ready count). The control
- *  carries no width class: it sizes to its segments and the Receipts
- *  button takes the row's end. */
+/** The Activity tab row: the three-segment control, and the row's two
+ *  trailing buttons, which this component renders itself - the Receipts
+ *  button (`ActivityReceiptsButton`, carrying the ready count, holding
+ *  the row's end with ml-auto) and the Calendar button
+ *  (`ActivityCalendarButton`) after it. The control carries no width
+ *  class: it sizes to its segments and the buttons take the row's end. */
 export default function ActivityTabs() {
   const { t } = useTranslation('nav')
   const [searchParams] = useSearchParams()
@@ -71,6 +73,7 @@ export default function ActivityTabs() {
         ))}
       </div>
       <ActivityReceiptsButton />
+      <ActivityCalendarButton />
     </>
   )
 }

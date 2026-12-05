@@ -20,6 +20,7 @@ import TransactionRecordPage from './pages/TransactionRecordPage'
 import Planned from './pages/Planned'
 import PlannedRecordPage from './pages/PlannedRecordPage'
 import RecurringRulePage from './pages/RecurringRulePage'
+import CalendarPage from './pages/CalendarPage'
 import TransfersPage from './pages/TransfersPage'
 import TransferRecordPage from './pages/TransferRecordPage'
 import NewTransactionPage from './pages/NewTransactionPage'
@@ -121,6 +122,7 @@ function AppContent() {
         <Route path="/planned/new" element={<PlannedNewRoute />} />
         <Route path="/transfers" element={<TransfersPage />} />
         <Route path="/transfers/:id" element={<TransferRecordRoute />} />
+        <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/new" element={<NewTransactionPage />} />
         <Route path="/receipts" element={<ReceiptsPage />} />
         <Route path="/receipts/:id" element={<ReceiptRecordRoute />} />

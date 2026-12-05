@@ -162,6 +162,10 @@ interface Options {
    *  the default-flagged account of the form's currency, else the single
    *  account. Ignored in copy mode - a copy seeds from its source. */
   initialAccountId?: number | null
+  /** Create-mode starting date (the calendar's add affordance): seeds the
+   *  date instead of today. Null (the default) keeps today. Ignored in
+   *  copy mode - a copy always starts today. */
+  initialDate?: string | null
 }
 
 /** The default-flagged account for a currency code - the account the
@@ -212,7 +216,7 @@ interface SeedSnapshot {
  * the create mutation. The HOST owns all DOM, shows the field errors inline
  * and leaves after submit() resolves ok.
  */
-export function usePlannedForm({ open, copyFrom = null, initialAccountId = null }: Options) {
+export function usePlannedForm({ open, copyFrom = null, initialAccountId = null, initialDate = null }: Options) {
   const { t } = useTranslation('planned')
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
@@ -286,7 +290,7 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null 
       setAccountId(seed.accountId)
       setCurrencyCode(seed.currencyCode)
       setCategoryId(null)
-      setPlannedDate(todayIsoDate())
+      setPlannedDate(initialDate ?? todayIsoDate())
       // Fresh key per session. Persists across submit retries within the
       // session - a double-click or network-blip replay returns the
       // original 201 instead of a duplicate.
@@ -367,6 +371,10 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['planned'] })
       queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      // The calendar's range windows aggregate planned rows in a separate
+      // family (see useCalendar), so a create booked from /calendar
+      // refetches them on return.
+      queryClient.invalidateQueries({ queryKey: ['calendar'] })
       toast.success(t('form.added'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('form.saveFailed'))),

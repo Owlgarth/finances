@@ -2451,10 +2451,15 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         row = UserWorkspaceSettings.objects.get(workspace=imported_ws, user=self.user)
         # The import stores the NORMALIZED blob: the raw stored v1 blob
         # gains the home facet on restore (the read shape it now serves as,
-        # with the phase-21.6 chart facets at their null defaults).
+        # with the phase-21.6 chart facets at their null defaults) and the
+        # calendar saved-view facet at its null defaults (v4).
         self.assertEqual(
             row.settings,
-            {**blob, 'home': {'sections': None, 'charts': None, 'pinned_category_ids': None}},
+            {
+                **blob,
+                'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
+                'calendar': {'view': None, 'layers': None},
+            },
         )
         self.assertEqual(row.version, UserWorkspaceSettingsService.CURRENT_VERSION)
         self.assertEqual(row.created_by, self.user)
@@ -2491,6 +2496,7 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
                 'planned': {'status': None, 'range': 'year', 'view': 'recurring', 'ordering': 'name'},
                 'transactions': {'range': None, 'type': None, 'ordering': None},
                 'transfers': {'range': None},
+                'calendar': {'view': None, 'layers': None},
                 'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
             },
         )

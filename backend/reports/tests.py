@@ -14,7 +14,7 @@ from budgeting.services import PeriodService
 from categories.factories import CategoryFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.services import CurrencyCatalogService
-from planned_transactions.factories import PlannedTransactionFactory
+from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
 from transactions.factories import ReceiptCaptureFactory, TransactionFactory, TransactionItemFactory
 from transactions.models import ReceiptCapture
 from transfers.factories import TransferFactory
@@ -2124,3 +2124,622 @@ class TestHomeAttention(ReportsTestCase):
     def test_home_attention_without_auth_fails(self):
         self.get('/api/reports/home-attention')
         self.assertStatus(401)
+
+
+class CalendarTestCase(ReportsTestCase):
+    """Base for /reports/calendar tests: a today anchor plus row helpers.
+
+    Fixed November 2026 dates are safe for anything not touching the
+    overdue section or entry status (today is past the range and the
+    forecast is a pure projection); overdue/status tests derive every
+    date from the real timezone.now() instead, so they hold whenever the
+    suite runs.
+    """
+
+    # The six weeks of a November 2026 month grid, Monday-start.
+    GRID_START = date(2026, 10, 26)
+    GRID_END = date(2026, 12, 6)
+
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.now().date()
+
+    def _expense(self, day, **kwargs):
+        defaults = {
+            'account': self.checking,
+            'workspace': self.workspace,
+            'date': day,
+            'description': 'Expense',
+            'amount': Decimal('10.00'),
+            'type': 'expense',
+            'created_by': self.user,
+        }
+        defaults.update(kwargs)
+        return TransactionFactory(**defaults)
+
+    def _planned(self, day, **kwargs):
+        defaults = {
+            'account': self.checking,
+            'workspace': self.workspace,
+            'name': 'Planned',
+            'amount': Decimal('50.00'),
+            'type': 'expense',
+            'status': 'pending',
+            'planned_date': day,
+            'created_by': self.user,
+        }
+        defaults.update(kwargs)
+        return PlannedTransactionFactory(**defaults)
+
+    def _transfer(self, day, **kwargs):
+        defaults = {
+            'from_account': self.checking,
+            'to_account': self.dollars,
+            'workspace': self.workspace,
+            'from_amount': Decimal('40.00'),
+            'to_amount': Decimal('10.00'),
+            'date': day,
+            'description': 'Top up',
+            'created_by': self.user,
+        }
+        defaults.update(kwargs)
+        return TransferFactory(**defaults)
+
+    def _rule(self, **kwargs):
+        defaults = {
+            'account': self.checking,
+            'workspace': self.workspace,
+            'name': 'Rent',
+            'amount': Decimal('900.00'),
+            'type': 'expense',
+            'interval_kind': 'monthly',
+            'interval_count': 1,
+            'start_date': date(2026, 11, 3),
+            'created_by': self.user,
+        }
+        defaults.update(kwargs)
+        return RecurringTransactionFactory(**defaults)
+
+    def _get(self, query):
+        data = self.get(f'/api/reports/calendar?{query}', **self.auth_headers())
+        self.assertStatus(200)
+        return data
+
+    def _day(self, data, day):
+        """The grid's day row for `day` (the grid holds every requested date)."""
+        return next(day_row for day_row in data['days'] if day_row['date'] == day.isoformat())
+
+
+class TestCalendarGrid(CalendarTestCase):
+    """The day grid: every date of the range, the range cap, the shape."""
+
+    def test_november_request_returns_every_day_of_the_six_week_grid(self):
+        data = self._get(f'start_date={self.GRID_START.isoformat()}&end_date={self.GRID_END.isoformat()}')
+
+        self.assertEqual(data['start_date'], self.GRID_START.isoformat())
+        self.assertEqual(data['end_date'], self.GRID_END.isoformat())
+        self.assertEqual(len(data['days']), 42)
+        self.assertEqual(data['days'][0]['date'], self.GRID_START.isoformat())
+        self.assertEqual(data['days'][-1]['date'], self.GRID_END.isoformat())
+        for earlier, later in zip(data['days'], data['days'][1:]):
+            self.assertEqual(
+                date.fromisoformat(later['date']) - date.fromisoformat(earlier['date']),
+                timedelta(days=1),
+            )
+        for day_row in data['days']:
+            self.assertEqual(set(day_row), {'date', 'entries', 'more', 'totals'})
+
+    def test_empty_day_has_no_entries_and_zero_more(self):
+        data = self._get(f'start_date={self.GRID_START.isoformat()}&end_date={self.GRID_END.isoformat()}')
+        day_row = self._day(data, date(2026, 11, 10))
+        self.assertEqual(day_row['entries'], [])
+        self.assertEqual(day_row['more'], 0)
+        self.assertEqual(day_row['totals'], {})
+
+    def test_range_longer_than_42_days_returns_400(self):
+        self.get(
+            f'/api/reports/calendar?start_date={self.GRID_START.isoformat()}&end_date=2026-12-07',
+            **self.auth_headers(),
+        )
+        self.assertStatus(400)
+
+    def test_exact_42_day_range_returns_200(self):
+        self._get(f'start_date={self.GRID_START.isoformat()}&end_date={self.GRID_END.isoformat()}')
+
+    def test_inverted_range_returns_an_empty_grid(self):
+        data = self._get('start_date=2026-11-30&end_date=2026-11-01')
+        self.assertEqual(data['days'], [])
+        self.assertEqual(data['summary'], {})
+        self.assertIsNone(data['overdue'])
+
+    def test_calendar_without_auth_fails(self):
+        self.get(f'/api/reports/calendar?start_date={self.GRID_START.isoformat()}&end_date={self.GRID_END.isoformat()}')
+        self.assertStatus(401)
+
+
+class TestCalendarEntries(CalendarTestCase):
+    """Entry shape, the D101 no-twice rule, per-layer status and ordering."""
+
+    ENTRY_KEYS = {
+        'kind',
+        'id',
+        'name',
+        'amount',
+        'currency_code',
+        'start_date',
+        'end_date',
+        'status',
+        'type',
+        'category',
+        'account_name',
+        'planned_id',
+        'rule_id',
+    }
+
+    def test_transaction_entry_shape(self):
+        self._expense(date(2026, 11, 5), description='Groceries run', amount=Decimal('43.20'), category=self.groceries)
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        entries = self._day(data, date(2026, 11, 5))['entries']
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(set(entry), self.ENTRY_KEYS)
+        self.assertEqual(entry['kind'], 'transaction')
+        self.assertEqual(entry['name'], 'Groceries run')
+        self.assertEqual(entry['amount'], '43.20')
+        self.assertEqual(entry['currency_code'], 'PLN')
+        self.assertEqual(entry['start_date'], '2026-11-05')
+        self.assertEqual(entry['end_date'], '2026-11-05')
+        self.assertEqual(entry['type'], 'expense')
+        self.assertEqual(entry['category'], {'id': self.groceries.id, 'name': 'Groceries', 'color': None, 'icon': None})
+        self.assertEqual(entry['account_name'], 'Checking')
+        self.assertIsNone(entry['status'])
+        self.assertIsNone(entry['planned_id'])
+        self.assertIsNone(entry['rule_id'])
+
+    def test_transaction_entry_carries_the_planning_link(self):
+        paid = self._planned(date(2026, 11, 10), name='Car Insurance', status='done')
+        transaction = self._expense(date(2026, 11, 12), description='Car Insurance', amount=Decimal('480.00'))
+        paid.transaction = transaction
+        paid.save(update_fields=['transaction'])
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        entries = self._day(data, date(2026, 11, 12))['entries']
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]['kind'], 'transaction')
+        self.assertEqual(entries[0]['planned_id'], paid.id)
+
+    def test_paid_planned_item_appears_once_as_its_transaction(self):
+        # D101: the paid item itself (done, dated the 10th) never renders;
+        # its transaction (booked late, the 12th) is the only trace.
+        paid = self._planned(date(2026, 11, 10), name='Car Insurance', status='done')
+        transaction = self._expense(date(2026, 11, 12), description='Car Insurance')
+        paid.transaction = transaction
+        paid.save(update_fields=['transaction'])
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual(len(rendered), 1)
+        self.assertEqual(rendered[0]['kind'], 'transaction')
+        self.assertEqual(rendered[0]['id'], transaction.id)
+        self.assertEqual(rendered[0]['start_date'], '2026-11-12')
+
+    def test_skipped_item_never_appears(self):
+        self._planned(date(2026, 11, 8), name='Skipped renewal', status='cancelled')
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual(rendered, [])
+
+    def test_pending_item_is_upcoming_or_overdue_by_today(self):
+        # Clock-relative: inside the range, a pending item before today is
+        # overdue, due-today and later are upcoming.
+        self._planned(self.today - timedelta(days=2))
+        self._planned(self.today)
+        self._planned(self.today + timedelta(days=2))
+
+        start = self.today - timedelta(days=7)
+        end = self.today + timedelta(days=7)
+        data = self._get(f'start_date={start.isoformat()}&end_date={end.isoformat()}')
+        self.assertEqual(self._day(data, self.today - timedelta(days=2))['entries'][0]['status'], 'overdue')
+        self.assertEqual(self._day(data, self.today)['entries'][0]['status'], 'upcoming')
+        self.assertEqual(self._day(data, self.today + timedelta(days=2))['entries'][0]['status'], 'upcoming')
+
+    def test_forecast_entry_carries_rule_id_and_category_appearance(self):
+        category = CategoryFactory(
+            budget=self.budget, workspace=self.workspace, name='Bills', color='red', icon='receipt'
+        )
+        rule = self._rule(category=category, start_date=date(2026, 11, 3))
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        entries = self._day(data, date(2026, 11, 3))['entries']
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(entry['kind'], 'forecast')
+        self.assertEqual(entry['name'], 'Rent')
+        self.assertEqual(entry['amount'], '900.00')
+        self.assertEqual(entry['currency_code'], 'PLN')
+        self.assertEqual(entry['type'], 'expense')
+        self.assertEqual(entry['category']['color'], 'red')
+        self.assertEqual(entry['category']['icon'], 'receipt')
+        # A projected occurrence has no row of its own: id and rule_id
+        # both carry the rule id (the actionable record to open).
+        self.assertEqual(entry['rule_id'], rule.id)
+        self.assertEqual(entry['id'], rule.id)
+        self.assertIsNone(entry['status'])
+
+    def test_forecast_skips_dates_a_materialized_row_occupies(self):
+        rule = self._rule(start_date=date(2026, 11, 3))
+        self._planned(date(2026, 11, 3), name='Rent', recurring=rule)
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        entries = self._day(data, date(2026, 11, 3))['entries']
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]['kind'], 'planned')
+
+    def test_transfer_entry_shape_and_position_after_transactions(self):
+        self._expense(date(2026, 11, 6), amount=Decimal('25.00'))
+        self._transfer(date(2026, 11, 6))
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&layers=transactions&layers=transfers')
+        entries = self._day(data, date(2026, 11, 6))['entries']
+        self.assertEqual([entry['kind'] for entry in entries], ['transaction', 'transfer'])
+        transfer_entry = entries[1]
+        self.assertEqual(transfer_entry['name'], 'Top up')
+        self.assertEqual(transfer_entry['amount'], '40.00')
+        self.assertEqual(transfer_entry['currency_code'], 'PLN')
+        self.assertEqual(transfer_entry['account_name'], 'Checking')
+        self.assertIsNone(transfer_entry['type'])
+        self.assertIsNone(transfer_entry['category'])
+
+    def test_day_order_overdue_planned_upcoming_forecast_transaction_transfer(self):
+        # One before-today day (all its plans overdue) and today itself
+        # (plans upcoming): each day shows overdue/upcoming planned first,
+        # then forecasts, then transactions by size, then transfers. All
+        # four layers requested explicitly - the default set leaves
+        # transfers out.
+        before = self.today - timedelta(days=1)
+        overdue_plan = self._planned(before, name='Overdue plan')
+        transaction = self._expense(before, amount=Decimal('20.00'))
+        transfer = self._transfer(before)
+
+        upcoming_plan = self._planned(self.today, name='Upcoming plan')
+        forecast_rule = self._rule(start_date=self.today)
+        self._expense(self.today, amount=Decimal('10.00'))
+        self._transfer(self.today)
+
+        start = self.today - timedelta(days=7)
+        end = self.today + timedelta(days=7)
+        layers = 'layers=planned&layers=forecast&layers=transactions&layers=transfers'
+        data = self._get(f'start_date={start.isoformat()}&end_date={end.isoformat()}&{layers}')
+
+        before_entries = self._day(data, before)['entries']
+        self.assertEqual([entry['kind'] for entry in before_entries], ['planned', 'transaction', 'transfer'])
+        self.assertEqual(before_entries[0]['status'], 'overdue')
+        self.assertEqual(before_entries[0]['id'], overdue_plan.id)
+        self.assertEqual(before_entries[1]['id'], transaction.id)
+        self.assertEqual(before_entries[2]['id'], transfer.id)
+
+        today_entries = self._day(data, self.today)['entries']
+        self.assertEqual([entry['kind'] for entry in today_entries], ['planned', 'forecast', 'transaction', 'transfer'])
+        self.assertEqual(today_entries[0]['status'], 'upcoming')
+        self.assertEqual(today_entries[0]['id'], upcoming_plan.id)
+        self.assertEqual(today_entries[1]['rule_id'], forecast_rule.id)
+
+    def test_transactions_order_by_size_within_a_day(self):
+        for amount in (Decimal('10.00'), Decimal('30.00'), Decimal('20.00')):
+            self._expense(date(2026, 11, 9), amount=amount)
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        amounts = [entry['amount'] for entry in self._day(data, date(2026, 11, 9))['entries']]
+        self.assertEqual(amounts, ['30.00', '20.00', '10.00'])
+
+
+class TestCalendarTotals(CalendarTestCase):
+    """Day totals, the transactions-totals parity and the range summary."""
+
+    def test_day_spent_matches_the_transactions_totals_endpoint(self):
+        self._expense(date(2026, 11, 5), amount=Decimal('100.00'))
+        self._expense(date(2026, 11, 5), amount=Decimal('50.00'))
+        self._expense(date(2026, 11, 5), account=self.dollars, amount=Decimal('20.00'))
+        self._expense(date(2026, 11, 5), amount=Decimal('200.00'), type='income')
+        self._expense(date(2026, 11, 5), amount=Decimal('30.00'), type='adjustment')
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        totals = self._day(data, date(2026, 11, 5))['totals']
+        self.assertEqual(totals['PLN']['spent'], '150.00')
+        self.assertEqual(totals['PLN']['received'], '200.00')
+        self.assertEqual(totals['USD']['spent'], '20.00')
+
+        # Same-day parity with the transactions totals strip (D104): the
+        # expense rows must agree per currency; the adjustment counts in
+        # neither.
+        parity = self.get(
+            '/api/transactions/totals?date_from=2026-11-05&date_to=2026-11-05&group_by=type',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        expense_totals = {row['currency']: row['total'] for row in parity['totals'] if row['group'] == 'expense'}
+        self.assertEqual(expense_totals, {'PLN': '150.00', 'USD': '20.00'})
+
+    def test_to_pay_and_to_receive_come_from_pending_planned_items(self):
+        self._planned(date(2026, 11, 8), amount=Decimal('75.00'))
+        self._planned(date(2026, 11, 8), amount=Decimal('30.00'), type='income')
+        paid = self._planned(date(2026, 11, 8), name='Paid plan', amount=Decimal('99.00'), status='done')
+        transaction = self._expense(date(2026, 11, 8), description='Paid plan', amount=Decimal('99.00'))
+        paid.transaction = transaction
+        paid.save(update_fields=['transaction'])
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        totals = self._day(data, date(2026, 11, 8))['totals']
+        # The done item counts only through its transaction (spent), never
+        # as to_pay.
+        self.assertEqual(totals['PLN']['to_pay'], '75.00')
+        self.assertEqual(totals['PLN']['to_receive'], '30.00')
+        self.assertEqual(totals['PLN']['spent'], '99.00')
+
+    def test_forecast_total_nets_income_and_expense_occurrences(self):
+        self._rule(name='Rent', start_date=date(2026, 11, 3), amount=Decimal('900.00'))
+        self._rule(
+            name='Salary',
+            type='income',
+            start_date=date(2026, 11, 3),
+            amount=Decimal('2000.00'),
+        )
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        totals = self._day(data, date(2026, 11, 3))['totals']
+        self.assertEqual(totals['PLN']['forecast'], '1100.00')
+
+    def test_transfers_count_in_no_total(self):
+        self._transfer(date(2026, 11, 6))
+
+        # The transfers layer explicitly on: entries render, totals stay
+        # silent - a transfer moves money between the workspace's own
+        # accounts, it is never income or expense.
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&layers=transfers')
+        self.assertEqual(self._day(data, date(2026, 11, 6))['totals'], {})
+        self.assertEqual(data['summary'], {})
+
+    def test_summary_folds_the_whole_range(self):
+        self._expense(date(2026, 11, 5), amount=Decimal('100.00'))
+        self._expense(date(2026, 11, 20), amount=Decimal('40.00'))
+        self._planned(date(2026, 11, 21), amount=Decimal('75.00'))
+        self._rule(start_date=date(2026, 11, 3), amount=Decimal('900.00'))
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        self.assertEqual(
+            data['summary']['PLN'],
+            {'spent': '140.00', 'received': '0.00', 'to_pay': '75.00', 'to_receive': '0.00', 'forecast': '-900.00'},
+        )
+
+
+class TestCalendarLayers(CalendarTestCase):
+    """`layers` selects entries and the figures the totals fold (D103)."""
+
+    def _seed_all_layers(self, day):
+        self._expense(day, amount=Decimal('10.00'))
+        self._transfer(day)
+        self._planned(day)
+        self._rule(start_date=day)
+
+    def test_default_layers_exclude_transfers(self):
+        day = date(2026, 11, 6)
+        self._seed_all_layers(day)
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        kinds = [entry['kind'] for entry in self._day(data, day)['entries']]
+        self.assertEqual(kinds, ['planned', 'forecast', 'transaction'])
+
+    def test_layers_select_entries(self):
+        day = date(2026, 11, 6)
+        self._seed_all_layers(day)
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&layers=forecast')
+        kinds = [entry['kind'] for entry in self._day(data, day)['entries']]
+        self.assertEqual(kinds, ['forecast'])
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&layers=transactions&layers=planned')
+        kinds = [entry['kind'] for entry in self._day(data, day)['entries']]
+        self.assertEqual(kinds, ['planned', 'transaction'])
+
+    def test_unknown_layer_names_are_ignored(self):
+        day = date(2026, 11, 6)
+        self._seed_all_layers(day)
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&layers=transactions&layers=bogus')
+        kinds = [entry['kind'] for entry in self._day(data, day)['entries']]
+        self.assertEqual(kinds, ['transaction'])
+
+    def test_hidden_layer_drops_its_totals(self):
+        day = date(2026, 11, 6)
+        self._seed_all_layers(day)
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&layers=transactions')
+        self.assertEqual(
+            self._day(data, day)['totals'],
+            {'PLN': {'spent': '10.00', 'received': '0.00', 'to_pay': '0.00', 'to_receive': '0.00', 'forecast': '0.00'}},
+        )
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        self.assertEqual(
+            self._day(data, day)['totals']['PLN'],
+            {'spent': '10.00', 'received': '0.00', 'to_pay': '50.00', 'to_receive': '0.00', 'forecast': '-900.00'},
+        )
+
+
+class TestCalendarPerDay(CalendarTestCase):
+    """The per_day cap and the `more` count (D103)."""
+
+    def _seed_six_transactions(self):
+        amounts = (
+            Decimal('10.00'),
+            Decimal('60.00'),
+            Decimal('30.00'),
+            Decimal('20.00'),
+            Decimal('50.00'),
+            Decimal('40.00'),
+        )
+        for amount in amounts:
+            self._expense(date(2026, 11, 9), amount=amount)
+
+    def test_per_day_caps_entries_and_more_counts_the_rest(self):
+        self._seed_six_transactions()
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&per_day=2')
+        entries = self._day(data, date(2026, 11, 9))['entries']
+        self.assertEqual([entry['amount'] for entry in entries], ['60.00', '50.00'])
+        self.assertEqual(self._day(data, date(2026, 11, 9))['more'], 4)
+
+    def test_default_per_day_is_four(self):
+        self._seed_six_transactions()
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30')
+        self.assertEqual(len(self._day(data, date(2026, 11, 9))['entries']), 4)
+        self.assertEqual(self._day(data, date(2026, 11, 9))['more'], 2)
+
+    def test_per_day_upper_boundary_shows_everything(self):
+        self._seed_six_transactions()
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&per_day=50')
+        self.assertEqual(len(self._day(data, date(2026, 11, 9))['entries']), 6)
+        self.assertEqual(self._day(data, date(2026, 11, 9))['more'], 0)
+
+    def test_per_day_bounds_return_422(self):
+        self.get('/api/reports/calendar?start_date=2026-11-01&end_date=2026-11-30&per_day=0', **self.auth_headers())
+        self.assertStatus(422)
+        self.get('/api/reports/calendar?start_date=2026-11-01&end_date=2026-11-30&per_day=51', **self.auth_headers())
+        self.assertStatus(422)
+
+
+class TestCalendarOverdue(CalendarTestCase):
+    """The overdue section: pending items dated before the range (D104)."""
+
+    def test_overdue_section_lists_pending_items_before_the_range(self):
+        # The done criterion's scenario, clock-relative: Car Insurance due
+        # long before the grid, today inside it.
+        car = self._planned(self.today - timedelta(days=30), name='Car Insurance', amount=Decimal('480.00'))
+        inside = self._planned(self.today - timedelta(days=2), name='Inside the range')
+        self._planned(self.today - timedelta(days=40), name='Paid already', status='done')
+        self._planned(self.today - timedelta(days=50), name='Cancelled', status='cancelled')
+
+        start = self.today - timedelta(days=7)
+        end = self.today + timedelta(days=7)
+        data = self._get(f'start_date={start.isoformat()}&end_date={end.isoformat()}')
+
+        overdue = data['overdue']
+        self.assertEqual(overdue['count'], 1)
+        self.assertEqual(len(overdue['items']), 1)
+        self.assertEqual(overdue['items'][0]['name'], 'Car Insurance')
+        self.assertEqual(overdue['items'][0]['status'], 'overdue')
+        self.assertEqual(overdue['items'][0]['id'], car.id)
+        self.assertEqual(overdue['items'][0]['start_date'], (self.today - timedelta(days=30)).isoformat())
+        # The inside-range item renders on its own day, never in the section.
+        self.assertEqual(self._day(data, self.today - timedelta(days=2))['entries'][0]['id'], inside.id)
+
+    def test_overdue_section_absent_when_the_range_excludes_today(self):
+        self._planned(self.today - timedelta(days=30), name='Car Insurance')
+
+        start = self.today + timedelta(days=10)
+        end = self.today + timedelta(days=20)
+        data = self._get(f'start_date={start.isoformat()}&end_date={end.isoformat()}')
+        self.assertIsNone(data['overdue'])
+
+    def test_overdue_applies_the_list_filters(self):
+        self._planned(self.today - timedelta(days=30), name='PLN insurance')
+
+        start = self.today - timedelta(days=7)
+        end = self.today + timedelta(days=7)
+        data = self._get(f'start_date={start.isoformat()}&end_date={end.isoformat()}&currency_code=USD')
+        self.assertEqual(data['overdue']['count'], 0)
+
+    def test_overdue_items_cap_at_ten(self):
+        for idx in range(12):
+            self._planned(self.today - timedelta(days=30 + idx), name=f'Overdue {idx}')
+
+        start = self.today - timedelta(days=7)
+        end = self.today + timedelta(days=7)
+        data = self._get(f'start_date={start.isoformat()}&end_date={end.isoformat()}')
+        self.assertEqual(data['overdue']['count'], 12)
+        self.assertEqual(len(data['overdue']['items']), 10)
+
+
+class TestCalendarFilters(CalendarTestCase):
+    """The account/category/currency filters mirror the list endpoints."""
+
+    def test_currency_code_filter_scopes_the_day(self):
+        self._expense(date(2026, 11, 5), amount=Decimal('100.00'))
+        self._expense(date(2026, 11, 5), account=self.dollars, amount=Decimal('20.00'))
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&currency_code=USD')
+        totals = self._day(data, date(2026, 11, 5))['totals']
+        self.assertEqual(
+            totals,
+            {'USD': {'spent': '20.00', 'received': '0.00', 'to_pay': '0.00', 'to_receive': '0.00', 'forecast': '0.00'}},
+        )
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual(len(rendered), 1)
+        self.assertEqual(rendered[0]['currency_code'], 'USD')
+
+    def test_account_id_filter_scopes_the_day(self):
+        self._expense(date(2026, 11, 5), amount=Decimal('100.00'))
+        self._expense(date(2026, 11, 5), account=self.dollars, amount=Decimal('20.00'))
+
+        data = self._get(f'start_date=2026-11-01&end_date=2026-11-30&account_id={self.dollars.id}')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual(len(rendered), 1)
+        self.assertEqual(rendered[0]['amount'], '20.00')
+
+    def test_category_id_filter_matches_own_or_item_category(self):
+        own = self._expense(date(2026, 11, 5), amount=Decimal('10.00'), category=self.groceries)
+        item_categorized = self._expense(date(2026, 11, 5), amount=Decimal('20.00'))
+        TransactionItemFactory(
+            transaction=item_categorized, position=0, category=self.transport, line_total=Decimal('20.00')
+        )
+
+        data = self._get(f'start_date=2026-11-01&end_date=2026-11-30&category_id={self.transport.id}')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual([entry['id'] for entry in rendered], [item_categorized.id])
+        self.assertNotIn(own.id, [entry['id'] for entry in rendered])
+
+
+class TestCalendarQueryCount(CalendarTestCase):
+    """The query count is constant in the range length (D100's grid)."""
+
+    def test_query_count_same_for_7_day_and_42_day_range(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        # Clock-relative seeds so BOTH windows hit every layer AND both
+        # contain today - the overdue section only runs for a range that
+        # holds it, and a comparison must hold that condition constant.
+        # All four layers requested so the transfers layer is in both.
+        for offset in (-10, -5, 0, 5, 15):
+            self._expense(self.today + timedelta(days=offset), amount=Decimal('10.00'))
+        self._planned(self.today - timedelta(days=1))
+        self._planned(self.today - timedelta(days=10))
+        self._rule(start_date=self.today)
+        self._transfer(self.today + timedelta(days=2))
+
+        short_start = self.today - timedelta(days=3)
+        short_end = self.today + timedelta(days=3)
+        grid_start = self.today - timedelta(days=21)
+        grid_end = self.today + timedelta(days=20)
+        layers = 'layers=planned&layers=forecast&layers=transactions&layers=transfers'
+        short_query = f'start_date={short_start.isoformat()}&end_date={short_end.isoformat()}&{layers}'
+        grid_query = f'start_date={grid_start.isoformat()}&end_date={grid_end.isoformat()}&{layers}'
+        with CaptureQueriesContext(connection) as short:
+            data_short = self._get(short_query)
+        with CaptureQueriesContext(connection) as grid:
+            data_grid = self._get(grid_query)
+
+        # Both windows actually render rows and an overdue section (the
+        # comparison must not be vacuous): the 7-day window holds the
+        # transaction, plan, forecast and transfer seeds; the 42-day grid
+        # holds them all plus the second plan.
+        self.assertTrue(any(day_row['entries'] for day_row in data_short['days']))
+        self.assertTrue(any(day_row['entries'] for day_row in data_grid['days']))
+        self.assertIsNotNone(data_short['overdue'])
+        self.assertIsNotNone(data_grid['overdue'])
+        self.assertGreaterEqual(len(short.captured_queries), 3)
+        self.assertEqual(len(short.captured_queries), len(grid.captured_queries))

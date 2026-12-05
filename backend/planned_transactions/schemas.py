@@ -226,3 +226,22 @@ class RecurringTransactionOut(BaseModel):
     updated_by: UserIdOut = None
     created_at: datetime
     updated_at: Optional[datetime] = None
+
+
+class RecurringTransactionForecastOut(BaseModel):
+    """Schema for one forecasted occurrence of a recurring rule.
+
+    `date` is the occurrence's planned date. The forecast is a read-only
+    projection - no planned rows are created and no rule pointer moves;
+    `rule_id` links the occurrence back to the rule it belongs to.
+    """
+
+    rule_id: int
+    name: str
+    date: date
+    amount: Decimal
+    currency_code: str
+    type: str
+    account_name: Optional[str] = None
+    category_id: Optional[int] = None
+    category_name: Optional[str] = None

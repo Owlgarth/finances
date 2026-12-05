@@ -1,0 +1,100 @@
+{
+  "title": "Calendar",
+  "viewSwitchAria": "Calendar view",
+  "viewMonth": "Month",
+  "viewWeek": "Week",
+  "viewDay": "Day",
+  "navGroupAria": "Calendar period",
+  "prevMonth": "Previous month",
+  "nextMonth": "Next month",
+  "prevWeek": "Previous week",
+  "nextWeek": "Next week",
+  "prevDay": "Previous day",
+  "nextDay": "Next day",
+  "today": "Today",
+  "rangeLabelAria": "Choose date",
+  "dayListAria": "Day entries",
+  "monthGridAria": "Month grid",
+  "compactMonthAria": "Month overview",
+  "weekColumnsAria": "Week grid",
+  "weekAgendaAria": "Week overview",
+  "weekStripAria": "Week days",
+  "showAll": "Show all",
+  "cellEmpty": "No entries",
+  "cellCount": {
+    "overdue_one": "{{count}} overdue",
+    "overdue_other": "{{count}} overdue",
+    "toPay_one": "{{count}} to pay",
+    "toPay_other": "{{count}} to pay",
+    "forecast_one": "{{count}} forecast",
+    "forecast_other": "{{count}} forecasts",
+    "transactions_one": "{{count}} transaction",
+    "transactions_other": "{{count}} transactions"
+  },
+  "groups": {
+    "overdue": "Overdue",
+    "toPay": "To pay",
+    "forecast": "Forecast",
+    "done": "Done"
+  },
+  "tags": {
+    "fromPlanned": "From planned",
+    "forecast": "Forecast",
+    "overdue": "Overdue"
+  },
+  "totals": {
+    "spent": "Spent",
+    "received": "Received",
+    "toPay": "To pay",
+    "toReceive": "To receive",
+    "forecast": "Forecast"
+  },
+  "entryActions": {
+    "markPaid": "Mark as paid",
+    "markPaidIncome": "Mark as received",
+    "moveTo": "Move to date\u2026",
+    "moreAria": "Actions for {{name}}"
+  },
+  "add": {
+    "trigger": "Add on {{date}}",
+    "transactionOn": "New transaction on {{date}}",
+    "plannedOn": "New planned item on {{date}}"
+  },
+  "movedToast": "Moved {{name}} to {{date}}",
+  "moveFailed": "Could not move the item",
+  "payFailed": "Could not mark the item as paid",
+  "overdueMore_one": "+{{count}} more overdue",
+  "overdueMore_other": "+{{count}} more overdue",
+  "moreEntries_one": "+{{count}} more",
+  "moreEntries_other": "+{{count}} more",
+  "emptyDay": "Nothing on this day",
+  "loadFailed": "Could not load the calendar",
+  "showMenu": "Show",
+  "layers": {
+    "transactions": "Transactions",
+    "transfers": "Transfers",
+    "planned": "Planned",
+    "forecast": "Forecast"
+  },
+  "filters": {
+    "account": "Account",
+    "category": "Category",
+    "currency": "Currency",
+    "byAccountAria": "Filter by account",
+    "byCategoryAria": "Filter by category",
+    "byCurrencyAria": "Filter by currency"
+  },
+  "summary": {
+    "aria": "Range totals",
+    "moreCurrencies_one": "+{{count}} currency",
+    "moreCurrencies_other": "+{{count}} currencies",
+    "fewerCurrencies": "Show fewer currencies"
+  },
+  "sheetNoun_one": "entry",
+  "sheetNoun_other": "entries",
+  "saveDefaults": "Save as my default view",
+  "saveDefaultsHint": "Opens every time you open Calendar",
+  "saveDefaultsPending": "Saving\u2026",
+  "saveDefaultsSuccess": "Defaults saved.",
+  "saveDefaultsFailed": "Failed to save defaults"
+}

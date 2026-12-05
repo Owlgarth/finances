@@ -12,10 +12,11 @@ from workspaces.models import UserWorkspaceSettings
 # 2026-10-27): every facet null = "no preference" (the page falls back
 # to its built-in).
 FRESH_SHAPE = {
-    'version': 3,
+    'version': 4,
     'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
     'transactions': {'range': None, 'type': None, 'ordering': None},
     'transfers': {'range': None},
+    'calendar': {'view': None, 'layers': None},
     'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
 }
 
@@ -65,7 +66,7 @@ class TestGetMemberSettings(MemberSettingsAPITestCase):
         self.get('/api/workspaces/member-settings', **self.auth_headers())
         self.assertStatus(200)
         row = UserWorkspaceSettings.objects.for_workspace(self.workspace.id).get(user=self.user)
-        self.assertEqual(row.version, 3)
+        self.assertEqual(row.version, 4)
 
     def test_get_carries_home_with_null_facets_on_fresh_row(self):
         data = self.get('/api/workspaces/member-settings', **self.auth_headers())
@@ -281,6 +282,88 @@ class TestPatchMemberSettings(MemberSettingsAPITestCase):
         )
         self.assertStatus(200)
         self.assertEqual(data['home'], {'sections': None, 'charts': None, 'pinned_category_ids': None})
+
+    def test_patch_calendar_echoes_view_and_layers(self):
+        data = self.patch(
+            '/api/workspaces/member-settings',
+            {'calendar': {'view': 'week', 'layers': ['transactions', 'forecast', 'transactions']}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['calendar'], {'view': 'week', 'layers': ['transactions', 'forecast']})
+
+        # A fresh GET re-normalizes the stored blob to the same shape.
+        data = self.get('/api/workspaces/member-settings', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['calendar'], {'view': 'week', 'layers': ['transactions', 'forecast']})
+        row = UserWorkspaceSettings.objects.for_workspace(self.workspace.id).get(user=self.user)
+        self.assertEqual(row.settings['calendar'], {'view': 'week', 'layers': ['transactions', 'forecast']})
+
+    def test_patch_calendar_empty_layers_stores_null(self):
+        data = self.patch(
+            '/api/workspaces/member-settings',
+            {'calendar': {'view': 'day', 'layers': []}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['calendar'], {'view': 'day', 'layers': None})
+
+    def test_patch_calendar_unknown_view_returns_422(self):
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'calendar': {'view': 'fortnight'}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+        # The 422 fires at body parsing - the service (and its get_or_create) never ran.
+        self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
+
+    def test_patch_calendar_unknown_layer_returns_422(self):
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'calendar': {'layers': ['transactions', 'recurring']}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+        self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
+
+    def test_patch_calendar_non_string_layer_returns_422(self):
+        # Unhashable/wrong-typed members pass the dedupe validator
+        # untouched so the item Literal rejects them with 422, not 500
+        # (the transactions.type idiom).
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'calendar': {'layers': ['transactions', 7]}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(422)
+        self.assertEqual(UserWorkspaceSettings.objects.count(), 0)
+
+    def test_patch_calendar_unknown_field_is_dropped(self):
+        # Pydantic's extra='ignore': an unknown field can never persist.
+        data = self.patch(
+            '/api/workspaces/member-settings',
+            {'calendar': {'view': 'month', 'frobnicate': 'x'}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['calendar'], {'view': 'month', 'layers': None})
+
+    def test_patch_other_page_leaves_calendar_untouched(self):
+        self.patch(
+            '/api/workspaces/member-settings',
+            {'calendar': {'view': 'week'}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+
+        data = self.patch(
+            '/api/workspaces/member-settings',
+            {'transfers': {'range': 'week'}},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['calendar'], {'view': 'week', 'layers': None})
 
 
 class TestMemberSettingsViewerRoleAPI(MemberSettingsAPITestCase):

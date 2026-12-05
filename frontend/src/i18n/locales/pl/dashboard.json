@@ -53,7 +53,8 @@
   "upcoming": {
     "title": "Nadchodzące",
     "empty": "Brak pozycji na najbliższe 14 dni.",
-    "emptyAction": "Dodaj zaplanowaną pozycję →"
+    "emptyAction": "Dodaj zaplanowaną pozycję →",
+    "openCalendar": "Otwórz kalendarz"
   },
   "recent": {
     "title": "Ostatnia aktywność",

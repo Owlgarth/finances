@@ -88,3 +88,12 @@ class RecurringTransactionMaterializeAllWithoutEndDateError(ValidationError):
 class RecurringTransactionMaterializeAllLimitError(ValidationError):
     default_message = gettext_lazy('Materializing all occurrences would exceed the allowed limit')
     default_code = 'materialize_all_limit'
+
+
+class CalendarRangeTooLongError(ValidationError):
+    """Forecast/calendar query range longer than the supported maximum."""
+
+    default_code = 'calendar_range_too_long'
+
+    def __init__(self, days: int):
+        super().__init__(gettext_lazy('The date range cannot exceed %(days)s days') % {'days': days})

@@ -54,6 +54,8 @@ from workspaces.models import (
 from workspaces.schemas import (
     CHART_HIDDEN_SERIES_MAX,
     PINNED_CATEGORY_MAX,
+    CalendarLayerValue,
+    CalendarViewValue,
     ChartCompareValue,
     ChartMetricValue,
     ChartRangeValue,
@@ -1307,6 +1309,23 @@ def _v2_to_v3(blob: dict) -> dict:
     return upgraded
 
 
+def _v3_to_v4(blob: dict) -> dict:
+    """Upgrade a v3 member-settings blob to v4: add the calendar
+    saved-view facet with no stored preference.
+
+    Pure module-level function (the _UPGRADE_STEPS contract): no DB access,
+    never mutates the input - returns a shallow copy with the facet added
+    only when absent (a defensive setdefault: v3 blobs cannot carry it).
+    A non-dict stored value passes through unchanged: the pipeline runs
+    before the garbage-tolerant normalizer, which degrades it on read.
+    """
+    if not isinstance(blob, dict):
+        return blob
+    upgraded = dict(blob)
+    upgraded.setdefault('calendar', {'view': None, 'layers': None})
+    return upgraded
+
+
 class UserWorkspaceSettingsService:
     """Personal per-(user, workspace) page-defaults blob; no role gate.
 
@@ -1318,19 +1337,21 @@ class UserWorkspaceSettingsService:
     upgrades persist only through update().
     """
 
-    CURRENT_VERSION = 3
+    CURRENT_VERSION = 4
 
     # Upgrade pipeline: _UPGRADE_STEPS[source - 1] upgrades a blob from
     # `source` to `source + 1` (pure functions, no DB access). v1 is the
     # greenfield schema; _v1_to_v2 adds the home layout facet, so an
     # older blob reads as the default layout; _v2_to_v3 adds the chart
-    # settings and pinned categories to that facet. A future v4 appends
-    # its step to the end of this tuple.
-    _UPGRADE_STEPS: tuple[Callable[[dict], dict], ...] = (_v1_to_v2, _v2_to_v3)
+    # settings and pinned categories to that facet; _v3_to_v4 adds the
+    # calendar saved-view facet. A future v5 appends its step to the end
+    # of this tuple.
+    _UPGRADE_STEPS: tuple[Callable[[dict], dict], ...] = (_v1_to_v2, _v2_to_v3, _v3_to_v4)
 
     # Read-side allowlists derived from the schema Literals (get_args) so
     # the garbage filter and the PATCH 422 gates cannot drift apart.
     _TYPE_VALUES = frozenset(get_args(TransactionsTypeValue))
+    _CALENDAR_LAYER_VALUES = frozenset(get_args(CalendarLayerValue))
 
     # Home layout allowlist AND default order, from the schema Literal's
     # declaration order (get_args preserves it): the garbage filter, the
@@ -1378,7 +1399,9 @@ class UserWorkspaceSettingsService:
     }
 
     # Facet table per page: frozenset = allowed scalar literals,
-    # None = the list-typed facet (transactions.type, see _types_or_none).
+    # None = the list-typed facet (transactions.type filters
+    # TransactionsTypeValue, calendar.layers filters CalendarLayerValue;
+    # _normalize_settings resolves the per-facet list handler by name).
     _PAGE_FACETS: dict[str, dict[str, frozenset[str] | None]] = {
         'planned': {
             'status': frozenset(get_args(PlannedStatus)),
@@ -1392,6 +1415,10 @@ class UserWorkspaceSettingsService:
             'ordering': frozenset(get_args(TransactionsOrdering)),
         },
         'transfers': {'range': frozenset(get_args(RangePreset))},
+        'calendar': {
+            'view': frozenset(get_args(CalendarViewValue)),
+            'layers': None,
+        },
     }
 
     @staticmethod
@@ -1404,6 +1431,7 @@ class UserWorkspaceSettingsService:
             'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
             'transactions': {'range': None, 'type': None, 'ordering': None},
             'transfers': {'range': None},
+            'calendar': {'view': None, 'layers': None},
             'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
         }
 
@@ -1429,6 +1457,27 @@ class UserWorkspaceSettingsService:
         known = list(
             dict.fromkeys(
                 item for item in value if isinstance(item, str) and item in UserWorkspaceSettingsService._TYPE_VALUES
+            )
+        )
+        return known or None
+
+    @staticmethod
+    def _layers_or_none(value: object) -> list[str] | None:
+        """calendar.layers from a stored blob: keep known literals,
+        deduped preserving first occurrence (the update schema's
+        validator idiom, mirroring _types_or_none against the
+        CalendarLayerValue allowlist); a non-list, or nothing known,
+        degrades to None - the page opens with the endpoint's default
+        layers. The string pre-filter keeps unhashable members from
+        raising TypeError on the read path.
+        """
+        if not isinstance(value, list):
+            return None
+        known = list(
+            dict.fromkeys(
+                item
+                for item in value
+                if isinstance(item, str) and item in UserWorkspaceSettingsService._CALENDAR_LAYER_VALUES
             )
         )
         return known or None
@@ -1603,11 +1652,12 @@ class UserWorkspaceSettingsService:
     def _normalize_settings(blob: object) -> dict:
         """Garbage-tolerant view of a stored blob: unknown top-level and
         page keys dropped, unknown or wrong-typed facet values -> None,
-        the type list filtered + deduped, the home layout normalized via
-        _home_or_none. Returns the full shape (three pages plus the home
-        layout) even for a wholly absent or non-dict blob (all facets
-        None - null resolves to the page built-in client-side, so any
-        degraded facet behaves exactly like a fresh no-preference row).
+        list-typed facets filtered + deduped, the home layout normalized
+        via _home_or_none. Returns the full shape (four pages plus the
+        home layout) even for a wholly absent or non-dict blob (all
+        facets None - null resolves to the page built-in client-side, so
+        any degraded facet behaves exactly like a fresh no-preference
+        row).
         """
         blob = blob if isinstance(blob, dict) else {}
         service = UserWorkspaceSettingsService
@@ -1619,7 +1669,14 @@ class UserWorkspaceSettingsService:
             for facet, allowed in facets.items():
                 value = raw_page.get(facet)
                 if allowed is None:
-                    normalized_page[facet] = service._types_or_none(value)
+                    # List-typed facet: each carries its own vocabulary
+                    # and handler (transactions.type filters
+                    # TransactionsTypeValue, calendar.layers filters
+                    # CalendarLayerValue).
+                    if facet == 'layers':
+                        normalized_page[facet] = service._layers_or_none(value)
+                    else:
+                        normalized_page[facet] = service._types_or_none(value)
                 else:
                     normalized_page[facet] = service._value_or_none(value, allowed)
             normalized[page] = normalized_page
