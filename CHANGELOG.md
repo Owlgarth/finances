@@ -2,6 +2,42 @@
 
 All notable changes to Owlgarth Finances will be documented in this file.
 
+## [0.6.4] - 2026-12-05
+
+### Features
+
+- Accounts made clear (redesign phase 24) (#61)
+- Currencies made simple (UX redesign phase 25) (#63)
+- Bookmarks you can rely on (phase 26 UX redesign) (#65)
+- Workspaces made clear (phase 27 UX redesign) (#67)
+- Sign-in and registration made simple (phase 28 UX redesign) (#69)
+- Workspace management (invitations, ownership transfer, reset links, copy, /workspace page) (#71)
+- Home insights and chart settings (phase 21) (#73)
+- Planned items made clear (phase 29) (#75)
+
+
+### Bug Fixes
+
+- *(tests)* Sequence UserFactory emails - Faker email pool collides under users_email_key
+
+
+### Documentation
+
+- Post-merge follow-up for accounts-clarity (#62)
+- Post-merge follow-up for currencies-simple (#64)
+- Post-merge follow-up for bookmarks-usable (#66)
+- Post-merge follow-up for workspaces-clarity (#68)
+- Post-merge follow-up for auth-simple (#70)
+- Post-merge follow-up for workspace-management (#72)
+- Post-merge follow-up for home-insights (#74)
+- Post-merge follow-up for planned-clarity (#76)
+
+
+### Miscellaneous
+
+- *(tests)* Ruff format the UserFactory sequence lambda (CI format gate)
+- Compose-digest refresh (redis 8-alpine) ahead of v0.6.4 cut
+
 ## [0.6.3] - 2026-12-03
 
 ### Features
