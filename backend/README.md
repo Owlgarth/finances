@@ -19,7 +19,7 @@ backend/
 ├── transactions/           # Transactions, line items, attachments, extraction, receipts
 ├── transfers/              # Transfers between accounts
 ├── planned_transactions/   # Scheduled + recurring transactions
-└── reports/                # Budget summaries and current balances
+└── reports/                # Budget summaries, balances, cash flow, pace, home attention
 ```
 
 ## Apps Overview
@@ -37,7 +37,7 @@ backend/
 | `transfers` | Money moved between accounts, incl. cross-currency with implied rate |
 | `planned_transactions` | Scheduled transactions with status tracking (pending/done/cancelled); `RecurringTransaction` rules that materialize planned rows ahead of their due date |
 | `favorites` | Personal transaction favorites - one user's saved create-form quick fills per workspace, position-ordered |
-| `reports` | Budget summary (planned vs actual) and current balances (per account + per currency) |
+| `reports` | Read models for the dashboards: budget summary (planned vs actual), budget history, current balances (per account + per currency), balance history (month-end), cash flow (monthly income/spending/net), period pace (cumulative daily actuals with optional comparison), home attention counts |
 
 ## Common Module (`common/`)
 
@@ -424,6 +424,10 @@ deterministic id tiebreaker is always appended so pagination stays stable.
 | GET | `/api/reports/budget-summary` | `budget_id`, `period_id` | Planned vs actual per category (actuals aggregate items by effective category) |
 | GET | `/api/reports/budget-history` | `budget_id`, `limit` | Planned vs actual totals per currency for the budget's most recent periods (oldest first; `limit` 1-24, default 6) |
 | GET | `/api/reports/current-balances` | `include_archived` | Balances per account + per-currency totals (accounts flagged `exclude_from_totals` stay in `accounts` with their balance but are summed into a separate `excluded_totals` map instead of `totals`) |
+| GET | `/api/reports/balance-history` | `months` | Month-end balance per account + per-currency totals, oldest first, ending with the current month (`months` 1-36, default 12; archived accounts and `exclude_from_totals` accounts are omitted entirely) |
+| GET | `/api/reports/cash-flow` | `months` | Monthly income/spending/net per currency, oldest first, ending with the current month - its row carries `days_counted` because the month is partial until it ends (`months` 1-24, default 6; figures stay in their own currency, never converted) |
+| GET | `/api/reports/period-pace` | `budget_id`, `period_id`, `compare` | Spending pace for one budget period: cumulative actuals per day per currency, plus an optional comparison series (`compare` `previous`/`last_year`/`none`, default `previous`; a missing comparison period returns `comparison_period` null with every `compare_cumulative` null, not an error) |
+| GET | `/api/reports/home-attention` | - | Home attention counts only, no rows: `uncategorized_count` (current calendar month's expenses with no category on themselves or any item), `overdue_planned_count`, `last_transaction_date`, `receipts_to_check` |
 
 ## Import/Export
 

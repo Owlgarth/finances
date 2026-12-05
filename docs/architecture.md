@@ -203,7 +203,9 @@ backend/
 │                           #   currency, account, or saved list-filter params)
 ├── favorites/              # Personal transaction favorites (per-user quick
 │                           #   fills for the /new create flow, position-ordered)
-├── reports/                # budget-summary, budget-history (planned vs actual), current-balances
+├── reports/                # budget-summary, budget-history (planned vs actual),
+│                           #   current-balances, balance-history, cash-flow,
+│                           #   period-pace, home-attention
 └── locale/                 # gettext catalogs (uk/pl) for translated API error messages
 ```
 
@@ -318,11 +320,16 @@ frontend/src/
 │   ├── categories/         # CategoryPicker (category select grouped by budget),
 │   │                       #   CategoryMergeSheet + CategoryDeleteSheet (the budget
 │   │                       #   page's merge and delete flows)
-│   ├── dashboard/          # Home widgets (Accounts, Budget, Upcoming, RecentActivity),
-│   │                       #   CustomizeHomeSheet (reorder + show/hide the Home sections),
-│   │                       #   SetupChecklist (first-run checklist card),
-│   │                       #   BudgetInsights (planned-vs-spent charts on the periods page),
-│   │                       #   ReceiptsToCheckRow (ready receipts on Home)
+│   ├── charts/             # The shared chart kit: ChartCard (card chrome, legend,
+│   │                       #   chart/table toggle, settings menu host) +
+│   │                       #   ChartSettingsMenu, ChartDetails (hover details),
+│   │                       #   Bars, Columns, Lines, ticks (axis helpers)
+│   ├── dashboard/          # Home widgets (Accounts, Budget, Upcoming, RecentActivity,
+│   │                       #   CashFlow, BalanceTrend, Category, PinnedCategories),
+│   │                       #   CustomizeHomeSheet (reorder + show/hide + width the
+│   │                       #   Home sections), SetupChecklist (first-run checklist
+│   │                       #   card), AttentionStrip (the Home attention-count row),
+│   │                       #   BudgetInsights (planned-vs-spent charts on the periods page)
 │   ├── transactions/       # Form fields (TransactionFormFields, TransferFormFields,
 │   │                       #   PlannedFormFields, RecurringFormFields, PayPlannedForm,
 │   │                       #   AmountField), record content (TransactionRecord,
