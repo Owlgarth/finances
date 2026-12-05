@@ -286,15 +286,22 @@ export default function BalanceTrendWidget() {
       ? chartSeries.map((s, i) => ({ key: s.key, label: s.label, color: i === 0 ? SERIES_1 : SERIES_2 }))
       : undefined
 
-  const lineSeries: ChartSeries = {
-    key: chartSeries[0].key,
-    label: chartSeries[0].label,
-    color: SERIES_1,
-  }
-  const points: LinePoint[] = months.map((m, i) => ({
-    label: formatMonthShort(m, labelNeedsYear(m, months.length)),
-    value: chartSeries[0].values[i],
-  }))
+  // Per-account mode can hold no accounts at all: before the history
+  // query lands (the stored settings blob wins that cold-load race) and
+  // permanently in a workspace without reportable ones. There is no
+  // first series to draw then, so the single-line consts stay unset
+  // instead of picking into an empty list - the card renders the empty
+  // sentence and the settings menu stays reachable to switch back.
+  const primary = chartSeries[0]
+  const lineSeries: ChartSeries | null = primary
+    ? { key: primary.key, label: primary.label, color: SERIES_1 }
+    : null
+  const points: LinePoint[] = primary
+    ? months.map((m, i) => ({
+        label: formatMonthShort(m, labelNeedsYear(m, months.length)),
+        value: primary.values[i],
+      }))
+    : []
 
   // The window's change in words: the last month-end against the first,
   // exact cents (a float compare could flip the wording at exact zero).
@@ -395,6 +402,9 @@ export default function BalanceTrendWidget() {
     >
       {(hidden) => {
         if (data == null) return <div className="h-44 bg-surface-muted rounded-sm animate-pulse" />
+        if (lineSeries == null) {
+          return <p className="text-sm text-text-muted py-6 text-center">{t('balanceTrend.noFigures')}</p>
+        }
         if (fallbackToTable) {
           return (
             <div>
