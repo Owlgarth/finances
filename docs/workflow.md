@@ -36,13 +36,24 @@ visits land on the dashboard.
 
 - **Dashboard** (Home) renders a first-run **Setup checklist** card for writers (an
   account, a budget and a transaction to tick off; hidden once all three are done or
-  dismissed, per workspace) above four widgets: Accounts (each account's **computed**
-  balance - opening balance + transactions ± transfers - with rows linking to the
-  account page and exact per-currency totals beneath), Budget (the default budget's
-  current period, spent-of-planned per currency plus attention rows - over or >=75%
-  of planned - linking into filtered Activity), Upcoming (pending planned items due
-  within 14 days, overdue included) and Recent activity (the last three
-  transactions). Nothing is stored - balances are always derived.
+  dismissed, per workspace) above an **attention strip** - one line of counts, each
+  part linking to the list that fixes it: uncategorized expenses of the current month,
+  overdue planned items, receipts ready to check (writers, parser entry rules), and a
+  "no entries" nudge after two weeks of silence; it vanishes once every count is zero -
+  and the Home widgets: Accounts (each account's **computed** balance - opening balance
+  + transactions ± transfers - with rows linking to the account page and exact
+  per-currency totals beneath), Budget (the default budget's current period,
+  spent-of-planned per currency, a pace chart of cumulative spending against an
+  even-pace line - optionally the same day of the previous period, chosen in the
+  chart's settings - plus attention rows - over or >=75% of planned - linking into
+  filtered Activity), Upcoming (pending planned items due within 14 days, overdue
+  included), Recent activity (the last six transactions with a date/category line),
+  Cash flow (monthly income/spending columns with a dashed net line), and three
+  catalog widgets that ship off and are switched on from the customize sheet: Balance
+  trend (month-end balances per account as lines), Spending by category (the budget's
+  current period as bars, with metric/sort/top-N settings and a drill-down into the
+  period's transactions) and Pinned categories (up to four followed categories with
+  their pace and days left). Nothing is stored - balances are always derived.
 - **Accounts page** (admin+ to mutate): create, reorder (a header Reorder mode that
   rewrites the active cards' order), each card opens the **account page**
   (balance, in/out this month, upcoming planned and recent transactions and transfers),
@@ -332,8 +343,18 @@ unlocking leave and account deletion.
 
 - **Budget summary** (`/reports/budget-summary?budget_id&period_id`): planned vs
   actual vs remaining per category.
+- **Budget history** (`/reports/budget-history?budget_id&limit`): planned vs actual
+  totals per currency for the budget's most recent periods, oldest first.
 - **Current balances** (`/reports/current-balances`): per-account balances plus
   per-currency totals.
+- **Balance history** (`/reports/balance-history?months`): month-end balance per
+  account plus per-currency totals, oldest first, ending with the current month.
+- **Cash flow** (`/reports/cash-flow?months`): monthly income/spending/net per
+  currency, oldest first; the current month's row carries `days_counted`.
+- **Period pace** (`/reports/period-pace?budget_id&period_id&compare`): cumulative
+  actuals per day per currency, with the comparison period's series when one exists.
+- **Home attention** (`/reports/home-attention`): the Home strip's counts only -
+  uncategorized expenses, overdue plans, last transaction date, receipts to check.
 
 ## Data Export / Import
 

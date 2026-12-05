@@ -34,7 +34,8 @@ frontend/
 │   │   ├── currencies/       # CurrencyPicker (the currency listbox: names in the UI language, group headings, search, an opt-in add-in-place action row), MainCurrencyField (the one main-currency field: up to five radio choices with the likeliest checked, "I also use" chips, an other-currency picker; drops custom rows itself), CurrenciesSettingsSection (usage rows + per-row menus), AddCurrenciesSheet (multi/single add flow + custom-currency form link), CurrencyRemoveSheet (usage-first remove), BudgetCurrencyChecklist (the budget forms' checklist), CustomCurrencyForm
 │   │   ├── budgets/          # PeriodPicker (budget period listbox), PeriodCard (periods-page card), BudgetCard (the list-page card: Link body with per-card icons - view periods, add period (custom cadence), settings, make main, archive/unarchive - and per-currency figures with meters), BudgetOutsideLines (the under-ledger uncategorized + income lines), BudgetSummaryCard (phone ledger summary with swatches), BudgetCategoryList (phone grouped category cards), BudgetBar (the shared budget bar: caller's severity fill, elapsed-period tick, joined status/pace row)
 │   │   ├── categories/       # CategoryPicker (the transaction forms' category select: every active category grouped under its budget's name - main first, then budget order - Uncategorized row first, search across groups; a useListboxPanel sibling with opt-in floating panel), CategoryMergeSheet (the budget page's merge flow: target pick among the budget's active categories, a preview of the counts and per-period plan lines the merge would change, confirm on success; failures keep it open) and CategoryDeleteSheet (the delete flow: the category's usage counts and plans shown before the destructive button enables, with a "Move them to..." hand-off into the merge sheet)
-│   │   ├── dashboard/        # Home widgets (AccountsWidget, BudgetWidget, UpcomingWidget, RecentActivityWidget), CustomizeHomeSheet (reorder + show/hide the Home sections), SetupChecklist (first-run checklist card, writers, dismissible per workspace), ReceiptsToCheckRow (Home's receipts-to-check count row), BudgetInsights (planned-vs-spent charts, mounted on the periods page)
+│   │   ├── charts/           # The shared chart kit: ChartCard (card chrome - title, legend with per-series toggles, chart/table toggle, settings-menu host), ChartSettingsMenu (the gear's option groups: choice applies at once, menu stays open), ChartDetails (hover/tap tooltip + details line), Bars (paired bars), Columns (grouped columns, withMonthGaps), Lines (multi-series lines + dashed neutral reference lines), ticks (axis helpers - compact labels, niceMax, axisTicks)
+│   │   ├── dashboard/        # Home widgets (AccountsWidget, BudgetWidget, UpcomingWidget, RecentActivityWidget, CashFlowWidget, BalanceTrendWidget, CategoryWidget, PinnedCategoriesWidget), AttentionStrip (the Home attention-count row: uncategorized, overdue plans, no-entries nudge, receipts to check - each part a link, gone when all counts are zero), CustomizeHomeSheet (reorder + show/hide + width the Home sections, restore default), SetupChecklist (first-run checklist card, writers, dismissible per workspace), BudgetInsights (planned-vs-spent charts, mounted on the periods page)
 │   │   ├── filters/          # FiltersTrigger (phone Filters entry), FilterSheet (two-level phone bottom sheet), FilterChipsBar (640+ toolbar), DateRangeEditor, MultiChoiceEditor, AmountRangeEditor, SingleChoiceEditor (container-agnostic editor bodies)
 │   │   ├── transactions/     # TransactionsTable, TransactionAddRow, TransactionRecord, TransferRecord, TransactionFormFields, TransferFormFields, PlannedFormFields, RecurringFormFields, PayPlannedForm, PlannedRecord, PlannedStatusChip, PlannedCreatePanel, RecurringFormPanel, recordParts (FieldEditorShell + Section shared by the three records), FavoriteChips (quick-fill chips on /new), FavoriteFormModal (favorite create/edit prompt), AmountField, TransactionItemsEditor, TransactionItemsList, TransactionAttachments
 │   │   ├── receipts/         # ScanReceiptButton (the capture button: a hidden multiple file input behind a real button, no `capture` attribute, per-file progress while uploading), ReceiptReading (the queued/reading view: the photo strip, the three-step list, Done, Scan another, Fill it in by hand now), ReceiptImage (the photo: strip, full view, file tile; one object URL per blob, minted and revoked) + ReceiptImageViewer (the zoom/pan/rotate viewer), ReceiptRow (one list row, a link to the receipt), ReceiptQueueColumn (the three-pane queue column, a count with a menu from 1024 to 1279), DropUploadZone (the page as a drop target for images and PDFs), ReceiptReadyNotice (the first-ready toast, mounted in MainLayout), ReceiptCheck (the check screen), CheckField (the "Check this" wrapper), ReceiptItems (read line items, inline row editor, subtotals and reconciliation), ReceiptManual (hand entry for waiting and failed), AttachmentReadResult (the inline Extract items result on a saved transaction), ReceiptFormHost (the state-to-view switch, shared by the full page and the three-pane form), ReceiptPaneGuardContext (the three-pane leave guard)
@@ -56,7 +57,7 @@ frontend/
 │   │   ├── useBookmarks.ts          # Bookmark list + mutations + useVisibleBookmarks (shared sidebar/account-menu-sheet/chips rows)
 │   │   ├── useBookmarkSummaries.ts  # useBookmarkSummaryLookups - the workspace facet lists + denormalized names the plain-view summaries read (utils/bookmarkSummary consumes them)
 │   │   ├── useOpenedFromBookmark.ts # The bookmark the current view was opened from, latched at arrival (a REPLACE URL write keeps the latch, a fresh history entry re-reads its state) so the pages' update-in-place offer survives their own URL writes
-│   │   ├── useWorkspaceSettings.ts  # Per-workspace page defaults - useWorkspaceSettings + useUpdateWorkspaceSettings (the member-settings blob query + delta PATCH)
+│   │   ├── useWorkspaceSettings.ts  # Per-workspace page defaults and home-chart settings - useWorkspaceSettings + useUpdateWorkspaceSettings (the member-settings blob query + delta PATCH), useChartSettings (one widget's stored chart settings + its change writer), usePinnedCategoryIds (the stored pins), the home-facet patch composers (homePatchWithCharts / homePatchWithPins echo the sibling facets - the home page PATCHes whole) and their normalizers (normalizeChartEntry, normalizePinnedCategoryIds)
 │   │   ├── useWorkspaceInvitations.ts # The workspace's pending email invitations - the list query + resend/revoke mutations with their invalidations and toasts in one module (workspace-scoped `['workspace-invitations', workspaceId]` key)
 │   │   ├── useMainCurrency.ts       # One main-currency field host's state (register, workspace creation, account reset): `{main, extras}` seeded with the standing PLN default, upgraded to the likeliest region+language suggestion once the source list holds one (a render-adjust, never an effect), frozen by a user-picked guard; hosts serialize `[main, ...extras]` as `currency_codes` (index 0 stays the main)
 │   │   ├── usePublicCurrencies.ts   # The public ISO catalog for signed-out surfaces (the register form): a plain query over `currenciesApi.publicCatalog` - nothing mutates it and the server caches the response for a day, so no focus-refetch or keep-set wiring
@@ -128,7 +129,7 @@ routes, auth/legal routes and a 404 catch-all. Every page opens with the shared
 | `/reconsent` | ReConsentPage | Requires auth; consent gate shown when terms/privacy were updated - states which document is outdated and requires accepting both before proceeding |
 | `/privacy` | PrivacyPolicyPage | Public; Privacy Policy rendered through the shared `LegalDocPage` shell (`legalApi.getPrivacy`) |
 | `/terms` | TermsPage | Public; Terms of Service through the same `LegalDocPage` shell (`legalApi.getTerms`) |
-| `/` | Dashboard | A dismissible first-run **Setup checklist** card for writers (three lines - an account, a budget, a transaction - judged from the same cache entries the widgets read, so it adds no requests; hidden while any query is unsettled, once all three tick, or when dismissed, per workspace) and a receipts-to-check row (writers: the count of receipts ready to check, a link to `/receipts`, only while the count is above zero) sit above four widgets in a 2-column grid (single column on phones): Accounts (balance rows link to the account page, per-currency exact totals below - one line per currency present, codes as row labels), Budget (default budget's current period, spent-of-planned per currency, up to three attention rows - over or >=75% of planned, each linking to Activity filtered to that category and the period - plus a "Budget history" link to the periods page), Upcoming (pending planned items due within 14 days, overdue included; each row links to `/planned` with a window that always contains its own date), and Recent activity (last three transactions, rows linking to the record page); a header sliders action opens `CustomizeHomeSheet` - one row per section with up/down reorder and a visibility switch, saved immediately as the member's home layout (the built-in order is the fallback for a member with nothing saved; hidden sections drop out of the page) |
+| `/` | Dashboard | A dismissible first-run **Setup checklist** card for writers (three lines - an account, a budget, a transaction - judged from the same cache entries the widgets read, so it adds no requests; hidden while any query is unsettled, once all three tick, or when dismissed, per workspace) and an attention strip (one line of counts, each part linking to the list that fixes it: uncategorized expenses of the current month → Activity on those bounds, overdue planned items → Planned, receipts ready to check → `/receipts`, a "No entries" nudge after two weeks of silence → Activity; gone once every count is zero, never dismissible) sit above the widgets in a 2-column grid (single column on phones): Accounts (balance rows link to the account page, per-currency exact totals below - one line per currency present, codes as row labels), Budget (default budget's current period, spent-of-planned per currency, a pace chart of cumulative spending against an even-pace line - optionally the previous period's same day, per its settings menu (compare + currency) with chart/table toggle - up to three attention rows - over or >=75% of planned, each linking to Activity filtered to that category and the period - plus a "Budget history" link to the periods page), Upcoming (pending planned items due within 14 days, overdue included; each row links to `/planned` with a window that always contains its own date), Recent activity (last six transactions, description over a date · category line, rows linking to the record page), Cash flow (paired income/spending columns per month with a dashed net line; range + currency settings), and three catalog widgets that ship off: Balance trend (month-end balances per account as lines), Spending by category (period bars with metric/sort/top-N/currency settings, a tap opening the category's drill-down in the card), Pinned categories (up to four followed categories, one meter row each with pace and days left); widgets with lists carry a View all link; a header sliders action opens `CustomizeHomeSheet` - one row per section with up/down reorder, a visibility switch and, from md up, a half/full width choice, plus "Restore default Home" behind a confirm, saved immediately as the member's home layout (the built-in order is the fallback for a member with nothing saved; hidden sections drop out of the page) |
 | `/accounts` | AccountsPage | Account cards (stored glyph or kind icon, name with a kind-and-currency line under it, computed balance with the currency code as the suffix in multi-currency workspaces, a Default chip on the currency's default account, a left-out-of-totals mark, Archived badge) that link to the account page - active cards carry a more-actions button (admin+) opening the remove sheet; Reorder mode (admin+, more than one active account) swaps the grid for chevron up/down rows and Done rewrites the active accounts' order; per-currency totals above the grid (one line per enabled currency in creation order); header Transfer button to `/new?type=transfer` (writers, hidden on phones, where the FAB owns creation), New account (admin+), Reorder, Show-archived toggle, and - when transfers exist - one chevron "View all transfers" link row to `/transfers` |
 | `/accounts/:id` | AccountPage | One account's page, a full page at every width: summary card (kind icon, name, balance from the shared `['current-balances']` entry, In/Out this month), Add (`/new?account=`) and Transfer (`/new?type=transfer&account=`) actions for writers and Set balance (admin+) on active accounts, and an overflow menu (admin+; ActionSheet on touch, anchored popover on fine pointers) with Edit + Remove on active accounts and Unarchive + Remove on archived ones; Remove opens AccountRemoveSheet, which shows the usage census before offering anything - a record-free account takes Delete behind a short confirm, one with records lists the per-type counts and offers Archive (a 5-second Undo toast follows, and when the account held the currency's default flag it names the account the flag moved to); Upcoming planned, Recent transactions (rows link to `/transactions/:id`) and Recent transfers sections whose header chevrons link to the filtered Activity tab (empty sections hide; transactions keeps an empty state); archived accounts render read-only with the badge (balance and sections still show); foreign/deleted/garbage ids render a not-found state |
 | `/budgets` | BudgetsPage | Budget list: a one-line budget definition under the header; cards (Link body, main-budget chip, Archived badge) list their cadence, currency codes, category count and per-currency spent-of-planned figures with meters; per-card icons open a budget's periods, add a custom period (custom cadence), open the settings page, make main, archive/unarchive (admin+); "New budget" header button (admin+) navigates to `/budgets/new`; "Show archived budgets" toggle (archived cards stay navigable) |
@@ -455,29 +456,52 @@ surface's status word where the surface has one, muted alone where it does not).
 workspace lacks an account, a budget or a transaction; the three lines are judged from the
 same cache entries the widgets read - no extra requests - and the card stays out of the tree
 while any of them is unsettled; dismissal is a per-workspace localStorage preference, and a
-workspace switch remounts it for the next workspace's flag), `ReceiptsToCheckRow`
-(writers: the count of receipts ready to check as one row linking to `/receipts`,
-rendered only while the count is above zero), the four Home widgets -
+workspace switch remounts it for the next workspace's flag), `AttentionStrip`
+(one line naming everything that needs doing: uncategorized expenses of the current month,
+overdue planned items, receipts ready to check, and a "no entries" nudge once the newest
+transaction is two weeks back - each count a link to the list that fixes it, the receipts
+part following the receipts entry points' visibility; judged from one `/reports/home-attention`
+report, kept out of the tree while it loads, and gone entirely once every count is zero -
+it can never be dismissed), the Home widgets in the user's saved layout -
 `AccountsWidget`
 (balance rows linking to the account page with per-currency exact totals beneath),
-`BudgetWidget` (default budget's current-period spent-of-planned plus up to three
-attention rows - over or >=75% of planned - linking into filtered Activity; custom
-cadence shows a note, no budget an empty state with a create link), `UpcomingWidget`
+`BudgetWidget` (default budget's current-period spent-of-planned, under it a pace
+section - a `Lines` chart of cumulative spending against a dashed even-pace line,
+optionally the same day of the previous period per the stored `compare` setting, with
+a chart/table toggle and a settings menu (compare + currency), and a sentence naming
+today's delta - plus up to three attention rows - over or >=75% of planned - linking
+into filtered Activity; custom cadence shows a note, no budget an empty state with a
+create link), `UpcomingWidget`
 (pending planned items due within 14 days, overdue included; per-row links open
 `/planned` on a window containing the row's own date), `RecentActivityWidget` (last
-three transactions linking to the record page) - and `BudgetInsights` (planned-vs-
+six transactions, description over a date · category line, linking to the record page),
+`CashFlowWidget` (paired income/spending columns per month with a dashed net line;
+range (3/6/12) and currency in the settings menu), and three catalog widgets that ship
+off: `BalanceTrendWidget` (month-end balances per active account as lines; months +
+currency settings), `CategoryWidget` (the default budget's current period as category
+bars with metric (spent/share/left), sort, top-N and currency settings; tapping a bar
+opens that category's drill-down - its largest expenses of the period - inside the card,
+trailing into the filtered Activity list), `PinnedCategoriesWidget` (up to four
+followed categories, one meter row each with the pace tick and the period's days left;
+pins are personal member settings managed from this card's settings button and from a
+category's menu on the budget page) - and `BudgetInsights` (planned-vs-
 actual data view now mounted on the budget periods page below the period list,
 scoped to a fixed `budgetId` prop: horizontal paired bars per category (top 6 +
 Other) or grouped columns per period (a monthly budget shows every month between
 its oldest and newest period, an empty slot for a month without a period, the
 newest eight columns; axis months follow the UI language), a table/chart view
-toggle, per-currency Select and hover tooltips; chart tokens - series-1 =
-planned, series-2 = actual, text never wears series color), plus
+toggle, per-currency Select and hover tooltips - both charts riding the shared
+charts kit; chart tokens - series-1 = planned, series-2 = actual, text never wears
+series color), plus
 `CustomizeHomeSheet` (opened from the Dashboard header's sliders action: one
-row per Home section with up/down reorder arrows and a visibility switch, each
-flip saved immediately to the member-settings `home` facet over a nullable
-draft - immediate feedback, revert on failure, and a cold-cache mount can
-never overwrite the stored order).
+row per Home section with up/down reorder arrows, a visibility switch and, from md
+up, a half/full width choice; a one-line description sits beside each ship-off
+widget's row, and "Restore default Home" puts the default set back and clears the
+chart settings after a confirm - every change PATCHes the COMPLETE section list
+to the member-settings `home` facet (the facet is a full replace: charts and pins
+echo verbatim), the success refetch feeding the Dashboard behind the sheet, and a
+failed save toasting the server's message while the row falls back to the stored
+value).
 
 **Filters** (`components/filters/`): the Activity lists' filter surface, built
 over the per-page registries in `utils/listFilters.ts` (one ordered def list
@@ -809,7 +833,7 @@ const api = axios.create({
 | `transfersApi` | Transfers between accounts |
 | `plannedTransactionsApi` | Planned with execute, totals by `currency`/`category`, filtered JSON export |
 | `recurringTransactionsApi` | Recurring rules - list (incl. paused), create (optionally adopting a pending planned row), update, delete (optionally its pending planned rows) |
-| `reportsApi` | Budget summary (planned vs actual), current balances |
+| `reportsApi` | Budget summary (planned vs actual), budget history, current balances, balance history (month-end), cash flow (monthly income/spending/net), period pace, home attention counts |
 
 ### Token Management
 
