@@ -14,10 +14,11 @@ from workspaces.services import UserWorkspaceSettingsService
 # The pinned fresh shape: every facet null (no preference - architect
 # correction 2026-10-27; NOT a 'month' pre-fill on planned.range).
 FRESH_SHAPE = {
-    'version': 3,
+    'version': 4,
     'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
     'transactions': {'range': None, 'type': None, 'ordering': None},
     'transfers': {'range': None},
+    'calendar': {'view': None, 'layers': None},
     'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
 }
 
@@ -45,7 +46,7 @@ class TestGet(TestCase):
 
         self.assertEqual(result, FRESH_SHAPE)
         row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
-        self.assertEqual(row.version, 3)
+        self.assertEqual(row.version, 4)
         # Version lives in the column, never inside the stored blob.
         self.assertNotIn('version', row.settings)
         self.assertIsNone(row.settings['planned']['range'])
@@ -133,8 +134,8 @@ class TestUpdatePageReplace(TestCase):
             user, workspace.id, UserWorkspaceSettingsUpdate(planned={'view': 'recurring'})
         )
 
-        self.assertEqual(set(result), {'version', 'planned', 'transactions', 'transfers', 'home'})
-        self.assertEqual(result['version'], 3)
+        self.assertEqual(set(result), {'version', 'planned', 'transactions', 'transfers', 'calendar', 'home'})
+        self.assertEqual(result['version'], 4)
 
     def test_update_sets_updated_by(self):
         user = UserFactory()
@@ -152,15 +153,15 @@ class TestUpdatePageReplace(TestCase):
     def test_update_on_newer_version_row_writes_back(self):
         user = UserFactory()
         workspace = WorkspaceFactory()
-        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=4)
+        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=5)
 
         result = UserWorkspaceSettingsService.update(
             user, workspace.id, UserWorkspaceSettingsUpdate(transfers={'range': 'year'})
         )
 
-        self.assertEqual(result['version'], 3)
+        self.assertEqual(result['version'], 4)
         row.refresh_from_db()
-        self.assertEqual(row.version, 3)
+        self.assertEqual(row.version, 4)
         self.assertEqual(row.settings['transfers'], {'range': 'year'})
 
 
@@ -205,6 +206,112 @@ class TestTypeNormalization(TestCase):
         self.assertIsNone(result['transactions']['type'])
 
 
+class TestCalendarFacet(TestCase):
+    """calendar saved-view facet: schema 422s, read normalization, round trip."""
+
+    def test_update_schema_rejects_unknown_view_literal(self):
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(calendar={'view': 'year'})
+
+    def test_update_schema_rejects_unknown_layer_literal(self):
+        # The write-side item Literal: an unknown layer in a PATCH is a
+        # client bug and must 422 - the read side degrades garbage, the
+        # write side rejects it (the transactions.type split).
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(calendar={'layers': ['transactions', 'recurring']})
+
+    def test_update_schema_dedupes_layers_preserving_first_occurrence(self):
+        page = UserWorkspaceSettingsUpdate(calendar={'layers': ['forecast', 'planned', 'forecast']})
+        self.assertEqual(page.calendar.model_dump()['layers'], ['forecast', 'planned'])
+
+    def test_update_schema_normalizes_empty_layers_to_null(self):
+        page = UserWorkspaceSettingsUpdate(calendar={'layers': []})
+        self.assertIsNone(page.calendar.model_dump()['layers'])
+
+    def test_update_schema_ignores_unknown_fields_in_calendar_page(self):
+        # Pydantic's extra='ignore': an unknown field can never persist
+        # (the dump carries only known keys) - the page-model contract.
+        page = UserWorkspaceSettingsUpdate(calendar={'view': 'week', 'frobnicate': 'x'})
+        self.assertEqual(page.calendar.model_dump(), {'view': 'week', 'layers': None})
+
+    def test_normalize_unknown_view_degrades_to_null(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'calendar': {'view': 'fortnight'}})
+        self.assertIsNone(result['calendar']['view'])
+
+    def test_normalize_wrong_typed_view_degrades_to_null(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'calendar': {'view': 42}})
+        self.assertIsNone(result['calendar']['view'])
+
+    def test_normalize_layers_filters_unknown_and_dedupes(self):
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {'calendar': {'layers': ['forecast', 'bogus', 'forecast', 'transactions', 7]}}
+        )
+        self.assertEqual(result['calendar']['layers'], ['forecast', 'transactions'])
+
+    def test_normalize_non_list_layers_degrades_to_null(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'calendar': {'layers': 'forecast'}})
+        self.assertIsNone(result['calendar']['layers'])
+
+    def test_normalize_nothing_known_degrades_to_null(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'calendar': {'layers': ['bogus', 7]}})
+        self.assertIsNone(result['calendar']['layers'])
+
+    def test_normalize_non_dict_page_degrades_to_all_null(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'calendar': 'garbage'})
+        self.assertEqual(result['calendar'], {'view': None, 'layers': None})
+
+    def test_normalize_absent_calendar_yields_null_facets(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'planned': {'status': 'done'}})
+        self.assertEqual(result['calendar'], {'view': None, 'layers': None})
+
+    def test_update_round_trips_view_and_layers(self):
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+
+        result = UserWorkspaceSettingsService.update(
+            user,
+            workspace.id,
+            UserWorkspaceSettingsUpdate(calendar={'view': 'week', 'layers': ['transactions', 'forecast']}),
+        )
+
+        self.assertEqual(result['calendar'], {'view': 'week', 'layers': ['transactions', 'forecast']})
+        row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
+        self.assertEqual(row.settings['calendar'], {'view': 'week', 'layers': ['transactions', 'forecast']})
+
+    def test_get_on_v3_row_reads_the_calendar_facet_without_writeback(self):
+        # The done criterion: a blob written before this task reads with
+        # the calendar facet as no preference - the v3 -> v4 upgrade adds
+        # the null facet in memory, and reads never write back.
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=3)
+
+        result = UserWorkspaceSettingsService.get(user, workspace.id)
+
+        self.assertEqual(result['version'], 4)
+        self.assertEqual(result['calendar'], {'view': None, 'layers': None})
+        self.assertEqual(result['transfers'], {'range': 'week'})
+        row.refresh_from_db()
+        self.assertEqual(row.version, 3)
+        self.assertNotIn('calendar', row.settings)
+
+    def test_patch_other_page_leaves_calendar_untouched(self):
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+        UserWorkspaceSettingsService.update(user, workspace.id, UserWorkspaceSettingsUpdate(calendar={'view': 'day'}))
+
+        UserWorkspaceSettingsService.update(user, workspace.id, UserWorkspaceSettingsUpdate(planned={'status': 'done'}))
+
+        row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
+        self.assertEqual(row.settings['calendar'], {'view': 'day', 'layers': None})
+
+    def test_get_fresh_row_carries_the_calendar_facet(self):
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+        result = UserWorkspaceSettingsService.get(user, workspace.id)
+        self.assertEqual(result['calendar'], {'view': None, 'layers': None})
+
+
 class TestGarbageDegradationOnRead(TestCase):
     """Stored-blob tolerance: drop unknown keys, degrade garbage to null."""
 
@@ -229,7 +336,7 @@ class TestGarbageDegradationOnRead(TestCase):
 
         result = UserWorkspaceSettingsService.get(user, workspace.id)
 
-        self.assertEqual(set(result), {'version', 'planned', 'transactions', 'transfers', 'home'})
+        self.assertEqual(set(result), {'version', 'planned', 'transactions', 'transfers', 'calendar', 'home'})
 
     def test_unknown_facet_key_dropped(self):
         user = UserFactory()
@@ -480,7 +587,7 @@ class TestHomeFacet(TestCase):
 
         result = UserWorkspaceSettingsService.get(user, workspace.id)
 
-        self.assertEqual(result['version'], 3)
+        self.assertEqual(result['version'], 4)
         self.assertIsNone(result['home']['sections'])
         self.assertIsNone(result['home']['charts'])
         self.assertIsNone(result['home']['pinned_category_ids'])
@@ -500,7 +607,7 @@ class TestHomeFacet(TestCase):
 
         self.assertEqual(result['home']['sections'], sections)
         row.refresh_from_db()
-        self.assertEqual(row.version, 3)
+        self.assertEqual(row.version, 4)
         self.assertEqual(
             row.settings['home'],
             {'sections': sections, 'charts': None, 'pinned_category_ids': None},
@@ -744,7 +851,7 @@ class TestChartSettingsFacet(TestCase):
 
         result = UserWorkspaceSettingsService.get(user, workspace.id)
 
-        self.assertEqual(result['version'], 3)
+        self.assertEqual(result['version'], 4)
         self.assertEqual(result['home'], {'sections': None, 'charts': None, 'pinned_category_ids': None})
         row.refresh_from_db()
         self.assertEqual(row.version, 2)
@@ -764,17 +871,21 @@ class TestChartSettingsFacet(TestCase):
 
 
 class TestVersionUpgradePipeline(TestCase):
-    """The v1 -> v2 -> v3 pipeline: home facet added, chart facets added,
-    floor, clamp, write-back."""
+    """The v1 -> v2 -> v3 -> v4 pipeline: home facet added, chart facets
+    added, calendar facet added, floor, clamp, write-back."""
 
     def test_upgrade_v1_walks_the_chain_to_current(self):
         blob = {'planned': {'status': 'done'}}
         upgraded, version = UserWorkspaceSettingsService._upgrade(blob, 1)
         self.assertEqual(
             upgraded,
-            {'planned': {'status': 'done'}, 'home': {'sections': None, 'charts': None, 'pinned_category_ids': None}},
+            {
+                'planned': {'status': 'done'},
+                'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
+                'calendar': {'view': None, 'layers': None},
+            },
         )
-        self.assertEqual(version, 3)
+        self.assertEqual(version, 4)
 
     def test_upgrade_v2_adds_chart_facets_and_reports_current(self):
         blob = {'planned': {'status': 'done'}, 'home': {'sections': [{'key': 'recent', 'visible': False}]}}
@@ -788,16 +899,38 @@ class TestVersionUpgradePipeline(TestCase):
                     'charts': None,
                     'pinned_category_ids': None,
                 },
+                'calendar': {'view': None, 'layers': None},
             },
         )
-        self.assertEqual(version, 3)
+        self.assertEqual(version, 4)
 
-    def test_upgrade_v3_blob_passes_through(self):
+    def test_upgrade_v3_adds_the_calendar_facet_and_reports_current(self):
+        # The done criterion: a blob written before the calendar facet
+        # existed upgrades to the full v4 shape in memory - the saved
+        # view reads as "no preference" (Month + default layers) without
+        # disturbing any stored page.
         blob = {
             'planned': {'status': 'done'},
             'home': {'sections': None, 'charts': {'budget': {'range': 6}}, 'pinned_category_ids': [3]},
         }
-        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 3), (blob, 3))
+        upgraded, version = UserWorkspaceSettingsService._upgrade(blob, 3)
+        self.assertEqual(
+            upgraded,
+            {
+                'planned': {'status': 'done'},
+                'home': {'sections': None, 'charts': {'budget': {'range': 6}}, 'pinned_category_ids': [3]},
+                'calendar': {'view': None, 'layers': None},
+            },
+        )
+        self.assertEqual(version, 4)
+
+    def test_upgrade_v4_blob_passes_through(self):
+        blob = {
+            'planned': {'status': 'done'},
+            'home': {'sections': None, 'charts': {'budget': {'range': 6}}, 'pinned_category_ids': [3]},
+            'calendar': {'view': 'week', 'layers': ['transactions']},
+        }
+        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 4), (blob, 4))
 
     def test_upgrade_v0_floors_and_walks_the_chain(self):
         # A v0 row cannot exist (check constraint); the floor is exercised
@@ -806,25 +939,29 @@ class TestVersionUpgradePipeline(TestCase):
         upgraded, version = UserWorkspaceSettingsService._upgrade(blob, 0)
         self.assertEqual(
             upgraded,
-            {'planned': {'status': 'done'}, 'home': {'sections': None, 'charts': None, 'pinned_category_ids': None}},
+            {
+                'planned': {'status': 'done'},
+                'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
+                'calendar': {'view': None, 'layers': None},
+            },
         )
-        self.assertEqual(version, 3)
+        self.assertEqual(version, 4)
 
     def test_upgrade_future_version_clamps_report(self):
         blob = {'transfers': {'range': 'week'}}
-        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 99), (blob, 3))
+        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 99), (blob, 4))
 
     def test_get_on_newer_version_row_reports_current_without_writeback(self):
         user = UserFactory()
         workspace = WorkspaceFactory()
-        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=4)
+        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=5)
 
         result = UserWorkspaceSettingsService.get(user, workspace.id)
 
-        self.assertEqual(result['version'], 3)
+        self.assertEqual(result['version'], 4)
         self.assertEqual(result['transfers'], {'range': 'week'})
         row.refresh_from_db()
-        self.assertEqual(row.version, 4)
+        self.assertEqual(row.version, 5)
 
 
 class TestIsolation(TestCase):

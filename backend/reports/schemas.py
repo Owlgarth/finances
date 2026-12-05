@@ -227,3 +227,91 @@ class HomeAttentionResponse(BaseModel):
     overdue_planned_count: int
     last_transaction_date: date | None = None
     receipts_to_check: int
+
+
+# Calendar entry layers (D103). The saved calendar view's layers facet
+# (workspaces/schemas.py CalendarLayerValue) mirrors this vocabulary so
+# the frontend passes stored values straight through as the query param.
+CalendarLayer = Literal['transactions', 'transfers', 'planned', 'forecast']
+
+
+class CalendarCategory(BaseModel):
+    """A calendar entry's category: id and name plus the appearance keys
+    (Lucide icon key and palette swatch key, phase 19)."""
+
+    id: int
+    name: str
+    color: str | None
+    icon: str | None
+
+
+class CalendarEntry(BaseModel):
+    """One calendar day entry (D101/D103).
+
+    `start_date`/`end_date` are equal for every kind today (tasks will
+    span days later). `status` is a planned-only field (upcoming | overdue);
+    `planned_id` rides transactions booked from a plan (D95/D96 link back);
+    `rule_id` rides forecasts, whose `id` is the rule id (a projected
+    occurrence has no row of its own, so the actionable id IS the rule's).
+    Balance adjustments appear as transaction entries but count in no
+    total (D61); a paid planned item appears only as its transaction.
+    """
+
+    kind: Literal['transaction', 'transfer', 'planned', 'forecast']
+    id: int
+    name: str
+    amount: Decimal
+    currency_code: str
+    start_date: date
+    end_date: date
+    status: Literal['upcoming', 'overdue'] | None
+    type: Literal['income', 'expense', 'adjustment'] | None
+    category: CalendarCategory | None
+    account_name: str | None
+    planned_id: int | None
+    rule_id: int | None
+
+
+class CalendarDayTotals(BaseModel):
+    """Per-currency day figures (D101): actuals (spent/received), pending
+    plans (to_pay/to_receive) and the forecast layer's net expected
+    movement (income occurrences minus expense occurrences - the
+    cash-flow report's net arithmetic). Values are never converted across
+    currencies (D34); balance adjustments count in no total (D61)."""
+
+    spent: Decimal
+    received: Decimal
+    to_pay: Decimal
+    to_receive: Decimal
+    forecast: Decimal
+
+
+class CalendarDay(BaseModel):
+    """One day of the requested range: at most `per_day` entries (`more`
+    counts the rest), plus the day's per-currency totals. Every date of
+    the range has a day here - empty ones included - so the grid renders
+    without client-side date math."""
+
+    date: date
+    entries: list[CalendarEntry]
+    more: int
+    totals: dict[str, CalendarDayTotals]
+
+
+class CalendarOverdue(BaseModel):
+    """Pending planned items dated before the range (D104), listed when
+    the range contains today: the exact count and the first ten entries."""
+
+    count: int
+    items: list[CalendarEntry]
+
+
+class CalendarResponse(BaseModel):
+    """The /reports/calendar response (D100-D104): every day of the range,
+    the whole-range per-currency summary and the overdue section."""
+
+    start_date: date
+    end_date: date
+    days: list[CalendarDay]
+    summary: dict[str, CalendarDayTotals]
+    overdue: CalendarOverdue | None

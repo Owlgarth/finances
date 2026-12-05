@@ -198,6 +198,15 @@ PlannedOrdering = Literal['planned_date', '-planned_date', '-amount', 'amount', 
 TransactionsOrdering = Literal['-date', 'date', '-amount', 'amount', 'description']
 TransactionsTypeValue = Literal['income', 'expense', 'adjustment']
 
+# Calendar saved view (phase 30.2, D107): month/week/day plus the visible
+# entry layers. The layers vocabulary mirrors the reports calendar
+# endpoint's CalendarLayer Literal (reports/schemas.py) so the frontend
+# passes the stored values straight through as the query param (the
+# ChartCompareValue/PaceCompare precedent). Null = no preference: the
+# page opens on Month with the endpoint's default layers.
+CalendarViewValue = Literal['month', 'week', 'day']
+CalendarLayerValue = Literal['transactions', 'transfers', 'planned', 'forecast']
+
 
 class PlannedSettingsOut(BaseModel):
     """Planned page defaults in the GET/PATCH response.
@@ -224,6 +233,48 @@ class TransfersSettingsOut(BaseModel):
     """Transfers page defaults (range only)."""
 
     range: RangePreset | None
+
+
+class CalendarSettingsOut(BaseModel):
+    """Calendar page defaults in the GET/PATCH response (D107).
+
+    Every facet is required (never defaulted) so a response built from a
+    dict missing a key fails loudly - the full-shape, never-partial rule
+    (PlannedSettingsOut precedent). Null = no preference: the page opens
+    on Month with the calendar endpoint's default layers."""
+
+    view: CalendarViewValue | None
+    layers: list[CalendarLayerValue] | None
+
+
+class CalendarSettingsUpdate(BaseModel):
+    """PATCH body for the calendar page: full-replace semantics.
+
+    An omitted facet resets to null. Unknown keys inside the page object
+    are ignored (Pydantic default) and can never persist."""
+
+    view: CalendarViewValue | None = None
+    layers: list[CalendarLayerValue] | None = None
+
+    @field_validator('layers', mode='before')
+    @classmethod
+    def normalize_layers(cls, v):
+        """Dedupe preserving first occurrence; empty list (and null) ->
+        null (the transactions.type idiom). Members are NOT filtered
+        here: an unknown layer in a PATCH is a client bug and must 422
+        from the item Literal type - silent garbage degradation is the
+        READ side's job (UserWorkspaceSettingsService._layers_or_none).
+        """
+        if isinstance(v, list):
+            try:
+                deduped = list(dict.fromkeys(v))
+            except TypeError:
+                # Unhashable member (object/array) - return it untouched
+                # so the Literal item validation rejects it with 422,
+                # not 500.
+                return v
+            return deduped or None
+        return v
 
 
 # Home layout: the Dashboard section keys (the first-run checklist and the
@@ -410,6 +461,7 @@ class UserWorkspaceSettingsOut(BaseModel):
     transactions: TransactionsSettingsOut
     transfers: TransfersSettingsOut
     home: HomeSettingsOut
+    calendar: CalendarSettingsOut
 
 
 class PlannedSettingsUpdate(BaseModel):
@@ -475,3 +527,4 @@ class UserWorkspaceSettingsUpdate(BaseModel):
     transactions: TransactionsSettingsUpdate | None = None
     transfers: TransfersSettingsUpdate | None = None
     home: HomeSettingsUpdate | None = None
+    calendar: CalendarSettingsUpdate | None = None

@@ -52,10 +52,13 @@ from transactions.services import TransactionService
 # never materialize an unbounded number of rows.
 MAX_MATERIALIZE_OCCURRENCES = 500
 
-# Upper bound on the forecast/calendar query range, inclusive of both
-# endpoints - two month views plus margin. RecurringTransactionService.forecast
-# raises CalendarRangeTooLongError past it; the reports calendar endpoint
-# (phase 30.2) reuses the same cap via this constant.
+# Upper bound on the forecast query range, inclusive of both endpoints -
+# two month views plus margin. RecurringTransactionService.forecast raises
+# CalendarRangeTooLongError past it. The reports calendar endpoint
+# (phase 30.2) enforces its own tighter 42-day grid cap
+# (MAX_CALENDAR_RANGE_DAYS in reports/services.py) with the same
+# inclusive-days formula and the same error, so a calendar request can
+# never reach this one.
 MAX_FORECAST_RANGE_DAYS = 62
 
 # Scheduled-figure read-side math for PlannedTransaction aggregates, shared
