@@ -46,13 +46,18 @@ function usePaidEffects() {
 
   // Unpaying reverses the payment's own refreshes: the transaction is
   // gone and the item is pending again, so both families and the balances
-  // refetch. No success toast on either path - the row flipping back to
+  // refetch. The Undo lives in the pay notice, so it can fire while a
+  // calendar grid is mounted, and the calendar caches its windows under
+  // its own key family rather than the lists it aggregates - so its
+  // prefix invalidates too and the grid restores the chip without a
+  // reload. No success toast on either path - the row flipping back to
   // To pay is the feedback (and the pay notice just closed).
   const unpayMutation = useMutation({
     mutationFn: (p: PlannedTransaction) => plannedTransactionsApi.unpay(p.id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['planned'] })
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['calendar'] })
       queryClient.invalidateQueries({ queryKey: ['current-balances'] })
       queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       queryClient.invalidateQueries({ queryKey: ['account-balance'] })
