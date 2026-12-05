@@ -97,6 +97,13 @@ Part of the `frontend-live-stack-probing` skill. Read when choosing how to repro
   trees, never absolute overflow - synthetic probe content can overflow a narrow viewport
   identically in both trees (SplitView's identity gate: both trees overflowed 10px at 375px
   while all ten rect deltas read 0.000px).
+- Reproducing another agent's phone-width measurement MATCHES THE POINTER STATE, not just
+  the viewport: shared control rows render 44px under coarse-pointer emulation vs 32px on
+  fine pointers (`controlHeightClass` in `frontend/src/components/common/formStyles.ts` is
+  `min-h-8 pointer-coarse:min-h-[44px]`), so a probe run without touch emulation shifts
+  every stacked-chrome total by 10-15px per control row. A recorded number re-measured
+  "closely but not exactly" then reads as a methodology mismatch - or worse, a fix gets
+  sized and accepted against under-measured chrome.
 - Server-response timing from `performance.getEntriesByType('resource')` needs the buffer
   RAISED first: the dev server serves hundreds of unbundled per-module requests and the
   default resource-timing buffer (250 entries) overflows before the late API calls fire,
