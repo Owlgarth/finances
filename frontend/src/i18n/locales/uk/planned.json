@@ -19,9 +19,9 @@
   "sortAria": "Сортування",
   "status": {
     "all": "Усі",
-    "pending": "Очікується",
-    "done": "Виконано",
-    "cancelled": "Скасовано"
+    "pending": "До сплати",
+    "done": "Сплачено",
+    "cancelled": "Пропущено"
   },
   "statusAria": "Фільтрувати за статусом",
   "sort": {
@@ -46,20 +46,36 @@
   },
   "emptyFiltered": "Жодна запланована транзакція не відповідає пошуку чи фільтрам.",
   "empty": "Запланованих транзакцій немає.",
-  "emptyWithStatus": "Запланованих транзакцій зі статусом «{{status}}» немає.",
+  "emptyPending": "Нічого до сплати.",
+  "emptyPaid": "Сплачених запланованих транзакцій немає.",
+  "emptySkipped": "Пропущених запланованих транзакцій немає.",
   "emptyMonth": {
     "message": "Нічого не заплановано на цей місяць.",
-    "showAll": "Показати всі дати"
+    "showAll": "Показати всі дати",
+    "done_one": "Нічого до сплати. Сплачено: {{count}}.",
+    "done_few": "Нічого до сплати. Сплачено: {{count}}.",
+    "done_many": "Нічого до сплати. Сплачено: {{count}}.",
+    "done_other": "Нічого до сплати. Сплачено: {{count}}."
+  },
+  "overdueGroup": "Прострочені",
+  "paidFold": {
+    "label_one": "Сплачено: {{count}}",
+    "label_few": "Сплачено: {{count}}",
+    "label_many": "Сплачено: {{count}}",
+    "label_other": "Сплачено: {{count}}"
   },
   "noAccount": "Без рахунку",
   "noAccountHint": "Записується без зміни балансів",
   "rowActions": {
     "markPaid": "Позначити як сплачену",
     "markPaidIncome": "Позначити як отриману",
+    "markUnpaid": "Позначити як несплачену",
     "paidDifferently": "Сплатити інакше…",
     "paidDifferentlyShort": "Сплатити інакше",
     "skip": "Пропустити",
     "copy": "Копіювати",
+    "edit": "Редагувати",
+    "moreAria": "Дії для {{name}}",
     "delete": "Видалити"
   },
   "deleted": "Видалено",
@@ -79,10 +95,16 @@
   "markedPaidToast": "Позначено як сплачену",
   "markedPaidToastIncome": "Позначено як отриману",
   "payFailed": "Не вдалося позначити як сплачену",
+  "unpayFailed": "Не вдалося позначити як несплачену",
   "skippedToast": "Пропущено",
   "skipFailed": "Не вдалося пропустити",
   "restoredToast": "Відновлено",
   "restoreFailed": "Не вдалося відновити",
+  "unpayDialog": {
+    "title": "Позначити як несплачену",
+    "message": "Видалити транзакцію «{{name}}», <amount>{{amount}}</amount> на <date>{{date}}</date>? Запис повернеться до «До сплати».",
+    "confirm": "Позначити як несплачену"
+  },
   "pay": {
     "title": "Сплатити інакше",
     "context": "Заплановано: {{amount}} {{date}}",
@@ -99,6 +121,10 @@
     "openRule": "Відкрити правило повторення",
     "openTransaction": "Відкрити транзакцію",
     "plannedValue": "заплановано {{value}}",
+    "paidSummary": "Оплачено <amount>{{amount}}</amount> {{date}}",
+    "paidSummaryAccount": "Оплачено <amount>{{amount}}</amount> {{date}} з {{account}}",
+    "paidSummaryCategory": "Оплачено <amount>{{amount}}</amount> {{date}} у категорії {{category}}",
+    "paidSummaryFull": "Оплачено <amount>{{amount}}</amount> {{date}} з {{account}}, {{category}}",
     "restore": "Відновити",
     "paidNote": "Сума, дата, рахунок і категорія беруться з транзакції. Тут можна змінити лише назву.",
     "transactionPending": "Транзакція ще створюється. Вона з'явиться тут і в розділі «Активність».",

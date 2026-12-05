@@ -17,9 +17,9 @@
   "sortAria": "Sort",
   "status": {
     "all": "All",
-    "pending": "Pending",
-    "done": "Done",
-    "cancelled": "Cancelled"
+    "pending": "To pay",
+    "done": "Paid",
+    "cancelled": "Skipped"
   },
   "statusAria": "Filter by status",
   "sort": {
@@ -42,20 +42,32 @@
   },
   "emptyFiltered": "No planned transactions match your search or filters.",
   "empty": "No planned transactions.",
-  "emptyWithStatus": "No {{status}} planned transactions.",
+  "emptyPending": "Nothing to pay yet.",
+  "emptyPaid": "No paid planned transactions.",
+  "emptySkipped": "No skipped planned transactions.",
   "emptyMonth": {
     "message": "Nothing planned for this month.",
-    "showAll": "Show all dates"
+    "showAll": "Show all dates",
+    "done_one": "Nothing left to pay. {{count}} paid.",
+    "done_other": "Nothing left to pay. {{count}} paid."
+  },
+  "overdueGroup": "Overdue",
+  "paidFold": {
+    "label_one": "{{count}} paid",
+    "label_other": "{{count}} paid"
   },
   "noAccount": "No account",
   "noAccountHint": "Recorded without changing any balance",
   "rowActions": {
     "markPaid": "Mark as paid",
     "markPaidIncome": "Mark as received",
+    "markUnpaid": "Mark as unpaid",
     "paidDifferently": "Paid differently...",
     "paidDifferentlyShort": "Paid differently",
     "skip": "Skip",
     "copy": "Copy",
+    "edit": "Edit",
+    "moreAria": "Actions for {{name}}",
     "delete": "Delete"
   },
   "deleted": "Deleted",
@@ -75,10 +87,16 @@
   "markedPaidToast": "Marked as paid",
   "markedPaidToastIncome": "Marked as received",
   "payFailed": "Failed to mark as paid",
+  "unpayFailed": "Failed to mark as unpaid",
   "skippedToast": "Skipped",
   "skipFailed": "Failed to skip",
   "restoredToast": "Restored",
   "restoreFailed": "Failed to restore",
+  "unpayDialog": {
+    "title": "Mark as unpaid",
+    "message": "Delete the transaction {{name}}, <amount>{{amount}}</amount> on <date>{{date}}</date>? The item goes back to To pay.",
+    "confirm": "Mark as unpaid"
+  },
   "pay": {
     "title": "Paid differently",
     "context": "Planned: {{amount}} on {{date}}",
@@ -95,6 +113,10 @@
     "openRule": "Open recurring rule",
     "openTransaction": "Open transaction",
     "plannedValue": "planned {{value}}",
+    "paidSummary": "Paid <amount>{{amount}}</amount> on {{date}}",
+    "paidSummaryAccount": "Paid <amount>{{amount}}</amount> on {{date}} from {{account}}",
+    "paidSummaryCategory": "Paid <amount>{{amount}}</amount> on {{date}} in {{category}}",
+    "paidSummaryFull": "Paid <amount>{{amount}}</amount> on {{date}} from {{account}}, {{category}}",
     "restore": "Restore",
     "paidNote": "Amount, date, account and category come from the transaction. Only the name can be changed here.",
     "transactionPending": "The transaction is still being created. It will appear here and in Activity.",

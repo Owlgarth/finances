@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, X } from 'lucide-react'
+import { ArrowLeft, Download, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import BottomSheet from '../common/BottomSheet'
 import SingleChoiceEditor from './SingleChoiceEditor'
@@ -39,12 +39,24 @@ interface FilterSheetProps<V, L> {
    *  each def's editor needs page-derived option lists, which the sheet
    *  must not know about. */
   renderEditor: (def: FilterDef<V, L>) => ReactNode
+  /** The page's search input, hosted here when no visible toolbar row
+   *  carries it anymore on phones (the desktop bar is unaffected). The
+   *  registry's search def then gets a hub row like every other facet -
+   *  label, term summary, clear - and `node` is the editor level's body.
+   *  The clear handler is the page's own: the remembered-search facets
+   *  clear three ways at once, which the page alone knows. */
+  search?: { node: ReactNode; onClear: () => void }
   sort?: FilterSheetSort
   /** The Save view menu's rows, rendered as the sheet's save section (see
    *  SaveViewMenu). Rows that chain into the bookmark form modal close the
    *  sheet first here - one overlay chain; the mutation rows keep the
    *  sheet open, the toast is the feedback. */
   saveView: SaveViewMenuSpec
+  /** The view export's row, rendered after the save rows: its phone home
+   *  once the page's title-row export button is desktop-only. The label
+   *  arrives translated; the sheet stays open - the export's own toasts
+   *  are the feedback. */
+  exportAction?: { label: string; pending?: boolean; onSelect: () => void }
   /** List query total for the footer (previous total while refetching -
    *  intended; the count settles with the response). */
   total: number
@@ -55,6 +67,19 @@ interface FilterSheetProps<V, L> {
 
 /** Pseudo-row id for the Sort editor level. */
 const SORT_ID = '__sort__'
+
+/** Editor-level id for the search row: the search def's own registry id.
+ *  A module const rather than an inline literal, so no string literal sits
+ *  in a JSX position. */
+const SEARCH_ID = 'search'
+
+/** The sheet's action-row register, twin of SaveViewMenu's sheet rows
+ *  (each host module keeps its own copy): full-width 44px rows, no hover
+ *  tint on a touch surface (active: instead), plus the disabled pair for
+ *  a pending action. */
+const SHEET_ACTION_ROW_CLASS =
+  'w-full min-h-[44px] px-4 flex items-center gap-3 text-sm text-left text-text ' +
+  'transition-colors active:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed'
 
 /**
  * Two-level phone filter sheet: a hub of filter rows (label + summary +
@@ -80,8 +105,10 @@ export default function FilterSheet<V, L>({
   filterLabel,
   updateParams,
   renderEditor,
+  search,
   sort,
   saveView,
+  exportAction,
   total,
   footerNoun,
 }: FilterSheetProps<V, L>) {
@@ -137,11 +164,14 @@ export default function FilterSheet<V, L>({
   // mono-currency, no budgets) cannot bind anything on this workspace. A
   // stale param replayed from a bookmark still counts in the badge and
   // still clears - it just has no row while the facet is empty here.
-  // The search def gets no hub row either: its editor is the
-  // always-visible search input (both widths), so a row here would be a
-  // dead second surface; the badge count already carries its phone
-  // signal.
+  // The search def gets no hub row from the registry walk: pages whose
+  // search input sits in a visible toolbar row would open a dead second
+  // surface. A page hosting its search input HERE (`search` set) gets a
+  // dedicated row below instead, built from the same def.
   const offered = filters.filter((d) => d.available && d.editor !== 'search')
+  // The dedicated search row, when the page hosts its search in the sheet.
+  const searchDef = search !== undefined ? (filters.find((d) => d.id === SEARCH_ID) ?? null) : null
+  const searchActive = searchDef !== null && searchDef.isActive(values, lookups)
   const activeDef =
     editorId !== null && editorId !== SORT_ID
       ? (filters.find((d) => d.id === editorId) ?? null)
@@ -152,6 +182,9 @@ export default function FilterSheet<V, L>({
       : activeDef !== null
         ? filterLabel(activeDef.labelKey)
         : ''
+  // Hoisted out of the JSX: the search editor level's branch reads better
+  // as a named boolean beside the other level state.
+  const searchLevelOpen = editorId === SEARCH_ID && search !== undefined
 
   return (
     <BottomSheet open={open} onClose={onClose} aria-label={regionLabel}>
@@ -210,6 +243,39 @@ export default function FilterSheet<V, L>({
               </div>
             )
           })}
+          {/* The search row, when the page hosts its search input in the
+              sheet: same register as the facet rows (accent bar, term
+              summary, clear), but its clear is the page's own handler -
+              the remembered-search facets clear three ways at once. */}
+          {searchDef !== null && search !== undefined && (
+            <div className={searchActive ? 'border-l-2 border-primary bg-surface-hover' : 'border-l-2 border-l-transparent'}>
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  ref={(el) => {
+                    rowRefs.current[SEARCH_ID] = el
+                  }}
+                  onClick={() => setEditorId(SEARCH_ID)}
+                  className="w-full min-h-[44px] px-4 flex items-center gap-3 text-left text-sm text-text transition-colors active:bg-surface-hover"
+                >
+                  <span className="flex-1 min-w-0 truncate">{filterLabel(searchDef.labelKey)}</span>
+                  <span className="text-xs text-text-muted truncate">
+                    {searchActive ? searchDef.summarize(values, lookups) : ''}
+                  </span>
+                </button>
+                {searchActive && (
+                  <button
+                    type="button"
+                    onClick={search.onClear}
+                    aria-label={t('listFilters.clearAria')}
+                    className="shrink-0 flex items-center justify-center min-h-[44px] pointer-coarse:min-w-[44px] px-3 text-text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  >
+                    <X size={14} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {/* Sort row: no left accent bar (sorting never filters), the
               summary is the current option's label, and there is no clear
               button - the default option is always selectable instead. */}
@@ -276,6 +342,8 @@ export default function FilterSheet<V, L>({
                 }}
                 aria-label={t('listFilters.sortLabel')}
               />
+            ) : searchLevelOpen && search !== undefined ? (
+              search.node
             ) : activeDef !== null ? (
               renderEditor(activeDef)
             ) : null}
@@ -309,6 +377,20 @@ export default function FilterSheet<V, L>({
             },
           }}
         />
+        {/* The view export, when the page moved its title-row button off
+            phones into this sheet. The row keeps the sheet open: the
+            export's own loading/success toasts are the feedback. */}
+        {exportAction !== undefined && (
+          <button
+            type="button"
+            disabled={exportAction.pending === true}
+            onClick={exportAction.onSelect}
+            className={SHEET_ACTION_ROW_CLASS}
+          >
+            <Download size={16} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">{exportAction.label}</span>
+          </button>
+        )}
       </div>
 
       {/* Footer: full-width primary, closes the sheet. The count renders

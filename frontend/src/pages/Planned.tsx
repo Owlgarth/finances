@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Ban, CalendarClock, Copy, Download, Loader2, Pause, Play, Plus, Pencil, Repeat, SlidersHorizontal, Trash2, CheckCircle } from 'lucide-react'
+import { CalendarClock, Download, Loader2, Pause, Play, Plus, Pencil, Repeat, Trash2 } from 'lucide-react'
 import { plannedTransactionsApi, recurringTransactionsApi, type PlannedTransactionOrdering } from '../api/client'
 import type { Bookmark, PlannedTransaction, RecurringTransaction, UserWorkspaceSettings } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, usePlannedTransaction, useRecurringTransaction, useWorkspaceCategories } from '../hooks/useDomain'
@@ -19,15 +19,15 @@ import { formatAmount, formatFullDate, formatMonthYear } from '../utils/format'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
-import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
+import { getStoredPageSize, setStoredPageSize, PAGE_SIZE_OPTIONS } from '../utils/pageSize'
 import { amountParam, createUpdateParams, intListParam, intParam, useStalePageReset } from '../utils/params'
 import { findMatchingBookmark, paramsFromSearchParams } from '../utils/bookmarks'
 import { useOpenedFromBookmark } from '../hooks/useOpenedFromBookmark'
-import { isCalendarMonth, shiftMonth } from '../utils/dates'
+import { isCalendarMonth, shiftMonth, toIsoDate } from '../utils/dates'
 import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
 import { activeFilterCount, budgetChangePatch, buildPlannedFilters, clearAllFilters, type FilterDef, type FilterLookups, type PlannedFilterValues } from '../utils/listFilters'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
-import { tappableProps } from '../utils/tappable'
+import { tappableProps, stopActivationKeys } from '../utils/tappable'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
@@ -35,16 +35,16 @@ import Pagination from '../components/common/Pagination'
 import SegmentedControl from '../components/common/SegmentedControl'
 import SearchInput from '../components/common/SearchInput'
 import Select from '../components/common/Select'
-import SwipeRow from '../components/common/SwipeRow'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import ListTotalsStrip from '../components/common/ListTotalsStrip'
-import PlannedStatusChip from '../components/transactions/PlannedStatusChip'
 import PlannedRecord from '../components/transactions/PlannedRecord'
 import PlannedCreatePanel from '../components/transactions/PlannedCreatePanel'
 import RecurringFormPanel from '../components/transactions/RecurringFormPanel'
 import PayPlannedForm from '../components/transactions/PayPlannedForm'
 import { type AppliedFilterChip } from '../components/common/AppliedFilters'
 import MonthStepper, { stepperRangeLabel } from '../components/common/MonthStepper'
+import PaidFold from '../components/planned/PaidFold'
+import PlannedRow, { TYPE_STYLE } from '../components/planned/PlannedRow'
 import { FiltersTrigger } from '../components/filters/FiltersTrigger'
 import FilterSheet from '../components/filters/FilterSheet'
 import FilterChipsBar from '../components/filters/FilterChipsBar'
@@ -70,13 +70,14 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', labelKey: 'status.cancelled' },
 ] as const
 
-// Signed-amount color per item type - the same semantic mapping the
-// Activity table uses (TYPE_STYLE in components/transactions/TransactionsTable.tsx;
-// keep in sync). Planned items and rules are only income or expense.
-const TYPE_STYLE: Record<string, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-}
+// Empty-state sentence per status tab, keyed by the wire enum like every
+// option map. Each message stands as a whole sentence in the catalog, so no
+// status word sits capitalised mid-sentence (the tab labels keep theirs).
+const EMPTY_BY_STATUS = {
+  pending: 'emptyPending',
+  done: 'emptyPaid',
+  cancelled: 'emptySkipped',
+} as const
 
 // Totals-strip group labels: the same type keys the Activity page's strip
 // resolves through (transactions namespace; one label per concept).
@@ -167,6 +168,10 @@ interface PlannedRecordFacets {
   amountMax: string
   dateFrom: string
   dateTo: string
+  /** The overdue-pull flag the list request sent: pulled pending rows sit
+   *  before dateFrom by design, so the from-bound must not close their
+   *  panel. Every other facet still applies to them, like on the server. */
+  includeOverdue?: boolean
 }
 
 /**
@@ -179,7 +184,10 @@ function plannedStillMatches(p: PlannedTransaction, f: PlannedRecordFacets): boo
   if (f.status !== 'all' && p.status !== f.status) return false
   if (f.account.length && (p.account_id == null || !f.account.includes(p.account_id))) return false
   if (f.currency.length && !f.currency.includes(p.currency_code)) return false
-  if (f.dateFrom && p.planned_date < f.dateFrom) return false
+  // The overdue pull extends the range back over pending rows, so a pulled
+  // row (pending, dated before the range's start) skips only the from-bound.
+  const pulledOverdue = f.includeOverdue === true && p.status === 'pending' && p.planned_date < f.dateFrom
+  if (!pulledOverdue && f.dateFrom && p.planned_date < f.dateFrom) return false
   if (f.dateTo && p.planned_date > f.dateTo) return false
   if (f.search && !p.name.toLowerCase().includes(f.search.toLowerCase())) return false
   // The budget filter runs through the item's category server-side, so an
@@ -210,14 +218,6 @@ function listViewUrl(searchParams: URLSearchParams, view: 'planned' | 'recurring
   return view === 'recurring'
     ? withSearch('/planned', searchParams, ['adopt', 'page'], { view: 'recurring' })
     : withSearch('/planned', searchParams, ['adopt', 'page', 'view'])
-}
-
-// A row's action buttons sit inside the clickable row. Enter and Space must
-// reach the button alone and never also open the row, so only those two keys
-// are kept from bubbling: every other key (Escape, Tab, shortcuts) still
-// travels to the page.
-function stopActivationKeys(e: KeyboardEvent<HTMLDivElement>) {
-  if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
 }
 
 // Arrival gate + page shell. The per-page defaults must resolve before the
@@ -346,7 +346,11 @@ export default function Planned() {
       return
     }
     if (!isDesktop) {
-      navigate('/planned/new')
+      // The account filter carries only when it resolves to exactly one
+      // id (the transactions create's carry rule), so the form's starting
+      // account can follow the list's account facet.
+      const accountIds = intListParam(searchParams, 'account')
+      navigate(accountIds.length === 1 ? `/planned/new?account=${accountIds[0]}` : '/planned/new')
       return
     }
     const next = new URLSearchParams(searchParams)
@@ -361,61 +365,69 @@ export default function Planned() {
           route changes move focus to the page h1, and chrome that pops in
           after the gate is churn. The gated region is everything below the
           tab row. */}
-      <PageHeader
-        title={activityTitle}
-        breadcrumb={breadcrumb}
-        actions={
-          <>
-            {/* Visible on mobile too: export is a read action with no FAB twin. */}
-            <button
-              type="button"
-              onClick={handleExportView}
-              disabled={isExporting}
-              title={t('exportTitle')}
-              className={secondaryButtonClass}
-            >
-              <Download size={13} className="inline mr-1" /> {t('exportView')}
-            </button>
-            {/* Under 640 this button is the view switch (the segmented row is
-                hidden below sm): opens the recurring view, toggles back from
-                it - the same param write the segmented control performs. */}
-            <button
-              type="button"
-              onClick={() => switchView(view === 'recurring' ? 'planned' : 'recurring')}
-              aria-pressed={view === 'recurring'}
-              title={rulesButtonLabel}
-              aria-label={rulesButtonLabel}
-              className={
-                'sm:hidden shrink-0 flex items-center justify-center rounded-sm transition-colors ' +
-                'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
-                `${controlHeightClass} pointer-coarse:min-w-[44px] ` +
-                (view === 'recurring'
-                  ? 'bg-primary text-white hover:bg-primary/90'
-                  : 'text-text-muted hover:text-text hover:bg-surface-hover')
-              }
-            >
-              <Repeat size={14} strokeWidth={1.5} aria-hidden="true" />
-            </button>
-            {/* Planned and recurring creation lives on this tab, not behind
-                the FAB - the button is visible on every tier, phones
-                included, because nothing else offers it. */}
-            {canWrite && (
+      {/* Phone-only: pull in the shared header's trailing margin so the
+          stacked toolbar below fits the phone compactness budget. The child
+          selector scopes this to this page's header element (never the
+          workspace sheet sibling), leaving PageHeader itself untouched for
+          every other page. */}
+      <div className="[&>header]:max-sm:mb-2">
+        <PageHeader
+          title={activityTitle}
+          breadcrumb={breadcrumb}
+          actions={
+            <>
+              {/* Desktop-only since the phone sheet hosts the export (its
+                  own row there): 640+ keeps the title-row button. */}
               <button
                 type="button"
-                onClick={openCreate}
-                className={primaryButtonClass}
+                onClick={handleExportView}
+                disabled={isExporting}
+                title={t('exportTitle')}
+                className={`${secondaryButtonClass} max-sm:hidden`}
               >
-                <Plus size={13} className="inline mr-1" /> {view === 'recurring' ? t('recurring.newRecurring') : t('newPlanned')}
+                <Download size={13} className="inline mr-1" /> {t('exportView')}
               </button>
-            )}
-          </>
-        }
-        showAccountActions
-      />
+              {/* Under 640 this button is the view switch (the segmented row is
+                  hidden below sm): opens the recurring view, toggles back from
+                  it - the same param write the segmented control performs. */}
+              <button
+                type="button"
+                onClick={() => switchView(view === 'recurring' ? 'planned' : 'recurring')}
+                aria-pressed={view === 'recurring'}
+                title={rulesButtonLabel}
+                aria-label={rulesButtonLabel}
+                className={
+                  'sm:hidden shrink-0 flex items-center justify-center rounded-sm transition-colors ' +
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
+                  `${controlHeightClass} pointer-coarse:min-w-[44px] ` +
+                  (view === 'recurring'
+                    ? 'bg-primary text-white hover:bg-primary/90'
+                    : 'text-text-muted hover:text-text hover:bg-surface-hover')
+                }
+              >
+                <Repeat size={14} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+              {/* Planned and recurring creation lives on this tab, not behind
+                  the FAB - the button is visible on every tier, phones
+                  included, because nothing else offers it. */}
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  className={primaryButtonClass}
+                >
+                  <Plus size={13} className="inline mr-1" /> {view === 'recurring' ? t('recurring.newRecurring') : t('newPlanned')}
+                </button>
+              )}
+            </>
+          }
+          showAccountActions
+        />
+      </div>
       {/* Tab row: navigation chrome like the title row, mounted above the
           arrival gate. Later header actions append at this row's end - the
           control sizes to its segments and leaves the row's end free. */}
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex items-center gap-2 mb-3 max-sm:mb-1.5">
         <ActivityTabs />
       </div>
       {/* Saved-view chips: phone navigation chrome like the tab row, so it
@@ -441,7 +453,7 @@ export default function Planned() {
           </div>
         ) : null
       ) : (
-        <PlannedContent settings={settings} calendarStartDay={calendarStartDay} />
+        <PlannedContent settings={settings} calendarStartDay={calendarStartDay} exportAction={{ label: t('exportView'), pending: isExporting, onSelect: () => void handleExportView() }} />
       )}
     </div>
   )
@@ -453,9 +465,12 @@ interface PlannedContentProps {
   settings: UserWorkspaceSettings | undefined
   /** Calendar start day (1 = Monday .. 7 = Sunday) for the week default. */
   calendarStartDay: number
+  /** The page's view export, built where the title-row button lives: the
+      sheet's export row is that button's phone twin. */
+  exportAction: { label: string; pending: boolean; onSelect: () => void }
 }
 
-function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
+function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedContentProps) {
   const { t } = useTranslation('planned')
   const { t: tCommon } = useTranslation('common')
   // Shared filter strings live in the transactions namespace (the
@@ -483,7 +498,6 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
 
   const statusOptions = STATUS_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   const sortOptions = SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
-  const statusLabel = (value: StatusFilter) => t(STATUS_OPTIONS.find((o) => o.value === value)!.labelKey)
   const typeTotalsOptions = TYPE_TOTALS_OPTIONS.map((o) => ({ value: o.value, label: tTx(o.labelKey) }))
 
   // Resolved in the body, not inside the JSX: the literal-string lint only
@@ -907,6 +921,17 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
   // message would be misleading, the empty state gets the month treatment.
   const onlyMonthRange = activeCount === 1 && !!exactMonth
 
+  // The overdue-first month view: on the CURRENT calendar month's To pay or
+  // All tab the list request pulls every pending item dated before the
+  // range's start (nothing overdue is out of sight), the pulled rows group
+  // first, and the month's paid items fold into one line at the end. Other
+  // months, custom ranges and the Paid/Skipped tabs list their rows flat.
+  // Today is read at render, so a long-lived tab stays right after midnight.
+  const foldActive =
+    exactMonth !== null &&
+    dateFrom.slice(0, 7) === toIsoDate(new Date()).slice(0, 7) &&
+    (statusFilter === 'pending' || statusFilter === 'all')
+
   // The phone filter sheet opens only through its trigger - never
   // automatically. Deep links and bookmarks apply their filters silently;
   // the trigger's badge count is the visible signal that filters are
@@ -997,7 +1022,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
     }))
 
   const { data, isLoading } = useQuery({
-    queryKey: ['planned', statusFilter, page, pageSize, ordering, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: ['planned', statusFilter, page, pageSize, ordering, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
     queryFn: () =>
       plannedTransactionsApi.getAll({
         status: statusFilter === 'all' ? undefined : statusFilter,
@@ -1013,6 +1038,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
         start_date: dateFrom || undefined,
         end_date: dateTo || undefined,
         ordering: ordering || undefined,
+        include_overdue: foldActive || undefined,
       }),
     // Previous page stays rendered while the next one loads — no skeleton
     // flash on page/filter changes (v5 placeholderData pattern).
@@ -1025,13 +1051,63 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
 
   const items = data?.items ?? []
 
+  // The month's paid items, counted and summed outside the active status
+  // tab: the To pay view holds no done rows to count, and the All view's
+  // page may hold only some of them. One cache entry, two cheap requests -
+  // the count rides a smallest-allowlisted page (a sub-floor page_size is
+  // coerced upward server-side) whose total is the only part read, the
+  // totals are the server's exact per-currency sums. Keyed INSIDE the
+  // ['planned'] family so every existing invalidation of that prefix
+  // (pay, unpay, skip, delete, create) refetches the fold too.
+  const { data: paidFold } = useQuery({
+    queryKey: ['planned', 'paid-fold', dateFrom, dateTo],
+    queryFn: async () => {
+      const [page, totals] = await Promise.all([
+        plannedTransactionsApi.getAll({
+          status: 'done',
+          start_date: dateFrom || undefined,
+          end_date: dateTo || undefined,
+          page: 1,
+          page_size: PAGE_SIZE_OPTIONS[0],
+        }),
+        plannedTransactionsApi.getTotals({
+          status: 'done',
+          start_date: dateFrom || undefined,
+          end_date: dateTo || undefined,
+          group_by: 'currency',
+        }),
+      ])
+      return { count: page.total, totals: totals.totals }
+    },
+    enabled: foldActive,
+    placeholderData: keepPreviousData,
+  })
+
+  // The list's two groups on the fold view: pulled pending rows dated
+  // before the range's start form the Overdue group (the wire's is_overdue
+  // also flags in-month past-due rows, which stay in the by-date flow),
+  // and everything else renders in request order - upcoming pending by
+  // date, plus the All tab's skipped rows. Done rows fold out of the flow
+  // on both tabs; the PaidFold line stands for them.
+  const isFoldedRow = (p: PlannedTransaction) =>
+    foldActive && (p.status === 'done' || (p.status === 'pending' && p.planned_date < dateFrom))
+  const overdueItems = foldActive
+    ? items.filter((p) => p.status === 'pending' && p.planned_date < dateFrom)
+    : []
+  const restItems = foldActive ? items.filter((p) => !isFoldedRow(p)) : items
+
+  // The fold line's opener: the Paid tab keeps the range, so it lists
+  // exactly the month's paid items.
+  const openPaidTab = () => updateParams({ status: 'done' })
+
   // Keyed INSIDE the ['planned'] family so every existing invalidation of that
   // prefix refetches the strip too.
   // Same dependency values as the list query minus page/pageSize/ordering -
   // currency_code included: the totals route accepts the same currency
-  // params the list route does.
+  // params the list route does. include_overdue mirrors the list request,
+  // so the strip stays in filter parity with the rows it sits above.
   const { data: totalsData, isLoading: totalsIsLoading } = useQuery({
-    queryKey: ['planned', 'totals', statusFilter, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: ['planned', 'totals', statusFilter, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
     queryFn: () =>
       plannedTransactionsApi.getTotals({
         status: statusFilter === 'all' ? undefined : statusFilter,
@@ -1045,6 +1121,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
         start_date: dateFrom || undefined,
         end_date: dateTo || undefined,
         group_by: 'type',
+        include_overdue: foldActive || undefined,
       }),
   })
 
@@ -1239,7 +1316,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
       navigate({ pathname: `/planned/${record.id}`, search: searchParams.toString() }, { replace: true })
       return
     }
-    if (!plannedStillMatches(record, { status: statusFilter, search, account: accountFilter, currency: currencyFilter, budget: budgetFilter, category: categoryFilter, amountMin, amountMax, dateFrom, dateTo })) {
+    if (!plannedStillMatches(record, { status: statusFilter, search, account: accountFilter, currency: currencyFilter, budget: budgetFilter, category: categoryFilter, amountMin, amountMax, dateFrom, dateTo, includeOverdue: foldActive })) {
       handleClosePanel()
     }
     // The effect reads the CURRENT filter values by design; filterKey is
@@ -1278,7 +1355,11 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
           while the range is an exact calendar month. The label opens the
           phone filter sheet. */}
       {view === 'planned' && (
-        <div className="sm:hidden">
+        // Phone-only: the shared stepper bakes a non-inline bottom margin
+        // into its root div; this wrapper tightens it under 640 without
+        // editing MonthStepper (the toolbar's inline twin has no margin to
+        // tighten and never matches this selector).
+        <div className="sm:hidden [&>div]:max-sm:mb-1.5">
           <MonthStepper
             label={stepperLabel}
             onShift={exactMonth ? handleMonthShift : undefined}
@@ -1288,13 +1369,19 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
       )}
 
       {view === 'planned' && (
-        <div className="mb-3">
+        <div className="mb-3 max-sm:mb-1.5 flex items-center gap-2">
+          {/* The Filters trigger rides the status row on phones: the two
+              control rows between the Activity tabs and the list are the
+              month stepper and this row. The trigger hides itself from sm
+              up (its own gate), where the status control keeps the row. */}
           <SegmentedControl
             value={statusFilter}
             onChange={(v) => updateParams({ status: v === 'all' ? null : v })}
             options={statusOptions}
             aria-label={t('statusAria')}
+            className="flex-1 min-w-0"
           />
+          <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
         </div>
       )}
 
@@ -1345,25 +1432,6 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
         />
       )}
 
-      {/* Below sm the row holds the search box (full wrap line) and the
-          phone Filters trigger; the bookmark/save/sort actions live in the
-          phone filter sheet's save rows. Phones therefore carry three
-          control rows in this view (month stepper, status, search +
-          filters) - folding search into the sheet is a planned later trim,
-          deliberately not done here. */}
-      {view === 'planned' && (
-      <div className="flex max-sm:flex-wrap gap-2 mb-3 sm:hidden">
-        <SearchInput
-          value={search}
-          onChange={handleSearchChange}
-          placeholder={t('searchPlaceholder')}
-          aria-label={t('searchAria')}
-          className="flex-1 min-w-0 max-w-sm max-sm:max-w-none max-sm:basis-full"
-        />
-        <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
-      </div>
-      )}
-
       {/* Hidden while the list itself is unknown/empty: no rows, no totals. */}
       {view === 'planned' && (data?.total ?? 0) > 0 && (
         <ListTotalsStrip
@@ -1388,8 +1456,22 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
             ) : items.length === 0 ? (
               search || (activeCount > 0 && !onlyMonthRange) ? (
                 <p className="text-sm text-text-muted">{t('emptyFiltered')}</p>
+              ) : statusFilter === 'pending' && foldActive && monthLabel !== null && paidFold != null && paidFold.count > 0 ? (
+                // The month's To pay view has nothing left, but the month
+                // has paid items: the empty state names what is done and
+                // the fold line under it is the way in.
+                <>
+                  <EmptyState
+                    icon={<CalendarClock size={48} strokeWidth={1.5} className="text-text-muted/30" />}
+                    heading={<span className="font-mono">{monthLabel}</span>}
+                    message={t('emptyMonth.done', { count: paidFold.count })}
+                  />
+                  <div className="border border-border rounded-sm bg-surface">
+                    <PaidFold count={paidFold.count} totals={paidFold.totals} onOpen={openPaidTab} />
+                  </div>
+                </>
               ) : statusFilter !== 'all' ? (
-                <p className="text-sm text-text-muted">{t('emptyWithStatus', { status: statusLabel(statusFilter) })}</p>
+                <p className="text-sm text-text-muted">{t(EMPTY_BY_STATUS[statusFilter])}</p>
               ) : exactMonth ? (
                 <EmptyState
                   icon={<CalendarClock size={48} strokeWidth={1.5} className="text-text-muted/30" />}
@@ -1402,82 +1484,44 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
               )
             ) : (
               <div ref={listRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
-                {items.map((p) => (
-                  <SwipeRow
+                {overdueItems.length > 0 && (
+                  <div className="px-4 py-2 text-[10px] font-mono uppercase tracking-wider text-warning-text select-none">
+                    {t('overdueGroup')}
+                  </div>
+                )}
+                {overdueItems.map((p) => (
+                  <PlannedRow
                     key={p.id}
-                    enabled={isTouch && canWrite && p.status === 'pending'}
-                    actions={[
-                      { key: 'paidDifferently', label: t('rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => openPay(p) },
-                      { key: 'delete', label: t('rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => setDeleting(p) },
-                    ]}
-                  >
-                    <div
-                      {...tappableProps(() => handleOpenRecord(p))}
-                      aria-current={p.id === selectedId ? 'true' : undefined}
-                      className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 density-compact:h-8 active:bg-surface-hover transition-colors cursor-pointer ${
-                        p.id === selectedId ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'
-                      }`}
-                    >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-text truncate">{p.name}</span>
-                        <PlannedStatusChip planned={p} />
-                        {p.recurring_id != null && (
-                          <span className="text-text-muted" title={t('recurring.badge')}>
-                            <Repeat size={12} className="inline" aria-hidden="true" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] font-mono text-text-muted density-compact:hidden">
-                        {p.planned_date}{p.category?.name ? ` · ${p.category.name}` : ''} · {p.account_name ?? t('noAccount')}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0 pl-3">
-                      <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[p.type]}`}>
-                        {p.type === 'expense' ? '−' : '+'}
-                        {formatAmount(p.amount)}{multiCurrency ? ' ' + p.currency_code : ''}
-                      </span>
-                      {/* Hover and keyboard focus reveal the action group on a fine
-                          pointer; at every pointer type the row itself opens the
-                          record. The wrapper stops a button's click, and Enter
-                          and Space pressed on it, before they reach the row's
-                          handlers: the action must run alone, never double-fire.
-                          Every other key still reaches the page, so Escape can
-                          close an open panel. */}
-                      {canWrite && !isTouch && (
-                        <div
-                          className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={stopActivationKeys}
-                        >
-                          {p.status === 'pending' && (
-                            <button type="button" onClick={() => markPaid(p)} disabled={paymentPending} title={t(p.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')} aria-label={t(p.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')} className="text-text-muted hover:text-positive p-1"><CheckCircle size={13} /></button>
-                          )}
-                          {p.status === 'pending' && (
-                            <button
-                              type="button"
-                              onClick={() => openPay(p)}
-                              title={t('rowActions.paidDifferently')}
-                              aria-label={t('rowActions.paidDifferently')}
-                              className="text-text-muted hover:text-positive p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
-                            >
-                              <SlidersHorizontal size={13} />
-                            </button>
-                          )}
-                          {p.status === 'pending' && (
-                            <button type="button" onClick={() => setSkipping(p)} disabled={paymentPending} title={t('rowActions.skip')} aria-label={t('rowActions.skip')} className="text-text-muted hover:text-text p-1"><Ban size={13} /></button>
-                          )}
-                          {p.status === 'pending' && p.recurring_id == null && (
-                            <button type="button" onClick={() => openMakeRecurring(p)} title={t('recurring.makeRecurring')} aria-label={t('recurring.makeRecurring')} className="text-text-muted hover:text-text p-1"><Repeat size={13} /></button>
-                          )}
-                          <button onClick={() => openCopy(p)} title={t('rowActions.copy')} className="text-text-muted hover:text-text p-1"><Copy size={13} /></button>
-                          <button onClick={() => setDeleting(p)} title={t('rowActions.delete')} className="text-text-muted hover:text-negative p-1"><Trash2 size={13} /></button>
-                        </div>
-                      )}
-                    </div>
-                    </div>
-                  </SwipeRow>
+                    planned={p}
+                    selected={p.id === selectedId}
+                    paymentPending={paymentPending}
+                    onOpen={handleOpenRecord}
+                    onMarkPaid={markPaid}
+                    onOpenPay={openPay}
+                    onCopy={openCopy}
+                    onSkip={setSkipping}
+                    onMakeRecurring={openMakeRecurring}
+                    onDelete={setDeleting}
+                  />
                 ))}
+                {restItems.map((p) => (
+                  <PlannedRow
+                    key={p.id}
+                    planned={p}
+                    selected={p.id === selectedId}
+                    paymentPending={paymentPending}
+                    onOpen={handleOpenRecord}
+                    onMarkPaid={markPaid}
+                    onOpenPay={openPay}
+                    onCopy={openCopy}
+                    onSkip={setSkipping}
+                    onMakeRecurring={openMakeRecurring}
+                    onDelete={setDeleting}
+                  />
+                ))}
+                {foldActive && paidFold != null && paidFold.count > 0 && (
+                  <PaidFold count={paidFold.count} totals={paidFold.totals} onOpen={openPaidTab} />
+                )}
                 {data && data.total > 0 && (
                   <Pagination
                     page={data.page}
@@ -1673,7 +1717,10 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
       {/* Mounted before the bookmark modal so the chained modal (opened by
           the sheet's bookmark row, which closes the sheet first) stacks
           above the sheet during its exit animation. The recurring view gets
-          no filter UI, sheet included. */}
+          no filter UI, sheet included. The page's search input and its
+          export action live in the sheet on phones - no visible toolbar row
+          carries them anymore - and the remembered-search clear is the
+          page's own (param + stored value + restored hint die together). */}
       {view === 'planned' && isMobile && (
         <FilterSheet
           open={sheetOpen}
@@ -1684,12 +1731,28 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
           filterLabel={filterLabel}
           updateParams={updateParams}
           renderEditor={renderFilterEditor}
+          search={{
+            node: (
+              <SearchInput
+                value={search}
+                onChange={handleSearchChange}
+                placeholder={t('searchPlaceholder')}
+                aria-label={t('searchAria')}
+                className="w-full"
+              />
+            ),
+            onClear: () => {
+              forgetStoredSearch()
+              updateParams({ search: null })
+            },
+          }}
           sort={{
             value: ordering || DEFAULT_SORT,
             options: sortOptions,
             onChange: (v) => updateParams({ ordering: v === DEFAULT_SORT ? null : v }),
           }}
           saveView={saveViewSpec}
+          exportAction={exportAction}
           total={data?.total ?? 0}
           footerNoun={t('sheetNoun', { count: data?.total ?? 0 })}
         />

@@ -19,3 +19,14 @@ export function tappableProps(onTap: () => void) {
     },
   }
 }
+
+/**
+ * A row's action buttons sit inside the clickable row: Enter and Space must
+ * reach the button alone and never also open the row, so only those two keys
+ * are kept from bubbling - every other key (Escape, Tab, shortcuts) still
+ * travels to the page. Typed for HTMLElement so one helper serves seam divs
+ * and the buttons inside them.
+ */
+export function stopActivationKeys(e: KeyboardEvent<HTMLElement>) {
+  if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
+}

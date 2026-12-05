@@ -277,6 +277,11 @@ export interface Transaction {
   source_transaction_id: number | null;
   /** Account of this facet's linked auto-adjustment (null = informational-only). */
   original_account_id: number | null;
+  /** The planned item this transaction was booked from - the record links
+   *  back to it. Optional so an older backend's absent field stays
+   *  representable; read with `!= null`. */
+  planned_id?: number | null;
+  planned_name?: string | null;
   created_at: string;
   updated_at: string | null;
 }
@@ -470,6 +475,16 @@ export interface PlannedTransaction {
   planned_date: string;
   payment_date: string | null;
   payment_amount: string | null;
+  /** What actually booked, read from the linked transaction: null while
+      unpaid or once that transaction is gone. Optional so an older
+      backend's absent field stays representable; read with `!= null`. */
+  paid_amount?: string | null;
+  paid_date?: string | null;
+  paid_account_name?: string | null;
+  paid_category?: { id: number; budget_id: number; name: string } | null;
+  /** Server-derived: a pending item dated before today. Optional like the
+      other enrichment fields above. */
+  is_overdue?: boolean;
   status: 'pending' | 'done' | 'cancelled';
   transaction_id: number | null;
   recurring_id: number | null;

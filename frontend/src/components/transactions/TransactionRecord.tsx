@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, Copy, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import AmountField from './AmountField'
 import DateQuickPick from '../common/DateQuickPick'
 import EditableField from '../common/EditableField'
@@ -202,6 +203,25 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
           </span>
         </div>
         {isAuto && <p className="text-xs text-text-muted">{t('autoBadgeTitle')}</p>}
+        {/* Booked from a planned item: the muted origin line links to it -
+            the record-side half of the plan-to-transaction link. */}
+        {transaction.planned_id != null && (
+          <p className="text-xs text-text-muted">
+            <Trans
+              ns="transactions"
+              i18nKey="record.fromPlanned"
+              values={{ name: transaction.planned_name ?? '' }}
+              components={{
+                link: (
+                  <Link
+                    to={`/planned/${transaction.planned_id}`}
+                    className="font-medium text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  />
+                ),
+              }}
+            />
+          </p>
+        )}
       </div>
 
       {/* 2. Details: Date, Description, Amount, Note, Tags; plus a Currency

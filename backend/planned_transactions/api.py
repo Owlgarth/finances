@@ -54,6 +54,7 @@ def list_planned(
     search: str | None = Query(None),
     amount_gte: Decimal | None = Query(None),
     amount_lte: Decimal | None = Query(None),
+    include_overdue: bool = Query(False),
     ordering: str | None = Query(None, pattern=ORDERING_PATTERN),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=MAX_PAGE_SIZE),
@@ -62,6 +63,15 @@ def list_planned(
 
     currency_code filters by the planned transaction's own stored currency;
     unknown codes match nothing (filters are not resource lookups).
+
+    include_overdue=true (D97) extends a start_date range back over every
+    PENDING item dated before it - nothing overdue is out of sight; under
+    the default planned_date ordering those rows land first. Without
+    start_date it is a no-op; totals accepts the same flag (filter parity).
+
+    Each row carries paid_amount/paid_date/paid_account_name/paid_category
+    read from its linked transaction (D95/D96 - null when unpaid or gone)
+    and is_overdue (pending with planned_date before today).
     """
     workspace_id = request.auth.current_workspace_id
     return PlannedTransactionService.list(
@@ -76,6 +86,7 @@ def list_planned(
         search=search,
         amount_gte=amount_gte,
         amount_lte=amount_lte,
+        include_overdue=include_overdue,
         ordering=ordering,
         page=page,
         page_size=page_size,
@@ -115,6 +126,7 @@ def planned_totals(
     search: str | None = Query(None),
     amount_gte: Decimal | None = Query(None),
     amount_lte: Decimal | None = Query(None),
+    include_overdue: bool = Query(False),
     group_by: str = Query('currency', pattern=r'^(currency|category|type)$'),
 ):
     """Get aggregated planned transaction totals grouped by type, currency or category.
@@ -125,6 +137,10 @@ def planned_totals(
     frontend sends group_by=type explicitly for the per-type strip.
     currency_code filters by the planned transaction's own stored currency;
     unknown codes match nothing (filters are not resource lookups).
+
+    include_overdue=true matches the list endpoint's flag (D97 filter
+    parity). Done items sum what was paid when recorded, else the planned
+    amount (D95).
     """
     workspace_id = request.auth.current_workspace_id
     return {
@@ -140,6 +156,7 @@ def planned_totals(
             search=search,
             amount_gte=amount_gte,
             amount_lte=amount_lte,
+            include_overdue=include_overdue,
             group_by=group_by,
         )
     }
@@ -228,22 +245,66 @@ def delete_planned(request: HttpRequest, planned_id: int):
     auth=WorkspaceJWTAuth(),
 )
 def execute_planned(request: HttpRequest, planned_id: int, data: PlannedTransactionExecute):
-    """Execute a planned transaction, creating an actual transaction (requires write access).
+    """Execute a planned transaction, booking the actual transaction in-request (requires write access).
 
-    Both body fields are optional: an omitted payment_date books on the
-    plan's own planned_date, and an omitted amount books the planned amount
-    (payment_amount stays NULL - as planned). A supplied amount records the
-    actual: the executed transaction books it and planned.payment_amount
-    stores it without rewriting planned.amount.
+    All body fields are optional: an omitted payment_date books on the
+    plan's own planned_date (or today when that is still ahead), an omitted
+    amount books the planned amount (payment_amount stays NULL - as
+    planned), and omitted account_id/category_id book on the plan's own
+    account/category. The overrides apply to the transaction only - the
+    plan's own values are never rewritten. The transaction and the done
+    status land in one request: the response carries transaction_id.
     """
     user = request.auth
     workspace_id = request.auth.current_workspace_id
     require_role(user, workspace_id, WRITE_ROLES)
 
     planned = PlannedTransactionService.execute(
-        user, workspace_id, planned_id, payment_date=data.payment_date, amount=data.amount
+        user,
+        workspace_id,
+        planned_id,
+        payment_date=data.payment_date,
+        amount=data.amount,
+        account_id=data.account_id,
+        category_id=data.category_id,
     )
     return planned
+
+
+@router.post(
+    '/{planned_id}/unpay',
+    response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def unpay_planned(request: HttpRequest, planned_id: int):
+    """Undo a payment (requires write access).
+
+    Deletes the linked transaction (attachment storage swept with it) and
+    returns the item to pending with payment_date and payment_amount
+    cleared - the pay notice's Undo action. An item with no transaction
+    left just becomes pending.
+    """
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, WRITE_ROLES)
+    return PlannedTransactionService.unpay(user, workspace_id, planned_id)
+
+
+@router.post(
+    '/{planned_id}/restore',
+    response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def restore_planned(request: HttpRequest, planned_id: int):
+    """Restore a cancelled planned transaction to pending (requires write access).
+
+    The dedicated endpoint replaces the frontend's full-replace PUT for the
+    cancel-undo action; only cancelled items restore.
+    """
+    user = request.auth
+    workspace_id = request.auth.current_workspace_id
+    require_role(user, workspace_id, WRITE_ROLES)
+    return PlannedTransactionService.restore(user, workspace_id, planned_id)
 
 
 # =============================================================================

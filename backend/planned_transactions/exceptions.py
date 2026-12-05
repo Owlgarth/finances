@@ -40,6 +40,16 @@ class PlannedTransactionCannotRevertError(ValidationError):
     default_code = 'cannot_revert_executed'
 
 
+class PlannedTransactionPaidReadOnlyError(ValidationError):
+    default_message = gettext_lazy('A paid planned transaction cannot be edited; unpay it to make changes')
+    default_code = 'planned_paid_read_only'
+
+
+class PlannedTransactionRestoreNotAllowedError(ValidationError):
+    default_message = gettext_lazy('Only a cancelled planned transaction can be restored')
+    default_code = 'restore_not_allowed'
+
+
 class PlannedTransactionImportError(ValidationError):
     def __init__(self, message: str):
         super().__init__(message, code='import_error')

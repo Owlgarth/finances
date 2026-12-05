@@ -55,14 +55,19 @@ class PlannedTransactionCreate(BaseModel):
 class PlannedTransactionExecute(BaseModel):
     """Schema for executing a planned transaction.
 
-    Both fields optional: an omitted payment_date books on the plan's own
-    planned_date (server-side default - a client can never send a stale
-    date), and an omitted amount books the planned amount with
-    payment_amount left NULL ("as planned").
+    All fields optional: an omitted payment_date books on the plan's own
+    planned_date (or today when that is still ahead - D94), an omitted
+    amount books the planned amount with payment_amount left NULL ("as
+    planned"), and omitted account_id/category_id book on the plan's own
+    account/category. The overrides apply to the transaction only (D94) -
+    the plan's own values are never rewritten - and are validated like a
+    transaction create in the service.
     """
 
     payment_date: Optional[date] = None
     amount: Optional[Decimal] = Field(None, gt=0)
+    account_id: Optional[int] = None
+    category_id: Optional[int] = None
 
 
 class PlannedTransactionImport(BaseModel):
@@ -96,6 +101,11 @@ class PlannedTransactionOut(BaseModel):
 
     recurring_id is set when the row was materialized by (or adopted into) a
     recurring rule - the frontend recurring badge keys on it.
+
+    paid_amount/paid_date/paid_account_name/paid_category describe what
+    actually booked (D96): read from the linked transaction, null when the
+    item is unpaid or its transaction is gone. is_overdue is a pending item
+    whose planned_date is before today (D97).
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -113,6 +123,11 @@ class PlannedTransactionOut(BaseModel):
     planned_date: date
     payment_date: Optional[date]
     payment_amount: Optional[Decimal] = None
+    paid_amount: Optional[Decimal] = None
+    paid_date: Optional[date] = None
+    paid_account_name: Optional[str] = None
+    paid_category: Optional[CategoryOut] = None
+    is_overdue: bool = False
     status: str
     transaction_id: Optional[int]
     recurring_id: Optional[int] = None

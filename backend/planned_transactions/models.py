@@ -5,7 +5,9 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q, UniqueConstraint
+from django.utils import timezone
 
+from categories.models import Category
 from common.models import WorkspaceScopedModel
 
 
@@ -118,6 +120,52 @@ class PlannedTransaction(WorkspaceScopedModel):
         """The amount that books on execution: a payment_amount recorded at
         execute time (the actual) wins; NULL means as-planned."""
         return self.payment_amount if self.payment_amount is not None else self.amount
+
+    # The paid_* properties read the linked transaction - the truth for a
+    # paid item (D96). They all null out when the item is unpaid or its
+    # transaction is gone (FK SET_NULL); serialize read paths with
+    # select_related('transaction', 'transaction__account',
+    # 'transaction__category') so the four share one fetched row.
+
+    @property
+    def paid_amount(self) -> Decimal | None:
+        """What actually booked (D96): the linked transaction's amount.
+
+        The transaction is the truth even after a post-payment edit; the
+        recorded payment_amount stays the at-pay-time actual.
+        """
+        return self.transaction.amount if self.transaction else None
+
+    @property
+    def paid_date(self) -> date | None:
+        """The date the linked transaction booked - null when unpaid or the
+        transaction is gone (payment_date stays as paid)."""
+        return self.transaction.date if self.transaction else None
+
+    @property
+    def paid_account_name(self) -> str | None:
+        """Account the linked transaction booked on - execute's account
+        override (D94) may have moved it off the plan's own account. None
+        when unpaid, the transaction is gone, or it booked account-less."""
+        if self.transaction is None or self.transaction.account is None:
+            return None
+        return self.transaction.account.name
+
+    @property
+    def paid_category(self) -> Category | None:
+        """Category the linked transaction carries - execute's category
+        override (D94) may differ from the plan's own. None when unpaid or
+        the transaction is gone."""
+        return self.transaction.category if self.transaction else None
+
+    @property
+    def is_overdue(self) -> bool:
+        """D97: a pending item whose planned_date is before today.
+
+        Done and cancelled items are never overdue; an item due today is
+        not overdue yet. Pure comparison - no query.
+        """
+        return self.status == 'pending' and self.planned_date < timezone.now().date()
 
     def __str__(self):
         return f'{self.name} - {self.amount} ({self.status})'

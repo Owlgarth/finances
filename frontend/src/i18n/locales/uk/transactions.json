@@ -226,6 +226,7 @@
     "openCategoryAria": "Показати транзакції: {{name}}",
     "title": "Транзакція",
     "backToList": "Назад до транзакцій",
+    "fromPlanned": "Із запланованого: <link>{{name}}</link>",
     "spentOf": "Витрачено {{spent}} із {{planned}}"
   },
   "leftOut": "Поза підсумком",

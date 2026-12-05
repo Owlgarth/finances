@@ -19,9 +19,9 @@
   "sortAria": "Sortowanie",
   "status": {
     "all": "Wszystkie",
-    "pending": "Oczekujące",
-    "done": "Zrobione",
-    "cancelled": "Anulowane"
+    "pending": "Do zapłaty",
+    "done": "Opłacone",
+    "cancelled": "Pominięte"
   },
   "statusAria": "Filtruj według statusu",
   "sort": {
@@ -46,20 +46,36 @@
   },
   "emptyFiltered": "Żadna planowana transakcja nie pasuje do wyszukiwania ani filtrów.",
   "empty": "Brak planowanych transakcji.",
-  "emptyWithStatus": "Brak planowanych transakcji ze statusem „{{status}}”.",
+  "emptyPending": "Nic do zapłaty.",
+  "emptyPaid": "Brak opłaconych planowanych transakcji.",
+  "emptySkipped": "Brak pominiętych planowanych transakcji.",
   "emptyMonth": {
     "message": "Na ten miesiąc nic nie zaplanowano.",
-    "showAll": "Pokaż wszystkie daty"
+    "showAll": "Pokaż wszystkie daty",
+    "done_one": "Nic do zapłacenia. Zapłacono: {{count}}.",
+    "done_few": "Nic do zapłacenia. Zapłacono: {{count}}.",
+    "done_many": "Nic do zapłacenia. Zapłacono: {{count}}.",
+    "done_other": "Nic do zapłacenia. Zapłacono: {{count}}."
+  },
+  "overdueGroup": "Zaległe",
+  "paidFold": {
+    "label_one": "Zapłacono: {{count}}",
+    "label_few": "Zapłacono: {{count}}",
+    "label_many": "Zapłacono: {{count}}",
+    "label_other": "Zapłacono: {{count}}"
   },
   "noAccount": "Bez konta",
   "noAccountHint": "Zapis bez zmiany salda",
   "rowActions": {
     "markPaid": "Oznacz jako opłaconą",
     "markPaidIncome": "Oznacz jako otrzymaną",
+    "markUnpaid": "Oznacz jako nieopłaconą",
     "paidDifferently": "Zapłać inaczej…",
     "paidDifferentlyShort": "Zapłać inaczej",
     "skip": "Pomiń",
     "copy": "Kopiuj",
+    "edit": "Edytuj",
+    "moreAria": "Akcje dla {{name}}",
     "delete": "Usuń"
   },
   "deleted": "Usunięto",
@@ -79,10 +95,16 @@
   "markedPaidToast": "Oznaczono jako opłaconą",
   "markedPaidToastIncome": "Oznaczono jako otrzymaną",
   "payFailed": "Nie udało się oznaczyć jako opłaconej",
+  "unpayFailed": "Nie udało się oznaczyć jako nieopłaconej",
   "skippedToast": "Pominięto",
   "skipFailed": "Nie udało się pominąć",
   "restoredToast": "Przywrócono",
   "restoreFailed": "Nie udało się przywrócić",
+  "unpayDialog": {
+    "title": "Oznacz jako nieopłaconą",
+    "message": "Usunąć transakcję „{{name}}”, <amount>{{amount}}</amount> w dniu <date>{{date}}</date>? Pozycja wróci do „Do zapłaty”.",
+    "confirm": "Oznacz jako nieopłaconą"
+  },
   "pay": {
     "title": "Zapłać inaczej",
     "context": "Zaplanowano: {{amount}} {{date}}",
@@ -99,6 +121,10 @@
     "openRule": "Otwórz regułę cykliczną",
     "openTransaction": "Otwórz transakcję",
     "plannedValue": "zaplanowano {{value}}",
+    "paidSummary": "Opłacono <amount>{{amount}}</amount> {{date}}",
+    "paidSummaryAccount": "Opłacono <amount>{{amount}}</amount> {{date}} z {{account}}",
+    "paidSummaryCategory": "Opłacono <amount>{{amount}}</amount> {{date}} w kategorii {{category}}",
+    "paidSummaryFull": "Opłacono <amount>{{amount}}</amount> {{date}} z {{account}}, {{category}}",
     "restore": "Przywróć",
     "paidNote": "Kwota, data, konto i kategoria pochodzą z transakcji. Tutaj można zmienić tylko nazwę.",
     "transactionPending": "Transakcja jest jeszcze tworzona. Pojawi się tutaj i w sekcji „Aktywność”.",

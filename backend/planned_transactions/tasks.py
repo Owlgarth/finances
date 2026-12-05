@@ -17,9 +17,14 @@ logger = logging.getLogger(__name__)
 def execute_planned_transaction(self, planned_id: int) -> None:
     """Create the Transaction for an executed planned transaction and link it back.
 
-    Idempotency: if the planned transaction already has a transaction_id set,
-    the task skips execution — this prevents duplicate Transactions if the task
-    is retried after a partial failure.
+    Since phase 29.1 (D94) the request path books in-request
+    (PlannedTransactionService.execute / update) and no longer dispatches
+    this task; it stays only for messages queued before a deploy and for
+    the create-with-status-done path (still deferred to on_commit). The
+    idempotency guard makes late calls no-ops: if the planned transaction
+    already has a transaction_id set, the task skips execution - this
+    prevents duplicate Transactions if the task is retried after a partial
+    failure.
     """
     planned = PlannedTransaction.objects.select_related('account', 'category', 'currency').filter(id=planned_id).first()
     if not planned:

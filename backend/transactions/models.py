@@ -154,6 +154,28 @@ class Transaction(WorkspaceScopedModel):
         adjustments = self.generated_adjustments.all()
         return adjustments[0].account_id if adjustments else None
 
+    @property
+    def planned_id(self) -> int | None:
+        """Id of the planned item this transaction was booked from (D95/D96
+        link back), None when no plan points at it.
+
+        Same cache-safe all() + index pattern as original_account_id above:
+        a `prefetch_related('planned_transactions')` on the queryset serves
+        list views without N+1; unprefetched single-row fetches cost one
+        query. Each payment books a fresh transaction, so at most one plan
+        links one in practice - the first linked row wins.
+        """
+        planned_rows = self.planned_transactions.all()
+        return planned_rows[0].id if planned_rows else None
+
+    @property
+    def planned_name(self) -> str | None:
+        """Name of the linking planned item (D96: the plan keeps its name and
+        mirrors renames onto the transaction description), None when no plan
+        points at this transaction. Same read pattern as planned_id."""
+        planned_rows = self.planned_transactions.all()
+        return planned_rows[0].name if planned_rows else None
+
     def __str__(self):
         return f'{self.date} - {self.description} ({self.amount} {self.currency.code})'
 

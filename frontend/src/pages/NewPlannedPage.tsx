@@ -28,6 +28,9 @@ export default function NewPlannedPage() {
   // URL-state contract: the seed is read ONCE at mount (lazy initializer);
   // nothing on this page ever writes the URL.
   const [copyId] = useState(() => intParam(searchParams, 'copy'))
+  // The list page's account filter is the create form's starting account
+  // when it names exactly one (the create affordances carry it here).
+  const [initialAccountId] = useState(() => intParam(searchParams, 'account'))
   const copyQuery = usePlannedTransaction(copyId)
   // Terminal error counts as known: a failed or foreign copy fetch degrades
   // to plain create mode (silent - the URL keeps ?copy=).
@@ -36,7 +39,7 @@ export default function NewPlannedPage() {
 
   // The gate: the form hook seeds exactly once, with the final copy source.
   // Without ?copy= the flag is true on the first render.
-  const form = usePlannedForm({ open: copyKnown, copyFrom: copySource })
+  const form = usePlannedForm({ open: copyKnown, copyFrom: copySource, initialAccountId })
 
   const [confirmOpen, setConfirmOpen] = useState(false)
 

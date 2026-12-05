@@ -356,6 +356,14 @@ msgstr "Już wykonano"
 msgid "Cannot change status of an executed planned transaction"
 msgstr "Nie można zmienić statusu wykonanej zaplanowanej transakcji"
 
+#: planned_transactions/exceptions.py:44
+msgid "A paid planned transaction cannot be edited; unpay it to make changes"
+msgstr "Opłaconej zaplanowanej transakcji nie można edytować; najpierw cofnij jej opłacenie"
+
+#: planned_transactions/exceptions.py:49
+msgid "Only a cancelled planned transaction can be restored"
+msgstr "Przywrócić można tylko anulowaną zaplanowaną transakcję"
+
 #: transactions/api.py:180
 msgid "No new transactions to import."
 msgstr "Brak nowych transakcji do zaimportowania."

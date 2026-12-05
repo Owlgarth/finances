@@ -1,9 +1,12 @@
 import { useState } from 'react'
 
+import { useSearchParams } from 'react-router-dom'
+
 import { useTranslation } from 'react-i18next'
 
 import { usePlannedTransaction } from '../../hooks/useDomain'
 import { usePlannedForm } from '../../hooks/usePlannedForm'
+import { intParam } from '../../utils/params'
 import DetailPanel from '../layout/DetailPanel'
 import ConfirmDialog from '../common/ConfirmDialog'
 import PlannedFormFields from './PlannedFormFields'
@@ -37,9 +40,16 @@ export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCre
   const copyQuery = usePlannedTransaction(sourceId)
   const copyKnown = sourceId === null || copyQuery.isSuccess || copyQuery.isError
 
+  // The list's account filter rides the /planned/new URL this panel is
+  // (the form's starting account when it names exactly one). Read once at
+  // mount - the create page's seed contract; later filter changes under an
+  // open form never re-pick over typed edits.
+  const [searchParams] = useSearchParams()
+  const [initialAccountId] = useState(() => intParam(searchParams, 'account'))
+
   // The gate: the form hook seeds exactly once, with the final copy source.
   // Without a copy source the flag is true on the first render.
-  const form = usePlannedForm({ open: copyKnown, copyFrom: copyQuery.data ?? null })
+  const form = usePlannedForm({ open: copyKnown, copyFrom: copyQuery.data ?? null, initialAccountId })
 
   const [confirmOpen, setConfirmOpen] = useState(false)
   // Escape, X and Cancel over typed text must not lose data the create page
