@@ -738,6 +738,78 @@ export interface BalanceHistoryResponse {
   totals: Record<string, string[]>;
 }
 
+/** One calendar entry's category: id and name plus the appearance keys
+ *  (Lucide icon key and palette swatch key from the shared registry). */
+export interface CalendarCategory {
+  id: number;
+  name: string;
+  color: string | null;
+  icon: string | null;
+}
+
+/** One calendar day entry. `start_date`/`end_date` are equal for every
+ *  kind today (multi-day records may span later). `status` is a
+ *  planned-only field; `planned_id` rides transactions booked from a
+ *  plan; on forecasts `id` is the recurring rule's id (a projected
+ *  occurrence has no row of its own, so `rule_id` carries the same
+ *  value and is the record the entry opens). Amounts are positive
+ *  magnitudes - direction rides `type` (transfers show the from-side
+ *  outflow). */
+export interface CalendarEntry {
+  kind: 'transaction' | 'transfer' | 'planned' | 'forecast';
+  id: number;
+  name: string;
+  amount: string;
+  currency_code: string;
+  start_date: string;
+  end_date: string;
+  status: 'upcoming' | 'overdue' | null;
+  /** Reuses TransactionType - the same income/expense/adjustment set; a
+   *  second union for the same three values could drift apart. */
+  type: TransactionType | null;
+  category: CalendarCategory | null;
+  account_name: string | null;
+  planned_id: number | null;
+  rule_id: number | null;
+}
+
+/** Per-day figures in one currency: actuals (spent/received), pending
+ *  plans (to_pay/to_receive) and the forecast layer's net expected
+ *  movement. Values stay in their own currency - never converted. */
+export interface CalendarDayTotals {
+  spent: string;
+  received: string;
+  to_pay: string;
+  to_receive: string;
+  forecast: string;
+}
+
+export interface CalendarDay {
+  /** One day of the requested range - every date has a row here (empty
+   *  ones included), so the grid renders without client-side date math. */
+  date: string;
+  entries: CalendarEntry[];
+  /** How many entries the per-day cap left out. */
+  more: number;
+  totals: Record<string, CalendarDayTotals>;
+}
+
+/** Pending planned items dated before the requested range, listed when
+ *  the range contains today: the exact count and the first ten entries. */
+export interface CalendarOverdue {
+  count: number;
+  items: CalendarEntry[];
+}
+
+export interface CalendarResponse {
+  start_date: string;
+  end_date: string;
+  days: CalendarDay[];
+  /** The whole range's per-currency totals, same figures as a day's. */
+  summary: Record<string, CalendarDayTotals>;
+  overdue: CalendarOverdue | null;
+}
+
 /** The Home screen's attention counts: counts only, no rows. */
 export interface HomeAttentionResponse {
   /** Expense transactions of the current calendar month with no category
@@ -939,7 +1011,7 @@ export type PlannedOrderingValue = 'planned_date' | '-planned_date' | '-amount' 
 export type TransactionsOrderingValue = '-date' | 'date' | '-amount' | 'amount' | 'description';
 
 /** Page keys of the member-settings blob (the PATCH discriminators). */
-export type PageKey = 'planned' | 'transactions' | 'transfers';
+export type PageKey = 'planned' | 'transactions' | 'transfers' | 'calendar';
 
 export interface PlannedPageSettings {
   status: PlannedStatusValue | null;
@@ -958,6 +1030,20 @@ export interface TransactionsPageSettings {
 
 export interface TransfersPageSettings {
   range: RangePreset | null;
+}
+
+/** calendar.view wire enum (the calendar's view switch). */
+export type CalendarViewValue = 'month' | 'week' | 'day';
+
+/** calendar.layers wire enum - one calendar entry layer per value.
+    Synced with the reports calendar endpoint's layer vocabulary
+    (backend reports/schemas.py). */
+export type CalendarLayerValue = 'transactions' | 'transfers' | 'planned' | 'forecast';
+
+export interface CalendarPageSettings {
+  view: CalendarViewValue | null;
+  /** null = unset (the endpoint's default layers apply). */
+  layers: CalendarLayerValue[] | null;
 }
 
 /** Home layout section keys - the Dashboard widgets. Backend
@@ -1020,6 +1106,7 @@ export interface UserWorkspaceSettings {
   planned: PlannedPageSettings;
   transactions: TransactionsPageSettings;
   transfers: TransfersPageSettings;
+  calendar: CalendarPageSettings;
   home: HomeLayoutSettings;
 }
 

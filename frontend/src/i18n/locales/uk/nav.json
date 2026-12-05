@@ -37,5 +37,6 @@
   "receipts": "Квитанції",
   "leftOut": "Поза підсумком",
   "favoritesTitle": "Обране",
+  "calendar": "Календар",
   "receiptsWithCount": "Квитанції (готово до перевірки: {{count}})"
 }

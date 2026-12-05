@@ -12,6 +12,7 @@ export const NAMESPACES = [
   'budgets',
   'transactions',
   'planned',
+  'calendar',
   'bookmarks',
   'dashboard',
   'members',

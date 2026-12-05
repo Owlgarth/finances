@@ -1,0 +1,45 @@
+{
+  "title": "Календар",
+  "viewSwitchAria": "Вигляд календаря",
+  "viewMonth": "Місяць",
+  "viewWeek": "Тиждень",
+  "viewDay": "День",
+  "navGroupAria": "Період календаря",
+  "prevMonth": "Попередній місяць",
+  "nextMonth": "Наступний місяць",
+  "prevWeek": "Попередній тиждень",
+  "nextWeek": "Наступний тиждень",
+  "prevDay": "Попередній день",
+  "nextDay": "Наступний день",
+  "today": "Сьогодні",
+  "rangeLabelAria": "Вибрати дату",
+  "dayListAria": "Записи дня",
+  "groups": {
+    "overdue": "Прострочені",
+    "toPay": "До сплати",
+    "forecast": "Прогноз",
+    "done": "Виконані"
+  },
+  "tags": {
+    "fromPlanned": "З запланованого",
+    "forecast": "Прогноз",
+    "overdue": "Прострочено"
+  },
+  "totals": {
+    "spent": "Витрачено",
+    "received": "Отримано",
+    "toPay": "До сплати",
+    "toReceive": "До отримання",
+    "forecast": "Прогноз"
+  },
+  "overdueMore_one": "Ще {{count}} прострочена",
+  "overdueMore_few": "Ще {{count}} прострочені",
+  "overdueMore_many": "Ще {{count}} прострочених",
+  "overdueMore_other": "Ще {{count}} прострочених",
+  "moreEntries_one": "Ще {{count}} запис",
+  "moreEntries_few": "Ще {{count}} записи",
+  "moreEntries_many": "Ще {{count}} записів",
+  "moreEntries_other": "Ще {{count}} записів",
+  "emptyDay": "На цей день нічого немає",
+  "loadFailed": "Не вдалося завантажити календар"
+}

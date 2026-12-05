@@ -1,0 +1,41 @@
+{
+  "title": "Calendar",
+  "viewSwitchAria": "Calendar view",
+  "viewMonth": "Month",
+  "viewWeek": "Week",
+  "viewDay": "Day",
+  "navGroupAria": "Calendar period",
+  "prevMonth": "Previous month",
+  "nextMonth": "Next month",
+  "prevWeek": "Previous week",
+  "nextWeek": "Next week",
+  "prevDay": "Previous day",
+  "nextDay": "Next day",
+  "today": "Today",
+  "rangeLabelAria": "Choose date",
+  "dayListAria": "Day entries",
+  "groups": {
+    "overdue": "Overdue",
+    "toPay": "To pay",
+    "forecast": "Forecast",
+    "done": "Done"
+  },
+  "tags": {
+    "fromPlanned": "From planned",
+    "forecast": "Forecast",
+    "overdue": "Overdue"
+  },
+  "totals": {
+    "spent": "Spent",
+    "received": "Received",
+    "toPay": "To pay",
+    "toReceive": "To receive",
+    "forecast": "Forecast"
+  },
+  "overdueMore_one": "+{{count}} more overdue",
+  "overdueMore_other": "+{{count}} more overdue",
+  "moreEntries_one": "+{{count}} more",
+  "moreEntries_other": "+{{count}} more",
+  "emptyDay": "Nothing on this day",
+  "loadFailed": "Could not load the calendar"
+}

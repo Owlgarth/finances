@@ -17,7 +17,8 @@ import type {
   RecurringTransaction, CategoryUsage,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
   TransactionAttachment, ExtractionConfig, ExtractionResult,
-  Receipt, ReceiptDetail, ReceiptListResponse, HomeAttentionResponse,
+  Receipt, ReceiptDetail, ReceiptListResponse, HomeAttentionResponse, CalendarResponse, CalendarPageSettings,
+  CalendarLayerValue,
 } from '../types';
 
 // Allows internal per-request flags to be set on the axios config object
@@ -696,6 +697,14 @@ export const reportsApi = {
   /** The Home screen's attention counts - counts only, no rows. */
   homeAttention: (): Promise<HomeAttentionResponse> =>
     api.get<HomeAttentionResponse>('/reports/home-attention').then(res => res.data),
+  /** The calendar grid over [start_date, end_date] - the range covers at
+      most 42 days (a longer one 400s). `layers` selects the entry layers
+      (transactions, transfers, planned, forecast); omitted means the
+      endpoint default, all but transfers. `per_day` caps each day's
+      entries (1-50). Every figure stays in its own currency - never
+      converted. */
+  calendar: (params: { start_date: string; end_date: string; layers?: CalendarLayerValue[]; per_day?: number }): Promise<CalendarResponse> =>
+    api.get<CalendarResponse>('/reports/calendar', { params }).then(res => res.data),
 };
 
 // ============= Planned Transactions API =============
@@ -995,6 +1004,9 @@ export interface WorkspaceSettingsPatch {
       every change - an omitted entry is a saved section the user never
       touched. An empty list stores null (= the default layout). */
   home?: HomeLayoutSettings;
+  /** Full facet replace when present: both view and layers always ride
+      along (an omitted key resets the other to null). */
+  calendar?: CalendarPageSettings;
 }
 
 export const workspaceSettingsApi = {

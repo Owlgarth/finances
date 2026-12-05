@@ -1,0 +1,45 @@
+{
+  "title": "Kalendarz",
+  "viewSwitchAria": "Widok kalendarza",
+  "viewMonth": "Miesiąc",
+  "viewWeek": "Tydzień",
+  "viewDay": "Dzień",
+  "navGroupAria": "Okres kalendarza",
+  "prevMonth": "Poprzedni miesiąc",
+  "nextMonth": "Następny miesiąc",
+  "prevWeek": "Poprzedni tydzień",
+  "nextWeek": "Następny tydzień",
+  "prevDay": "Poprzedni dzień",
+  "nextDay": "Następny dzień",
+  "today": "Dziś",
+  "rangeLabelAria": "Wybierz datę",
+  "dayListAria": "Wpisy dnia",
+  "groups": {
+    "overdue": "Zaległe",
+    "toPay": "Do zapłaty",
+    "forecast": "Prognoza",
+    "done": "Zakończone"
+  },
+  "tags": {
+    "fromPlanned": "Z zaplanowanego",
+    "forecast": "Prognoza",
+    "overdue": "Zaległe"
+  },
+  "totals": {
+    "spent": "Wydano",
+    "received": "Otrzymano",
+    "toPay": "Do zapłaty",
+    "toReceive": "Do otrzymania",
+    "forecast": "Prognoza"
+  },
+  "overdueMore_one": "Jeszcze {{count}} zaległa",
+  "overdueMore_few": "Jeszcze {{count}} zaległe",
+  "overdueMore_many": "Jeszcze {{count}} zaległych",
+  "overdueMore_other": "Jeszcze {{count}} zaległych",
+  "moreEntries_one": "Jeszcze {{count}} wpis",
+  "moreEntries_few": "Jeszcze {{count}} wpisy",
+  "moreEntries_many": "Jeszcze {{count}} wpisów",
+  "moreEntries_other": "Jeszcze {{count}} wpisów",
+  "emptyDay": "Brak pozycji tego dnia",
+  "loadFailed": "Nie udało się załadować kalendarza"
+}
