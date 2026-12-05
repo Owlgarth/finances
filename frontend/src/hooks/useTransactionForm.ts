@@ -76,6 +76,12 @@ export interface UseTransactionFormOptions {
    *  starts from the default account of the form's currency instead, else
    *  No account. Ignored unless create mode (no transaction/copyFrom). */
   initialAccountId?: number | null
+  /** Create-mode starting date (the /new page's ?date= seed): seeds the
+   *  date instead of today, ahead of a restored draft's date - explicit
+   *  URL params beat the draft, the way ?type= does. Null (the default,
+   *  the modal's behavior) keeps today. Ignored unless create mode - edit
+   *  seeds the source's date, and a copy always starts today. */
+  initialDate?: string | null
   /** Create-mode starting type (the /new page's ?type= seed): seeds the
    *  type segmented control. Undefined (the default, the modal's behavior)
    *  starts on expense. Ignored unless create mode - edit and copy seed
@@ -180,6 +186,7 @@ export function useTransactionForm({
   initialValues = null,
   saveAsReceipt = null,
   initialAccountId = null,
+  initialDate = null,
   initialType,
   validationToasts = true,
   shared,
@@ -393,7 +400,10 @@ export function useTransactionForm({
       setIdempotencyKey(transaction ? null : crypto.randomUUID())
     } else {
       const dv = draft?.values ?? null
-      setDate(dv?.date !== undefined ? dv.date : todayIsoDate())
+      // Starting date: the caller's seed (?date=) beats the restored
+      // draft's, the draft beats today - the same caller-over-draft order
+      // as the type and account seeds below.
+      setDate(initialDate ?? (dv?.date !== undefined ? dv.date : todayIsoDate()))
       setDescription(dv?.description ?? '')
       setNote(dv?.note ?? '')
       // Caller seeds win over the draft (?type=), the draft wins over the

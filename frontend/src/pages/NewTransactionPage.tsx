@@ -157,6 +157,9 @@ export default function NewTransactionPage() {
   const [draftConsumed, setDraftConsumed] = useState(false)
   const [draftSeeded, setDraftSeeded] = useState(false)
   const [reseedNonce, setReseedNonce] = useState(0)
+  // The reseed nonce the ?date= seed was last re-asserted at (-1 = never;
+  // reseedNonce starts at 0, so the mount assert always has a turn).
+  const [seededParamDate, setSeededParamDate] = useState(-1)
   // Flush pending debounced writes when the user leaves mid-edit (the core
   // draft scenario). The controller closure holds the latest values - no
   // React state is read here. Removals (logout/workspace switch) bump the
@@ -210,6 +213,9 @@ export default function NewTransactionPage() {
     copyFrom: copySource,
     validationToasts: false, // the page shows field errors inline; save toasts stay
     initialAccountId,
+    // The calendar's ?date= seed: create mode only, over the draft's date
+    // (copy ignores it - a copy always starts today).
+    initialDate,
     // The transaction hook's type seeds from the segment; 'transfer' hides
     // this form, so its internal type stays expense until a real switch.
     // ?type= explicit param > draft txType > segment value > 'expense'.
@@ -485,6 +491,26 @@ export default function NewTransactionPage() {
     if (dv.amount !== undefined) setSharedAmount(dv.amount)
     if (initialDate === null && dv.date !== undefined) setSharedDate(dv.date)
     if (typeParam === null && dv.type !== undefined) setSharedType(dv.type)
+  }
+
+  // ?date= re-assert for the shared date row. Both hooks' create seeding
+  // queue a date upward on the same seeding pass and the transfer flavor's
+  // queues last (today), so the URL seed needs the same below-the-hooks
+  // ownership as the copy and draft asserts above. Create mounts only: a
+  // copy or a repeat re-dates from its source, the way the planned form
+  // ignores its initialDate in copy mode. Gated on the workspace like the
+  // hooks' open flag so it never runs ahead of the pass that seeds them.
+  // Fires once per reseed - the mount and the draft notice's Discard
+  // re-run it, mirroring a fresh mount of the same URL.
+  if (
+    initialDate !== null &&
+    copyId === null &&
+    copyTransferId === null &&
+    workspace !== null &&
+    seededParamDate !== reseedNonce
+  ) {
+    setSeededParamDate(reseedNonce)
+    setSharedDate(initialDate)
   }
 
   // ?favorite= seed apply (render-adjust, the sanctioned shape - the fill
