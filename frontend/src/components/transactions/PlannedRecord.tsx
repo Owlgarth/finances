@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Ban, CheckCircle, ChevronRight, Copy, Repeat, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Ban, CheckCircle, ChevronRight, Copy, Repeat, RotateCcw, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Trans, useTranslation } from 'react-i18next'
 import AmountField from './AmountField'
@@ -58,8 +58,8 @@ const ageMs = (iso: string | null): number => {
  * the full-page route at every width for now (the side panel beside the
  * list replaces the 1024+ case later). The HOSTS own data loading (the item
  * query, loading and not-found states) and navigation; the record owns the
- * field rows with their one-field saves and the pay, skip, restore and
- * delete mutations (skip asks first, restore does not). Every save flows through
+ * field rows with their one-field saves and the pay, unpay, skip, restore and
+ * delete mutations (skip and unpay ask first, restore does not). Every save flows through
  * usePlannedFieldSave - a full-replace PUT of the loaded row with one field
  * replaced, no optimistic update: the row shows its saving state until the
  * refetch lands.
@@ -205,6 +205,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   )
 
   const [skipAsk, setSkipAsk] = useState(false)
+  const [unpayAsk, setUnpayAsk] = useState(false)
   const [deleteAsk, setDeleteAsk] = useState(false)
 
   const deleteMutation = useMutation({
@@ -231,6 +232,13 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
     setSkipAsk(false)
   }
 
+  const confirmUnpay = async () => {
+    // Same contract as the skip confirm: the hook toasts its own errors
+    // and never throws.
+    await payment.unpay(planned)
+    setUnpayAsk(false)
+  }
+
   return (
     <div className="space-y-6">
       {/* 1. Summary: the name as plain text (the Name row is its only
@@ -247,8 +255,9 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
       </div>
 
       {/* 2. Actions - writers only, directly under the summary. An open item
-          pays, skips, makes recurring and copies; a skipped item restores
-          and copies; a paid item is final, so it only copies. Every state
+          pays, skips, makes recurring and copies; a paid item can go back
+          to To pay (unpaying asks first, naming the transaction it would
+          delete) and copies; a skipped item restores and copies. Every state
           deletes. There is no footer action row. */}
       {canWrite && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -283,6 +292,17 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
             >
               <RotateCcw size={14} strokeWidth={1.5} aria-hidden="true" />
               {t('record.restore')}
+            </button>
+          )}
+          {isPaid && (
+            <button
+              type="button"
+              onClick={() => setUnpayAsk(true)}
+              disabled={payment.isPending}
+              className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}
+            >
+              <Undo2 size={14} strokeWidth={1.5} aria-hidden="true" />
+              {t('rowActions.markUnpaid')}
             </button>
           )}
           <button
@@ -482,6 +502,34 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
         isPending={payment.isPending}
         onConfirm={confirmSkip}
         onCancel={() => setSkipAsk(false)}
+      />
+      {/* Unpaying deletes the transaction the payment created, so it asks
+          first and names that transaction - its description, its signed
+          amount and its date. While the transaction is gone or not yet
+          loaded, the plan's own record of the payment stands in (the
+          backend unpays such an item all the same). */}
+      <ConfirmDialog
+        isOpen={unpayAsk}
+        title={t('unpayDialog.title')}
+        message={
+          <Trans
+            ns="planned"
+            i18nKey="unpayDialog.message"
+            values={{
+              name: transaction?.description ?? planned.name,
+              amount: `${formatAmount(values.amount)} ${values.currencyCode}`,
+              date: formatQuickPickDate(values.date, 'date'),
+            }}
+            components={{
+              amount: <span className="font-mono tabular-nums" />,
+              date: <span className="font-mono tabular-nums" />,
+            }}
+          />
+        }
+        confirmLabel={t('unpayDialog.confirm')}
+        isPending={payment.isPending}
+        onConfirm={confirmUnpay}
+        onCancel={() => setUnpayAsk(false)}
       />
       <ConfirmDialog
         isOpen={deleteAsk}

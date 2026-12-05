@@ -58,6 +58,7 @@
   "rowActions": {
     "markPaid": "Позначити як сплачену",
     "markPaidIncome": "Позначити як отриману",
+    "markUnpaid": "Позначити як несплачену",
     "paidDifferently": "Сплатити інакше…",
     "paidDifferentlyShort": "Сплатити інакше",
     "skip": "Пропустити",
@@ -81,10 +82,16 @@
   "markedPaidToast": "Позначено як сплачену",
   "markedPaidToastIncome": "Позначено як отриману",
   "payFailed": "Не вдалося позначити як сплачену",
+  "unpayFailed": "Не вдалося позначити як несплачену",
   "skippedToast": "Пропущено",
   "skipFailed": "Не вдалося пропустити",
   "restoredToast": "Відновлено",
   "restoreFailed": "Не вдалося відновити",
+  "unpayDialog": {
+    "title": "Позначити як несплачену",
+    "message": "Видалити транзакцію «{{name}}», <amount>{{amount}}</amount> на <date>{{date}}</date>? Запис повернеться до «До сплати».",
+    "confirm": "Позначити як несплачену"
+  },
   "pay": {
     "title": "Сплатити інакше",
     "context": "Заплановано: {{amount}} {{date}}",

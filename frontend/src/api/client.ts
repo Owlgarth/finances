@@ -711,12 +711,18 @@ export interface PlannedInput {
   status?: 'pending' | 'done' | 'cancelled';
 }
 
-/** Execute overrides - both keys optional. An omitted key means "use the
-    plan's own value" (planned_date / amount), so the plain no-override
-    path sends {}. */
+/** Execute overrides - every key optional. An omitted key means "use the
+    plan's own value" (planned_date / amount / account / category), so the
+    plain no-override path sends {}. The overrides land on the booked
+    transaction only - the plan keeps its own values. Note that null is
+    the same as omitted for account/category (it falls back to the plan's
+    own), so a plan holding an account cannot book account-less through
+    this input; the pay form offers no "No account" option there. */
 export interface PlannedExecuteInput {
   payment_date?: string;
   amount?: string;
+  account_id?: number | null;
+  category_id?: number | null;
 }
 
 export const plannedTransactionsApi = {
@@ -741,6 +747,15 @@ export const plannedTransactionsApi = {
       contract); the default empty body executes as planned. */
   execute: (id: number, overrides: PlannedExecuteInput = {}): Promise<PlannedTransaction> =>
     api.post<PlannedTransaction>(`/planned-transactions/${id}/execute`, overrides).then(res => res.data),
+  /** Undo a payment: deletes the linked transaction and returns the item
+      to pending. The pay notice's Undo action and the record's "Mark as
+      unpaid" confirm both land here. */
+  unpay: (id: number): Promise<PlannedTransaction> =>
+    api.post<PlannedTransaction>(`/planned-transactions/${id}/unpay`).then(res => res.data),
+  /** Return a cancelled item to pending (the skip-undo action; the
+      dedicated endpoint replaces a full-replace PUT for this one flip). */
+  restore: (id: number): Promise<PlannedTransaction> =>
+    api.post<PlannedTransaction>(`/planned-transactions/${id}/restore`).then(res => res.data),
 };
 
 // ============= Recurring Transactions API =============

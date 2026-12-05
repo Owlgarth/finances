@@ -58,6 +58,7 @@
   "rowActions": {
     "markPaid": "Oznacz jako opłaconą",
     "markPaidIncome": "Oznacz jako otrzymaną",
+    "markUnpaid": "Oznacz jako nieopłaconą",
     "paidDifferently": "Zapłać inaczej…",
     "paidDifferentlyShort": "Zapłać inaczej",
     "skip": "Pomiń",
@@ -81,10 +82,16 @@
   "markedPaidToast": "Oznaczono jako opłaconą",
   "markedPaidToastIncome": "Oznaczono jako otrzymaną",
   "payFailed": "Nie udało się oznaczyć jako opłaconej",
+  "unpayFailed": "Nie udało się oznaczyć jako nieopłaconej",
   "skippedToast": "Pominięto",
   "skipFailed": "Nie udało się pominąć",
   "restoredToast": "Przywrócono",
   "restoreFailed": "Nie udało się przywrócić",
+  "unpayDialog": {
+    "title": "Oznacz jako nieopłaconą",
+    "message": "Usunąć transakcję „{{name}}”, <amount>{{amount}}</amount> w dniu <date>{{date}}</date>? Pozycja wróci do „Do zapłaty”.",
+    "confirm": "Oznacz jako nieopłaconą"
+  },
   "pay": {
     "title": "Zapłać inaczej",
     "context": "Zaplanowano: {{amount}} {{date}}",

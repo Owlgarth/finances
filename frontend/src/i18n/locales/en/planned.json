@@ -54,6 +54,7 @@
   "rowActions": {
     "markPaid": "Mark as paid",
     "markPaidIncome": "Mark as received",
+    "markUnpaid": "Mark as unpaid",
     "paidDifferently": "Paid differently...",
     "paidDifferentlyShort": "Paid differently",
     "skip": "Skip",
@@ -77,10 +78,16 @@
   "markedPaidToast": "Marked as paid",
   "markedPaidToastIncome": "Marked as received",
   "payFailed": "Failed to mark as paid",
+  "unpayFailed": "Failed to mark as unpaid",
   "skippedToast": "Skipped",
   "skipFailed": "Failed to skip",
   "restoredToast": "Restored",
   "restoreFailed": "Failed to restore",
+  "unpayDialog": {
+    "title": "Mark as unpaid",
+    "message": "Delete the transaction {{name}}, <amount>{{amount}}</amount> on <date>{{date}}</date>? The item goes back to To pay.",
+    "confirm": "Mark as unpaid"
+  },
   "pay": {
     "title": "Paid differently",
     "context": "Planned: {{amount}} on {{date}}",
