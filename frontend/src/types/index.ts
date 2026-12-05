@@ -676,6 +676,29 @@ export interface CurrentBalancesResponse {
   excluded_totals: Record<string, string>;
 }
 
+/** One month's income/spending/net in one currency. Values stay in each
+ *  transaction's own currency - never converted across currencies. */
+export interface CashFlowMonthTotals {
+  income: string;
+  spending: string;
+  net: string;
+}
+
+export interface CashFlowMonth {
+  /** The month's first day as an ISO date. */
+  month: string;
+  currencies: Record<string, CashFlowMonthTotals>;
+  /** Days counted so far, set on the current month's row only, so a
+   *  partial month is distinguishable from a complete one. Optional and
+   *  nullable: an older backend omits it entirely. */
+  days_counted?: number | null;
+}
+
+export interface CashFlowResponse {
+  /** Calendar months oldest first, always ending with the current one. */
+  months: CashFlowMonth[];
+}
+
 // ============= Auth Types =============
 export interface User {
   id: number;
@@ -880,10 +903,10 @@ export interface TransfersPageSettings {
   range: RangePreset | null;
 }
 
-/** Home layout section keys - the four Dashboard widgets. Backend
+/** Home layout section keys - the Dashboard widgets. Backend
     workspaces/schemas.py HomeSectionKey is the wire source of truth;
     utils/pageDefaults.ts HOME_SECTIONS mirrors it with the default order. */
-export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent';
+export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent' | 'cashflow';
 
 export interface HomeSection {
   key: HomeSectionKey;

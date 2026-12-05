@@ -83,7 +83,7 @@ export function normalizeTransfersPage(raw: TransfersPageSettings | undefined): 
  *  allowlist below and the layout a null facet resolves to. Synced with
  *  backend workspaces/schemas.py HomeSectionKey (declaration order IS the
  *  default display order there too). */
-export const HOME_SECTIONS: readonly HomeSectionKey[] = ['accounts', 'budget', 'upcoming', 'recent']
+export const HOME_SECTIONS: readonly HomeSectionKey[] = ['accounts', 'budget', 'upcoming', 'recent', 'cashflow']
 
 /**
  * The effective Dashboard layout from the stored home facet: the same
@@ -98,13 +98,16 @@ export const HOME_SECTIONS: readonly HomeSectionKey[] = ['accounts', 'budget', '
  * when none is. A null or otherwise non-array facet (and a list with no
  * known entry) resolves to the default order, all visible.
  *
- * Worked examples (default order: accounts, budget, upcoming, recent):
+ * Worked examples (default order: accounts, budget, upcoming, recent,
+ * cashflow):
  *   normalizeHomeLayout([{ key: 'upcoming', visible: false }, { key: 'accounts', visible: true }])
  *     === [{ key: 'upcoming', visible: false }, { key: 'recent', visible: true },
- *          { key: 'accounts', visible: true }, { key: 'budget', visible: true }]
+ *          { key: 'cashflow', visible: true }, { key: 'accounts', visible: true },
+ *          { key: 'budget', visible: true }]
  *   normalizeHomeLayout([{ key: 'recent', visible: false }])
  *     === [{ key: 'accounts', visible: true }, { key: 'budget', visible: true },
- *          { key: 'upcoming', visible: true }, { key: 'recent', visible: false }]
+ *          { key: 'upcoming', visible: true }, { key: 'recent', visible: false },
+ *          { key: 'cashflow', visible: true }]
  */
 export function normalizeHomeLayout(raw: unknown): HomeSection[] {
   const stored: HomeSection[] = []

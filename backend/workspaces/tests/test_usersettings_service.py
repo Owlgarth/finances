@@ -326,10 +326,13 @@ class TestHomeFacet(TestCase):
 
     def test_normalize_stored_list_merges_missing_defaults_at_their_default_place(self):
         # The hand-worked merge rule: default order accounts, budget,
-        # upcoming, recent; the stored list keeps recent (hidden) and
-        # budget; the missing `accounts` has no stored predecessor so it
-        # goes to the front; the missing `upcoming` goes after `budget`,
-        # its nearest stored predecessor; a missing `visible` reads True.
+        # upcoming, recent, cashflow; the stored list keeps recent (hidden)
+        # and budget; the missing `accounts` has no stored predecessor so
+        # it goes to the front; the missing `upcoming` goes after `budget`,
+        # its nearest stored predecessor; the missing `cashflow` goes
+        # after `recent`, its nearest stored predecessor - before budget,
+        # which the same pass merged in later; a missing `visible` reads
+        # True.
         result = UserWorkspaceSettingsService._normalize_settings(
             {'home': {'sections': [{'key': 'recent', 'visible': False}, {'key': 'budget'}]}}
         )
@@ -338,14 +341,44 @@ class TestHomeFacet(TestCase):
             [
                 {'key': 'accounts', 'visible': True},
                 {'key': 'recent', 'visible': False},
+                {'key': 'cashflow', 'visible': True},
                 {'key': 'budget', 'visible': True},
                 {'key': 'upcoming', 'visible': True},
             ],
         )
 
+    def test_normalize_legacy_layout_appends_new_default_visible_at_the_end(self):
+        # A layout saved before a widget existed (every then-known key
+        # present, any mix of visibility flags) merges the new default in
+        # at the very end, visible.
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {
+                'home': {
+                    'sections': [
+                        {'key': 'accounts', 'visible': True},
+                        {'key': 'budget', 'visible': False},
+                        {'key': 'upcoming', 'visible': True},
+                        {'key': 'recent', 'visible': False},
+                    ]
+                }
+            }
+        )
+        self.assertEqual(
+            result['home']['sections'],
+            [
+                {'key': 'accounts', 'visible': True},
+                {'key': 'budget', 'visible': False},
+                {'key': 'upcoming', 'visible': True},
+                {'key': 'recent', 'visible': False},
+                {'key': 'cashflow', 'visible': True},
+            ],
+        )
+
     def test_normalize_unknown_key_only_yields_null(self):
         # No known entry survives -> no ordering information -> no preference.
-        result = UserWorkspaceSettingsService._normalize_settings({'home': {'sections': [{'key': 'cashflow'}]}})
+        # 'gauge' stays an unknown section key (never a widget); 'cashflow'
+        # became a real one when the cash-flow widget landed.
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'sections': [{'key': 'gauge'}]}})
         self.assertIsNone(result['home']['sections'])
 
     def test_normalize_duplicate_key_keeps_first_entry(self):
@@ -359,6 +392,7 @@ class TestHomeFacet(TestCase):
                 {'key': 'budget', 'visible': False},
                 {'key': 'upcoming', 'visible': True},
                 {'key': 'recent', 'visible': True},
+                {'key': 'cashflow', 'visible': True},
             ],
         )
 
@@ -406,7 +440,21 @@ class TestHomeFacet(TestCase):
         UserWorkspaceSettingsService.update(user, workspace.id, UserWorkspaceSettingsUpdate(planned={'status': 'done'}))
 
         row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
-        self.assertEqual(row.settings['home'], {'sections': sections, 'charts': None, 'pinned_category_ids': None})
+        # The planned patch never clobbers the saved layout. The stored
+        # home IS re-normalized on every write (the merge rule), so the
+        # previously stored list gains `cashflow` - its saved order and
+        # visibility flags survive intact.
+        self.assertEqual(
+            row.settings['home'],
+            {
+                'sections': [
+                    *sections,
+                    {'key': 'cashflow', 'visible': True},
+                ],
+                'charts': None,
+                'pinned_category_ids': None,
+            },
+        )
 
     def test_patch_empty_sections_stores_null(self):
         user = UserFactory()
@@ -423,9 +471,11 @@ class TestHomeFacet(TestCase):
     def test_update_schema_rejects_unknown_section_key(self):
         # The write-side Literal: an unknown key in a PATCH is a client bug
         # and must 422 - the read side degrades garbage, the write side
-        # rejects it (the transactions.type split).
+        # rejects it (the transactions.type split). 'gauge' stays an
+        # unknown section key (never a widget); 'cashflow' became a real
+        # one when the cash-flow widget landed.
         with self.assertRaises(PydanticValidationError):
-            UserWorkspaceSettingsUpdate(home={'sections': [{'key': 'cashflow', 'visible': True}]})
+            UserWorkspaceSettingsUpdate(home={'sections': [{'key': 'gauge', 'visible': True}]})
 
     def test_update_schema_rejects_non_bool_visible(self):
         with self.assertRaises(PydanticValidationError):

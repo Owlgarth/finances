@@ -45,6 +45,26 @@
     "title": "Recent activity",
     "empty": "No transactions yet."
   },
+  "cashflow": {
+    "title": "Cash flow",
+    "seriesIncome": "Income",
+    "seriesSpending": "Spending",
+    "seriesNet": "Net",
+    "colMonth": "Month",
+    "summarySaved": "Saved <amount>{{amount}}</amount> this month",
+    "summarySpentMore": "Spent <amount>{{amount}}</amount> more than you earned",
+    "summaryEven": "Income matched spending this month",
+    "rangeSaved_one": "Saved {{pct}}% of income in {{count}} month",
+    "rangeSaved_other": "Saved {{pct}}% of income in {{count}} months",
+    "rangeSpentMore_one": "Spent {{pct}}% more than you earned in {{count}} month",
+    "rangeSpentMore_other": "Spent {{pct}}% more than you earned in {{count}} months",
+    "rangeEven_one": "Income matched spending in {{count}} month",
+    "rangeEven_other": "Income matched spending in {{count}} months",
+    "monthAriaLabel": "{{month}}: income {{income}}, spending {{spending}}, net {{net}} {{currency}}",
+    "partialCaption": "{{month}} is still in progress",
+    "partialMarker": "partial",
+    "noFigures": "No income or spending yet."
+  },
   "setup": {
     "title": "Getting started",
     "hide": "Hide checklist",

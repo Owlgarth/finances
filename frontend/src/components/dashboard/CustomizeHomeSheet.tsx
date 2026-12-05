@@ -27,6 +27,7 @@ const SECTION_LABEL_KEYS = {
   budget: 'budget.title',
   upcoming: 'upcoming.title',
   recent: 'recent.title',
+  cashflow: 'cashflow.title',
 } as const
 
 // Adjacent icon buttons: pointer-coarse 44px floors with a negative vertical

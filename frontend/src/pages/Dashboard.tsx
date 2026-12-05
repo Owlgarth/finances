@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { SlidersHorizontal } from 'lucide-react'
 import AccountsWidget from '../components/dashboard/AccountsWidget'
 import BudgetWidget from '../components/dashboard/BudgetWidget'
+import CashFlowWidget from '../components/dashboard/CashFlowWidget'
 import UpcomingWidget from '../components/dashboard/UpcomingWidget'
 import RecentActivityWidget from '../components/dashboard/RecentActivityWidget'
 import SetupChecklist from '../components/dashboard/SetupChecklist'
@@ -15,12 +16,15 @@ import { normalizeHomeLayout } from '../utils/pageDefaults'
 
 // Widget per home section, looked up by member-expression (never a resolver
 // call - react-hooks/static-components reads a capitalized call as creating
-// a component during render).
+// a component during render). Order follows HOME_SECTIONS' default display
+// order (utils/pageDefaults.ts; the backend's HomeSectionKey is the source
+// of truth).
 const SECTION_WIDGETS = {
   accounts: AccountsWidget,
   budget: BudgetWidget,
   upcoming: UpcomingWidget,
   recent: RecentActivityWidget,
+  cashflow: CashFlowWidget,
 } as const
 
 export default function Dashboard() {
