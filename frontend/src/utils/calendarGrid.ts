@@ -6,7 +6,7 @@
 
 import { addDays, differenceInCalendarDays, parseISO } from 'date-fns'
 import { toIsoDate, weekRange } from './dates'
-import type { CalendarViewValue } from '../types'
+import type { CalendarEntry, CalendarViewValue } from '../types'
 
 /** The ISO days of `fromIso`'s week (7 days, the week utils/dates.ts
  *  weekRange puts around the date).
@@ -86,4 +86,76 @@ export function shiftDate(dateIso: string, view: CalendarViewValue, delta: numbe
  *  this, never arithmetic. */
 export function isZeroAmount(value: string): boolean {
   return /^0(\.0+)?$/.test(value.replace(/^-/, ''))
+}
+
+/** One multi-day entry laid out in a week row: a horizontal bar. */
+export interface CalendarLaneBar {
+  entry: CalendarEntry
+  /** Lane index (0 = the row closest to the day numbers). */
+  lane: number
+  /** 0-based column of the bar's first visible day in the week. */
+  startCol: number
+  /** Visible length in days after clipping to the week. */
+  spanDays: number
+}
+
+/** One week row's layout: the entries that span days as bars in lanes,
+ *  every other entry as chips grouped by date. */
+export interface CalendarWeekLayout {
+  bars: CalendarLaneBar[]
+  /** Single-day entries per date, in the endpoint's order. */
+  chipsByDate: Record<string, CalendarEntry[]>
+}
+
+/** Lay one week row out: each entry that spans days becomes one bar in
+ *  the first lane free across its visible days (lanes stack above the
+ *  single-day chips), clipped to the week it lands in; every other entry
+ *  stays a chip on its own day. Entries are lane-sorted by start date so
+ *  an earlier-starting bar claims the first lane before a later bar
+ *  crossing it. All date arguments are local yyyy-MM-dd strings, compared
+ *  lexically - the same shape every other helper here owns.
+ *
+ * Worked examples (docblock examples are the review contract - the
+ * frontend has no test runner; week = Mon 2026-03-02 .. Sun 2026-03-08):
+ *   entries [span 03-02..03-04, span 03-03..03-05, single 03-04,
+ *   span 02-25..03-01, span 03-06..03-10] lay out as
+ *   -> bars: 03-02..03-04 at { lane 0, col 0, span 3 }, 03-03..03-05 at
+ *      { lane 1, col 1, span 3 } (lane 0 is busy on cols 1-2), and
+ *      03-06..03-10 clipped to { lane 0, col 4, span 3 } (lane 0 is free
+ *      there); the 02-25..03-01 entry ends before the week and drops out.
+ *   -> chips: { '2026-03-04': [the single entry] }.
+ */
+export function layoutLanes(entries: CalendarEntry[], weekStart: string): CalendarWeekLayout {
+  const weekEnd = toIsoDate(addDays(parseISO(weekStart), 6))
+  const bars: CalendarLaneBar[] = []
+  const chipsByDate: Record<string, CalendarEntry[]> = {}
+  const ordered = [...entries].sort((a, b) =>
+    a.start_date < b.start_date ? -1 : a.start_date > b.start_date ? 1 : 0,
+  )
+  for (const entry of ordered) {
+    if (entry.start_date === entry.end_date) {
+      if (entry.start_date >= weekStart && entry.start_date <= weekEnd) {
+        const day = chipsByDate[entry.start_date]
+        if (day) day.push(entry)
+        else chipsByDate[entry.start_date] = [entry]
+      }
+      continue
+    }
+    const start = entry.start_date > weekStart ? entry.start_date : weekStart
+    const end = entry.end_date < weekEnd ? entry.end_date : weekEnd
+    if (start > end) continue
+    const startCol = differenceInCalendarDays(parseISO(start), parseISO(weekStart))
+    const spanDays = differenceInCalendarDays(parseISO(end), parseISO(start)) + 1
+    // First lane with no bar overlapping [startCol, startCol + spanDays).
+    let lane = 0
+    while (
+      bars.some(
+        (bar) => bar.lane === lane && bar.startCol < startCol + spanDays && startCol < bar.startCol + bar.spanDays,
+      )
+    ) {
+      lane += 1
+    }
+    bars.push({ entry, lane, startCol, spanDays })
+  }
+  return { bars, chipsByDate }
 }

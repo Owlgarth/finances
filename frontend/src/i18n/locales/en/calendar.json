@@ -14,6 +14,19 @@
   "today": "Today",
   "rangeLabelAria": "Choose date",
   "dayListAria": "Day entries",
+  "monthGridAria": "Month grid",
+  "compactMonthAria": "Month overview",
+  "cellEmpty": "No entries",
+  "cellCount": {
+    "overdue_one": "{{count}} overdue",
+    "overdue_other": "{{count}} overdue",
+    "toPay_one": "{{count}} to pay",
+    "toPay_other": "{{count}} to pay",
+    "forecast_one": "{{count}} forecast",
+    "forecast_other": "{{count}} forecasts",
+    "transactions_one": "{{count}} transaction",
+    "transactions_other": "{{count}} transactions"
+  },
   "groups": {
     "overdue": "Overdue",
     "toPay": "To pay",

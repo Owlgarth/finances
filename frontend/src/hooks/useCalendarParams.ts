@@ -26,6 +26,11 @@ export interface CalendarParams {
   date: string
   setView: (view: CalendarViewValue) => void
   setDate: (date: string) => void
+  /** Focus a date in the Day view - the grid's day-open path below
+   *  1024px. One handler, one write: the separate setView/setDate pair
+   *  each read the other's render-time value, so composing them would
+   *  emit a stale half of the pair. */
+  openDayView: (date: string) => void
   /** Move the focused date one view-unit back (delta -1) or forward (+1). */
   shift: (delta: number) => void
   /** Focus today's local date, keeping the view. */
@@ -59,6 +64,7 @@ export function useCalendarParams(): CalendarParams {
     date,
     setView: (nextView) => write(nextView, date),
     setDate: (nextDate) => write(view, nextDate),
+    openDayView: (nextDate) => write('day', nextDate),
     shift: (delta) => write(view, shiftDate(date, view, delta)),
     goToday: () => write(view, todayIsoDate()),
   }

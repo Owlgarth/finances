@@ -1,0 +1,220 @@
+import { useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import { addDays, format, parseISO } from 'date-fns'
+import type { Locale } from 'date-fns/locale'
+import { getDateLocale } from '../../i18n/dateLocales'
+import { useLanguage } from '../../i18n/LanguageContext'
+import { useUserPreferences } from '../../contexts/UserPreferencesContext'
+import { useIsTouch } from '../../hooks/useBreakpoint'
+import { useHorizontalStepDrag } from '../../hooks/useHorizontalStepDrag'
+import { layoutLanes, monthGrid } from '../../utils/calendarGrid'
+import { toIsoDate } from '../../utils/dates'
+import { formatAmount } from '../../utils/format'
+import DayCell from './DayCell'
+import type { CalendarDay, CalendarEntry } from '../../types'
+
+/** One day's accessible name for the grids: the locale-formatted date
+ *  followed by the day's counts, phrased like the day list's groups
+ *  (overdue, to pay, forecast, transactions - transfers count as the
+ *  done group's members). The date words come from the date-fns locale,
+ *  never a catalog, so the phrase builder composes around the formatted
+ *  label instead of interpolating a month name into a catalog string. */
+export function calendarDayAccessibleName(
+  dateIso: string,
+  entries: CalendarEntry[],
+  locale: Locale,
+  t: TFunction<'calendar', undefined>,
+): string {
+  const overdue = entries.filter((entry) => entry.status === 'overdue').length
+  const toPay = entries.filter((entry) => entry.kind === 'planned' && entry.status !== 'overdue').length
+  const forecasts = entries.filter((entry) => entry.kind === 'forecast').length
+  const transactions = entries.filter((entry) => entry.kind === 'transaction' || entry.kind === 'transfer').length
+  const counts: string[] = []
+  if (overdue > 0) counts.push(t('cellCount.overdue', { count: overdue }))
+  if (toPay > 0) counts.push(t('cellCount.toPay', { count: toPay }))
+  if (forecasts > 0) counts.push(t('cellCount.forecast', { count: forecasts }))
+  if (transactions > 0) counts.push(t('cellCount.transactions', { count: transactions }))
+  const dateText = format(parseISO(dateIso), 'EEEE d MMMM', { locale })
+  return `${dateText}: ${counts.length > 0 ? counts.join(', ') : t('cellEmpty')}`
+}
+
+/** Clamp an ISO date into the visible grid so arrow keys stop at the
+ *  edges instead of walking into a month that is not on screen. */
+function clampIso(iso: string, min: string, max: string): string {
+  if (iso < min) return min
+  if (iso > max) return max
+  return iso
+}
+
+interface Props {
+  /** The focused date (yyyy-MM-dd) - anchors the month and seeds the
+   *  roving keyboard focus. */
+  date: string
+  /** The endpoint's rows for the grid's range, by date. */
+  daysByDate: Map<string, CalendarDay>
+  /** Open a day - the page decides side panel vs Day view. */
+  onOpenDay: (dateIso: string) => void
+  /** Previous/next month: the header arrows' handler, shared with the
+   *  grid's swipe. */
+  onShift: (delta: number) => void
+}
+
+/** The whole-month grid (640px and up): a 7-column grid with weekday
+ *  names from the calendar start day, five or six week rows of DayCells,
+ *  and one lane strip per week row for entries that span days (bars in
+ *  the first free lane, above the single-day chips). role="grid"
+ *  keyboard support: arrows move the roving focus between days, Enter
+ *  opens the focused day, PageUp/PageDown change the month. A horizontal
+ *  swipe steps the month on coarse pointers, through the same onShift
+ *  the header arrows call. */
+export default function MonthGrid({ date, daysByDate, onOpenDay, onShift }: Props) {
+  const { t } = useTranslation('calendar')
+  const { language } = useLanguage()
+  const { calendarStartDay } = useUserPreferences()
+  const isTouch = useIsTouch()
+  const gridRef = useRef<HTMLDivElement>(null)
+  const locale = getDateLocale(language)
+
+  const grid = monthGrid(date, calendarStartDay)
+  const weeks: string[][] = []
+  for (let i = 0; i < grid.length; i += 7) weeks.push(grid.slice(i, i + 7))
+  // The header names one week's weekdays in order - the first row always
+  // starts on the configured week start day.
+  const weekdayNames = weeks[0].map((iso) => format(parseISO(iso), 'EEE', { locale }))
+
+  // Roving tabindex seed. It follows the page's focused date (URL writes
+  // from the header, the picker or a day tap) and otherwise stays where
+  // the arrows left it: a prev-value render-adjust, loop-safe because the
+  // latch equals `date` after the pass that copies it.
+  const [focusedIso, setFocusedIso] = useState(date)
+  const [prevDate, setPrevDate] = useState(date)
+  if (date !== prevDate) {
+    setPrevDate(date)
+    setFocusedIso(date)
+  }
+
+  // Coarse pointers only - fine pointers have the header chevrons. The
+  // grid wraps record links and focusable cells, so pointer capture stays
+  // off: capture would retarget the children's taps' clicks here.
+  const stepDrag = useHorizontalStepDrag({
+    onStep: (dir) => onShift(dir),
+    enabled: isTouch,
+    pointerCapture: false,
+  })
+
+  const handleCellKeyDown = (e: KeyboardEvent<HTMLDivElement>, cellIso: string) => {
+    // A focused chip keeps its native keys; only the cell itself navigates.
+    if (e.target !== e.currentTarget) return
+    if (e.key === 'Enter') {
+      onOpenDay(cellIso)
+      return
+    }
+    if (e.key === 'PageUp' || e.key === 'PageDown') {
+      onShift(e.key === 'PageUp' ? -1 : 1)
+      // The month swap moves the roving cell; hand focus back to the grid
+      // so Tab re-enters on the new month's focused cell.
+      gridRef.current?.focus()
+      return
+    }
+    const delta =
+      e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' ? -7 : e.key === 'ArrowDown' ? 7 : 0
+    if (delta === 0) return
+    e.preventDefault()
+    const next = clampIso(toIsoDate(addDays(parseISO(cellIso), delta)), grid[0], grid[grid.length - 1])
+    setFocusedIso(next)
+    // Every cell of the current month is already mounted, so the target
+    // node exists in the same commit this handler runs in.
+    gridRef.current?.querySelector<HTMLElement>(`[data-date="${next}"]`)?.focus()
+  }
+
+  return (
+    <div
+      ref={gridRef}
+      role="grid"
+      aria-label={t('monthGridAria')}
+      tabIndex={-1}
+      {...stepDrag}
+      className="grid grid-cols-7 gap-px bg-border touch-pan-y outline-hidden"
+    >
+      <div role="row" className="contents">
+        {weekdayNames.map((name) => (
+          <div
+            role="columnheader"
+            key={name}
+            className="bg-surface px-1 py-1 text-center text-[10px] font-medium uppercase tracking-wider text-text-muted"
+          >
+            {name}
+          </div>
+        ))}
+      </div>
+      {weeks.map((week) => {
+        const weekEntries = week.flatMap((iso) => daysByDate.get(iso)?.entries ?? [])
+        const { bars, chipsByDate } = layoutLanes(weekEntries, week[0])
+        const laneCount = bars.reduce((max, bar) => Math.max(max, bar.lane + 1), 0)
+        const lanes = Array.from({ length: laneCount }, (_, lane) => bars.filter((bar) => bar.lane === lane))
+        return (
+          <div role="row" key={week[0]} className="contents">
+            {lanes.length > 0 && (
+              // The lane strip hosts the week's multi-day bars above the
+              // single-day chips, one row per occupied lane. aria-hidden:
+              // the entries still announce through their days' cell names
+              // and the focused day's list, and a plain strip would break
+              // the row/cell tree for assistive tech. Its inner columns
+              // mirror the grid's own tracks (same 7 columns, same hairline
+              // gap) so bars align with the cells below.
+              <div aria-hidden="true" className="col-span-full bg-surface flex flex-col gap-px p-1">
+                {lanes.map((laneBars, lane) => (
+                  <div key={lane} className="grid grid-cols-7 gap-px">
+                    {laneBars.map((bar) => {
+                      const overdue = bar.entry.status === 'overdue'
+                      return (
+                        <div
+                          key={`${bar.entry.kind}-${bar.entry.id}`}
+                          style={{ gridColumn: `${bar.startCol + 1} / span ${bar.spanDays}` }}
+                          className={
+                            'flex items-center gap-1 min-w-0 h-4 px-1 rounded-sm text-[10px] border border-border bg-surface ' +
+                            (bar.entry.kind === 'forecast' ? 'border-dashed' : '')
+                          }
+                        >
+                          <span
+                            className={`flex-1 min-w-[2rem] truncate text-left ${overdue ? 'text-warning-text' : 'text-text'}`}
+                          >
+                            {bar.entry.name}
+                          </span>
+                          <span
+                            className={`shrink-0 font-mono tabular-nums whitespace-nowrap ${overdue ? 'text-warning-text' : 'text-text-muted'}`}
+                          >
+                            {formatAmount(bar.entry.amount)} {bar.entry.currency_code}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
+            )}
+            {week.map((iso) => {
+              const day = daysByDate.get(iso)
+              return (
+                <DayCell
+                  key={iso}
+                  dateIso={iso}
+                  day={day}
+                  chips={chipsByDate[iso] ?? []}
+                  inMonth={iso.slice(0, 7) === date.slice(0, 7)}
+                  selected={iso === date}
+                  focused={iso === focusedIso}
+                  name={calendarDayAccessibleName(iso, day?.entries ?? [], locale, t)}
+                  onOpen={onOpenDay}
+                  onKeyDown={handleCellKeyDown}
+                />
+              )
+            })}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
