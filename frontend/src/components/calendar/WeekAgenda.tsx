@@ -9,10 +9,12 @@ import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useHorizontalStepDrag } from '../../hooks/useHorizontalStepDrag'
 import EmptyState from '../common/EmptyState'
+import CalendarAddMenu from './CalendarAddMenu'
 import CalendarDayList from './CalendarDayList'
 import { calendarDayAccessibleName } from './MonthGrid'
 import { weekDays } from '../../utils/calendarGrid'
 import { todayIsoDate } from '../../utils/dates'
+import type { CalendarEntryActions } from '../../hooks/useCalendarPlannedActions'
 import type { CalendarDay, CalendarEntry, CalendarOverdue } from '../../types'
 
 // The strip's one mark under each day number: filled for done (a
@@ -61,6 +63,8 @@ interface Props {
   onShift: (delta: number) => void
   isLoading: boolean
   isError: boolean
+  /** The page's entry actions for the day lists' rows' pay/move menus. */
+  actions?: CalendarEntryActions
 }
 
 /** The phone Week view (under 640px): a strip of seven day buttons
@@ -69,7 +73,7 @@ interface Props {
  *  list's groups and totals words. Tapping a day in the strip scrolls
  *  the agenda to it. A horizontal swipe steps the week on coarse
  *  pointers, through the same onShift the header arrows call. */
-export default function WeekAgenda({ date, daysByDate, overdue, onShift, isLoading, isError }: Props) {
+export default function WeekAgenda({ date, daysByDate, overdue, onShift, isLoading, isError, actions }: Props) {
   const { t } = useTranslation('calendar')
   const { language } = useLanguage()
   const { calendarStartDay } = useUserPreferences()
@@ -171,9 +175,16 @@ export default function WeekAgenda({ date, daysByDate, overdue, onShift, isLoadi
                     {agendaDayHeading(iso, locale)}
                   </h2>
                   {hasContent ? (
-                    <CalendarDayList date={iso} day={day} overdue={overdue} isLoading={false} />
+                    <CalendarDayList date={iso} day={day} overdue={overdue} isLoading={false} actions={actions} />
                   ) : (
-                    <p className="py-2 text-xs text-text-muted">{t('emptyDay')}</p>
+                    // An empty day keeps its one muted line, with the day's
+                    // add "+" beside it - the day list's own empty state
+                    // pairs the same two (the menu renders nothing for a
+                    // viewer, who keeps the bare line).
+                    <div className="flex items-start justify-between gap-2 py-2">
+                      <p className="text-xs text-text-muted">{t('emptyDay')}</p>
+                      <CalendarAddMenu date={iso} />
+                    </div>
                   )}
                 </section>
               )

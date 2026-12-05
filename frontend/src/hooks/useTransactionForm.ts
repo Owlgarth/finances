@@ -669,6 +669,11 @@ export function useTransactionForm({
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ['current-balances'] })
       queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      // The calendar's range windows aggregate these rows in a separate
+      // family (see useCalendar), so a save booked from /calendar - its
+      // add affordance opens this form with ?date= - refetches them on
+      // return.
+      queryClient.invalidateQueries({ queryKey: ['calendar'] })
       // A confirmed receipt leaves the queue: its list and detail entries sit
       // under the receipts family (queryKey: ['receipts']). invalidateReceipts
       // leaves the photo bytes alone (a family-wide refetch would download

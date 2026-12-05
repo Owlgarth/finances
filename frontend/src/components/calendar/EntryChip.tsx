@@ -1,9 +1,15 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, Equal, Repeat } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, Check, Equal, MoreVertical, Repeat } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { bookmarkColorVar } from '../bookmarks/bookmarkMeta'
 import { formatAmount } from '../../utils/format'
+import ActionSheet, { type ActionSheetAction } from '../common/ActionSheet'
+import OverflowMenu from '../common/OverflowMenu'
+import { useIsTouch } from '../../hooks/useBreakpoint'
+import { usePermissions } from '../../hooks/usePermissions'
+import type { CalendarEntryActions } from '../../hooks/useCalendarPlannedActions'
 import type { CalendarEntry } from '../../types'
 
 // Glyphs for entries without a category - the same mapping the day list's
@@ -37,19 +43,61 @@ function entryTarget(entry: CalendarEntry): string | null {
   }
 }
 
+// The chip's kebab: a 16px square beside the amount. A chip column sits
+// far below the 44px coarse floor, so the tap target is the `.touch-hit`
+// expanded hit area - the same register the small icon buttons use.
+const CHIP_KEBAB_CLASS =
+  'shrink-0 flex h-4 w-4 items-center justify-center rounded-sm text-text-muted hover:text-text transition-colors touch-hit ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+
 interface Props {
   entry: CalendarEntry
+  /** The page's entry actions (pay, move); absent or viewer-gated, the
+   *  chip is just its record link. */
+  actions?: CalendarEntryActions
+  /** Marks a pending planned chip as the chip drag's source - the grid
+   *  arms the machinery only at 1024px and up with a mouse. */
+  draggable?: boolean
+  /** True while this chip is the live drag's source (muted). */
+  dimmed?: boolean
 }
 
-/** One entry as a compact chip inside a Month grid cell: the category's
+/** One entry as a compact chip inside a Month or Week cell: the category's
  *  palette dot (or the kind's glyph when the entry has none), the name
  *  truncated, the amount in mono. The currency and the status words stay
  *  out of the visible chip - a cell column is well under 100px wide - and
  *  ride the accessible name and the hover title instead. Overdue chips
  *  take the warning text color; forecasts keep the day list row's dashed
- *  outline. The chip opens the entry's record. */
-export default function EntryChip({ entry }: Props) {
+ *  outline. The chip opens the entry's record; a pending planned chip adds
+ *  a kebab whose menu pays the item or moves it to another date, and (at
+ *  1024px and up) the chip body itself is a drag handle for the move. */
+export default function EntryChip({ entry, actions, draggable = false, dimmed = false }: Props) {
   const { t } = useTranslation('calendar')
+  const { canWrite } = usePermissions()
+  const isTouch = useIsTouch()
+  const [sheetOpen, setSheetOpen] = useState(false)
+
+  // Pay and move belong to a pending planned item: an upcoming or overdue
+  // plan. Transactions, transfers, paid plans (no status) and forecasts
+  // open their record and carry nothing else.
+  const menu: ActionSheetAction[] =
+    actions !== undefined && canWrite && entry.kind === 'planned' && entry.status !== null
+      ? [
+          {
+            label: t(entry.type === 'income' ? 'entryActions.markPaidIncome' : 'entryActions.markPaid'),
+            icon: Check,
+            disabled: actions.pending,
+            onSelect: () => actions.markPaid(entry),
+          },
+          {
+            label: t('entryActions.moveTo'),
+            icon: CalendarClock,
+            disabled: actions.pending,
+            onSelect: () => actions.openMovePicker(entry),
+          },
+        ]
+      : []
+
   const overdue = entry.status === 'overdue'
   const iconKey = entry.kind === 'transaction' && entry.type !== null ? entry.type : entry.kind
   const Icon = ICON_BY_KEY[iconKey] || CalendarClock
@@ -71,12 +119,14 @@ export default function EntryChip({ entry }: Props) {
       )
     : <Icon size={12} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-text-muted" />
 
-  const chipClass =
+  const chipBase =
     'flex items-center gap-1 w-full min-w-0 h-4 px-1 rounded-sm text-[10px] ' +
     (entry.kind === 'forecast'
       ? 'border border-dashed border-border bg-surface '
-      : 'hover:bg-surface-hover ') +
+      : 'hover:bg-surface-hover ')
+  const chipRing =
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+  const dimClass = dimmed ? ' opacity-40' : ''
 
   const body = (
     <>
@@ -94,11 +144,49 @@ export default function EntryChip({ entry }: Props) {
   // rather than pointing at a dead address (the day list row's shape).
   const target = entryTarget(entry)
   if (target === null) {
-    return <div className={chipClass} title={label}>{body}</div>
+    return <div className={chipBase + dimClass}>{body}</div>
   }
+
+  if (menu.length === 0) {
+    return (
+      <Link to={target} aria-label={label} title={label} className={chipBase + chipRing + dimClass}>
+        {body}
+      </Link>
+    )
+  }
+
+  // The menu variant: the record link and the kebab are siblings (a button
+  // inside an anchor is invalid HTML), the wrapper carries the chip's
+  // visual register while each interactive child keeps its own focus ring.
+  // data-entry-drag marks the body as the grid's drag source;
+  // data-entry-key mirrors the render key so the grid can find the dragged
+  // entry again.
+  const key = `${entry.kind}-${entry.id}`
+  const moreAria = t('entryActions.moreAria', { name: entry.name })
   return (
-    <Link to={target} aria-label={label} title={label} className={chipClass}>
-      {body}
-    </Link>
+    <div
+      className={chipBase + dimClass + (draggable ? ' cursor-grab' : '')}
+      data-entry-drag={draggable ? key : undefined}
+      data-entry-key={key}
+    >
+      <Link
+        to={target}
+        aria-label={label}
+        title={label}
+        className={`flex min-w-0 flex-1 items-center gap-1 text-left ${chipRing}`}
+      >
+        {body}
+      </Link>
+      {isTouch ? (
+        <button type="button" aria-label={moreAria} className={CHIP_KEBAB_CLASS} onClick={() => setSheetOpen(true)}>
+          <MoreVertical size={12} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      ) : (
+        <OverflowMenu label={moreAria} actions={menu} triggerClassName={CHIP_KEBAB_CLASS} icon={MoreVertical} />
+      )}
+      {isTouch && (
+        <ActionSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={entry.name} actions={menu} />
+      )}
+    </div>
   )
 }

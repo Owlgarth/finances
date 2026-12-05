@@ -57,6 +57,20 @@
     "toReceive": "До отримання",
     "forecast": "Прогноз"
   },
+  "entryActions": {
+    "markPaid": "Позначити як сплачену",
+    "markPaidIncome": "Позначити як отриману",
+    "moveTo": "Перенести на дату…",
+    "moreAria": "Дії для {{name}}"
+  },
+  "add": {
+    "trigger": "Додати на {{date}}",
+    "transactionOn": "Нова транзакція на {{date}}",
+    "plannedOn": "Нова запланована транзакція на {{date}}"
+  },
+  "movedToast": "Переміщено {{name}} на {{date}}",
+  "moveFailed": "Не вдалося перемістити запис",
+  "payFailed": "Не вдалося позначити як сплачену",
   "overdueMore_one": "Ще {{count}} прострочена",
   "overdueMore_few": "Ще {{count}} прострочені",
   "overdueMore_many": "Ще {{count}} прострочених",

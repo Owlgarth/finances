@@ -16,7 +16,7 @@ import { useTransactionForm } from '../hooks/useTransactionForm'
 import { useTransferForm } from '../hooks/useTransferForm'
 import { intParam } from '../utils/params'
 import { formatAmount } from '../utils/format'
-import { todayIsoDate } from '../utils/dates'
+import { isIsoDate, todayIsoDate } from '../utils/dates'
 import { createFormDraftController, formDraftKey, readFormDraft } from '../utils/formDraft'
 import FormPage from '../components/layout/FormPage'
 import TransactionFormFields from '../components/transactions/TransactionFormFields'
@@ -77,6 +77,15 @@ export default function NewTransactionPage() {
   // Prompt state for Save-as-favorite (mount-per-use: the modal renders
   // while defaults are set). Null = closed.
   const [favoriteDefaults, setFavoriteDefaults] = useState<FavoriteDefaults | null>(null)
+  // ?date= (the calendar's add affordance): the form's starting date. A
+  // value that is not a whole ISO date reads as unset - today - the same
+  // degrade the /calendar page applies to its own date param. Read once at
+  // mount like every seed param, and it beats the stored draft's date
+  // below, the way ?type= does.
+  const [initialDate] = useState(() => {
+    const value = searchParams.get('date')
+    return value !== null && isIsoDate(value) ? value : null
+  })
   const isTransfer = sharedType === 'transfer'
 
   // Favorites and the reference pools the favorite fill validates against:
@@ -165,7 +174,7 @@ export default function NewTransactionPage() {
   // mount; the copy-seed adjust below re-asserts it after both form hooks
   // have seeded.
   const [sharedAmount, setSharedAmount] = useState(() => copySource?.amount ?? '')
-  const [sharedDate, setSharedDate] = useState(todayIsoDate())
+  const [sharedDate, setSharedDate] = useState(() => initialDate ?? todayIsoDate())
   // Copy source object the lifted amount was last seeded from (null = none
   // yet). Deliberately NOT initialized to copySource: on a warm mount the
   // first render must still run the seeding assert below.
@@ -468,12 +477,13 @@ export default function NewTransactionPage() {
   // Draft-restore assert for the lifted rows: re-assert the draft's
   // amount/date/type after both hooks have seeded, so this write owns the
   // shared-row queue (the transfer hook's create seeding queues ''/today
-  // last). Fires once per restored draft object. ?type= beats the draft.
+  // last). Fires once per restored draft object. Explicit params beat the
+  // draft: ?type= owns the segment, ?date= owns the date.
   if (!draftSeeded && restoredDraft !== null) {
     setDraftSeeded(true)
     const dv = restoredDraft.values
     if (dv.amount !== undefined) setSharedAmount(dv.amount)
-    if (dv.date !== undefined) setSharedDate(dv.date)
+    if (initialDate === null && dv.date !== undefined) setSharedDate(dv.date)
     if (typeParam === null && dv.type !== undefined) setSharedType(dv.type)
   }
 

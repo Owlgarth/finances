@@ -57,6 +57,20 @@
     "toReceive": "Do otrzymania",
     "forecast": "Prognoza"
   },
+  "entryActions": {
+    "markPaid": "Oznacz jako opłaconą",
+    "markPaidIncome": "Oznacz jako otrzymaną",
+    "moveTo": "Przenieś na datę…",
+    "moreAria": "Akcje dla {{name}}"
+  },
+  "add": {
+    "trigger": "Dodaj dnia {{date}}",
+    "transactionOn": "Nowa transakcja dnia {{date}}",
+    "plannedOn": "Nowa zaplanowana transakcja dnia {{date}}"
+  },
+  "movedToast": "Przeniesiono {{name}} na {{date}}",
+  "moveFailed": "Nie udało się przenieść pozycji",
+  "payFailed": "Nie udało się oznaczyć jako opłaconą",
   "overdueMore_one": "Jeszcze {{count}} zaległa",
   "overdueMore_few": "Jeszcze {{count}} zaległe",
   "overdueMore_many": "Jeszcze {{count}} zaległych",

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import CalendarDayList from '../components/calendar/CalendarDayList'
@@ -6,14 +7,17 @@ import CompactMonth from '../components/calendar/CompactMonth'
 import MonthGrid from '../components/calendar/MonthGrid'
 import WeekAgenda from '../components/calendar/WeekAgenda'
 import WeekColumns from '../components/calendar/WeekColumns'
+import DatePicker from '../components/DatePicker'
 import EmptyState from '../components/common/EmptyState'
 import { useCalendar } from '../hooks/useCalendar'
 import { useCalendarParams } from '../hooks/useCalendarParams'
+import { useCalendarPlannedActions, type CalendarEntryActions } from '../hooks/useCalendarPlannedActions'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useHorizontalStepDrag } from '../hooks/useHorizontalStepDrag'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { rangeFor, shiftDate } from '../utils/calendarGrid'
-import type { CalendarDay } from '../types'
+import { todayIsoDate } from '../utils/dates'
+import type { CalendarDay, CalendarEntry } from '../types'
 
 /** The /calendar page: view and focused date live in the URL, and the
  *  data covers exactly the range the visible view names. Month renders
@@ -30,6 +34,22 @@ export default function CalendarPage() {
   const isTouch = useIsTouch()
   const { from, to } = rangeFor(view, date, calendarStartDay)
   const { data, isLoading, isError } = useCalendar({ from, to, layers: null })
+
+  // The entry actions the chips, rows and the grid's drag share. "Move to
+  // date..." opens the page's one shared date picker below - every menu
+  // on the page feeds it, so no chip or row hosts a picker of its own.
+  const planned = useCalendarPlannedActions()
+  const [movePickerOpen, setMovePickerOpen] = useState(false)
+  const [moveEntry, setMoveEntry] = useState<CalendarEntry | null>(null)
+  const actions: CalendarEntryActions = {
+    markPaid: planned.markPaid,
+    moveTo: planned.moveTo,
+    pending: planned.pending,
+    openMovePicker: (entry) => {
+      setMoveEntry(entry)
+      setMovePickerOpen(true)
+    },
+  }
 
   // Every date of the range has a row in the response (empty included),
   // so the grids and the focused day's list are plain lookups - no
@@ -64,6 +84,7 @@ export default function CalendarPage() {
       overdue={data?.overdue ?? null}
       isLoading={isLoading}
       isError={isError}
+      actions={actions}
     />
   )
 
@@ -77,6 +98,34 @@ export default function CalendarPage() {
         onToday={goToday}
         onDatePick={setDate}
       />
+      {/* The move picker: one shared date picker for every "Move to
+          date..." menu on the page. The hidden input is the trigger the
+          menu actuates; the wrapper consumes Escape while it is open,
+          because a display:none input cannot hear it (the same shape the
+          header's picker rides on). A pick moves the entry; closing any
+          other way clears it. */}
+      <div
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || !movePickerOpen) return
+          e.preventDefault()
+          e.stopPropagation()
+          setMovePickerOpen(false)
+        }}
+      >
+        <DatePicker
+          value={moveEntry?.start_date ?? todayIsoDate()}
+          onChange={(picked) => {
+            if (moveEntry !== null) planned.moveTo(moveEntry, picked)
+          }}
+          open={movePickerOpen}
+          onOpenChange={(open) => {
+            setMovePickerOpen(open)
+            if (!open) setMoveEntry(null)
+          }}
+          className="hidden"
+          align="right"
+        />
+      </div>
       {view === 'month' ? (
         <div className="lg:flex lg:items-start lg:gap-4">
           <div className="min-w-0 lg:flex-1">
@@ -84,7 +133,7 @@ export default function CalendarPage() {
                 mounted: a JS width branch would remount everything below
                 it at each 640px crossing. */}
             <div className="hidden sm:block">
-              <MonthGrid date={date} daysByDate={daysByDate} onOpenDay={openDay} onShift={shift} />
+              <MonthGrid date={date} daysByDate={daysByDate} onOpenDay={openDay} onShift={shift} actions={actions} />
             </div>
             <div className="sm:hidden">
               <CompactMonth date={date} daysByDate={daysByDate} onPick={setDate} onShift={shift} />
@@ -127,6 +176,7 @@ export default function CalendarPage() {
               isError={isError}
               onOpenDay={openDayView}
               onShift={shift}
+              actions={actions}
             />
           </div>
           <div className="sm:hidden">
@@ -137,6 +187,7 @@ export default function CalendarPage() {
               isError={isError}
               isLoading={isLoading}
               onShift={shift}
+              actions={actions}
             />
           </div>
         </>

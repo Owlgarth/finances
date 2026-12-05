@@ -49,6 +49,20 @@
     "toReceive": "To receive",
     "forecast": "Forecast"
   },
+  "entryActions": {
+    "markPaid": "Mark as paid",
+    "markPaidIncome": "Mark as received",
+    "moveTo": "Move to date\u2026",
+    "moreAria": "Actions for {{name}}"
+  },
+  "add": {
+    "trigger": "Add on {{date}}",
+    "transactionOn": "New transaction on {{date}}",
+    "plannedOn": "New planned item on {{date}}"
+  },
+  "movedToast": "Moved {{name}} to {{date}}",
+  "moveFailed": "Could not move the item",
+  "payFailed": "Could not mark the item as paid",
   "overdueMore_one": "+{{count}} more overdue",
   "overdueMore_other": "+{{count}} more overdue",
   "moreEntries_one": "+{{count}} more",

@@ -21,6 +21,21 @@ export function todayIsoDate(): string {
   return toIsoDate(new Date())
 }
 
+/** Whole-ISO-date shape test (yyyy-MM-dd) for URL date params: a truncated
+ *  value or prose reads as unset, and the page self-heals on its next
+ *  write - the same degrade-and-keep discipline the list pages apply to
+ *  garbage enum params.
+ *
+ * Worked examples (docblock examples are the review contract - the
+ * frontend has no test runner):
+ *   isIsoDate('2026-11-25') === true
+ *   isIsoDate('2026-11-2')  === false
+ *   isIsoDate('25 Nov')     === false
+ */
+export function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value)
+}
+
 /** First-to-last day of a month; out-of-range months roll over (Date math). */
 export function monthRange(year: number, month: number): { from: string; to: string } {
   return {

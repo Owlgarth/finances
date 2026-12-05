@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { addDays, format, parseISO } from 'date-fns'
@@ -7,8 +7,11 @@ import type { Locale } from 'date-fns/locale'
 import { getDateLocale } from '../../i18n/dateLocales'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { useUserPreferences } from '../../contexts/UserPreferencesContext'
-import { useIsTouch } from '../../hooks/useBreakpoint'
+import { useBreakpoint, useIsTouch } from '../../hooks/useBreakpoint'
+import { usePermissions } from '../../hooks/usePermissions'
 import { useHorizontalStepDrag } from '../../hooks/useHorizontalStepDrag'
+import { useCalendarChipDrag } from '../../hooks/useCalendarChipDrag'
+import type { CalendarEntryActions } from '../../hooks/useCalendarPlannedActions'
 import { layoutLanes, monthGrid } from '../../utils/calendarGrid'
 import { toIsoDate } from '../../utils/dates'
 import { formatAmount } from '../../utils/format'
@@ -59,6 +62,9 @@ interface Props {
   /** Previous/next month: the header arrows' handler, shared with the
    *  grid's swipe. */
   onShift: (delta: number) => void
+  /** The page's entry actions: the chips' pay/move menus and the drop
+   *  target of the grid's chip drag. */
+  actions?: CalendarEntryActions
 }
 
 /** The whole-month grid (640px and up): a 7-column grid with weekday
@@ -68,11 +74,14 @@ interface Props {
  *  keyboard support: arrows move the roving focus between days, Enter
  *  opens the focused day, PageUp/PageDown change the month. A horizontal
  *  swipe steps the month on coarse pointers, through the same onShift
- *  the header arrows call. */
-export default function MonthGrid({ date, daysByDate, onOpenDay, onShift }: Props) {
+ *  the header arrows call. At 1024px and up a pending planned chip can
+ *  also be dragged with a mouse onto another day to move it. */
+export default function MonthGrid({ date, daysByDate, onOpenDay, onShift, actions }: Props) {
   const { t } = useTranslation('calendar')
   const { language } = useLanguage()
   const { calendarStartDay } = useUserPreferences()
+  const { isDesktop } = useBreakpoint()
+  const { canWrite } = usePermissions()
   const isTouch = useIsTouch()
   const gridRef = useRef<HTMLDivElement>(null)
   const locale = getDateLocale(language)
@@ -83,6 +92,22 @@ export default function MonthGrid({ date, daysByDate, onOpenDay, onShift }: Prop
   // The header names one week's weekdays in order - the first row always
   // starts on the configured week start day.
   const weekdayNames = weeks[0].map((iso) => format(parseISO(iso), 'EEE', { locale }))
+
+  // The grid's pending planned entries by chip key, for the chip drag.
+  // `${kind}-${id}` is the key the chips render with and mirror in their
+  // data attributes.
+  const entryByKey = new Map<string, CalendarEntry>()
+  for (const iso of grid) {
+    for (const entry of daysByDate.get(iso)?.entries ?? []) {
+      if (entry.kind === 'planned' && entry.status !== null) entryByKey.set(`${entry.kind}-${entry.id}`, entry)
+    }
+  }
+
+  const chipDrag = useCalendarChipDrag({
+    enabled: isDesktop && !isTouch && canWrite && actions !== undefined,
+    entries: entryByKey,
+    onDrop: (entry, toDate) => actions?.moveTo(entry, toDate),
+  })
 
   // Roving tabindex seed. It follows the page's focused date (URL writes
   // from the header, the picker or a day tap) and otherwise stays where
@@ -103,6 +128,27 @@ export default function MonthGrid({ date, daysByDate, onOpenDay, onShift }: Prop
     enabled: isTouch,
     pointerCapture: false,
   })
+
+  // Both gesture machines share the grid's pointer stream - the swipe
+  // steps the month (coarse pointers), the chip drag moves entries (a
+  // mouse) - so their handlers compose. A second object spread would
+  // silently overwrite the first machine's handlers.
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    stepDrag.onPointerDown(e)
+    chipDrag.handlers.onPointerDown(e)
+  }
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    stepDrag.onPointerMove(e)
+    chipDrag.handlers.onPointerMove(e)
+  }
+  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    stepDrag.onPointerUp(e)
+    chipDrag.handlers.onPointerUp(e)
+  }
+  const handlePointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+    stepDrag.onPointerCancel(e)
+    chipDrag.handlers.onPointerCancel(e)
+  }
 
   const handleCellKeyDown = (e: KeyboardEvent<HTMLDivElement>, cellIso: string) => {
     // A focused chip keeps its native keys; only the cell itself navigates.
@@ -135,8 +181,17 @@ export default function MonthGrid({ date, daysByDate, onOpenDay, onShift }: Prop
       role="grid"
       aria-label={t('monthGridAria')}
       tabIndex={-1}
-      {...stepDrag}
-      className="grid grid-cols-7 gap-px bg-border touch-pan-y outline-hidden"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onDragStart={chipDrag.handlers.onDragStart}
+      className={
+        'grid grid-cols-7 gap-px bg-border touch-pan-y outline-hidden ' +
+        // While a chip drag is live: no text selection under the pointer,
+        // and the grabbing cursor reads the gesture's mode.
+        (chipDrag.drag !== null ? 'select-none cursor-grabbing' : '')
+      }
     >
       <div role="row" className="contents">
         {weekdayNames.map((name) => (
@@ -209,6 +264,10 @@ export default function MonthGrid({ date, daysByDate, onOpenDay, onShift }: Prop
                   name={calendarDayAccessibleName(iso, day?.entries ?? [], locale, t)}
                   onOpen={onOpenDay}
                   onKeyDown={handleCellKeyDown}
+                  actions={actions}
+                  dragArmed={chipDrag.enabled}
+                  draggingKey={chipDrag.drag?.sourceKey ?? null}
+                  dropTarget={chipDrag.drag !== null && chipDrag.drag.hoverIso === iso}
                 />
               )
             })}

@@ -7,18 +7,13 @@
 // /calendar resolves the same view the user left saved.
 
 import { useSearchParams } from 'react-router-dom'
-import { todayIsoDate } from '../utils/dates'
+import { isIsoDate, todayIsoDate } from '../utils/dates'
 import { normalizeCalendarPage } from '../utils/pageDefaults'
 import { shiftDate } from '../utils/calendarGrid'
 import { useWorkspaceSettings } from './useWorkspaceSettings'
 import type { CalendarViewValue } from '../types'
 
 const VIEW_OPTIONS: readonly CalendarViewValue[] = ['month', 'week', 'day']
-
-// The date param's shape. Anything else (a truncated value, prose) renders
-// as today and self-heals on the next write - the same degrade-and-keep
-// discipline the list pages apply to garbage enum params.
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 export interface CalendarParams {
   view: CalendarViewValue
@@ -45,7 +40,10 @@ export function useCalendarParams(): CalendarParams {
   const rawView = searchParams.get('view')
   const view = VIEW_OPTIONS.find((option) => option === rawView) ?? saved.view ?? 'month'
   const rawDate = searchParams.get('date')
-  const date = rawDate !== null && ISO_DATE_PATTERN.test(rawDate) ? rawDate : todayIsoDate()
+  // Anything that is not a whole ISO date (truncated, prose) renders as
+  // today and self-heals on the next write - the same degrade-and-keep
+  // discipline the list pages apply to garbage enum params.
+  const date = rawDate !== null && isIsoDate(rawDate) ? rawDate : todayIsoDate()
 
   const write = (nextView: CalendarViewValue, nextDate: string) => {
     // The functional form preserves every other param (the Show menu and

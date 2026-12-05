@@ -8,13 +8,16 @@ import { getDateLocale } from '../../i18n/dateLocales'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useIsTouch } from '../../hooks/useBreakpoint'
+import { usePermissions } from '../../hooks/usePermissions'
 import { useHorizontalStepDrag } from '../../hooks/useHorizontalStepDrag'
 import EmptyState from '../common/EmptyState'
+import CalendarAddMenu from './CalendarAddMenu'
 import EntryChip from './EntryChip'
 import { calendarDayAccessibleName } from './MonthGrid'
 import { isZeroAmount, layoutLanes, weekDays } from '../../utils/calendarGrid'
 import { todayIsoDate, toIsoDate } from '../../utils/dates'
 import { formatAmount } from '../../utils/format'
+import type { CalendarEntryActions } from '../../hooks/useCalendarPlannedActions'
 import type { CalendarDay, CalendarDayTotals } from '../../types'
 
 // A day's per-currency figures in words, actuals first, then the pending
@@ -35,6 +38,18 @@ interface TotalsLine {
   currency: string
   parts: Array<{ label: string; amount: string }>
 }
+
+// The column's "+": a 24px square in the day header's top-right corner,
+// hidden below the desktop band. Hover and focus reveal it in the other
+// columns; on a touch pointer only the selected column's "+" exists -
+// hover reveals do not exist there, and an invisible button would still
+// intercept the header's taps.
+const COLUMN_ADD_CLASS =
+  'absolute right-0.5 top-0.5 hidden lg:flex w-6 h-6 items-center justify-center rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors touch-hit ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+const COLUMN_ADD_REVEAL_CLASS =
+  COLUMN_ADD_CLASS +
+  ' opacity-0 group-hover/colhead:opacity-100 group-focus-within/colhead:opacity-100 focus-visible:opacity-100'
 
 // Pure phrase builder over the owning namespace's translator (the
 // bookmark-summary precedent), so the component stays a renderer.
@@ -74,6 +89,8 @@ interface Props {
    *  grid's swipe. */
   onShift: (delta: number) => void
   isError: boolean
+  /** The page's entry actions for the chips' pay/move menus. */
+  actions?: CalendarEntryActions
 }
 
 /** The whole-week view (640px and up): seven columns headed by weekday
@@ -84,10 +101,11 @@ interface Props {
  *  focused day, PageUp/PageDown change the week. A horizontal swipe steps
  *  the week on coarse pointers, through the same onShift the header
  *  arrows call. */
-export default function WeekColumns({ date, daysByDate, onOpenDay, onShift, isError }: Props) {
+export default function WeekColumns({ date, daysByDate, onOpenDay, onShift, isError, actions }: Props) {
   const { t } = useTranslation('calendar')
   const { language } = useLanguage()
   const { calendarStartDay } = useUserPreferences()
+  const { canWrite } = usePermissions()
   const isTouch = useIsTouch()
   const gridRef = useRef<HTMLDivElement>(null)
   const locale = getDateLocale(language)
@@ -170,8 +188,11 @@ export default function WeekColumns({ date, daysByDate, onOpenDay, onShift, isEr
           <div
             role="columnheader"
             key={iso}
-            className="bg-surface flex flex-col items-center gap-0.5 px-1 py-1.5"
+            className="bg-surface relative group/colhead flex flex-col items-center gap-0.5 px-1 py-1.5"
           >
+            {canWrite && (!isTouch || iso === date) && (
+              <CalendarAddMenu date={iso} className={iso === date ? COLUMN_ADD_CLASS : COLUMN_ADD_REVEAL_CLASS} />
+            )}
             <span className="text-[10px] font-medium uppercase tracking-wider text-text-muted">
               {weekdayNames[i]}
             </span>
@@ -247,7 +268,7 @@ export default function WeekColumns({ date, daysByDate, onOpenDay, onShift, isEr
             >
               <div className="flex flex-col gap-0.5 min-w-0">
                 {chips.map((entry) => (
-                  <EntryChip key={`${entry.kind}-${entry.id}`} entry={entry} />
+                  <EntryChip key={`${entry.kind}-${entry.id}`} entry={entry} actions={actions} />
                 ))}
                 {(day?.more ?? 0) > 0 && (
                   // The request's per-day cap left entries out - the Day

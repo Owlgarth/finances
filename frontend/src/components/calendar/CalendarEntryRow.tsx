@@ -1,14 +1,23 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, Equal, Repeat } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, Check, Equal, MoreVertical, Repeat } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatAmount } from '../../utils/format'
 import { RecordGlyph } from '../common/IconColorPicker'
+import ActionSheet, { type ActionSheetAction } from '../common/ActionSheet'
+import OverflowMenu from '../common/OverflowMenu'
 import { controlHeightClass } from '../common/formStyles'
+import { useIsTouch } from '../../hooks/useBreakpoint'
+import { usePermissions } from '../../hooks/usePermissions'
+import type { CalendarEntryActions } from '../../hooks/useCalendarPlannedActions'
 import type { CalendarEntry } from '../../types'
 
 interface Props {
   entry: CalendarEntry
+  /** The page's entry actions (pay, move); absent or viewer-gated, the
+   *  row is just its record link. */
+  actions?: CalendarEntryActions
 }
 
 // Row glyphs for entries without a category: the direction arrows for
@@ -43,15 +52,47 @@ function entryTarget(entry: CalendarEntry): string | null {
   }
 }
 
+// The row's kebab: a compact square beside the amount; the tap target is
+// the `.touch-hit` expanded hit area, like the chip's kebab.
+const ROW_KEBAB_CLASS =
+  'shrink-0 flex h-6 w-6 items-center justify-center rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors touch-hit ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+
 /** One row of the day list: the category's glyph (or the kind's when the
  *  entry has none), the name, the category and the amount in mono.
  *  Forecast rows carry a dashed outline and the word "Forecast" (a
  *  projection, not a record); overdue planned rows use the warning text
  *  color and the word "Overdue"; a transaction booked from a plan is
  *  marked "From planned" so it is not mistaken for a manual entry. The
- *  row itself opens the entry's record. */
-export default function CalendarEntryRow({ entry }: Props) {
+ *  row itself opens the entry's record; a pending planned row adds a
+ *  kebab whose menu pays the item or moves it to another date. */
+export default function CalendarEntryRow({ entry, actions }: Props) {
   const { t } = useTranslation('calendar')
+  const { canWrite } = usePermissions()
+  const isTouch = useIsTouch()
+  const [sheetOpen, setSheetOpen] = useState(false)
+
+  // Pay and move belong to a pending planned item: an upcoming or overdue
+  // plan. Transactions, transfers, paid plans (no status) and forecasts
+  // open their record and carry nothing else.
+  const menu: ActionSheetAction[] =
+    actions !== undefined && canWrite && entry.kind === 'planned' && entry.status !== null
+      ? [
+          {
+            label: t(entry.type === 'income' ? 'entryActions.markPaidIncome' : 'entryActions.markPaid'),
+            icon: Check,
+            disabled: actions.pending,
+            onSelect: () => actions.markPaid(entry),
+          },
+          {
+            label: t('entryActions.moveTo'),
+            icon: CalendarClock,
+            disabled: actions.pending,
+            onSelect: () => actions.openMovePicker(entry),
+          },
+        ]
+      : []
+
   const target = entryTarget(entry)
 
   const iconKey = entry.kind === 'transaction' && entry.type !== null ? entry.type : entry.kind
@@ -65,10 +106,12 @@ export default function CalendarEntryRow({ entry }: Props) {
   const rowClass =
     'flex w-full items-center gap-2 px-2 rounded-sm text-xs transition-colors ' +
     `${controlHeightClass} ` +
-    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
     (entry.kind === 'forecast'
       ? 'border border-dashed border-border bg-surface hover:bg-surface-hover '
       : 'hover:bg-surface-hover ')
+  const rowRing =
+    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+  const linkClass = `flex min-w-0 flex-1 items-center gap-2 text-left ${rowRing}`
 
   const body = (
     <>
@@ -105,5 +148,28 @@ export default function CalendarEntryRow({ entry }: Props) {
   if (target === null) {
     return <div className={rowClass}>{body}</div>
   }
-  return <Link to={target} className={rowClass}>{body}</Link>
+
+  if (menu.length === 0) {
+    return <Link to={target} className={rowClass + ' ' + rowRing}>{body}</Link>
+  }
+
+  // The menu variant: the record link and the kebab are siblings (a button
+  // inside an anchor is invalid HTML); the wrapper carries the row's
+  // visual register while each interactive child keeps its own focus ring.
+  const moreAria = t('entryActions.moreAria', { name: entry.name })
+  return (
+    <div className={rowClass}>
+      <Link to={target} className={linkClass}>{body}</Link>
+      {isTouch ? (
+        <button type="button" aria-label={moreAria} className={ROW_KEBAB_CLASS} onClick={() => setSheetOpen(true)}>
+          <MoreVertical size={14} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      ) : (
+        <OverflowMenu label={moreAria} actions={menu} triggerClassName={ROW_KEBAB_CLASS} icon={MoreVertical} />
+      )}
+      {isTouch && (
+        <ActionSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={entry.name} actions={menu} />
+      )}
+    </div>
+  )
 }
