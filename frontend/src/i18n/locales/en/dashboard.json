@@ -1,6 +1,14 @@
 {
   "title": "Dashboard",
   "viewAll": "View all →",
+  "attention": {
+    "uncategorized_one": "{{count}} uncategorized",
+    "uncategorized_other": "{{count}} uncategorized",
+    "overdue_one": "{{count}} planned item overdue",
+    "overdue_other": "{{count}} planned items overdue",
+    "noEntries_one": "No entries for {{count}} day",
+    "noEntries_other": "No entries for {{count}} days"
+  },
   "balances": {
     "title": "Accounts",
     "empty": "No accounts.",

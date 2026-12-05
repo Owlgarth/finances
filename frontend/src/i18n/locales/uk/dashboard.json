@@ -1,6 +1,20 @@
 {
   "title": "Головна",
   "viewAll": "Переглянути всі →",
+  "attention": {
+    "uncategorized_one": "{{count}} без категорії",
+    "uncategorized_few": "{{count}} без категорії",
+    "uncategorized_many": "{{count}} без категорії",
+    "uncategorized_other": "{{count}} без категорії",
+    "overdue_one": "Прострочені заплановані: {{count}}",
+    "overdue_few": "Прострочені заплановані: {{count}}",
+    "overdue_many": "Прострочені заплановані: {{count}}",
+    "overdue_other": "Прострочені заплановані: {{count}}",
+    "noEntries_one": "Немає транзакцій вже {{count}} день",
+    "noEntries_few": "Немає транзакцій вже {{count}} дні",
+    "noEntries_many": "Немає транзакцій вже {{count}} днів",
+    "noEntries_other": "Немає транзакцій вже {{count}} днів"
+  },
   "balances": {
     "title": "Рахунки",
     "empty": "Рахунків немає.",

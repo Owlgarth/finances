@@ -17,7 +17,7 @@ import type {
   RecurringTransaction, CategoryUsage,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
   TransactionAttachment, ExtractionConfig, ExtractionResult,
-  Receipt, ReceiptDetail, ReceiptListResponse,
+  Receipt, ReceiptDetail, ReceiptListResponse, HomeAttentionResponse,
 } from '../types';
 
 // Allows internal per-request flags to be set on the axios config object
@@ -693,6 +693,9 @@ export const reportsApi = {
       not an error). */
   periodPace: (budgetId: number, periodId: number, compare: PeriodPaceCompare = 'previous'): Promise<PeriodPaceResponse> =>
     api.get<PeriodPaceResponse>('/reports/period-pace', { params: { budget_id: budgetId, period_id: periodId, compare } }).then(res => res.data),
+  /** The Home screen's attention counts - counts only, no rows. */
+  homeAttention: (): Promise<HomeAttentionResponse> =>
+    api.get<HomeAttentionResponse>('/reports/home-attention').then(res => res.data),
 };
 
 // ============= Planned Transactions API =============

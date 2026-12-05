@@ -10,7 +10,7 @@ import PinnedCategoriesWidget from '../components/dashboard/PinnedCategoriesWidg
 import UpcomingWidget from '../components/dashboard/UpcomingWidget'
 import RecentActivityWidget from '../components/dashboard/RecentActivityWidget'
 import SetupChecklist from '../components/dashboard/SetupChecklist'
-import ReceiptsToCheckRow from '../components/dashboard/ReceiptsToCheckRow'
+import AttentionStrip from '../components/dashboard/AttentionStrip'
 import CustomizeHomeSheet from '../components/dashboard/CustomizeHomeSheet'
 import PageHeader from '../components/layout/PageHeader'
 import { iconButtonClass } from '../components/common/formStyles'
@@ -56,11 +56,11 @@ export default function Dashboard() {
         }
       />
       <SetupChecklist />
-      <ReceiptsToCheckRow />
+      <AttentionStrip />
       {/* Widget order is the user's saved home layout (the stored section
           list, merged with the defaults); a hidden section mounts nothing.
-          The checklist and the receipts row above are attention rows, not
-          sections - they stay for every layout. */}
+          The checklist and the attention strip above are attention rows,
+          not sections - they stay for every layout. */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {layout.filter((section) => section.visible).map(({ key }) => {
           const Widget = SECTION_WIDGETS[key]

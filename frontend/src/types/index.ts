@@ -723,6 +723,24 @@ export interface BalanceHistoryResponse {
   totals: Record<string, string[]>;
 }
 
+/** The Home screen's attention counts: counts only, no rows. */
+export interface HomeAttentionResponse {
+  /** Expense transactions of the current calendar month with no category
+   *  on themselves or on any item. */
+  uncategorized_count: number;
+  /** Pending planned items dated before today - today itself is not
+   *  overdue. */
+  overdue_planned_count: number;
+  /** The newest transaction's date (any type), null when the workspace
+   *  has none. */
+  last_transaction_date: string | null;
+  /** Open receipts in the ready state. The receipts part of Home's strip
+   *  reads the count through useReceiptEntryPoints instead - its
+   *  visibility rules (a viewer, no parser configured) are not in this
+   *  number. */
+  receipts_to_check: number;
+}
+
 // ============= Auth Types =============
 export interface User {
   id: number;

@@ -1,6 +1,20 @@
 {
   "title": "Pulpit",
   "viewAll": "Zobacz wszystkie →",
+  "attention": {
+    "uncategorized_one": "{{count}} bez kategorii",
+    "uncategorized_few": "{{count}} bez kategorii",
+    "uncategorized_many": "{{count}} bez kategorii",
+    "uncategorized_other": "{{count}} bez kategorii",
+    "overdue_one": "Zaległe zaplanowane: {{count}}",
+    "overdue_few": "Zaległe zaplanowane: {{count}}",
+    "overdue_many": "Zaległe zaplanowane: {{count}}",
+    "overdue_other": "Zaległe zaplanowane: {{count}}",
+    "noEntries_one": "Brak transakcji od {{count}} dnia",
+    "noEntries_few": "Brak transakcji od {{count}} dni",
+    "noEntries_many": "Brak transakcji od {{count}} dni",
+    "noEntries_other": "Brak transakcji od {{count}} dni"
+  },
   "balances": {
     "title": "Konta",
     "empty": "Brak kont.",
