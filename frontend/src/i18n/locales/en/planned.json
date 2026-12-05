@@ -47,7 +47,14 @@
   "emptySkipped": "No skipped planned transactions.",
   "emptyMonth": {
     "message": "Nothing planned for this month.",
-    "showAll": "Show all dates"
+    "showAll": "Show all dates",
+    "done_one": "Nothing left to pay. {{count}} paid.",
+    "done_other": "Nothing left to pay. {{count}} paid."
+  },
+  "overdueGroup": "Overdue",
+  "paidFold": {
+    "label_one": "{{count}} paid",
+    "label_other": "{{count}} paid"
   },
   "noAccount": "No account",
   "noAccountHint": "Recorded without changing any balance",
@@ -59,6 +66,8 @@
     "paidDifferentlyShort": "Paid differently",
     "skip": "Skip",
     "copy": "Copy",
+    "edit": "Edit",
+    "moreAria": "Actions for {{name}}",
     "delete": "Delete"
   },
   "deleted": "Deleted",

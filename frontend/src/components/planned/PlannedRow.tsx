@@ -1,0 +1,188 @@
+import { useTranslation } from 'react-i18next'
+import { Ban, Check, Copy, Pencil, Repeat, SlidersHorizontal, Trash2 } from 'lucide-react'
+import type { PlannedTransaction } from '../../types'
+import { useIsTouch } from '../../hooks/useBreakpoint'
+import { useMultiCurrency } from '../../hooks/useDomain'
+import { usePermissions } from '../../hooks/usePermissions'
+import { formatAmount, formatWeekdayDate } from '../../utils/format'
+import { stopActivationKeys, tappableProps } from '../../utils/tappable'
+import type { ActionSheetAction } from '../common/ActionSheet'
+import OverflowMenu from '../common/OverflowMenu'
+import SwipeRow from '../common/SwipeRow'
+import { controlHeightClass, secondaryButtonClass } from '../common/formStyles'
+import PlannedStatusChip from '../transactions/PlannedStatusChip'
+
+// Signed-amount color per item type - the same semantic mapping the Activity
+// surfaces use (TYPE_STYLE in components/transactions/TransactionsTable.tsx
+// and pages/Transactions.tsx; keep in sync). Planned items and rules are
+// only income or expense.
+export const TYPE_STYLE: Record<string, string> = {
+  income: 'text-positive-text',
+  expense: 'text-negative',
+}
+
+// The row's one-tap check: the shared control height constant interpolated
+// whole (the fine-pointer base plus the coarse floor), a coarse WIDTH floor
+// beside it - the height constant sets no width - and the compact-density
+// override matching the ledger rows' ROW_FLOOR (compact density compresses
+// the row to 32px, so a 44px control would poke out of it).
+const CHECK_BUTTON_CLASS =
+  'shrink-0 flex items-center justify-center rounded-full border border-border text-positive hover:bg-surface-hover transition-colors ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
+  `${controlHeightClass} pointer-coarse:min-w-[44px] ` +
+  'density-compact:min-h-8 density-compact:min-w-8 ' +
+  'disabled:opacity-50 disabled:cursor-not-allowed'
+
+interface PlannedRowProps {
+  planned: PlannedTransaction
+  /** The record panel is open for this row (desktop selection highlight). */
+  selected: boolean
+  /** True while a payment mutation runs: the one-tap controls disable. */
+  paymentPending: boolean
+  onOpen: (planned: PlannedTransaction) => void
+  onMarkPaid: (planned: PlannedTransaction) => void
+  onOpenPay: (planned: PlannedTransaction) => void
+  onCopy: (planned: PlannedTransaction) => void
+  onSkip: (planned: PlannedTransaction) => void
+  onMakeRecurring: (planned: PlannedTransaction) => void
+  onDelete: (planned: PlannedTransaction) => void
+}
+
+/** One planned list row. Fine pointers get an always-visible "Mark as paid"
+ *  button and a More menu (nothing hides behind hover); coarse pointers get
+ *  a check button at the row's start, the row tap to open, and the swipe
+ *  tray ("Paid differently" + Delete). A paid row shows what its
+ *  transaction booked - amount, date, account and category - with the
+ *  planned amount as a muted note when it differed; an overdue row colors
+ *  its date with the warning text token. */
+export default function PlannedRow({
+  planned,
+  selected,
+  paymentPending,
+  onOpen,
+  onMarkPaid,
+  onOpenPay,
+  onCopy,
+  onSkip,
+  onMakeRecurring,
+  onDelete,
+}: PlannedRowProps) {
+  const { t } = useTranslation('planned')
+  const { canWrite } = usePermissions()
+  const isTouch = useIsTouch()
+  const multiCurrency = useMultiCurrency()
+
+  const pending = planned.status === 'pending'
+  // What actually booked is the truth on a paid row; the planned values are
+  // the fallback while unpaid (or once the linked transaction is gone).
+  const displayDate = planned.paid_date ?? planned.planned_date
+  const displayCategory = planned.paid_category ?? planned.category
+  const displayAccountName = planned.paid_account_name ?? planned.account_name
+  const displayAmount = planned.paid_amount ?? planned.amount
+  const paidDiffers = planned.paid_amount != null && planned.paid_amount !== planned.amount
+  const markPaidLabel = t(planned.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')
+
+  // Menu order is fixed: the primary pay actions first, Delete always last.
+  // Mark as paid is not in it - it is the row's visible button on fine
+  // pointers (and the check button on coarse ones).
+  const menuActions: ActionSheetAction[] = [
+    ...(pending
+      ? [{ label: t('rowActions.paidDifferently'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) }]
+      : []),
+    { label: t('rowActions.edit'), icon: Pencil, onSelect: () => onOpen(planned) },
+    { label: t('rowActions.copy'), icon: Copy, onSelect: () => onCopy(planned) },
+    ...(pending && planned.recurring_id == null
+      ? [{ label: t('recurring.makeRecurring'), icon: Repeat, onSelect: () => onMakeRecurring(planned) }]
+      : []),
+    ...(pending ? [{ label: t('rowActions.skip'), icon: Ban, onSelect: () => onSkip(planned) }] : []),
+    { label: t('rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => onDelete(planned) },
+  ]
+
+  return (
+    <SwipeRow
+      enabled={isTouch && canWrite && pending}
+      actions={[
+        { key: 'paidDifferently', label: t('rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) },
+        { key: 'delete', label: t('rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => onDelete(planned) },
+      ]}
+    >
+      <div
+        {...tappableProps(() => onOpen(planned))}
+        aria-current={selected ? 'true' : undefined}
+        className={`flex items-center gap-3 px-4 py-3 text-sm border-l-2 density-compact:h-8 active:bg-surface-hover transition-colors cursor-pointer ${
+          selected ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'
+        }`}
+      >
+        {isTouch && canWrite && pending && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onMarkPaid(planned)
+            }}
+            onKeyDown={stopActivationKeys}
+            disabled={paymentPending}
+            aria-label={markPaidLabel}
+            className={CHECK_BUTTON_CLASS}
+          >
+            <Check size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+        )}
+        <span
+          className={`shrink-0 font-mono text-xs whitespace-nowrap ${
+            planned.is_overdue === true ? 'text-warning-text' : 'text-text-muted'
+          }`}
+        >
+          {formatWeekdayDate(displayDate)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="text-text truncate">{planned.name}</span>
+            <PlannedStatusChip planned={planned} />
+            {planned.recurring_id != null && (
+              <span className="text-text-muted" title={t('recurring.badge')}>
+                <Repeat size={12} className="inline" aria-hidden="true" />
+              </span>
+            )}
+          </div>
+          <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">
+            {[displayCategory?.name, displayAccountName ?? t('noAccount')].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+        <div className="flex items-center gap-3 shrink-0 pl-3">
+          <div className="text-right">
+            <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[planned.type]}`}>
+              {planned.type === 'expense' ? '−' : '+'}
+              {formatAmount(displayAmount)}
+              {multiCurrency ? ' ' + planned.currency_code : ''}
+            </span>
+            {paidDiffers && (
+              <div className="text-[10px] font-mono text-text-muted whitespace-nowrap density-compact:hidden">
+                {t('record.plannedValue', { value: formatAmount(planned.amount) })}
+              </div>
+            )}
+          </div>
+          {/* The actions wrapper stops a button's click, and Enter and Space
+              pressed on it, before they reach the row's handlers: the action
+              must run alone, never double-fire. Every other key still
+              reaches the page, so Escape can close an open panel. */}
+          {!isTouch && canWrite && (
+            <div
+              className="flex items-center gap-2"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={stopActivationKeys}
+            >
+              {pending && (
+                <button type="button" onClick={() => onMarkPaid(planned)} disabled={paymentPending} className={secondaryButtonClass}>
+                  <Check size={13} className="inline mr-1" aria-hidden="true" />
+                  {markPaidLabel}
+                </button>
+              )}
+              <OverflowMenu label={t('rowActions.moreAria', { name: planned.name })} actions={menuActions} />
+            </div>
+          )}
+        </div>
+      </div>
+    </SwipeRow>
+  )
+}

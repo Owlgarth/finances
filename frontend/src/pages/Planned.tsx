@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Ban, CalendarClock, Copy, Download, Loader2, Pause, Play, Plus, Pencil, Repeat, SlidersHorizontal, Trash2, CheckCircle } from 'lucide-react'
+import { CalendarClock, Download, Loader2, Pause, Play, Plus, Pencil, Repeat, Trash2 } from 'lucide-react'
 import { plannedTransactionsApi, recurringTransactionsApi, type PlannedTransactionOrdering } from '../api/client'
 import type { Bookmark, PlannedTransaction, RecurringTransaction, UserWorkspaceSettings } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, usePlannedTransaction, useRecurringTransaction, useWorkspaceCategories } from '../hooks/useDomain'
@@ -15,19 +15,19 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
-import { formatAmount, formatFullDate, formatMonthYear, formatWeekdayDate } from '../utils/format'
+import { formatAmount, formatFullDate, formatMonthYear } from '../utils/format'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
-import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
+import { getStoredPageSize, setStoredPageSize, PAGE_SIZE_OPTIONS } from '../utils/pageSize'
 import { amountParam, createUpdateParams, intListParam, intParam, useStalePageReset } from '../utils/params'
 import { findMatchingBookmark, paramsFromSearchParams } from '../utils/bookmarks'
 import { useOpenedFromBookmark } from '../hooks/useOpenedFromBookmark'
-import { isCalendarMonth, shiftMonth } from '../utils/dates'
+import { isCalendarMonth, shiftMonth, toIsoDate } from '../utils/dates'
 import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
 import { activeFilterCount, budgetChangePatch, buildPlannedFilters, clearAllFilters, type FilterDef, type FilterLookups, type PlannedFilterValues } from '../utils/listFilters'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
-import { tappableProps } from '../utils/tappable'
+import { tappableProps, stopActivationKeys } from '../utils/tappable'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
@@ -35,16 +35,16 @@ import Pagination from '../components/common/Pagination'
 import SegmentedControl from '../components/common/SegmentedControl'
 import SearchInput from '../components/common/SearchInput'
 import Select from '../components/common/Select'
-import SwipeRow from '../components/common/SwipeRow'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import ListTotalsStrip from '../components/common/ListTotalsStrip'
-import PlannedStatusChip from '../components/transactions/PlannedStatusChip'
 import PlannedRecord from '../components/transactions/PlannedRecord'
 import PlannedCreatePanel from '../components/transactions/PlannedCreatePanel'
 import RecurringFormPanel from '../components/transactions/RecurringFormPanel'
 import PayPlannedForm from '../components/transactions/PayPlannedForm'
 import { type AppliedFilterChip } from '../components/common/AppliedFilters'
 import MonthStepper, { stepperRangeLabel } from '../components/common/MonthStepper'
+import PaidFold from '../components/planned/PaidFold'
+import PlannedRow, { TYPE_STYLE } from '../components/planned/PlannedRow'
 import { FiltersTrigger } from '../components/filters/FiltersTrigger'
 import FilterSheet from '../components/filters/FilterSheet'
 import FilterChipsBar from '../components/filters/FilterChipsBar'
@@ -78,14 +78,6 @@ const EMPTY_BY_STATUS = {
   done: 'emptyPaid',
   cancelled: 'emptySkipped',
 } as const
-
-// Signed-amount color per item type - the same semantic mapping the
-// Activity table uses (TYPE_STYLE in components/transactions/TransactionsTable.tsx;
-// keep in sync). Planned items and rules are only income or expense.
-const TYPE_STYLE: Record<string, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-}
 
 // Totals-strip group labels: the same type keys the Activity page's strip
 // resolves through (transactions namespace; one label per concept).
@@ -176,6 +168,10 @@ interface PlannedRecordFacets {
   amountMax: string
   dateFrom: string
   dateTo: string
+  /** The overdue-pull flag the list request sent: pulled pending rows sit
+   *  before dateFrom by design, so the from-bound must not close their
+   *  panel. Every other facet still applies to them, like on the server. */
+  includeOverdue?: boolean
 }
 
 /**
@@ -188,7 +184,10 @@ function plannedStillMatches(p: PlannedTransaction, f: PlannedRecordFacets): boo
   if (f.status !== 'all' && p.status !== f.status) return false
   if (f.account.length && (p.account_id == null || !f.account.includes(p.account_id))) return false
   if (f.currency.length && !f.currency.includes(p.currency_code)) return false
-  if (f.dateFrom && p.planned_date < f.dateFrom) return false
+  // The overdue pull extends the range back over pending rows, so a pulled
+  // row (pending, dated before the range's start) skips only the from-bound.
+  const pulledOverdue = f.includeOverdue === true && p.status === 'pending' && p.planned_date < f.dateFrom
+  if (!pulledOverdue && f.dateFrom && p.planned_date < f.dateFrom) return false
   if (f.dateTo && p.planned_date > f.dateTo) return false
   if (f.search && !p.name.toLowerCase().includes(f.search.toLowerCase())) return false
   // The budget filter runs through the item's category server-side, so an
@@ -219,14 +218,6 @@ function listViewUrl(searchParams: URLSearchParams, view: 'planned' | 'recurring
   return view === 'recurring'
     ? withSearch('/planned', searchParams, ['adopt', 'page'], { view: 'recurring' })
     : withSearch('/planned', searchParams, ['adopt', 'page', 'view'])
-}
-
-// A row's action buttons sit inside the clickable row. Enter and Space must
-// reach the button alone and never also open the row, so only those two keys
-// are kept from bubbling: every other key (Escape, Tab, shortcuts) still
-// travels to the page.
-function stopActivationKeys(e: KeyboardEvent<HTMLDivElement>) {
-  if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
 }
 
 // Arrival gate + page shell. The per-page defaults must resolve before the
@@ -915,6 +906,17 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
   // message would be misleading, the empty state gets the month treatment.
   const onlyMonthRange = activeCount === 1 && !!exactMonth
 
+  // The overdue-first month view: on the CURRENT calendar month's To pay or
+  // All tab the list request pulls every pending item dated before the
+  // range's start (nothing overdue is out of sight), the pulled rows group
+  // first, and the month's paid items fold into one line at the end. Other
+  // months, custom ranges and the Paid/Skipped tabs list their rows flat.
+  // Today is read at render, so a long-lived tab stays right after midnight.
+  const foldActive =
+    exactMonth !== null &&
+    dateFrom.slice(0, 7) === toIsoDate(new Date()).slice(0, 7) &&
+    (statusFilter === 'pending' || statusFilter === 'all')
+
   // The phone filter sheet opens only through its trigger - never
   // automatically. Deep links and bookmarks apply their filters silently;
   // the trigger's badge count is the visible signal that filters are
@@ -1005,7 +1007,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
     }))
 
   const { data, isLoading } = useQuery({
-    queryKey: ['planned', statusFilter, page, pageSize, ordering, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: ['planned', statusFilter, page, pageSize, ordering, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
     queryFn: () =>
       plannedTransactionsApi.getAll({
         status: statusFilter === 'all' ? undefined : statusFilter,
@@ -1021,6 +1023,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
         start_date: dateFrom || undefined,
         end_date: dateTo || undefined,
         ordering: ordering || undefined,
+        include_overdue: foldActive || undefined,
       }),
     // Previous page stays rendered while the next one loads — no skeleton
     // flash on page/filter changes (v5 placeholderData pattern).
@@ -1033,13 +1036,63 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
 
   const items = data?.items ?? []
 
+  // The month's paid items, counted and summed outside the active status
+  // tab: the To pay view holds no done rows to count, and the All view's
+  // page may hold only some of them. One cache entry, two cheap requests -
+  // the count rides a smallest-allowlisted page (a sub-floor page_size is
+  // coerced upward server-side) whose total is the only part read, the
+  // totals are the server's exact per-currency sums. Keyed INSIDE the
+  // ['planned'] family so every existing invalidation of that prefix
+  // (pay, unpay, skip, delete, create) refetches the fold too.
+  const { data: paidFold } = useQuery({
+    queryKey: ['planned', 'paid-fold', dateFrom, dateTo],
+    queryFn: async () => {
+      const [page, totals] = await Promise.all([
+        plannedTransactionsApi.getAll({
+          status: 'done',
+          start_date: dateFrom || undefined,
+          end_date: dateTo || undefined,
+          page: 1,
+          page_size: PAGE_SIZE_OPTIONS[0],
+        }),
+        plannedTransactionsApi.getTotals({
+          status: 'done',
+          start_date: dateFrom || undefined,
+          end_date: dateTo || undefined,
+          group_by: 'currency',
+        }),
+      ])
+      return { count: page.total, totals: totals.totals }
+    },
+    enabled: foldActive,
+    placeholderData: keepPreviousData,
+  })
+
+  // The list's two groups on the fold view: pulled pending rows dated
+  // before the range's start form the Overdue group (the wire's is_overdue
+  // also flags in-month past-due rows, which stay in the by-date flow),
+  // and everything else renders in request order - upcoming pending by
+  // date, plus the All tab's skipped rows. Done rows fold out of the flow
+  // on both tabs; the PaidFold line stands for them.
+  const isFoldedRow = (p: PlannedTransaction) =>
+    foldActive && (p.status === 'done' || (p.status === 'pending' && p.planned_date < dateFrom))
+  const overdueItems = foldActive
+    ? items.filter((p) => p.status === 'pending' && p.planned_date < dateFrom)
+    : []
+  const restItems = foldActive ? items.filter((p) => !isFoldedRow(p)) : items
+
+  // The fold line's opener: the Paid tab keeps the range, so it lists
+  // exactly the month's paid items.
+  const openPaidTab = () => updateParams({ status: 'done' })
+
   // Keyed INSIDE the ['planned'] family so every existing invalidation of that
   // prefix refetches the strip too.
   // Same dependency values as the list query minus page/pageSize/ordering -
   // currency_code included: the totals route accepts the same currency
-  // params the list route does.
+  // params the list route does. include_overdue mirrors the list request,
+  // so the strip stays in filter parity with the rows it sits above.
   const { data: totalsData, isLoading: totalsIsLoading } = useQuery({
-    queryKey: ['planned', 'totals', statusFilter, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: ['planned', 'totals', statusFilter, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
     queryFn: () =>
       plannedTransactionsApi.getTotals({
         status: statusFilter === 'all' ? undefined : statusFilter,
@@ -1053,6 +1106,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
         start_date: dateFrom || undefined,
         end_date: dateTo || undefined,
         group_by: 'type',
+        include_overdue: foldActive || undefined,
       }),
   })
 
@@ -1247,7 +1301,7 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
       navigate({ pathname: `/planned/${record.id}`, search: searchParams.toString() }, { replace: true })
       return
     }
-    if (!plannedStillMatches(record, { status: statusFilter, search, account: accountFilter, currency: currencyFilter, budget: budgetFilter, category: categoryFilter, amountMin, amountMax, dateFrom, dateTo })) {
+    if (!plannedStillMatches(record, { status: statusFilter, search, account: accountFilter, currency: currencyFilter, budget: budgetFilter, category: categoryFilter, amountMin, amountMax, dateFrom, dateTo, includeOverdue: foldActive })) {
       handleClosePanel()
     }
     // The effect reads the CURRENT filter values by design; filterKey is
@@ -1396,6 +1450,20 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
             ) : items.length === 0 ? (
               search || (activeCount > 0 && !onlyMonthRange) ? (
                 <p className="text-sm text-text-muted">{t('emptyFiltered')}</p>
+              ) : statusFilter === 'pending' && foldActive && monthLabel !== null && paidFold != null && paidFold.count > 0 ? (
+                // The month's To pay view has nothing left, but the month
+                // has paid items: the empty state names what is done and
+                // the fold line under it is the way in.
+                <>
+                  <EmptyState
+                    icon={<CalendarClock size={48} strokeWidth={1.5} className="text-text-muted/30" />}
+                    heading={<span className="font-mono">{monthLabel}</span>}
+                    message={t('emptyMonth.done', { count: paidFold.count })}
+                  />
+                  <div className="border border-border rounded-sm bg-surface">
+                    <PaidFold count={paidFold.count} totals={paidFold.totals} onOpen={openPaidTab} />
+                  </div>
+                </>
               ) : statusFilter !== 'all' ? (
                 <p className="text-sm text-text-muted">{t(EMPTY_BY_STATUS[statusFilter])}</p>
               ) : exactMonth ? (
@@ -1410,82 +1478,44 @@ function PlannedContent({ settings, calendarStartDay }: PlannedContentProps) {
               )
             ) : (
               <div ref={listRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
-                {items.map((p) => (
-                  <SwipeRow
+                {overdueItems.length > 0 && (
+                  <div className="px-4 py-2 text-[10px] font-mono uppercase tracking-wider text-warning-text select-none">
+                    {t('overdueGroup')}
+                  </div>
+                )}
+                {overdueItems.map((p) => (
+                  <PlannedRow
                     key={p.id}
-                    enabled={isTouch && canWrite && p.status === 'pending'}
-                    actions={[
-                      { key: 'paidDifferently', label: t('rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => openPay(p) },
-                      { key: 'delete', label: t('rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => setDeleting(p) },
-                    ]}
-                  >
-                    <div
-                      {...tappableProps(() => handleOpenRecord(p))}
-                      aria-current={p.id === selectedId ? 'true' : undefined}
-                      className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 density-compact:h-8 active:bg-surface-hover transition-colors cursor-pointer ${
-                        p.id === selectedId ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'
-                      }`}
-                    >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-text truncate">{p.name}</span>
-                        <PlannedStatusChip planned={p} />
-                        {p.recurring_id != null && (
-                          <span className="text-text-muted" title={t('recurring.badge')}>
-                            <Repeat size={12} className="inline" aria-hidden="true" />
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] font-mono text-text-muted density-compact:hidden">
-                        {formatWeekdayDate(p.planned_date)}{p.category?.name ? ` · ${p.category.name}` : ''} · {p.account_name ?? t('noAccount')}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0 pl-3">
-                      <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[p.type]}`}>
-                        {p.type === 'expense' ? '−' : '+'}
-                        {formatAmount(p.amount)}{multiCurrency ? ' ' + p.currency_code : ''}
-                      </span>
-                      {/* Hover and keyboard focus reveal the action group on a fine
-                          pointer; at every pointer type the row itself opens the
-                          record. The wrapper stops a button's click, and Enter
-                          and Space pressed on it, before they reach the row's
-                          handlers: the action must run alone, never double-fire.
-                          Every other key still reaches the page, so Escape can
-                          close an open panel. */}
-                      {canWrite && !isTouch && (
-                        <div
-                          className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={stopActivationKeys}
-                        >
-                          {p.status === 'pending' && (
-                            <button type="button" onClick={() => markPaid(p)} disabled={paymentPending} title={t(p.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')} aria-label={t(p.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')} className="text-text-muted hover:text-positive p-1"><CheckCircle size={13} /></button>
-                          )}
-                          {p.status === 'pending' && (
-                            <button
-                              type="button"
-                              onClick={() => openPay(p)}
-                              title={t('rowActions.paidDifferently')}
-                              aria-label={t('rowActions.paidDifferently')}
-                              className="text-text-muted hover:text-positive p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
-                            >
-                              <SlidersHorizontal size={13} />
-                            </button>
-                          )}
-                          {p.status === 'pending' && (
-                            <button type="button" onClick={() => setSkipping(p)} disabled={paymentPending} title={t('rowActions.skip')} aria-label={t('rowActions.skip')} className="text-text-muted hover:text-text p-1"><Ban size={13} /></button>
-                          )}
-                          {p.status === 'pending' && p.recurring_id == null && (
-                            <button type="button" onClick={() => openMakeRecurring(p)} title={t('recurring.makeRecurring')} aria-label={t('recurring.makeRecurring')} className="text-text-muted hover:text-text p-1"><Repeat size={13} /></button>
-                          )}
-                          <button onClick={() => openCopy(p)} title={t('rowActions.copy')} className="text-text-muted hover:text-text p-1"><Copy size={13} /></button>
-                          <button onClick={() => setDeleting(p)} title={t('rowActions.delete')} className="text-text-muted hover:text-negative p-1"><Trash2 size={13} /></button>
-                        </div>
-                      )}
-                    </div>
-                    </div>
-                  </SwipeRow>
+                    planned={p}
+                    selected={p.id === selectedId}
+                    paymentPending={paymentPending}
+                    onOpen={handleOpenRecord}
+                    onMarkPaid={markPaid}
+                    onOpenPay={openPay}
+                    onCopy={openCopy}
+                    onSkip={setSkipping}
+                    onMakeRecurring={openMakeRecurring}
+                    onDelete={setDeleting}
+                  />
                 ))}
+                {restItems.map((p) => (
+                  <PlannedRow
+                    key={p.id}
+                    planned={p}
+                    selected={p.id === selectedId}
+                    paymentPending={paymentPending}
+                    onOpen={handleOpenRecord}
+                    onMarkPaid={markPaid}
+                    onOpenPay={openPay}
+                    onCopy={openCopy}
+                    onSkip={setSkipping}
+                    onMakeRecurring={openMakeRecurring}
+                    onDelete={setDeleting}
+                  />
+                ))}
+                {foldActive && paidFold != null && paidFold.count > 0 && (
+                  <PaidFold count={paidFold.count} totals={paidFold.totals} onOpen={openPaidTab} />
+                )}
                 {data && data.total > 0 && (
                   <Pagination
                     page={data.page}

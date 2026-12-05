@@ -51,7 +51,18 @@
   "emptySkipped": "Brak pominiętych planowanych transakcji.",
   "emptyMonth": {
     "message": "Na ten miesiąc nic nie zaplanowano.",
-    "showAll": "Pokaż wszystkie daty"
+    "showAll": "Pokaż wszystkie daty",
+    "done_one": "Nic do zapłacenia. Zapłacono: {{count}}.",
+    "done_few": "Nic do zapłacenia. Zapłacono: {{count}}.",
+    "done_many": "Nic do zapłacenia. Zapłacono: {{count}}.",
+    "done_other": "Nic do zapłacenia. Zapłacono: {{count}}."
+  },
+  "overdueGroup": "Zaległe",
+  "paidFold": {
+    "label_one": "Zapłacono: {{count}}",
+    "label_few": "Zapłacono: {{count}}",
+    "label_many": "Zapłacono: {{count}}",
+    "label_other": "Zapłacono: {{count}}"
   },
   "noAccount": "Bez konta",
   "noAccountHint": "Zapis bez zmiany salda",
@@ -63,6 +74,8 @@
     "paidDifferentlyShort": "Zapłać inaczej",
     "skip": "Pomiń",
     "copy": "Kopiuj",
+    "edit": "Edytuj",
+    "moreAria": "Akcje dla {{name}}",
     "delete": "Usuń"
   },
   "deleted": "Usunięto",

@@ -33,16 +33,21 @@ const CHIP_BASE =
   'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none'
 
 /** One status chip for a planned item, shared by the list row and the record
- *  so the two can never disagree. Overdue is derived, never stored: a
- *  pending item dated before the local today is overdue. */
+ *  so the two can never disagree. Overdue arrives on the wire (the server
+ *  derives it from today for pending items); the local derivation stays as
+ *  the fallback for a backend that omits the field. */
 export default function PlannedStatusChip({ planned }: Props) {
   const { t } = useTranslation('planned')
   // The local date is read at render, never at module scope, so the chip is
   // still right after a day rollover in a long-lived tab.
+  const isOverdue =
+    planned.is_overdue != null
+      ? planned.is_overdue
+      : planned.planned_date < toIsoDate(new Date())
   const status: ChipStatus =
     planned.status === 'done' ? 'paid'
     : planned.status === 'cancelled' ? 'skipped'
-    : planned.planned_date < toIsoDate(new Date()) ? 'overdue'
+    : isOverdue ? 'overdue'
     : 'upcoming'
   // An income item's paid state reads "Received" (its payment books an
   // income, not an expense); the styling stays the paid chip's.
