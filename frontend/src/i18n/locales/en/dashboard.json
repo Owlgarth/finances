@@ -76,6 +76,24 @@
     "noFigures": "No balances to chart yet.",
     "colMonth": "Month"
   },
+  "category": {
+    "title": "Spending by category",
+    "description": "Where your budget's money went in the current period.",
+    "noBudget": "Set up a budget to see spending by category.",
+    "noPeriod": "No current period - this budget uses custom periods.",
+    "noFigures": "No spending in this period yet.",
+    "rowAriaLabel": "{{name}}: spent {{spent}} of planned {{planned}} {{currency}}",
+    "spentOf": "{{spent}} of {{planned}}",
+    "other": "Other",
+    "otherRegion": "Categories grouped under Other",
+    "drillCaption": "Largest expenses this period",
+    "drillEmpty": "No expenses in this category this period.",
+    "showAll": "Show all →",
+    "colCategory": "Category",
+    "colSpent": "Spent",
+    "colPlanned": "Planned",
+    "colLeft": "Left"
+  },
   "setup": {
     "title": "Getting started",
     "hide": "Hide checklist",

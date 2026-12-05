@@ -930,7 +930,7 @@ export interface TransfersPageSettings {
 /** Home layout section keys - the Dashboard widgets. Backend
     workspaces/schemas.py HomeSectionKey is the wire source of truth;
     utils/pageDefaults.ts HOME_SECTIONS mirrors it with the default order. */
-export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent' | 'cashflow' | 'balance-trend';
+export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent' | 'cashflow' | 'balance-trend' | 'category';
 
 export interface HomeSection {
   key: HomeSectionKey;

@@ -83,7 +83,7 @@ export function normalizeTransfersPage(raw: TransfersPageSettings | undefined): 
  *  allowlist below and the layout a null facet resolves to. Synced with
  *  backend workspaces/schemas.py HomeSectionKey (declaration order IS the
  *  default display order there too). */
-export const HOME_SECTIONS: readonly HomeSectionKey[] = ['accounts', 'budget', 'upcoming', 'recent', 'cashflow', 'balance-trend']
+export const HOME_SECTIONS: readonly HomeSectionKey[] = ['accounts', 'budget', 'upcoming', 'recent', 'cashflow', 'balance-trend', 'category']
 
 /** Visibility a section key reads when it is merged into a stored layout
  *  that predates it (see normalizeHomeLayout's merge pass). The original
@@ -100,6 +100,7 @@ export const HOME_SECTION_DEFAULT_VISIBLE: Record<HomeSectionKey, boolean> = {
   recent: true,
   cashflow: true,
   'balance-trend': false,
+  category: false,
 }
 
 /**
@@ -118,15 +119,17 @@ export const HOME_SECTION_DEFAULT_VISIBLE: Record<HomeSectionKey, boolean> = {
  * default order.
  *
  * Worked examples (default order: accounts, budget, upcoming, recent,
- * cashflow, balance-trend):
+ * cashflow, balance-trend, category):
  *   normalizeHomeLayout([{ key: 'upcoming', visible: false }, { key: 'accounts', visible: true }])
  *     === [{ key: 'upcoming', visible: false }, { key: 'recent', visible: true },
  *          { key: 'cashflow', visible: true }, { key: 'balance-trend', visible: false },
- *          { key: 'accounts', visible: true }, { key: 'budget', visible: true }]
+ *          { key: 'category', visible: false }, { key: 'accounts', visible: true },
+ *          { key: 'budget', visible: true }]
  *   normalizeHomeLayout([{ key: 'recent', visible: false }])
  *     === [{ key: 'accounts', visible: true }, { key: 'budget', visible: true },
  *          { key: 'upcoming', visible: true }, { key: 'recent', visible: false },
- *          { key: 'cashflow', visible: true }, { key: 'balance-trend', visible: false }]
+ *          { key: 'cashflow', visible: true }, { key: 'balance-trend', visible: false },
+ *          { key: 'category', visible: false }]
  */
 export function normalizeHomeLayout(raw: unknown): HomeSection[] {
   const stored: HomeSection[] = []

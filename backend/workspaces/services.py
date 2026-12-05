@@ -1353,6 +1353,7 @@ class UserWorkspaceSettingsService:
         'recent': True,
         'cashflow': True,
         'balance-trend': False,
+        'category': False,
     }
 
     # Chart-settings entry fields per widget key: frozenset = allowed

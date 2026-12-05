@@ -231,8 +231,9 @@ class TransfersSettingsOut(BaseModel):
 # default display order - the service derives both its read-side allowlist
 # and the merge order from it via get_args, so each key is written once. A
 # widget added later joins the END of this tuple: a layout saved before it
-# existed (every then-known key present) merges it in last, visible.
-HomeSectionKey = Literal['accounts', 'budget', 'upcoming', 'recent', 'cashflow', 'balance-trend']
+# existed (every then-known key present) merges it in last, at its per-key
+# merge visibility (UserWorkspaceSettingsService._HOME_SECTION_DEFAULT_VISIBLE).
+HomeSectionKey = Literal['accounts', 'budget', 'upcoming', 'recent', 'cashflow', 'balance-trend', 'category']
 
 # Chart settings (phase 21.6): optional per-widget settings stored under the
 # home facet's `charts` map (widget key -> settings), keyed by the same

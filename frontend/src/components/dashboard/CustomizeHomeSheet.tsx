@@ -29,6 +29,7 @@ const SECTION_LABEL_KEYS = {
   recent: 'recent.title',
   cashflow: 'cashflow.title',
   'balance-trend': 'balanceTrend.title',
+  category: 'category.title',
 } as const
 
 // One sentence on what a widget shows, beside its row, for the widgets
@@ -37,6 +38,7 @@ const SECTION_LABEL_KEYS = {
 // introduction, so they carry no entry.
 const SECTION_DESCRIPTION_KEYS = {
   'balance-trend': 'balanceTrend.description',
+  category: 'category.description',
 } as const
 
 // Adjacent icon buttons: pointer-coarse 44px floors with a negative vertical

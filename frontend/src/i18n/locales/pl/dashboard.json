@@ -82,6 +82,24 @@
     "noFigures": "Brak sald do wykresu.",
     "colMonth": "Miesiąc"
   },
+  "category": {
+    "title": "Wydatki według kategorii",
+    "description": "Na co poszły pieniądze twojego budżetu w bieżącym okresie.",
+    "noBudget": "Utwórz budżet, aby widzieć wydatki według kategorii.",
+    "noPeriod": "Brak bieżącego okresu - ten budżet używa własnych okresów.",
+    "noFigures": "W tym okresie nie ma jeszcze wydatków.",
+    "rowAriaLabel": "{{name}}: wydano {{spent}} z zaplanowanych {{planned}} {{currency}}",
+    "spentOf": "{{spent}} z {{planned}}",
+    "other": "Inne",
+    "otherRegion": "Pozostałe kategorie",
+    "drillCaption": "Największe wydatki w tym okresie",
+    "drillEmpty": "Brak wydatków w tej kategorii w tym okresie.",
+    "showAll": "Pokaż wszystkie →",
+    "colCategory": "Kategoria",
+    "colSpent": "Wydano",
+    "colPlanned": "Zaplanowano",
+    "colLeft": "Pozostało"
+  },
   "setup": {
     "title": "Pierwsze kroki",
     "hide": "Ukryj listę kontrolną",
