@@ -131,18 +131,8 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
         {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('activity')}</span>}
       </NavLink>
       {/* The calendar sits right after Activity - it is Activity's view
-          across dates, not a fifth destination. */}
-      <NavLink
-        to="/calendar"
-        className={({ isActive }) => navRowClass(isActive)}
-        title={collapsed ? t('calendar') : undefined}
-      >
-        <CalendarDays size={14} className="shrink-0" />
-        {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('calendar')}</span>}
-      </NavLink>
-      {/* The calendar sits right after Activity in the nav order. It owns
-          /calendar alone, so NavLink's own active match is the right
-          signal here. */}
+          across dates, not a fifth destination. It owns /calendar alone,
+          so NavLink's own active match is the right signal here. */}
       <NavLink
         to="/calendar"
         className={({ isActive }) => navRowClass(isActive)}
