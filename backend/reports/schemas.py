@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -120,3 +121,109 @@ class CurrentBalancesResponse(BaseModel):
     # Per-currency sums over accounts flagged exclude_from_totals; they stay
     # out of `totals`. Empty when no account is flagged.
     excluded_totals: dict[str, Decimal]
+
+
+class CashFlowMonthTotals(BaseModel):
+    """One month's income/spending/net in one currency."""
+
+    income: Decimal
+    spending: Decimal
+    net: Decimal
+
+
+class CashFlowMonth(BaseModel):
+    """One calendar month's cash flow, keyed by the transaction's own currency.
+
+    Values are never converted across currencies (D34); `month` is the
+    month's first day.
+    """
+
+    month: date
+    currencies: dict[str, CashFlowMonthTotals]
+    # Set on the current month's row only - the days counted so far - so
+    # the client can tell a partial month from a complete one.
+    days_counted: int | None = None
+
+
+class CashFlowResponse(BaseModel):
+    """Monthly income/spending/net per currency, oldest first."""
+
+    months: list[CashFlowMonth]
+
+
+class PeriodPacePeriod(BaseModel):
+    """The pace report's period (or comparison period) descriptor."""
+
+    id: int
+    name: str
+    start_date: date
+    end_date: date
+
+
+class PeriodPaceCurrency(BaseModel):
+    """Pace figures for one currency of the period.
+
+    `cumulative` holds one running-actual value per day from the period
+    start through today or the period end (whichever is earlier);
+    `compare_cumulative` mirrors the comparison period by day index and is
+    null when there is no comparison. Values are never converted across
+    currencies (D34).
+    """
+
+    planned: Decimal
+    days: int
+    cumulative: list[Decimal]
+    compare_cumulative: list[Decimal] | None = None
+
+
+class PeriodPaceResponse(BaseModel):
+    """Cumulative spending pace for a budget period, per currency."""
+
+    budget: BudgetSummaryBudget
+    period: PeriodPacePeriod
+    compare: Literal['previous', 'last_year', 'none']
+    comparison_period: PeriodPacePeriod | None = None
+    currencies: dict[str, PeriodPaceCurrency]
+
+
+class BalanceHistoryAccount(BaseModel):
+    """One account's month-end balance series.
+
+    `balances` aligns index-for-index with the response's `months` and
+    stays in the account's own currency, never converted (D34).
+    """
+
+    id: int
+    name: str
+    currency_code: str
+    balances: list[Decimal]
+
+
+class BalanceHistoryResponse(BaseModel):
+    """Month-end balances worked back from today's balance (D38).
+
+    `months` holds month-end dates oldest first (the current month's end
+    included); each account's `balances` and each currency's totals list
+    align with it index by index.
+    """
+
+    months: list[date]
+    accounts: list[BalanceHistoryAccount]
+    totals: dict[str, list[Decimal]]
+
+
+class HomeAttentionResponse(BaseModel):
+    """The Home screen's attention counts - counts only, no rows.
+
+    `uncategorized_count` covers expense transactions of the current
+    calendar month with no category on themselves or on any item;
+    `overdue_planned_count` counts pending planned items dated before
+    today; `last_transaction_date` is the newest transaction's date (any
+    type, null when the workspace has none); `receipts_to_check` counts
+    open receipts in the `ready` state (13.3).
+    """
+
+    uncategorized_count: int
+    overdue_planned_count: int
+    last_transaction_date: date | None = None
+    receipts_to_check: int

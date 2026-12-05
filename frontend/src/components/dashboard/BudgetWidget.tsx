@@ -1,17 +1,26 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { addDays, parseISO } from 'date-fns'
 import { PieChart } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import BudgetBar from '../budgets/BudgetBar'
+import ChartCard, { DataTable, SERIES_1, type TableCell } from '../charts/ChartCard'
+import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
+import Lines, { type LinePoint, type NeutralLine } from '../charts/Lines'
 import { budgetsApi, reportsApi } from '../../api/client'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
+import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { recordGlyph } from '../common/IconColorPicker'
-import { displayPeriodName, formatAmount, subtractAmounts } from '../../utils/format'
+import { getApiErrorMessage } from '../../utils/errors'
+import toast from 'react-hot-toast'
+import { displayPeriodName, formatAmount, formatDayMonth, subtractAmounts } from '../../utils/format'
 import { parseAmountNumber } from '../../utils/amountInput'
 import { sortByCategoryOrder } from '../../utils/categorySelect'
-import { elapsedShare } from '../../utils/budgetPace'
+import { elapsedShare, evenPaceAmount } from '../../utils/budgetPace'
+import { toIsoDate } from '../../utils/dates'
+import type { ChartSettingsChange } from '../../types'
 
 /** Display-only ratio rows: parseAmountNumber, never a raw float coercion
  *  of a persisted Decimal string (money rule). */
@@ -27,11 +36,24 @@ function attentionRows(items: { category_id: number; category_name: string; curr
   return scored.filter((r) => r.over || r.pct >= 75).slice(0, 3)
 }
 
+/* The currency option that clears the stored pick: a string sentinel a
+   currency code can never collide with (codes are uppercase letters
+   only). Same idiom as the workspace defaults' NO_DEFAULT. */
+const NO_CURRENCY = '__default'
+
+/* The built-in comparison: the previous period by the same day. */
+const DEFAULT_COMPARE = 'previous' as const
+
 export default function BudgetWidget() {
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   const { workspace } = useWorkspace()
   const { data: budgets = [], isLoading: budgetsLoading } = useBudgets(false)
+  const chartSettings = useChartSettings('budget')
+  // The pace chart's comparison choice: the built-in compares the
+  // previous period by the same day; 'none' turns the comparison line
+  // and the compare sentence off.
+  const compare = chartSettings.settings.compare ?? DEFAULT_COMPARE
   const budgetId =
     budgets.find((b) => b.id === workspace?.default_budget_id)?.id ?? budgets[0]?.id ?? null
   const budget = budgets.find((b) => b.id === budgetId) ?? null
@@ -84,6 +106,225 @@ export default function BudgetWidget() {
 
   // Pace tick for the current period; "today" is the local calendar date.
   const paceElapsed = currentPeriod != null ? elapsedShare(currentPeriod) : null
+
+  // ---- Pace: this period's spending against an even-pace line and,
+  // when one exists, the same day of the previous period. ----
+
+  // The pace series rides the budget-summary family: it reads the same
+  // actuals as the totals above, so every save that invalidates the
+  // summary refetches this chart too ('pace' distinguishes the entry).
+  // The compare param rides the key: each comparison choice has its own
+  // cache entry, and the param mirrors the query (the derived-query
+  // rule).
+  const { data: paceData } = useQuery({
+    queryKey: ['budget-summary', budgetId, currentPeriod?.id ?? null, 'pace', compare],
+    queryFn: () => reportsApi.periodPace(budgetId!, currentPeriod!.id, compare),
+    enabled: budgetId != null && currentPeriod != null,
+    placeholderData: (prev) => prev,
+  })
+
+  // One currency per chart, never converted: the stored pick when the
+  // pace data carries it, else the budget's first configured currency
+  // when the pace data carries it, else the pace data's own first code.
+  const paceCurrency = paceData
+    ? (() => {
+        const codes = Object.keys(paceData.currencies)
+        const stored = chartSettings.settings.currency
+        if (stored != null && codes.includes(stored)) return stored
+        return (budget?.currency_codes ?? []).find((c) => c in paceData.currencies) ?? codes[0] ?? null
+      })()
+    : null
+  const pace = paceCurrency != null ? (paceData?.currencies[paceCurrency] ?? null) : null
+
+  // The figures the sentence and the chart share: elapsedDays days of
+  // data on an axis of the period's full length. Both read the same
+  // arrays at the same day, so they cannot disagree.
+  const elapsedDays = pace?.cumulative.length ?? 0
+  const periodDays = pace?.days ?? 0
+  const paceDayIso =
+    paceData != null && elapsedDays > 0
+      ? toIsoDate(addDays(parseISO(paceData.period.start_date), elapsedDays - 1))
+      : null
+  const paceDayLabel = paceDayIso != null ? formatDayMonth(paceDayIso) : null
+  const actualToday = pace != null && elapsedDays > 0 ? pace.cumulative[elapsedDays - 1] : null
+  const paceToday = pace != null && elapsedDays > 0 ? evenPaceAmount(pace.planned, elapsedDays, periodDays) : null
+  const evenDelta = actualToday != null && paceToday != null ? subtractAmounts(actualToday, paceToday) : null
+
+  // A comparison sentence needs the comparison period's name and a
+  // same-day figure above zero: against zero there is no percentage.
+  // The chart still draws the comparison line; the sentence falls back
+  // to even pace.
+  const compareData = (() => {
+    if (paceData?.comparison_period == null || actualToday == null) return null
+    const compareToday = pace?.compare_cumulative?.[elapsedDays - 1] ?? null
+    if (compareToday == null || subtractAmounts(compareToday, '0') === '0.00') return null
+    const delta = subtractAmounts(actualToday, compareToday)
+    // The exact delta picks the variant; the percentage itself is prose
+    // rounding (a nonzero delta reads as at least 1%).
+    const pct =
+      delta === '0.00'
+        ? 0
+        : Math.max(1, Math.round((Math.abs(parseFloat(actualToday) - parseFloat(compareToday)) / parseFloat(compareToday)) * 100))
+    return { name: displayPeriodName(paceData.comparison_period), delta, pct }
+  })()
+
+  const paceSentenceNode = (() => {
+    if (paceDayLabel == null || evenDelta == null) return null
+    if (compareData != null) {
+      return compareData.delta === '0.00' ? (
+        <Trans
+          i18nKey="budget.paceCompareSame"
+          t={t}
+          values={{ period: compareData.name }}
+          components={{ period: <span className="font-mono tabular-nums" /> }}
+        />
+      ) : (
+        <Trans
+          i18nKey={compareData.delta.startsWith('-') ? 'budget.paceCompareSlower' : 'budget.paceCompareFaster'}
+          t={t}
+          values={{ pct: compareData.pct, period: compareData.name }}
+          components={{ period: <span className="font-mono tabular-nums" /> }}
+        />
+      )
+    }
+    return evenDelta === '0.00' ? (
+      <Trans
+        i18nKey="budget.paceEvenSame"
+        t={t}
+        values={{ date: paceDayLabel }}
+        components={{ date: <span className="font-mono tabular-nums" /> }}
+      />
+    ) : (
+      <Trans
+        i18nKey={evenDelta.startsWith('-') ? 'budget.paceEvenUnder' : 'budget.paceEvenOver'}
+        t={t}
+        values={{ amount: formatAmount(evenDelta.startsWith('-') ? evenDelta.slice(1) : evenDelta), date: paceDayLabel }}
+        components={{ amount: <span className="font-mono tabular-nums" />, date: <span className="font-mono tabular-nums" /> }}
+      />
+    )
+  })()
+
+  // The chart's points: one per day of data. The axis spans the period's
+  // full length, so today sits where it belongs in the period and the
+  // dashed plan line runs past it to the planned total. Labels are bare
+  // day numbers at a weekly stride (the period name above carries the
+  // month); every point's tooltip and screen-reader label carries the
+  // full date.
+  const pacePoints: LinePoint[] =
+    paceData != null && pace != null
+      ? pace.cumulative.map((value, i) => {
+          const dayIso = toIsoDate(addDays(parseISO(paceData.period.start_date), i))
+          return {
+            label: i === 0 || i === elapsedDays - 1 || i % 7 === 0 ? dayIso.slice(8) : '',
+            ariaLabel: formatDayMonth(dayIso),
+            value,
+          }
+        })
+      : []
+  const paceNeutrals: NeutralLine[] =
+    pace != null
+      ? [
+          {
+            key: 'even-pace',
+            label: t('budget.paceColPace'),
+            values: Array.from({ length: periodDays }, (_, d) => evenPaceAmount(pace.planned, d + 1, periodDays)),
+          },
+          ...(pace.compare_cumulative != null
+            ? [{ key: 'compare', label: t('budget.paceColCompare'), values: pace.compare_cumulative }]
+            : []),
+        ]
+      : []
+
+  // The table view mirrors the chart: one row per day of data, the same
+  // figures the lines draw.
+  const paceTableHead = [
+    t('budget.paceColDay'),
+    t('budget.paceColSpent'),
+    t('budget.paceColPace'),
+    ...(pace?.compare_cumulative != null ? [t('budget.paceColCompare')] : []),
+  ]
+  const paceTableRows: TableCell[][] =
+    paceData != null && pace != null
+      ? pace.cumulative.map((value, i) => [
+          toIsoDate(addDays(parseISO(paceData.period.start_date), i)).slice(8),
+          formatAmount(value),
+          formatAmount(evenPaceAmount(pace.planned, i + 1, periodDays)),
+          ...(pace.compare_cumulative != null && pace.compare_cumulative[i] !== undefined
+            ? [formatAmount(pace.compare_cumulative[i])]
+            : []),
+        ])
+      : []
+
+  // Nothing spent yet: the chart stays out (it would draw only the plan
+  // line) and the sentence carries the day on its own.
+  const paceHasSpent = pace != null && pace.cumulative.some((v) => (parseAmountNumber(v) ?? 0) > 0)
+
+  // The pace chart's settings groups: comparison and currency (the chart
+  // shows one period, so there is no range to pick). Choosing a field's
+  // built-in default stores null (no preference); the membership checks
+  // re-narrow the menu's loose choice values instead of casting them.
+  const saveChange = (change: ChartSettingsChange) => {
+    chartSettings.change(change).catch((error) => {
+      toast.error(getApiErrorMessage(error, t('chartSettings.saveFailed')))
+    })
+  }
+  const compareGroup: ChartSettingsGroup = {
+    key: 'compare',
+    label: t('chartSettings.groupCompare'),
+    value: compare,
+    defaultOption: DEFAULT_COMPARE,
+    options: [
+      { value: 'previous', label: t('chartSettings.comparePrevious') },
+      { value: 'last_year', label: t('chartSettings.compareLastYear') },
+      { value: 'none', label: t('chartSettings.compareNone') },
+    ],
+    changeFor: (value) => ({
+      compare: value === 'previous' || value === 'last_year' || value === 'none' ? value : null,
+    }),
+  }
+  const currencyGroup: ChartSettingsGroup = {
+    key: 'currency',
+    label: t('chartSettings.groupCurrency'),
+    value: paceCurrency ?? NO_CURRENCY,
+    defaultOption: NO_CURRENCY,
+    options: [
+      { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
+      ...(budget?.currency_codes ?? []).map((code) => ({ value: code, label: code })),
+    ],
+    changeFor: (value) => ({ currency: typeof value === 'string' ? value : null }),
+  }
+
+  const paceSection =
+    paceSentenceNode == null ? null : (
+      <>
+        {paceHasSpent && (
+          <ChartCard
+            title={t('budget.paceTitle')}
+            table={<DataTable head={paceTableHead} rows={paceTableRows} />}
+            view={
+              chartSettings.ready
+                ? { stored: chartSettings.settings.view, onSave: (next) => saveChange({ view: next }) }
+                : undefined
+            }
+            settings={
+              chartSettings.ready ? { groups: [compareGroup, currencyGroup], onChange: saveChange } : undefined
+            }
+          >
+            {(hidden) => (
+              <Lines
+                points={pacePoints}
+                series={{ key: 'spent', label: t('budget.paceSeriesSpent'), color: SERIES_1 }}
+                neutrals={paceNeutrals}
+                hidden={hidden}
+                loading={false}
+                axisSlots={periodDays}
+              />
+            )}
+          </ChartCard>
+        )}
+        <p className="text-xs text-text-muted">{paceSentenceNode}</p>
+      </>
+    )
 
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
@@ -142,6 +383,7 @@ export default function BudgetWidget() {
               </div>
             )
           })}
+          {paceSection}
           <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{t('budget.attention')}</p>
           {attention.length === 0 ? (
             <p className="text-sm text-text-muted">{t('budget.allOnTrack')}</p>

@@ -1,14 +1,28 @@
 """Schemas for workspaces app."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from django.utils.translation import gettext as _
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from core.schemas.auth import ValidatedEmail
 from core.schemas.common import ColorKey, IconKey
 from currencies.schemas import CurrencyCode
+
+
+def _reject_bool_id(v):
+    """bool is an int subclass: PositiveInt would smuggle a hand-rolled
+    JSON ``true`` in as category id 1, silently pinning an unrelated
+    category. Reject bools before the int constraints run."""
+    if isinstance(v, bool):
+        raise ValueError('Category ids must be integers, not booleans')
+    return v
+
+
+# A pinned category reference: a positive integer id (the Category pk),
+# booleans rejected (see _reject_bool_id).
+PositiveCategoryId = Annotated[int, BeforeValidator(_reject_bool_id), Field(gt=0)]
 
 
 class WorkspaceUpdate(BaseModel):
@@ -212,12 +226,38 @@ class TransfersSettingsOut(BaseModel):
     range: RangePreset | None
 
 
-# Home layout: the four Dashboard section keys (the Phase 7 widgets; the
-# first-run checklist and the receipts row are attention rows, not sections).
-# Declaration order IS the default display order - the service derives both
-# its read-side allowlist and the merge order from it via get_args, so each
-# key is written once.
-HomeSectionKey = Literal['accounts', 'budget', 'upcoming', 'recent']
+# Home layout: the Dashboard section keys (the first-run checklist and the
+# receipts row are attention rows, not sections). Declaration order IS the
+# default display order - the service derives both its read-side allowlist
+# and the merge order from it via get_args, so each key is written once. A
+# widget added later joins the END of this tuple: a layout saved before it
+# existed (every then-known key present) merges it in last, at its per-key
+# merge visibility (UserWorkspaceSettingsService._HOME_SECTION_DEFAULT_VISIBLE).
+HomeSectionKey = Literal['accounts', 'budget', 'upcoming', 'recent', 'cashflow', 'balance-trend', 'category', 'pinned']
+
+# Chart settings (phase 21.6): optional per-widget settings stored under the
+# home facet's `charts` map (widget key -> settings), keyed by the same
+# HomeSectionKey Literal - a task that adds a widget key grows this map's
+# allowlist automatically. The vocabularies mirror the settings menu options
+# (phase 21.14: range 3/6/12 periods or months; sort/metric/top_n from the
+# category widget's declared settings, 21.11) and D36's comparison options
+# reuse the reports pace endpoint's query contract (PaceCompare in
+# reports/api.py: previous | last_year | none) so the frontend passes the
+# stored value straight through as the query param. `view` and `width`
+# cover the chart-or-table toggle (D37) and the desktop half/full choice.
+ChartRangeValue = Literal[3, 6, 12]
+ChartViewValue = Literal['chart', 'table']
+ChartSortValue = Literal['attention', 'largest', 'name']
+ChartMetricValue = Literal['spent', 'share', 'left']
+ChartTopNValue = Literal[5, 8, 'all']
+ChartCompareValue = Literal['previous', 'last_year', 'none']
+ChartScopeValue = Literal['total', 'accounts']
+ChartWidthValue = Literal['half', 'full']
+
+# Facet bounds; the settings service imports them for the read-side caps so
+# the write-side 422s and the read-side garbage caps cannot drift apart.
+CHART_HIDDEN_SERIES_MAX = 12
+PINNED_CATEGORY_MAX = 4
 
 
 class HomeSectionIn(BaseModel):
@@ -227,22 +267,95 @@ class HomeSectionIn(BaseModel):
     visible: bool
 
 
+class WidgetChartSettingsOut(BaseModel):
+    """One widget's chart settings in the GET/PATCH response.
+
+    Every field is required (never defaulted) so a response built from a
+    dict missing a key fails loudly - the full-shape, never-partial rule
+    (PlannedSettingsOut precedent). Null = no preference: the widget falls
+    back to its built-in default (its D34 default currency included).
+    """
+
+    range: ChartRangeValue | None
+    currency: CurrencyCode | None
+    view: ChartViewValue | None
+    sort: ChartSortValue | None
+    metric: ChartMetricValue | None
+    top_n: ChartTopNValue | None
+    compare: ChartCompareValue | None
+    scope: ChartScopeValue | None
+    hidden_series: list[str] | None
+    width: ChartWidthValue | None
+
+
+class WidgetChartSettingsUpdate(BaseModel):
+    """PATCH body for one widget's chart settings; every field optional.
+
+    Null (or an omitted field) = no preference - the widget keeps its
+    built-in default. Unknown keys are ignored (Pydantic default) and can
+    never persist, the same page-model contract as the per-page update
+    schemas. ``hidden_series`` holds the series keys toggled off through
+    the chart legend (21.7); series keys are widget-specific, so there is
+    no server-side vocabulary to validate them against - only the shape.
+    """
+
+    range: ChartRangeValue | None = None
+    currency: CurrencyCode | None = None
+    view: ChartViewValue | None = None
+    sort: ChartSortValue | None = None
+    metric: ChartMetricValue | None = None
+    top_n: ChartTopNValue | None = None
+    compare: ChartCompareValue | None = None
+    scope: ChartScopeValue | None = None
+    hidden_series: list[str] | None = Field(None, max_length=CHART_HIDDEN_SERIES_MAX)
+    width: ChartWidthValue | None = None
+
+    @field_validator('hidden_series', mode='before')
+    @classmethod
+    def normalize_hidden_series(cls, v):
+        """Dedupe preserving first occurrence; empty list (and null) -> null
+        (the transactions.type idiom). Members are NOT filtered here: a
+        non-string series key in a PATCH is a client bug and must 422 from
+        the str item type - silent garbage degradation is the READ side's
+        job (UserWorkspaceSettingsService._hidden_series_or_none).
+        """
+        if isinstance(v, list):
+            try:
+                deduped = list(dict.fromkeys(v))
+            except TypeError:
+                # Unhashable member (object/array) - return it untouched so
+                # the str item validation rejects it with 422, not 500.
+                return v
+            return deduped or None
+        return v
+
+
 class HomeSettingsOut(BaseModel):
-    """Home layout in the GET/PATCH response: the user's section order,
-    or null for no preference (the Dashboard falls back to its built-in
-    order client-side)."""
+    """Home facet in the GET/PATCH response: the user's section order or
+    null for no preference (the Dashboard falls back to its built-in order
+    client-side), the per-widget chart settings map or null (every widget
+    keeps its built-in chart defaults), and the pinned category ids or
+    null (none pinned)."""
 
     sections: list[HomeSectionIn] | None
+    charts: dict[HomeSectionKey, WidgetChartSettingsOut] | None
+    pinned_category_ids: list[int] | None
 
 
 class HomeSettingsUpdate(BaseModel):
-    """PATCH body for the home layout: full-replace semantics.
+    """PATCH body for the home facet: full-replace semantics.
 
     ``sections`` is the complete saved order (max 20 entries); an empty
-    list (and null) normalizes to null = no preference.
+    list (and null) normalizes to null = no preference. ``charts`` maps
+    widget keys to that widget's optional chart settings (unknown widget
+    keys are rejected - an unknown key in a PATCH is a client bug, the
+    sections precedent); ``pinned_category_ids`` holds at most
+    PINNED_CATEGORY_MAX category ids. An omitted facet resets to null.
     """
 
     sections: list[HomeSectionIn] | None = Field(None, max_length=20)
+    charts: dict[HomeSectionKey, WidgetChartSettingsUpdate] | None = None
+    pinned_category_ids: list[PositiveCategoryId] | None = Field(None, max_length=PINNED_CATEGORY_MAX)
 
     @field_validator('sections', mode='before')
     @classmethod
@@ -251,7 +364,34 @@ class HomeSettingsUpdate(BaseModel):
         (the transactions.type idiom). Unknown section keys are NOT dropped
         here: an unknown key in a PATCH is a client bug and must 422 from
         the item Literal type - silent garbage degradation is the READ
-        side's job (UserWorkspaceSettingsService._home_or_none).
+        side's job (UserWorkspaceSettingsService._sections_or_none).
+        """
+        if isinstance(v, list) and not v:
+            return None
+        return v
+
+    @field_validator('charts', mode='before')
+    @classmethod
+    def normalize_charts(cls, v):
+        """Empty map (and null) -> null: an empty settings map stores as no
+        preference (the normalize_sections idiom). Unknown widget keys are
+        NOT dropped here: an unknown key in a PATCH is a client bug and
+        must 422 from the dict key Literal - silent garbage degradation is
+        the READ side's job (UserWorkspaceSettingsService._charts_or_none).
+        """
+        if isinstance(v, dict) and not v:
+            return None
+        return v
+
+    @field_validator('pinned_category_ids', mode='before')
+    @classmethod
+    def normalize_pinned_category_ids(cls, v):
+        """Empty list (and null) -> null (no pins = no preference, the
+        sections idiom). Members are NOT filtered here beyond the
+        bool-rejecting PositiveCategoryId type: a non-positive id in a
+        PATCH is a client bug and must 422 - silent garbage degradation is
+        the READ side's job
+        (UserWorkspaceSettingsService._pinned_ids_or_none).
         """
         if isinstance(v, list) and not v:
             return None

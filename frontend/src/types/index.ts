@@ -620,6 +620,44 @@ export interface BudgetHistoryResponse {
   periods: BudgetHistoryPeriod[];
 }
 
+/** The pace report's period (or comparison period) descriptor. */
+export interface PeriodPacePeriod {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+}
+
+/** Which comparison period the report looked up. */
+export type PeriodPaceCompare = 'previous' | 'last_year' | 'none';
+
+/** Pace figures for one currency of the period. Values are never
+ *  converted across currencies: one chart shows one currency's own
+ *  figures.
+ *
+ *  `cumulative` holds one running-actual value per day from the period
+ *  start through today or the period end, whichever is earlier (a
+ *  future period yields an empty list). `compare_cumulative` mirrors the
+ *  comparison period by day index - entry i is that period's own running
+ *  total through its i-th day, truncated at today - and is null when
+ *  there is no comparison period; it can be shorter than `cumulative`
+ *  when the comparison period ended before today's day index. */
+export interface PeriodPaceCurrency {
+  planned: string;
+  /** The period's full length in days. */
+  days: number;
+  cumulative: string[];
+  compare_cumulative: string[] | null;
+}
+
+export interface PeriodPaceResponse {
+  budget: { id: number; name: string };
+  period: PeriodPacePeriod;
+  compare: PeriodPaceCompare;
+  comparison_period: PeriodPacePeriod | null;
+  currencies: Record<string, PeriodPaceCurrency>;
+}
+
 export interface AccountBalanceRow {
   account_id: number;
   account_name: string;
@@ -636,6 +674,71 @@ export interface CurrentBalancesResponse {
   totals: Record<string, string>;
   /** Per-currency sums over accounts flagged exclude_from_totals. */
   excluded_totals: Record<string, string>;
+}
+
+/** One month's income/spending/net in one currency. Values stay in each
+ *  transaction's own currency - never converted across currencies. */
+export interface CashFlowMonthTotals {
+  income: string;
+  spending: string;
+  net: string;
+}
+
+export interface CashFlowMonth {
+  /** The month's first day as an ISO date. */
+  month: string;
+  currencies: Record<string, CashFlowMonthTotals>;
+  /** Days counted so far, set on the current month's row only, so a
+   *  partial month is distinguishable from a complete one. Optional and
+   *  nullable: an older backend omits it entirely. */
+  days_counted?: number | null;
+}
+
+export interface CashFlowResponse {
+  /** Calendar months oldest first, always ending with the current one. */
+  months: CashFlowMonth[];
+}
+
+/** One account's month-end balance series: `balances` aligns index by
+ *  index with the response's `months` and stays in the account's own
+ *  currency, never converted. */
+export interface BalanceHistoryAccount {
+  id: number;
+  name: string;
+  currency_code: string;
+  balances: string[];
+}
+
+export interface BalanceHistoryResponse {
+  /** Month-end dates oldest first, ending with the current month (its
+   *  figure is today's balance - it already folds the month's records
+   *  in). */
+  months: string[];
+  /** Archived accounts and accounts flagged out of the totals are
+   *  omitted entirely, mirroring the balances report's totals side. */
+  accounts: BalanceHistoryAccount[];
+  /** Per-currency month-end totals, each list aligned index by index
+   *  with `months`; sums over the included accounts, never converted
+   *  across currencies. */
+  totals: Record<string, string[]>;
+}
+
+/** The Home screen's attention counts: counts only, no rows. */
+export interface HomeAttentionResponse {
+  /** Expense transactions of the current calendar month with no category
+   *  on themselves or on any item. */
+  uncategorized_count: number;
+  /** Pending planned items dated before today - today itself is not
+   *  overdue. */
+  overdue_planned_count: number;
+  /** The newest transaction's date (any type), null when the workspace
+   *  has none. */
+  last_transaction_date: string | null;
+  /** Open receipts in the ready state. The receipts part of Home's strip
+   *  reads the count through useReceiptEntryPoints instead - its
+   *  visibility rules (a viewer, no parser configured) are not in this
+   *  number. */
+  receipts_to_check: number;
 }
 
 // ============= Auth Types =============
@@ -842,20 +945,56 @@ export interface TransfersPageSettings {
   range: RangePreset | null;
 }
 
-/** Home layout section keys - the four Dashboard widgets. Backend
+/** Home layout section keys - the Dashboard widgets. Backend
     workspaces/schemas.py HomeSectionKey is the wire source of truth;
     utils/pageDefaults.ts HOME_SECTIONS mirrors it with the default order. */
-export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent';
+export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent' | 'cashflow' | 'balance-trend' | 'category' | 'pinned';
 
 export interface HomeSection {
   key: HomeSectionKey;
   visible: boolean;
 }
 
+/** One widget's stored chart settings on the home facet's charts map.
+    Backend workspaces/schemas.py WidgetChartSettingsOut is the wire
+    source of truth - every field is always present, null = keep the
+    widget's built-in default (the backend's read side also degrades an
+    invalid stored value to null). Vocabularies mirror the schema's
+    Chart* Literals; a partial entry never crosses the wire (the Out
+    schema's full-shape, never-partial rule). */
+export interface WidgetChartSettings {
+  range: 3 | 6 | 12 | null;
+  currency: string | null;
+  view: 'chart' | 'table' | null;
+  sort: 'attention' | 'largest' | 'name' | null;
+  metric: 'spent' | 'share' | 'left' | null;
+  top_n: 5 | 8 | 'all' | null;
+  compare: 'previous' | 'last_year' | 'none' | null;
+  scope: 'total' | 'accounts' | null;
+  hidden_series: string[] | null;
+  width: 'half' | 'full' | null;
+}
+
+/** The chart-settings fields the settings surfaces write: the chart
+    menu's choice groups, the chart-or-table toggle, and the catalog's
+    half/full width choice. hidden_series stays out - the card legend
+    owns it and nothing persists it yet. */
+export type ChartSettingsChange = Partial<
+  Pick<WidgetChartSettings, 'range' | 'currency' | 'view' | 'sort' | 'metric' | 'top_n' | 'compare' | 'scope' | 'width'>
+>;
+
 /** The home facet of the member-settings blob: the saved section order,
-    null = no preference (the default order, all visible). */
+    the per-widget chart settings, and the pinned category ids - null =
+    no preference on every sub-facet. Mirrors backend workspaces/
+    schemas.py HomeSettingsOut. The backend replaces the home page WHOLE
+    on every PATCH (page-level replace), so a patch that sends `home`
+    must carry all three sub-facets - an omitted one resets to null and
+    silently wipes it (hooks/useWorkspaceSettings.ts homePatchWithPins
+    composes the complete body for pin writes). */
 export interface HomeLayoutSettings {
   sections: HomeSection[] | null;
+  charts: Partial<Record<HomeSectionKey, WidgetChartSettings>> | null;
+  pinned_category_ids: number[] | null;
 }
 
 /** The member-settings blob: GET response, PATCH response. The axios

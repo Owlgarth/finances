@@ -1,22 +1,24 @@
 """Tests for UserWorkspaceSettingsService: schemas, normalization, PATCH semantics."""
 
+from typing import get_args
+
 from django.test import TestCase
 from pydantic import ValidationError as PydanticValidationError
 
 from common.tests.factories import UserFactory
 from workspaces.factories import WorkspaceFactory
 from workspaces.models import UserWorkspaceSettings
-from workspaces.schemas import TransactionsSettingsUpdate, UserWorkspaceSettingsUpdate
+from workspaces.schemas import HomeSectionKey, TransactionsSettingsUpdate, UserWorkspaceSettingsUpdate
 from workspaces.services import UserWorkspaceSettingsService
 
 # The pinned fresh shape: every facet null (no preference - architect
 # correction 2026-10-27; NOT a 'month' pre-fill on planned.range).
 FRESH_SHAPE = {
-    'version': 2,
+    'version': 3,
     'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
     'transactions': {'range': None, 'type': None, 'ordering': None},
     'transfers': {'range': None},
-    'home': {'sections': None},
+    'home': {'sections': None, 'charts': None, 'pinned_category_ids': None},
 }
 
 
@@ -43,7 +45,7 @@ class TestGet(TestCase):
 
         self.assertEqual(result, FRESH_SHAPE)
         row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
-        self.assertEqual(row.version, 2)
+        self.assertEqual(row.version, 3)
         # Version lives in the column, never inside the stored blob.
         self.assertNotIn('version', row.settings)
         self.assertIsNone(row.settings['planned']['range'])
@@ -132,7 +134,7 @@ class TestUpdatePageReplace(TestCase):
         )
 
         self.assertEqual(set(result), {'version', 'planned', 'transactions', 'transfers', 'home'})
-        self.assertEqual(result['version'], 2)
+        self.assertEqual(result['version'], 3)
 
     def test_update_sets_updated_by(self):
         user = UserFactory()
@@ -150,15 +152,15 @@ class TestUpdatePageReplace(TestCase):
     def test_update_on_newer_version_row_writes_back(self):
         user = UserFactory()
         workspace = WorkspaceFactory()
-        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=3)
+        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=4)
 
         result = UserWorkspaceSettingsService.update(
             user, workspace.id, UserWorkspaceSettingsUpdate(transfers={'range': 'year'})
         )
 
-        self.assertEqual(result['version'], 2)
+        self.assertEqual(result['version'], 3)
         row.refresh_from_db()
-        self.assertEqual(row.version, 2)
+        self.assertEqual(row.version, 3)
         self.assertEqual(row.settings['transfers'], {'range': 'year'})
 
 
@@ -272,16 +274,7 @@ class TestGarbageDegradationOnRead(TestCase):
 
         result = UserWorkspaceSettingsService.get(user, workspace.id)
 
-        self.assertEqual(
-            result,
-            {
-                'version': 2,
-                'planned': {'status': None, 'range': None, 'view': None, 'ordering': None},
-                'transactions': {'range': None, 'type': None, 'ordering': None},
-                'transfers': {'range': None},
-                'home': {'sections': None},
-            },
-        )
+        self.assertEqual(result, FRESH_SHAPE)
 
     def test_type_list_filters_unknown_and_dedupes(self):
         user = UserFactory()
@@ -300,13 +293,35 @@ class TestGarbageDegradationOnRead(TestCase):
 class TestHomeFacet(TestCase):
     """home layout facet: read normalization, the v1 -> v2 upgrade, PATCH semantics."""
 
-    def test_normalize_blob_without_home_yields_null_sections(self):
+    def test_normalize_blob_without_home_yields_null_facets(self):
         result = UserWorkspaceSettingsService._normalize_settings({'planned': {'status': 'done'}})
-        self.assertEqual(result['home'], {'sections': None})
+        self.assertEqual(result['home'], {'sections': None, 'charts': None, 'pinned_category_ids': None})
 
     def test_normalize_null_sections_stays_null(self):
-        result = UserWorkspaceSettingsService._normalize_settings({'home': {'sections': None}})
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {'home': {'sections': None, 'charts': {'budget': {'range': 6}}, 'pinned_category_ids': [3]}}
+        )
+        # Sub-facets degrade independently: the absent layout preference
+        # stays null while the chart settings survive.
         self.assertIsNone(result['home']['sections'])
+        self.assertEqual(
+            result['home']['charts'],
+            {
+                'budget': {
+                    'range': 6,
+                    'currency': None,
+                    'view': None,
+                    'sort': None,
+                    'metric': None,
+                    'top_n': None,
+                    'compare': None,
+                    'scope': None,
+                    'hidden_series': None,
+                    'width': None,
+                }
+            },
+        )
+        self.assertEqual(result['home']['pinned_category_ids'], [3])
 
     def test_normalize_non_list_sections_degrades_to_null(self):
         result = UserWorkspaceSettingsService._normalize_settings({'home': {'sections': 'garbage'}})
@@ -314,10 +329,19 @@ class TestHomeFacet(TestCase):
 
     def test_normalize_stored_list_merges_missing_defaults_at_their_default_place(self):
         # The hand-worked merge rule: default order accounts, budget,
-        # upcoming, recent; the stored list keeps recent (hidden) and
-        # budget; the missing `accounts` has no stored predecessor so it
-        # goes to the front; the missing `upcoming` goes after `budget`,
-        # its nearest stored predecessor; a missing `visible` reads True.
+        # upcoming, recent, cashflow, balance-trend, category, pinned; the
+        # stored list keeps recent (hidden) and budget; the missing
+        # `accounts` has no stored predecessor so it goes to the front; the
+        # missing `upcoming` goes after `budget`, its nearest stored
+        # predecessor; the missing `cashflow` goes after `recent`, its
+        # nearest stored predecessor - before budget, which the same pass
+        # merged in later; the missing `balance-trend` goes after
+        # `cashflow`, its nearest stored predecessor, hidden (catalog
+        # widgets merge in off by default); the missing `category` goes
+        # after `balance-trend`, its nearest stored predecessor, hidden for
+        # the same reason; the missing `pinned` goes after `category`, its
+        # nearest stored predecessor, hidden like the other catalog
+        # widgets; a missing `visible` on a stored entry reads True.
         result = UserWorkspaceSettingsService._normalize_settings(
             {'home': {'sections': [{'key': 'recent', 'visible': False}, {'key': 'budget'}]}}
         )
@@ -326,14 +350,109 @@ class TestHomeFacet(TestCase):
             [
                 {'key': 'accounts', 'visible': True},
                 {'key': 'recent', 'visible': False},
+                {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': False},
+                {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
                 {'key': 'budget', 'visible': True},
                 {'key': 'upcoming', 'visible': True},
             ],
         )
 
+    def test_normalize_legacy_layout_appends_new_defaults_at_the_end(self):
+        # A layout saved before a widget existed (every then-known key
+        # present, any mix of visibility flags) merges the new defaults in
+        # at the very end, each at its own merge visibility: `cashflow`
+        # shipped visible, `balance-trend`, `category` and `pinned` are
+        # off by default (a saved layout must not silently grow a widget).
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {
+                'home': {
+                    'sections': [
+                        {'key': 'accounts', 'visible': True},
+                        {'key': 'budget', 'visible': False},
+                        {'key': 'upcoming', 'visible': True},
+                        {'key': 'recent', 'visible': False},
+                    ]
+                }
+            }
+        )
+        self.assertEqual(
+            result['home']['sections'],
+            [
+                {'key': 'accounts', 'visible': True},
+                {'key': 'budget', 'visible': False},
+                {'key': 'upcoming', 'visible': True},
+                {'key': 'recent', 'visible': False},
+                {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': False},
+                {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
+            ],
+        )
+
+    def test_normalize_off_by_default_key_merges_hidden_and_stored_entry_wins(self):
+        # The balance trend ships off by default: a stored layout that
+        # predates it merges the section hidden (the user's saved set is
+        # unchanged until they switch it on), while an explicitly stored
+        # balance-trend entry keeps the visibility the user chose.
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {'home': {'sections': [{'key': 'accounts', 'visible': True}]}}
+        )
+        self.assertEqual(
+            result['home']['sections'],
+            [
+                {'key': 'accounts', 'visible': True},
+                {'key': 'budget', 'visible': True},
+                {'key': 'upcoming', 'visible': True},
+                {'key': 'recent', 'visible': True},
+                {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': False},
+                {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
+            ],
+        )
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {
+                'home': {
+                    'sections': [
+                        {'key': 'accounts', 'visible': True},
+                        {'key': 'balance-trend', 'visible': True},
+                    ]
+                }
+            }
+        )
+        # The explicitly stored entry keeps the visibility the user chose
+        # (True, not the off-by-default merge value); the merged defaults
+        # land ahead of it, after their own default-order predecessors -
+        # except `category`, whose nearest default-order predecessor IS
+        # the stored balance-trend, so it merges in last, still hidden;
+        # `pinned` merges after it on the same rule.
+        self.assertEqual(
+            result['home']['sections'],
+            [
+                {'key': 'accounts', 'visible': True},
+                {'key': 'budget', 'visible': True},
+                {'key': 'upcoming', 'visible': True},
+                {'key': 'recent', 'visible': True},
+                {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': True},
+                {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
+            ],
+        )
+
+    def test_merge_visibility_map_covers_every_section_key(self):
+        # The merge map and the schema Literal must grow together: a key
+        # in one and not the other either 422s on write (missing from the
+        # Literal) or silently merges visible (missing from the map).
+        self.assertEqual(set(UserWorkspaceSettingsService._HOME_SECTION_DEFAULT_VISIBLE), set(get_args(HomeSectionKey)))
+
     def test_normalize_unknown_key_only_yields_null(self):
         # No known entry survives -> no ordering information -> no preference.
-        result = UserWorkspaceSettingsService._normalize_settings({'home': {'sections': [{'key': 'cashflow'}]}})
+        # 'gauge' stays an unknown section key (never a widget); 'cashflow'
+        # became a real one when the cash-flow widget landed.
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'sections': [{'key': 'gauge'}]}})
         self.assertIsNone(result['home']['sections'])
 
     def test_normalize_duplicate_key_keeps_first_entry(self):
@@ -347,6 +466,10 @@ class TestHomeFacet(TestCase):
                 {'key': 'budget', 'visible': False},
                 {'key': 'upcoming', 'visible': True},
                 {'key': 'recent', 'visible': True},
+                {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': False},
+                {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
             ],
         )
 
@@ -357,8 +480,10 @@ class TestHomeFacet(TestCase):
 
         result = UserWorkspaceSettingsService.get(user, workspace.id)
 
-        self.assertEqual(result['version'], 2)
+        self.assertEqual(result['version'], 3)
         self.assertIsNone(result['home']['sections'])
+        self.assertIsNone(result['home']['charts'])
+        self.assertIsNone(result['home']['pinned_category_ids'])
         row.refresh_from_db()
         self.assertEqual(row.version, 1)
         self.assertNotIn('home', row.settings)
@@ -375,8 +500,11 @@ class TestHomeFacet(TestCase):
 
         self.assertEqual(result['home']['sections'], sections)
         row.refresh_from_db()
-        self.assertEqual(row.version, 2)
-        self.assertEqual(row.settings['home'], {'sections': sections})
+        self.assertEqual(row.version, 3)
+        self.assertEqual(
+            row.settings['home'],
+            {'sections': sections, 'charts': None, 'pinned_category_ids': None},
+        )
 
     def test_patch_other_page_leaves_home_untouched(self):
         user = UserFactory()
@@ -389,7 +517,25 @@ class TestHomeFacet(TestCase):
         UserWorkspaceSettingsService.update(user, workspace.id, UserWorkspaceSettingsUpdate(planned={'status': 'done'}))
 
         row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
-        self.assertEqual(row.settings['home'], {'sections': sections})
+        # The planned patch never clobbers the saved layout. The stored
+        # home IS re-normalized on every write (the merge rule), so the
+        # previously stored list gains `cashflow` (visible) and
+        # `balance-trend`, `category` and `pinned` (hidden, off by
+        # default) - its saved order and visibility flags survive intact.
+        self.assertEqual(
+            row.settings['home'],
+            {
+                'sections': [
+                    *sections,
+                    {'key': 'cashflow', 'visible': True},
+                    {'key': 'balance-trend', 'visible': False},
+                    {'key': 'category', 'visible': False},
+                    {'key': 'pinned', 'visible': False},
+                ],
+                'charts': None,
+                'pinned_category_ids': None,
+            },
+        )
 
     def test_patch_empty_sections_stores_null(self):
         user = UserFactory()
@@ -399,58 +545,286 @@ class TestHomeFacet(TestCase):
             user, workspace.id, UserWorkspaceSettingsUpdate(home={'sections': []})
         )
 
-        self.assertIsNone(result['home']['sections'])
+        self.assertEqual(result['home'], {'sections': None, 'charts': None, 'pinned_category_ids': None})
         row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
-        self.assertEqual(row.settings['home'], {'sections': None})
+        self.assertEqual(row.settings['home'], {'sections': None, 'charts': None, 'pinned_category_ids': None})
 
     def test_update_schema_rejects_unknown_section_key(self):
         # The write-side Literal: an unknown key in a PATCH is a client bug
         # and must 422 - the read side degrades garbage, the write side
-        # rejects it (the transactions.type split).
+        # rejects it (the transactions.type split). 'gauge' stays an
+        # unknown section key (never a widget); 'cashflow' became a real
+        # one when the cash-flow widget landed.
         with self.assertRaises(PydanticValidationError):
-            UserWorkspaceSettingsUpdate(home={'sections': [{'key': 'cashflow', 'visible': True}]})
+            UserWorkspaceSettingsUpdate(home={'sections': [{'key': 'gauge', 'visible': True}]})
 
     def test_update_schema_rejects_non_bool_visible(self):
         with self.assertRaises(PydanticValidationError):
             UserWorkspaceSettingsUpdate(home={'sections': [{'key': 'recent', 'visible': 'maybe'}]})
 
 
-class TestVersionUpgradePipeline(TestCase):
-    """The v1 -> v2 pipeline: home facet added, floor, clamp, write-back."""
+class TestChartSettingsFacet(TestCase):
+    """charts map + pinned categories: schema 422s, read normalization, round trip.
 
-    def test_upgrade_v1_adds_home_and_reports_v2(self):
+    'gauge' is the unknown-widget-key fixture throughout - never a key a
+    later phase task may turn into a real widget (the cashflow precedent).
+    """
+
+    # The full 10-field chart entry the read side always produces (None
+    # where nothing valid was stored) - the Out schema's full-shape,
+    # never-partial rule.
+    FULL_CHART_ENTRY = {
+        'range': None,
+        'currency': None,
+        'view': None,
+        'sort': None,
+        'metric': None,
+        'top_n': None,
+        'compare': None,
+        'scope': None,
+        'hidden_series': None,
+        'width': None,
+    }
+
+    def test_update_schema_rejects_unknown_widget_key_in_charts(self):
+        # The write-side dict key Literal: an unknown widget key in a PATCH
+        # is a client bug and must 422 - the read side degrades garbage,
+        # the write side rejects it (the sections precedent).
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'charts': {'gauge': {'range': 6}}})
+
+    def test_update_schema_rejects_unknown_chart_literals(self):
+        # compare mirrors the reports pace endpoint's vocabulary
+        # (previous | last_year | none), so 'next' is invalid there too;
+        # scope is the balance-trend totals/accounts choice.
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'range': 4}}})
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'compare': 'next'}}})
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'view': 'grid'}}})
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'charts': {'balance-trend': {'scope': 'per-account'}}})
+
+    def test_update_schema_ignores_unknown_fields_in_chart_entry(self):
+        # Pydantic's extra='ignore': an unknown field can never persist
+        # (the dump carries only known keys) - the same page-model
+        # contract as the per-page update schemas.
+        page = UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'range': 6, 'frobnicate': 'x'}}})
+        self.assertNotIn('frobnicate', page.home.model_dump()['charts']['budget'])
+
+    def test_update_schema_dedupes_hidden_series_and_nulls_empty(self):
+        page = UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'hidden_series': ['a', 'b', 'a']}}})
+        self.assertEqual(page.home.model_dump()['charts']['budget']['hidden_series'], ['a', 'b'])
+        page = UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'hidden_series': []}}})
+        self.assertIsNone(page.home.model_dump()['charts']['budget']['hidden_series'])
+
+    def test_update_schema_rejects_non_string_hidden_series_member(self):
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'hidden_series': ['a', 7]}}})
+
+    def test_update_schema_rejects_unhashable_hidden_series_member(self):
+        # Unhashable members return untouched from the before-validator so
+        # the str item validation rejects them with 422, not 500 (the
+        # transactions.type idiom).
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'hidden_series': [{'a': 1}]}}})
+
+    def test_update_schema_rejects_fifth_pinned_category(self):
+        # The done criterion: at most four pins. Every id is per-item
+        # valid so only the collection cap can fire.
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'pinned_category_ids': [11, 12, 13, 14, 15]})
+
+    def test_update_schema_rejects_non_positive_pinned_id(self):
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'pinned_category_ids': [3, 0]})
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'pinned_category_ids': [3, -2]})
+
+    def test_update_schema_rejects_bool_pinned_id(self):
+        # bool is an int subclass: a JSON true must not smuggle in as id 1
+        # and silently pin an unrelated category.
+        with self.assertRaises(PydanticValidationError):
+            UserWorkspaceSettingsUpdate(home={'pinned_category_ids': [True, 2]})
+
+    def test_update_schema_normalizes_empty_charts_and_pins_to_null(self):
+        page = UserWorkspaceSettingsUpdate(home={'charts': {}, 'pinned_category_ids': []})
+        dumped = page.home.model_dump()
+        self.assertIsNone(dumped['charts'])
+        self.assertIsNone(dumped['pinned_category_ids'])
+
+    def test_normalize_charts_drops_unknown_keys_fields_and_values(self):
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {
+                'home': {
+                    'charts': {
+                        'budget': {'range': 6, 'bogus': 'x', 'view': 'desk', 'scope': 'lines'},
+                        'balance-trend': {'scope': 'accounts'},
+                        'gauge': {'range': 12},  # unknown widget key
+                        'recent': 'garbage',  # non-dict entry
+                    }
+                }
+            }
+        )
+        self.assertEqual(
+            result['home']['charts'],
+            {
+                'budget': {**self.FULL_CHART_ENTRY, 'range': 6},
+                'balance-trend': {**self.FULL_CHART_ENTRY, 'scope': 'accounts'},
+            },
+        )
+
+    def test_normalize_charts_degrades_non_dict_map(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'charts': 'garbage'}})
+        self.assertIsNone(result['home']['charts'])
+
+    def test_normalize_charts_drops_entry_without_known_fields(self):
+        # Nothing known to normalize: the entry is dropped and the map
+        # degrades to no preference (all widgets keep their built-ins).
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'charts': {'budget': {'frobnicate': 1}}}})
+        self.assertIsNone(result['home']['charts'])
+
+    def test_normalize_chart_currency_degrades_malformed_code(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'charts': {'budget': {'currency': 'pln'}}}})
+        self.assertIsNone(result['home']['charts']['budget']['currency'])
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'charts': {'budget': {'currency': 'PLN'}}}})
+        self.assertEqual(result['home']['charts']['budget']['currency'], 'PLN')
+
+    def test_normalize_chart_hidden_series_filters_dedupes_and_caps(self):
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {'home': {'charts': {'budget': {'hidden_series': ['a', 7, 'b', 'a', {'x': 1}]}}}}
+        )
+        self.assertEqual(result['home']['charts']['budget']['hidden_series'], ['a', 'b'])
+
+    def test_normalize_pinned_ids_filter_dedupe_and_cap(self):
+        # 'x' wrong type, the second 7 a duplicate, 0/-2 not positive,
+        # True a bool, and the surviving list capped at four.
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {'home': {'pinned_category_ids': [7, 'x', 7, 0, -2, True, 3, 11, 5, 9]}}
+        )
+        self.assertEqual(result['home']['pinned_category_ids'], [7, 3, 11, 5])
+
+    def test_normalize_pinned_ids_degrades_non_list_and_empty(self):
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'pinned_category_ids': 'garbage'}})
+        self.assertIsNone(result['home']['pinned_category_ids'])
+        result = UserWorkspaceSettingsService._normalize_settings({'home': {'pinned_category_ids': []}})
+        self.assertIsNone(result['home']['pinned_category_ids'])
+
+    def test_update_stores_charts_and_pins_and_echoes_full_entry(self):
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+
+        result = UserWorkspaceSettingsService.update(
+            user,
+            workspace.id,
+            UserWorkspaceSettingsUpdate(
+                home={
+                    'charts': {'budget': {'range': 6, 'compare': 'last_year'}, 'balance-trend': {'scope': 'accounts'}},
+                    'pinned_category_ids': [3, 7],
+                }
+            ),
+        )
+
+        expected_entry = {**self.FULL_CHART_ENTRY, 'range': 6, 'compare': 'last_year'}
+        expected_trend = {**self.FULL_CHART_ENTRY, 'scope': 'accounts'}
+        self.assertEqual(result['home']['charts'], {'budget': expected_entry, 'balance-trend': expected_trend})
+        self.assertEqual(result['home']['pinned_category_ids'], [3, 7])
+        row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
+        self.assertEqual(row.settings['home']['charts'], {'budget': expected_entry, 'balance-trend': expected_trend})
+        self.assertEqual(row.settings['home']['pinned_category_ids'], [3, 7])
+
+    def test_get_on_v2_row_reads_default_chart_settings_without_writeback(self):
+        # The done criterion: a blob written before this task reads with
+        # default chart settings - the v2 -> v3 upgrade adds the null
+        # facets in memory, and reads never write back.
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+        row = _make_row(user, workspace, settings={'home': {'sections': None}}, version=2)
+
+        result = UserWorkspaceSettingsService.get(user, workspace.id)
+
+        self.assertEqual(result['version'], 3)
+        self.assertEqual(result['home'], {'sections': None, 'charts': None, 'pinned_category_ids': None})
+        row.refresh_from_db()
+        self.assertEqual(row.version, 2)
+        self.assertEqual(row.settings['home'], {'sections': None})
+
+    def test_patch_other_page_leaves_charts_untouched(self):
+        user = UserFactory()
+        workspace = WorkspaceFactory()
+        UserWorkspaceSettingsService.update(
+            user, workspace.id, UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'range': 6}}})
+        )
+
+        UserWorkspaceSettingsService.update(user, workspace.id, UserWorkspaceSettingsUpdate(planned={'status': 'done'}))
+
+        row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
+        self.assertEqual(row.settings['home']['charts'], {'budget': {**self.FULL_CHART_ENTRY, 'range': 6}})
+
+
+class TestVersionUpgradePipeline(TestCase):
+    """The v1 -> v2 -> v3 pipeline: home facet added, chart facets added,
+    floor, clamp, write-back."""
+
+    def test_upgrade_v1_walks_the_chain_to_current(self):
         blob = {'planned': {'status': 'done'}}
         upgraded, version = UserWorkspaceSettingsService._upgrade(blob, 1)
-        self.assertEqual(upgraded, {'planned': {'status': 'done'}, 'home': {'sections': None}})
-        self.assertEqual(version, 2)
+        self.assertEqual(
+            upgraded,
+            {'planned': {'status': 'done'}, 'home': {'sections': None, 'charts': None, 'pinned_category_ids': None}},
+        )
+        self.assertEqual(version, 3)
 
-    def test_upgrade_v2_blob_passes_through(self):
+    def test_upgrade_v2_adds_chart_facets_and_reports_current(self):
         blob = {'planned': {'status': 'done'}, 'home': {'sections': [{'key': 'recent', 'visible': False}]}}
-        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 2), (blob, 2))
+        upgraded, version = UserWorkspaceSettingsService._upgrade(blob, 2)
+        self.assertEqual(
+            upgraded,
+            {
+                'planned': {'status': 'done'},
+                'home': {
+                    'sections': [{'key': 'recent', 'visible': False}],
+                    'charts': None,
+                    'pinned_category_ids': None,
+                },
+            },
+        )
+        self.assertEqual(version, 3)
+
+    def test_upgrade_v3_blob_passes_through(self):
+        blob = {
+            'planned': {'status': 'done'},
+            'home': {'sections': None, 'charts': {'budget': {'range': 6}}, 'pinned_category_ids': [3]},
+        }
+        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 3), (blob, 3))
 
     def test_upgrade_v0_floors_and_walks_the_chain(self):
         # A v0 row cannot exist (check constraint); the floor is exercised
         # as a direct unit call - the documented way to test the hook.
         blob = {'planned': {'status': 'done'}}
         upgraded, version = UserWorkspaceSettingsService._upgrade(blob, 0)
-        self.assertEqual(upgraded, {'planned': {'status': 'done'}, 'home': {'sections': None}})
-        self.assertEqual(version, 2)
+        self.assertEqual(
+            upgraded,
+            {'planned': {'status': 'done'}, 'home': {'sections': None, 'charts': None, 'pinned_category_ids': None}},
+        )
+        self.assertEqual(version, 3)
 
     def test_upgrade_future_version_clamps_report(self):
         blob = {'transfers': {'range': 'week'}}
-        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 99), (blob, 2))
+        self.assertEqual(UserWorkspaceSettingsService._upgrade(blob, 99), (blob, 3))
 
     def test_get_on_newer_version_row_reports_current_without_writeback(self):
         user = UserFactory()
         workspace = WorkspaceFactory()
-        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=3)
+        row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=4)
 
         result = UserWorkspaceSettingsService.get(user, workspace.id)
 
-        self.assertEqual(result['version'], 2)
+        self.assertEqual(result['version'], 3)
         self.assertEqual(result['transfers'], {'range': 'week'})
         row.refresh_from_db()
-        self.assertEqual(row.version, 3)
+        self.assertEqual(row.version, 4)
 
 
 class TestIsolation(TestCase):

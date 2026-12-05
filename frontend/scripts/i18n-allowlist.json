@@ -2,7 +2,8 @@
   "uk": [
     "budgets.detail.mergePlanLine",
     "budgets.detail.deletePlanLine",
-    "accounts.card.kindAndCurrency"
+    "accounts.card.kindAndCurrency",
+    "dashboard.balanceTrend.monthAriaLabel"
   ],
   "pl": [
     "transactions.autoBadge",
@@ -10,6 +11,7 @@
     "bookmarks.icons.film",
     "budgets.detail.mergePlanLine",
     "budgets.detail.deletePlanLine",
-    "accounts.card.kindAndCurrency"
+    "accounts.card.kindAndCurrency",
+    "dashboard.balanceTrend.monthAriaLabel"
   ]
 }

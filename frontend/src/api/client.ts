@@ -7,6 +7,9 @@ import type {
   TransfersPageSettings, HomeLayoutSettings, AccountDeleteCheck, ConsentStatus, LegalDoc, TwoFAStatus,
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
+  CashFlowResponse,
+  BalanceHistoryResponse,
+  PeriodPaceResponse, PeriodPaceCompare,
   ImportResult, LegacyImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, EnabledCurrencyRow, CurrencyUsage, PublicCurrency, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
   Cadence, Period, PeriodRange, Category, CategoryBudget, CategoryMergeRecord, CategoryMergeResult,
@@ -14,7 +17,7 @@ import type {
   RecurringTransaction, CategoryUsage,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
   TransactionAttachment, ExtractionConfig, ExtractionResult,
-  Receipt, ReceiptDetail, ReceiptListResponse,
+  Receipt, ReceiptDetail, ReceiptListResponse, HomeAttentionResponse,
 } from '../types';
 
 // Allows internal per-request flags to be set on the axios config object
@@ -671,6 +674,28 @@ export const reportsApi = {
     api.get<BudgetHistoryResponse>('/reports/budget-history', { params: { budget_id: budgetId, limit } }).then(res => res.data),
   currentBalances: (includeArchived = false): Promise<CurrentBalancesResponse> =>
     api.get<CurrentBalancesResponse>('/reports/current-balances', { params: { include_archived: includeArchived } }).then(res => res.data),
+  /** Monthly income/spending/net per currency, oldest first, ending with
+      the current month (its row carries days_counted - the month is
+      partial until it ends). Values are never converted across
+      currencies. */
+  cashFlow: (months = 6): Promise<CashFlowResponse> =>
+    api.get<CashFlowResponse>('/reports/cash-flow', { params: { months } }).then(res => res.data),
+  /** Month-end balances per account plus per-currency totals, oldest
+      first, ending with the current month. Archived accounts and
+      accounts flagged out of the totals are omitted entirely; figures
+      stay in their own currency, never converted. */
+  balanceHistory: (months = 12): Promise<BalanceHistoryResponse> =>
+    api.get<BalanceHistoryResponse>('/reports/balance-history', { params: { months } }).then(res => res.data),
+  /** Cumulative spending pace for one budget period, per currency, with
+      the comparison period's own series when one exists (a missing
+      comparison period comes back with comparison_period null and every
+      compare_cumulative null - the caller treats that as no comparison,
+      not an error). */
+  periodPace: (budgetId: number, periodId: number, compare: PeriodPaceCompare = 'previous'): Promise<PeriodPaceResponse> =>
+    api.get<PeriodPaceResponse>('/reports/period-pace', { params: { budget_id: budgetId, period_id: periodId, compare } }).then(res => res.data),
+  /** The Home screen's attention counts - counts only, no rows. */
+  homeAttention: (): Promise<HomeAttentionResponse> =>
+    api.get<HomeAttentionResponse>('/reports/home-attention').then(res => res.data),
 };
 
 // ============= Planned Transactions API =============

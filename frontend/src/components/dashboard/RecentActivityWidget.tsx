@@ -4,8 +4,13 @@ import { Receipt } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { transactionsApi } from '../../api/client'
 import { useMultiCurrency } from '../../hooks/useDomain'
-import { formatAmount } from '../../utils/format'
+import { formatAmount, formatQuickPickDate } from '../../utils/format'
 import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
+
+// Hoisted so the JSX call site carries no string literal (lint rule: JSX
+// expression containers must not hold raw literals; this is a variant
+// selector, not UI text).
+const SHORT_DATE_VARIANT = 'date' as const
 
 export default function RecentActivityWidget() {
   const { t } = useTranslation('dashboard')
@@ -14,12 +19,12 @@ export default function RecentActivityWidget() {
   // ['transactions'] invalidation keeps refreshing this widget. The backend
   // page-size allowlist starts at PAGE_SIZE_OPTIONS[0] (a disallowed value
   // silently falls back to a full default page), so the request takes the
-  // floor and the three-row cap is a client-side slice.
+  // floor and the six-row cap is a client-side slice.
   const { data, isLoading } = useQuery({
     queryKey: ['transactions', 'recent'],
     queryFn: () => transactionsApi.getAll({ ordering: '-date', page_size: PAGE_SIZE_OPTIONS[0] }),
   })
-  const items = (data?.items ?? []).slice(0, 3)
+  const items = (data?.items ?? []).slice(0, 6)
 
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
@@ -30,7 +35,7 @@ export default function RecentActivityWidget() {
         <Link to="/transactions" className="text-xs text-primary hover:text-primary-hover touch-hit">{t('viewAll')}</Link>
       </div>
       {isLoading ? (
-        <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-6 bg-surface-muted rounded-sm animate-pulse" />)}</div>
+        <div className="space-y-2">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-9 bg-surface-muted rounded-sm animate-pulse" />)}</div>
       ) : items.length === 0 ? (
         <p className="text-sm text-text-muted">{t('recent.empty')}</p>
       ) : (
@@ -41,7 +46,13 @@ export default function RecentActivityWidget() {
               to={`/transactions/${tx.id}`}
               className="flex items-center justify-between gap-2 text-sm rounded-sm hover:bg-surface-hover transition-colors px-1.5 -mx-1.5"
             >
-              <span className="text-text truncate">{tx.description}</span>
+              <span className="min-w-0">
+                <span className="block text-text truncate">{tx.description}</span>
+                <span className="block text-xs text-text-muted truncate">
+                  {formatQuickPickDate(tx.date, SHORT_DATE_VARIANT)}
+                  {tx.category_name != null && ` · ${tx.category_name}`}
+                </span>
+              </span>
               <span className={`font-mono whitespace-nowrap ${tx.type === 'income' ? 'text-positive-text' : tx.type === 'expense' ? 'text-negative' : 'text-text'}`}>
                 {tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''}{formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
               </span>
