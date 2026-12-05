@@ -65,6 +65,17 @@
     "partialMarker": "partial",
     "noFigures": "No income or spending yet."
   },
+  "balanceTrend": {
+    "title": "Balance trend",
+    "description": "How your total balance changed over the last 12 months.",
+    "seriesTotal": "Total",
+    "changeUp": "<amount>{{amount}}</amount> since <period>{{period}}</period>",
+    "changeEven": "Unchanged since <period>{{period}}</period>",
+    "monthAriaLabel": "{{month}}: {{first}}, {{second}}",
+    "tooManyAccounts": "More accounts than the chart can draw - showing them all in the table.",
+    "noFigures": "No balances to chart yet.",
+    "colMonth": "Month"
+  },
   "setup": {
     "title": "Getting started",
     "hide": "Hide checklist",

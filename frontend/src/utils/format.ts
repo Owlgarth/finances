@@ -320,6 +320,30 @@ export function formatMonthYear(isoDate: string): string {
 }
 
 /**
+ * The month and year a date phrase names ("since December 2025"): the
+ * date-phrase form (MMMM), not the stand-alone token formatMonthYear
+ * uses. Polish and Ukrainian spell the month in the genitive when a
+ * phrase wraps it ("od grudnia 2025", "з грудня 2025"); the stand-alone
+ * nominative there reads as a caption, not a date phrase. Any day of
+ * the month yields the same label - pass whichever bound is in hand.
+ *
+ * Same unconditional `{ locale }` wiring as formatMonthYear.
+ *
+ * Worked examples (docblock examples are the contract - the frontend
+ * has no test runner, so they are the review reference; keep them in
+ * sync if the behavior ever changes):
+ *   enUS locale (default): formatMonthPhrase('2026-10-01') === 'October 2026'
+ *   pl locale:             formatMonthPhrase('2026-10-17') === 'października 2026'
+ *   uk locale:             formatMonthPhrase('2026-10-31') === 'жовтня 2026'
+ *
+ * parseISO reads date-only strings as local time - no UTC-midnight day
+ * shift in negative-offset zones (see formatPeriodName's note).
+ */
+export function formatMonthPhrase(isoDate: string): string {
+  return format(parseISO(isoDate), 'MMMM y', { locale: formattingConfig.dateLocale })
+}
+
+/**
  * The name a period shows in the UI: a monthly period the app named is
  * shown in the UI language; any other period keeps the name it was
  * stored with.

@@ -1337,6 +1337,24 @@ class UserWorkspaceSettingsService:
     # widget-key filter all read this one tuple.
     _HOME_SECTION_ORDER: tuple[str, ...] = get_args(HomeSectionKey)
 
+    # Visibility a section key reads when _sections_or_none merges it
+    # into a stored layout that predates it, keyed like
+    # _HOME_SECTION_ORDER (every key listed: a key missing here would
+    # silently merge visible). The original Dashboard sections shipped
+    # visible; catalog widgets added later are off by default, so a saved
+    # layout stays exactly as the user left it until they switch the new
+    # widget on. The frontend's normalizeHomeLayout mirrors this map -
+    # change both sides together (a one-sided change corrupts the stored
+    # blob on the next save round-trip).
+    _HOME_SECTION_DEFAULT_VISIBLE: dict[str, bool] = {
+        'accounts': True,
+        'budget': True,
+        'upcoming': True,
+        'recent': True,
+        'cashflow': True,
+        'balance-trend': False,
+    }
+
     # Chart-settings entry fields per widget key: frozenset = allowed
     # scalar literals (derived from the schema Literals via get_args so
     # the garbage filter and the PATCH 422 gates cannot drift apart),
@@ -1516,9 +1534,13 @@ class UserWorkspaceSettingsService:
         merged in at its default place - each after its nearest
         default-order predecessor already present in the list, or at the
         front when none of its default predecessors is, so a section
-        added later appears where the default puts it. Unknown keys and
-        wrong shapes drop, the first occurrence of a key wins, a missing
-        ``visible`` reads True.
+        added later appears where the default puts it. Merged-in sections
+        read their per-key default visibility
+        (_HOME_SECTION_DEFAULT_VISIBLE): the original sections merge
+        visible, catalog widgets added after the layout was saved merge
+        hidden. Unknown keys and wrong shapes drop, the first occurrence
+        of a key wins, a missing ``visible`` on a stored entry reads
+        True.
 
         Absent/null/not-a-list/no-known-entry degrades to None (no
         preference - the Dashboard falls back to its built-in order
@@ -1549,7 +1571,10 @@ class UserWorkspaceSettingsService:
                 if predecessor in positions:
                     insert_at = positions[predecessor] + 1
                     break
-            sections.insert(insert_at, {'key': default_key, 'visible': True})
+            sections.insert(
+                insert_at,
+                {'key': default_key, 'visible': service._HOME_SECTION_DEFAULT_VISIBLE.get(default_key, True)},
+            )
         return sections
 
     @staticmethod

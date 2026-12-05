@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SlidersHorizontal } from 'lucide-react'
 import AccountsWidget from '../components/dashboard/AccountsWidget'
+import BalanceTrendWidget from '../components/dashboard/BalanceTrendWidget'
 import BudgetWidget from '../components/dashboard/BudgetWidget'
 import CashFlowWidget from '../components/dashboard/CashFlowWidget'
 import UpcomingWidget from '../components/dashboard/UpcomingWidget'
@@ -25,6 +26,7 @@ const SECTION_WIDGETS = {
   upcoming: UpcomingWidget,
   recent: RecentActivityWidget,
   cashflow: CashFlowWidget,
+  'balance-trend': BalanceTrendWidget,
 } as const
 
 export default function Dashboard() {

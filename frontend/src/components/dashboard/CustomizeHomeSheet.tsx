@@ -28,6 +28,15 @@ const SECTION_LABEL_KEYS = {
   upcoming: 'upcoming.title',
   recent: 'recent.title',
   cashflow: 'cashflow.title',
+  'balance-trend': 'balanceTrend.title',
+} as const
+
+// One sentence on what a widget shows, beside its row, for the widgets
+// that ship off by default: their row would otherwise list a name for
+// something the reader has never seen. The default-on widgets need no
+// introduction, so they carry no entry.
+const SECTION_DESCRIPTION_KEYS = {
+  'balance-trend': 'balanceTrend.description',
 } as const
 
 // Adjacent icon buttons: pointer-coarse 44px floors with a negative vertical
@@ -80,9 +89,18 @@ export default function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps)
       <div className="divide-y divide-border">
         {sections.map((section, index) => {
           const label = t(SECTION_LABEL_KEYS[section.key])
+          const descriptionKey =
+            section.key in SECTION_DESCRIPTION_KEYS
+              ? SECTION_DESCRIPTION_KEYS[section.key as keyof typeof SECTION_DESCRIPTION_KEYS]
+              : undefined
           return (
             <div key={section.key} className="flex items-center gap-3 py-3 text-sm">
-              <div className="min-w-0 flex-1 truncate">{label}</div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate">{label}</div>
+                {descriptionKey !== undefined && (
+                  <div className="text-xs text-text-muted">{t(descriptionKey)}</div>
+                )}
+              </div>
               {/* The Switch stays live while a save is pending (it has no
                   disabled prop); the chevrons pause so a move can never
                   interleave with an in-flight PATCH. */}

@@ -1,0 +1,356 @@
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Trans, useTranslation } from 'react-i18next'
+import ChartCard, {
+  DataTable,
+  SERIES_1,
+  SERIES_2,
+  type ChartSeries,
+  type HiddenSeries,
+  type TableCell,
+} from '../charts/ChartCard'
+import Lines, { type LinePoint } from '../charts/Lines'
+import { ChartDetails, Tooltip, useChartDetails, useTip, type DetailRow } from '../charts/ChartDetails'
+import { axisTicks, compact, niceMax } from '../charts/ticks'
+import { reportsApi } from '../../api/client'
+import { useEnabledCurrencies } from '../../hooks/useDomain'
+import { useIsTouch } from '../../hooks/useBreakpoint'
+import { formatAmount, formatMonthPhrase, formatMonthShort, formatMonthYear, subtractAmounts } from '../../utils/format'
+
+/* Chart geometry shared with the kit's line chart (Lines.tsx): plot height
+   in px, and the SVG coordinate system - x runs 0..100 so a horizontal
+   stretch never distorts stroke widths (non-scaling stroke). */
+const PLOT_H = 150
+const VIEW_BOX = '0 0 100 150'
+
+/* Months the widget requests. A year of month-end points stays readable
+   at phone width; a longer history belongs to the reports page. */
+const MONTHS = 12
+
+/* The per-account view is a chart setting ("Lines per account"); the
+   chart settings menu that sets it is not built yet, so the widget draws
+   the currency total until then. The drawing path below is complete: one
+   line per account of the chosen currency, the two series colors at
+   most, and the table view with a note when the currency holds more
+   accounts than that. */
+const PER_ACCOUNT_VIEW: boolean = false
+
+/* One equal track per month: a track keeps one width whatever its label,
+   so a long label wraps instead of widening its column. Mirrors
+   pointGrid in Lines.tsx - keep the two in sync. The template literal
+   lives outside JSX: inside an attribute it would trip the
+   no-literal-string lint. */
+function monthGrid(count: number): React.CSSProperties {
+  return { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }
+}
+
+// A label carries its year only when its month is not in the current
+// one, and only on a chart of more than one month.
+function labelNeedsYear(monthEnd: string, monthsCount: number): boolean {
+  return monthsCount > 1 && Number(monthEnd.slice(0, 4)) !== new Date().getFullYear()
+}
+
+/** One line the chart can draw: the values align index by index with the
+ *  response's months and stay the exact backend strings - they are
+ *  formatted from those, and only the geometry (scale peak, dot
+ *  positions) parses a float. */
+interface TrendSeries {
+  key: string
+  label: string
+  values: string[]
+}
+
+/** The two-account marks: one line per account in the two series
+ *  colors, dots at the month ends, and the whole month's figures as one
+ *  screen-reader line. A month opens its figures in the details line
+ *  under the chart (touch) or the tooltip (fine pointer). The kit's
+ *  Lines draws one series plus neutral references - a second account
+ *  line is data, so it rides here with the kit's discipline instead:
+ *  series tokens for the lines, ticks.ts for the scale, touch details
+ *  inside the card. The legend's hidden set arrives as a prop, so series
+ *  visibility is decided in the component body. */
+function BalanceTrendChart({ months, series, hidden, loading }: {
+  months: string[]
+  series: TrendSeries[]
+  hidden: HiddenSeries
+  loading: boolean
+}) {
+  const { t } = useTranslation('dashboard')
+  const isTouch = useIsTouch()
+  const { containerRef, tip, setTip, show } = useTip()
+  const { selected, activate, scopeId, marksAttr } = useChartDetails()
+  const visible = series.filter((s) => !hidden.has(s.key))
+  // The line color rides the series slot, not the account: first line
+  // token 1, second line token 2, whatever the accounts are.
+  const colors = new Map(series.map((s, i) => [s.key, i === 0 ? SERIES_1 : SERIES_2]))
+
+  const slotX = (i: number) => (months.length === 1 ? 50 : (i / (months.length - 1)) * 100)
+  const slotWidthPct = months.length === 1 ? 100 : 100 / (months.length - 1)
+
+  // Both accounts' figures in one screen-reader line.
+  const monthAria = (i: number) =>
+    t('balanceTrend.monthAriaLabel', {
+      month: formatMonthYear(months[i]),
+      first: `${series[0].label} ${formatAmount(series[0].values[i])}`,
+      second: `${series[1].label} ${formatAmount(series[1].values[i])}`,
+    })
+
+  const detailRows = (i: number): DetailRow[] =>
+    visible.map((s) => ({ label: s.label, value: formatAmount(s.values[i]), color: colors.get(s.key) ?? SERIES_1 }))
+  const showTip = (target: HTMLElement, i: number) => {
+    if (isTouch) return
+    show(target, formatMonthYear(months[i]), detailRows(i))
+  }
+  const openMonth = (i: number) =>
+    activate({ title: formatMonthYear(months[i]), rows: detailRows(i) })
+
+  if (loading) return <div className="h-44 bg-surface-muted rounded-sm animate-pulse" />
+
+  // Only the visible lines scale the chart. Every visible value at zero
+  // (or below): the scale would floor at 1 and draw an axis of fractions
+  // with no line to read against it.
+  const peak = Math.max(...visible.flatMap((s) => s.values.map((v) => parseFloat(v))))
+  if (months.length === 0 || visible.length === 0 || peak <= 0)
+    return <p className="text-sm text-text-muted py-6 text-center">{t('balanceTrend.noFigures')}</p>
+
+  const max = niceMax(Math.max(peak, 1))
+  const ticks = axisTicks(max)
+  const y = (value: number) => PLOT_H - (value / max) * PLOT_H
+  const linePoints = (values: string[]) => values.map((v, i) => `${slotX(i)},${y(parseFloat(v))}`).join(' ')
+
+  return (
+    <div>
+      <div ref={containerRef} {...marksAttr} className="relative">
+        {tip && <Tooltip tip={tip} />}
+        <div className="flex">
+          {/* y ticks */}
+          <div className="relative w-10 shrink-0" style={{ height: PLOT_H }}>
+            {ticks.map((tick) => (
+              <span
+                key={tick}
+                className="absolute right-1.5 -translate-y-1/2 text-[9px] font-mono tabular-nums text-text-muted"
+                style={{ top: PLOT_H - (tick / max) * PLOT_H }}
+              >
+                {compact(tick)}
+              </span>
+            ))}
+          </div>
+          {/* plot */}
+          <div className="relative flex-1 border-b border-border" style={{ height: PLOT_H }}>
+            {ticks.map((tick) => (
+              <div
+                key={tick}
+                className="absolute left-0 right-0 border-t border-border/60"
+                style={{ top: PLOT_H - (tick / max) * PLOT_H }}
+              />
+            ))}
+            <svg
+              className="absolute inset-0 h-full w-full overflow-visible"
+              viewBox={VIEW_BOX}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              {series.map((s) =>
+                hidden.has(s.key) ? null : (
+                  <polyline
+                    key={s.key}
+                    points={linePoints(s.values)}
+                    fill="none"
+                    stroke={colors.get(s.key)}
+                    strokeWidth={1.5}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ),
+              )}
+            </svg>
+            {/* Dots are HTML, not SVG shapes: the stretch that keeps
+                strokes even would draw them as ellipses. */}
+            {series.flatMap((s) =>
+              hidden.has(s.key)
+                ? []
+                : s.values.map((v, i) => (
+                    <span
+                      key={`${s.key}-${i}`}
+                      className="absolute h-1.5 w-1.5 rounded-full"
+                      style={{ left: `${slotX(i)}%`, top: y(parseFloat(v)), transform: 'translate(-50%, -50%)', background: colors.get(s.key) }}
+                    />
+                  )),
+            )}
+            {months.map((_, i) => (
+              <div
+                key={i}
+                tabIndex={0}
+                aria-label={monthAria(i)}
+                className="absolute top-0 h-full -translate-x-1/2 outline-hidden hover:bg-surface-hover focus-visible:bg-surface-hover rounded-sm cursor-pointer"
+                style={{ left: `${slotX(i)}%`, width: `${slotWidthPct}%` }}
+                onClick={() => openMonth(i)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    openMonth(i)
+                  }
+                }}
+                onPointerMove={(e) => showTip(e.currentTarget, i)}
+                onPointerLeave={() => setTip(null)}
+                onFocus={(e) => showTip(e.currentTarget, i)}
+                onBlur={() => setTip(null)}
+              />
+            ))}
+          </div>
+        </div>
+        {/* x labels */}
+        <div className="flex">
+          <div className="w-10 shrink-0" />
+          <div className="grid flex-1 mt-1" style={monthGrid(months.length)}>
+            {months.map((m, i) => (
+              <div key={i} className="min-w-0 text-center text-[10px] font-mono whitespace-normal break-words text-text-muted">
+                {formatMonthShort(m, labelNeedsYear(m, months.length))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      {selected && <ChartDetails selection={selected} scope={scopeId} />}
+    </div>
+  )
+}
+
+export default function BalanceTrendWidget() {
+  const { t } = useTranslation('dashboard')
+  const { data: enabledCurrencies } = useEnabledCurrencies()
+
+  // Nested under the 'current-balances' family: the report is the same
+  // computed balances the Accounts widget shows, worked back month by
+  // month, so every mutation that refreshes those figures refreshes this
+  // chart too. No workspace id in the key - the API serves the current
+  // workspace.
+  const { data } = useQuery({
+    queryKey: ['current-balances', 'history'],
+    queryFn: () => reportsApi.balanceHistory(MONTHS),
+    placeholderData: (prev) => prev,
+  })
+
+  // One currency per chart, never converted: the first shown enabled
+  // currency the window carries, else the window's own first code (the
+  // budget widget's pick rule).
+  const currency = useMemo(() => {
+    const codes = Object.keys(data?.totals ?? {})
+    if (codes.length === 0) return null
+    return (enabledCurrencies ?? []).find((c) => !c.is_hidden && codes.includes(c.code))?.code ?? codes[0]
+  }, [data, enabledCurrencies])
+
+  const months = data?.months ?? []
+  // The chosen currency's total, and its accounts, oldest first. The
+  // backend already left out archived accounts and accounts flagged out
+  // of the totals, so these series mirror exactly what the Accounts
+  // widget counts.
+  const total = currency != null ? (data?.totals[currency] ?? []) : []
+  const accounts = useMemo(
+    () => (data?.accounts ?? []).filter((a) => a.currency_code === currency),
+    [data, currency],
+  )
+
+  // The lines the chart draws. Total view: one line, the per-currency
+  // total. Per-account view: one line per account of the chosen currency;
+  // more accounts than the two series colors can name fall back to the
+  // table, which carries every account.
+  const fallbackToTable = PER_ACCOUNT_VIEW && accounts.length > 2
+  const chartSeries: TrendSeries[] = PER_ACCOUNT_VIEW
+    ? accounts.slice(0, 2).map((a) => ({ key: String(a.id), label: a.name, values: a.balances }))
+    : [{ key: 'total', label: t('balanceTrend.seriesTotal'), values: total }]
+  const tableSeries = fallbackToTable
+    ? accounts.map((a) => ({ key: String(a.id), label: a.name, values: a.balances }))
+    : chartSeries
+
+  // The kit's Lines draws a single series; the legend exists only for the
+  // per-account pair (a lone toggle has nothing to switch back to).
+  const chartLegend: ChartSeries[] | undefined =
+    PER_ACCOUNT_VIEW && chartSeries.length > 1
+      ? chartSeries.map((s, i) => ({ key: s.key, label: s.label, color: i === 0 ? SERIES_1 : SERIES_2 }))
+      : undefined
+
+  const lineSeries: ChartSeries = {
+    key: chartSeries[0].key,
+    label: chartSeries[0].label,
+    color: SERIES_1,
+  }
+  const points: LinePoint[] = months.map((m, i) => ({
+    label: formatMonthShort(m, labelNeedsYear(m, months.length)),
+    value: chartSeries[0].values[i],
+  }))
+
+  // The window's change in words: the last month-end against the first,
+  // exact cents (a float compare could flip the wording at exact zero).
+  // The month is named by the window's first month end. A total view
+  // figure only - per-account lines have no single figure to sentence
+  // about.
+  const firstMonthLabel = months.length > 0 ? formatMonthPhrase(months[0]) : null
+  const delta = total.length > 0 ? subtractAmounts(total[total.length - 1], total[0]) : null
+  const changeNode = (() => {
+    if (firstMonthLabel == null || delta == null) return null
+    if (delta === '0.00') {
+      return (
+        <Trans
+          i18nKey="balanceTrend.changeEven"
+          t={t}
+          values={{ period: firstMonthLabel }}
+          components={{ period: <span className="font-mono tabular-nums" /> }}
+        />
+      )
+    }
+    const amount = `${delta.startsWith('-') ? '' : '+'}${formatAmount(delta)}`
+    return (
+      <Trans
+        i18nKey="balanceTrend.changeUp"
+        t={t}
+        values={{ amount, period: firstMonthLabel }}
+        components={{ amount: <span className="font-mono tabular-nums" />, period: <span className="font-mono tabular-nums" /> }}
+      />
+    )
+  })()
+
+  // The table mirrors the chart: one row per month, the same figures the
+  // lines draw (every account, in the fallback case the chart cannot).
+  const tableHead = [t('balanceTrend.colMonth'), ...tableSeries.map((s) => s.label)]
+  const tableRows: TableCell[][] = months.map((m, i) => [
+    formatMonthYear(m),
+    ...tableSeries.map((s) => formatAmount(s.values[i])),
+  ])
+  const table = <DataTable head={tableHead} rows={tableRows} />
+
+  // The scale the single-line view needs, so a flat or all-negative
+  // history renders the no-figures sentence in this widget's own words
+  // instead of the kit's budget-phrased one.
+  const totalsPeak = total.length > 0 ? Math.max(...total.map((v) => parseFloat(v))) : 0
+
+  return (
+    <ChartCard title={t('balanceTrend.title')} legend={chartLegend} table={table}>
+      {(hidden) => {
+        if (data == null) return <div className="h-44 bg-surface-muted rounded-sm animate-pulse" />
+        if (fallbackToTable) {
+          return (
+            <div>
+              <p className="text-xs text-text-muted mb-2">{t('balanceTrend.tooManyAccounts')}</p>
+              {table}
+            </div>
+          )
+        }
+        if (currency == null || total.length === 0 || totalsPeak <= 0) {
+          return <p className="text-sm text-text-muted py-6 text-center">{t('balanceTrend.noFigures')}</p>
+        }
+        if (chartSeries.length === 2) {
+          return (
+            <BalanceTrendChart months={months} series={chartSeries} hidden={hidden} loading={false} />
+          )
+        }
+        return (
+          <div>
+            {changeNode != null && <p className="text-xs text-text-muted mb-3">{changeNode}</p>}
+            <Lines points={points} series={lineSeries} hidden={hidden} loading={false} />
+          </div>
+        )
+      }}
+    </ChartCard>
+  )
+}

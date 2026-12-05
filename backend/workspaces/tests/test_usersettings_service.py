@@ -1,12 +1,14 @@
 """Tests for UserWorkspaceSettingsService: schemas, normalization, PATCH semantics."""
 
+from typing import get_args
+
 from django.test import TestCase
 from pydantic import ValidationError as PydanticValidationError
 
 from common.tests.factories import UserFactory
 from workspaces.factories import WorkspaceFactory
 from workspaces.models import UserWorkspaceSettings
-from workspaces.schemas import TransactionsSettingsUpdate, UserWorkspaceSettingsUpdate
+from workspaces.schemas import HomeSectionKey, TransactionsSettingsUpdate, UserWorkspaceSettingsUpdate
 from workspaces.services import UserWorkspaceSettingsService
 
 # The pinned fresh shape: every facet null (no preference - architect
@@ -326,13 +328,15 @@ class TestHomeFacet(TestCase):
 
     def test_normalize_stored_list_merges_missing_defaults_at_their_default_place(self):
         # The hand-worked merge rule: default order accounts, budget,
-        # upcoming, recent, cashflow; the stored list keeps recent (hidden)
-        # and budget; the missing `accounts` has no stored predecessor so
-        # it goes to the front; the missing `upcoming` goes after `budget`,
-        # its nearest stored predecessor; the missing `cashflow` goes
-        # after `recent`, its nearest stored predecessor - before budget,
-        # which the same pass merged in later; a missing `visible` reads
-        # True.
+        # upcoming, recent, cashflow, balance-trend; the stored list keeps
+        # recent (hidden) and budget; the missing `accounts` has no stored
+        # predecessor so it goes to the front; the missing `upcoming` goes
+        # after `budget`, its nearest stored predecessor; the missing
+        # `cashflow` goes after `recent`, its nearest stored predecessor -
+        # before budget, which the same pass merged in later; the missing
+        # `balance-trend` goes after `cashflow`, its nearest stored
+        # predecessor, hidden (catalog widgets merge in off by default);
+        # a missing `visible` on a stored entry reads True.
         result = UserWorkspaceSettingsService._normalize_settings(
             {'home': {'sections': [{'key': 'recent', 'visible': False}, {'key': 'budget'}]}}
         )
@@ -342,15 +346,18 @@ class TestHomeFacet(TestCase):
                 {'key': 'accounts', 'visible': True},
                 {'key': 'recent', 'visible': False},
                 {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': False},
                 {'key': 'budget', 'visible': True},
                 {'key': 'upcoming', 'visible': True},
             ],
         )
 
-    def test_normalize_legacy_layout_appends_new_default_visible_at_the_end(self):
+    def test_normalize_legacy_layout_appends_new_defaults_at_the_end(self):
         # A layout saved before a widget existed (every then-known key
-        # present, any mix of visibility flags) merges the new default in
-        # at the very end, visible.
+        # present, any mix of visibility flags) merges the new defaults in
+        # at the very end, each at its own merge visibility: `cashflow`
+        # shipped visible, `balance-trend` is off by default (a saved
+        # layout must not silently grow a widget).
         result = UserWorkspaceSettingsService._normalize_settings(
             {
                 'home': {
@@ -371,8 +378,59 @@ class TestHomeFacet(TestCase):
                 {'key': 'upcoming', 'visible': True},
                 {'key': 'recent', 'visible': False},
                 {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': False},
             ],
         )
+
+    def test_normalize_off_by_default_key_merges_hidden_and_stored_entry_wins(self):
+        # The balance trend ships off by default: a stored layout that
+        # predates it merges the section hidden (the user's saved set is
+        # unchanged until they switch it on), while an explicitly stored
+        # balance-trend entry keeps the visibility the user chose.
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {'home': {'sections': [{'key': 'accounts', 'visible': True}]}}
+        )
+        self.assertEqual(
+            result['home']['sections'],
+            [
+                {'key': 'accounts', 'visible': True},
+                {'key': 'budget', 'visible': True},
+                {'key': 'upcoming', 'visible': True},
+                {'key': 'recent', 'visible': True},
+                {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': False},
+            ],
+        )
+        result = UserWorkspaceSettingsService._normalize_settings(
+            {
+                'home': {
+                    'sections': [
+                        {'key': 'accounts', 'visible': True},
+                        {'key': 'balance-trend', 'visible': True},
+                    ]
+                }
+            }
+        )
+        # The explicitly stored entry keeps the visibility the user chose
+        # (True, not the off-by-default merge value); the merged defaults
+        # land ahead of it, after their own default-order predecessors.
+        self.assertEqual(
+            result['home']['sections'],
+            [
+                {'key': 'accounts', 'visible': True},
+                {'key': 'budget', 'visible': True},
+                {'key': 'upcoming', 'visible': True},
+                {'key': 'recent', 'visible': True},
+                {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': True},
+            ],
+        )
+
+    def test_merge_visibility_map_covers_every_section_key(self):
+        # The merge map and the schema Literal must grow together: a key
+        # in one and not the other either 422s on write (missing from the
+        # Literal) or silently merges visible (missing from the map).
+        self.assertEqual(set(UserWorkspaceSettingsService._HOME_SECTION_DEFAULT_VISIBLE), set(get_args(HomeSectionKey)))
 
     def test_normalize_unknown_key_only_yields_null(self):
         # No known entry survives -> no ordering information -> no preference.
@@ -393,6 +451,7 @@ class TestHomeFacet(TestCase):
                 {'key': 'upcoming', 'visible': True},
                 {'key': 'recent', 'visible': True},
                 {'key': 'cashflow', 'visible': True},
+                {'key': 'balance-trend', 'visible': False},
             ],
         )
 
@@ -442,7 +501,8 @@ class TestHomeFacet(TestCase):
         row = UserWorkspaceSettings.objects.for_workspace(workspace.id).get(user=user)
         # The planned patch never clobbers the saved layout. The stored
         # home IS re-normalized on every write (the merge rule), so the
-        # previously stored list gains `cashflow` - its saved order and
+        # previously stored list gains `cashflow` (visible) and
+        # `balance-trend` (hidden, off by default) - its saved order and
         # visibility flags survive intact.
         self.assertEqual(
             row.settings['home'],
@@ -450,6 +510,7 @@ class TestHomeFacet(TestCase):
                 'sections': [
                     *sections,
                     {'key': 'cashflow', 'visible': True},
+                    {'key': 'balance-trend', 'visible': False},
                 ],
                 'charts': None,
                 'pinned_category_ids': None,

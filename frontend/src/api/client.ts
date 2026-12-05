@@ -8,6 +8,7 @@ import type {
   TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse, TransactionTotalsResponse,
   PlannedTransactionTotalsResponse, FrequentDescriptionsResponse, CurrentBalancesResponse,
   CashFlowResponse,
+  BalanceHistoryResponse,
   PeriodPaceResponse, PeriodPaceCompare,
   ImportResult, LegacyImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, EnabledCurrencyRow, CurrencyUsage, PublicCurrency, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
@@ -679,6 +680,12 @@ export const reportsApi = {
       currencies. */
   cashFlow: (months = 6): Promise<CashFlowResponse> =>
     api.get<CashFlowResponse>('/reports/cash-flow', { params: { months } }).then(res => res.data),
+  /** Month-end balances per account plus per-currency totals, oldest
+      first, ending with the current month. Archived accounts and
+      accounts flagged out of the totals are omitted entirely; figures
+      stay in their own currency, never converted. */
+  balanceHistory: (months = 12): Promise<BalanceHistoryResponse> =>
+    api.get<BalanceHistoryResponse>('/reports/balance-history', { params: { months } }).then(res => res.data),
   /** Cumulative spending pace for one budget period, per currency, with
       the comparison period's own series when one exists (a missing
       comparison period comes back with comparison_period null and every

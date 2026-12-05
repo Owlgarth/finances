@@ -83,31 +83,50 @@ export function normalizeTransfersPage(raw: TransfersPageSettings | undefined): 
  *  allowlist below and the layout a null facet resolves to. Synced with
  *  backend workspaces/schemas.py HomeSectionKey (declaration order IS the
  *  default display order there too). */
-export const HOME_SECTIONS: readonly HomeSectionKey[] = ['accounts', 'budget', 'upcoming', 'recent', 'cashflow']
+export const HOME_SECTIONS: readonly HomeSectionKey[] = ['accounts', 'budget', 'upcoming', 'recent', 'cashflow', 'balance-trend']
+
+/** Visibility a section key reads when it is merged into a stored layout
+ *  that predates it (see normalizeHomeLayout's merge pass). The original
+ *  Dashboard sections ship visible; catalog widgets added later ship off
+ *  by default, so a saved layout stays exactly as the user left it until
+ *  they switch the new widget on. Synced with backend
+ *  workspaces/services.py _HOME_SECTION_DEFAULT_VISIBLE - change both
+ *  sides together (a one-sided change corrupts the stored blob on the
+ *  next save round-trip). */
+export const HOME_SECTION_DEFAULT_VISIBLE: Record<HomeSectionKey, boolean> = {
+  accounts: true,
+  budget: true,
+  upcoming: true,
+  recent: true,
+  cashflow: true,
+  'balance-trend': false,
+}
 
 /**
  * The effective Dashboard layout from the stored home facet: the same
  * merge rule the backend's read-side normalizer applies
- * (UserWorkspaceSettingsService._home_or_none), re-implemented client-side
- * so the Dashboard and the Customize sheet read one function and can never
- * disagree. Known keys only, wrong shapes dropped, the first occurrence of
- * a key wins, a missing visible reads True (any present value is
- * truthiness-coerced, mirroring the backend's bool()), and every default
- * key missing from the stored list merges in at its default place - after
- * its nearest default-order predecessor already present, or at the front
- * when none is. A null or otherwise non-array facet (and a list with no
- * known entry) resolves to the default order, all visible.
+ * (UserWorkspaceSettingsService._sections_or_none), re-implemented
+ * client-side so the Dashboard and the Customize sheet read one function
+ * and can never disagree. Known keys only, wrong shapes dropped, the
+ * first occurrence of a key wins, a missing visible reads True (any
+ * present value is truthiness-coerced, mirroring the backend's bool()),
+ * and every default key missing from the stored list merges in at its
+ * default place - after its nearest default-order predecessor already
+ * present, or at the front when none is - at its per-key merge
+ * visibility (HOME_SECTION_DEFAULT_VISIBLE). A null or otherwise
+ * non-array facet (and a list with no known entry) resolves to the
+ * default order.
  *
  * Worked examples (default order: accounts, budget, upcoming, recent,
- * cashflow):
+ * cashflow, balance-trend):
  *   normalizeHomeLayout([{ key: 'upcoming', visible: false }, { key: 'accounts', visible: true }])
  *     === [{ key: 'upcoming', visible: false }, { key: 'recent', visible: true },
- *          { key: 'cashflow', visible: true }, { key: 'accounts', visible: true },
- *          { key: 'budget', visible: true }]
+ *          { key: 'cashflow', visible: true }, { key: 'balance-trend', visible: false },
+ *          { key: 'accounts', visible: true }, { key: 'budget', visible: true }]
  *   normalizeHomeLayout([{ key: 'recent', visible: false }])
  *     === [{ key: 'accounts', visible: true }, { key: 'budget', visible: true },
  *          { key: 'upcoming', visible: true }, { key: 'recent', visible: false },
- *          { key: 'cashflow', visible: true }]
+ *          { key: 'cashflow', visible: true }, { key: 'balance-trend', visible: false }]
  */
 export function normalizeHomeLayout(raw: unknown): HomeSection[] {
   const stored: HomeSection[] = []
@@ -133,7 +152,7 @@ export function normalizeHomeLayout(raw: unknown): HomeSection[] {
         break
       }
     }
-    sections.splice(insertAt, 0, { key, visible: true })
+    sections.splice(insertAt, 0, { key, visible: HOME_SECTION_DEFAULT_VISIBLE[key] })
   }
   return sections
 }

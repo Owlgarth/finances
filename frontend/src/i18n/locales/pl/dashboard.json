@@ -71,6 +71,17 @@
     "partialMarker": "częściowy",
     "noFigures": "Brak dochodów i wydatków."
   },
+  "balanceTrend": {
+    "title": "Trend salda",
+    "description": "Jak zmieniało się twoje łączne saldo przez ostatnie 12 miesięcy.",
+    "seriesTotal": "Łącznie",
+    "changeUp": "<amount>{{amount}}</amount> od <period>{{period}}</period>",
+    "changeEven": "Bez zmian od <period>{{period}}</period>",
+    "monthAriaLabel": "{{month}}: {{first}}, {{second}}",
+    "tooManyAccounts": "Więcej kont, niż potrafi pokazać wykres - wszystkie są w tabeli.",
+    "noFigures": "Brak sald do wykresu.",
+    "colMonth": "Miesiąc"
+  },
   "setup": {
     "title": "Pierwsze kroki",
     "hide": "Ukryj listę kontrolną",

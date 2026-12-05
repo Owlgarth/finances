@@ -699,6 +699,30 @@ export interface CashFlowResponse {
   months: CashFlowMonth[];
 }
 
+/** One account's month-end balance series: `balances` aligns index by
+ *  index with the response's `months` and stays in the account's own
+ *  currency, never converted. */
+export interface BalanceHistoryAccount {
+  id: number;
+  name: string;
+  currency_code: string;
+  balances: string[];
+}
+
+export interface BalanceHistoryResponse {
+  /** Month-end dates oldest first, ending with the current month (its
+   *  figure is today's balance - it already folds the month's records
+   *  in). */
+  months: string[];
+  /** Archived accounts and accounts flagged out of the totals are
+   *  omitted entirely, mirroring the balances report's totals side. */
+  accounts: BalanceHistoryAccount[];
+  /** Per-currency month-end totals, each list aligned index by index
+   *  with `months`; sums over the included accounts, never converted
+   *  across currencies. */
+  totals: Record<string, string[]>;
+}
+
 // ============= Auth Types =============
 export interface User {
   id: number;
@@ -906,7 +930,7 @@ export interface TransfersPageSettings {
 /** Home layout section keys - the Dashboard widgets. Backend
     workspaces/schemas.py HomeSectionKey is the wire source of truth;
     utils/pageDefaults.ts HOME_SECTIONS mirrors it with the default order. */
-export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent' | 'cashflow';
+export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent' | 'cashflow' | 'balance-trend';
 
 export interface HomeSection {
   key: HomeSectionKey;

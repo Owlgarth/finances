@@ -71,6 +71,17 @@
     "partialMarker": "частково",
     "noFigures": "Доходів і витрат ще немає."
   },
+  "balanceTrend": {
+    "title": "Тренд балансу",
+    "description": "Як змінювався ваш загальний баланс останні 12 місяців.",
+    "seriesTotal": "Разом",
+    "changeUp": "<amount>{{amount}}</amount> з <period>{{period}}</period>",
+    "changeEven": "Без змін з <period>{{period}}</period>",
+    "monthAriaLabel": "{{month}}: {{first}}, {{second}}",
+    "tooManyAccounts": "Рахунків більше, ніж вміє показати графік - усі є в таблиці.",
+    "noFigures": "Немає балансів для графіка.",
+    "colMonth": "Місяць"
+  },
   "setup": {
     "title": "Початок роботи",
     "hide": "Сховати список завдань",
