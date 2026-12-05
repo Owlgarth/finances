@@ -47,6 +47,11 @@ interface FilterSheetProps<V, L> {
    *  clear three ways at once, which the page alone knows. */
   search?: { node: ReactNode; onClear: () => void }
   sort?: FilterSheetSort
+  /** The Show menu's layer toggles (the calendar), rendered as their own
+   *  group at the top of the hub - the layers decide what renders at all,
+   *  so they lead the facet rows. `rows` self-translate (the owning
+   *  namespace); the heading arrives translated. */
+  show?: { heading: string; rows: ReactNode }
   /** The Save view menu's rows, rendered as the sheet's save section (see
    *  SaveViewMenu). Rows that chain into the bookmark form modal close the
    *  sheet first here - one overlay chain; the mutation rows keep the
@@ -107,6 +112,7 @@ export default function FilterSheet<V, L>({
   renderEditor,
   search,
   sort,
+  show,
   saveView,
   exportAction,
   total,
@@ -199,6 +205,18 @@ export default function FilterSheet<V, L>({
           <body>). The hidden class also removes the hub from the a11y tree,
           so screen readers see one level at a time. */}
       <div className={`border-t border-border divide-y divide-border${editorId !== null ? ' hidden' : ''}`}>
+          {/* The host's Show rows (the calendar's layer toggles) lead the
+              hub: they sit in the same divided list as the facet rows, so
+              the dividers give them the same 44px row rhythm. They take
+              no editor level - each row toggles in place. */}
+          {show !== undefined && (
+            <>
+              <div className="px-4 pt-2 pb-1 text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                {show.heading}
+              </div>
+              {show.rows}
+            </>
+          )}
           {offered.map((def) => {
             const active = def.isActive(values, lookups)
             // Summaries are only defined for active facets; an inactive row

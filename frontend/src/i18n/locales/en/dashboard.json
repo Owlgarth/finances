@@ -47,7 +47,8 @@
   "upcoming": {
     "title": "Upcoming",
     "empty": "Nothing due in the next 14 days.",
-    "emptyAction": "Add a planned item →"
+    "emptyAction": "Add a planned item →",
+    "openCalendar": "Open calendar"
   },
   "recent": {
     "title": "Recent activity",

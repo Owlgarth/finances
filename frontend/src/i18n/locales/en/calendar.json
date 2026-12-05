@@ -68,5 +68,33 @@
   "moreEntries_one": "+{{count}} more",
   "moreEntries_other": "+{{count}} more",
   "emptyDay": "Nothing on this day",
-  "loadFailed": "Could not load the calendar"
+  "loadFailed": "Could not load the calendar",
+  "showMenu": "Show",
+  "layers": {
+    "transactions": "Transactions",
+    "transfers": "Transfers",
+    "planned": "Planned",
+    "forecast": "Forecast"
+  },
+  "filters": {
+    "account": "Account",
+    "category": "Category",
+    "currency": "Currency",
+    "byAccountAria": "Filter by account",
+    "byCategoryAria": "Filter by category",
+    "byCurrencyAria": "Filter by currency"
+  },
+  "summary": {
+    "aria": "Range totals",
+    "moreCurrencies_one": "+{{count}} currency",
+    "moreCurrencies_other": "+{{count}} currencies",
+    "fewerCurrencies": "Show fewer currencies"
+  },
+  "sheetNoun_one": "entry",
+  "sheetNoun_other": "entries",
+  "saveDefaults": "Save as my default view",
+  "saveDefaultsHint": "Opens every time you open Calendar",
+  "saveDefaultsPending": "Saving\u2026",
+  "saveDefaultsSuccess": "Defaults saved.",
+  "saveDefaultsFailed": "Failed to save defaults"
 }

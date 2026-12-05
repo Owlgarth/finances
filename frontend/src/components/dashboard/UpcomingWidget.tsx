@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { addDays } from 'date-fns'
-import { CalendarClock } from 'lucide-react'
+import { CalendarClock, CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../../api/client'
 import { useMultiCurrency } from '../../hooks/useDomain'
@@ -73,6 +73,12 @@ export default function UpcomingWidget() {
           ))}
         </div>
       )}
+      {/* The calendar is where the same plans sit in their month: a
+          footer link at every widget state (loading, empty, rows). */}
+      <Link to="/calendar" className="mt-3 inline-flex items-center gap-1.5 text-xs text-primary hover:text-primary-hover touch-hit">
+        <CalendarDays size={13} strokeWidth={1.5} aria-hidden="true" />
+        {t('upcoming.openCalendar')}
+      </Link>
     </div>
   )
 }

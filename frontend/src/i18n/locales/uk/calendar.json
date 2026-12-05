@@ -80,5 +80,37 @@
   "moreEntries_many": "Ще {{count}} записів",
   "moreEntries_other": "Ще {{count}} записів",
   "emptyDay": "На цей день нічого немає",
-  "loadFailed": "Не вдалося завантажити календар"
+  "loadFailed": "Не вдалося завантажити календар",
+  "showMenu": "Показати",
+  "layers": {
+    "transactions": "Транзакції",
+    "transfers": "Перекази",
+    "planned": "Заплановані",
+    "forecast": "Прогноз"
+  },
+  "filters": {
+    "account": "Рахунок",
+    "category": "Категорія",
+    "currency": "Валюта",
+    "byAccountAria": "Фільтрувати за рахунком",
+    "byCategoryAria": "Фільтрувати за категорією",
+    "byCurrencyAria": "Фільтрувати за валютою"
+  },
+  "summary": {
+    "aria": "Підсумки періоду",
+    "moreCurrencies_one": "+{{count}} валюта",
+    "moreCurrencies_few": "+{{count}} валюти",
+    "moreCurrencies_many": "+{{count}} валют",
+    "moreCurrencies_other": "+{{count}} валюти",
+    "fewerCurrencies": "Показати менше валют"
+  },
+  "sheetNoun_one": "запис",
+  "sheetNoun_few": "записи",
+  "sheetNoun_many": "записів",
+  "sheetNoun_other": "записи",
+  "saveDefaults": "Зберегти як типовий перегляд",
+  "saveDefaultsHint": "Відкривається щоразу, коли ви відкриваєте «Календар»",
+  "saveDefaultsPending": "Збереження…",
+  "saveDefaultsSuccess": "Типові налаштування збережено.",
+  "saveDefaultsFailed": "Не вдалося зберегти типові налаштування"
 }

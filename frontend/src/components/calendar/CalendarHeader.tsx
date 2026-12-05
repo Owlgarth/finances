@@ -11,7 +11,8 @@ import PageHeader from '../layout/PageHeader'
 import SegmentedControl, { type SegmentOption } from '../common/SegmentedControl'
 import { controlHeightClass, secondaryButtonClass } from '../common/formStyles'
 import { useUserPreferences } from '../../contexts/UserPreferencesContext'
-import type { CalendarViewValue } from '../../types'
+import ShowMenu from './ShowMenu'
+import type { CalendarLayerValue, CalendarViewValue } from '../../types'
 
 // Previous/Next chevrons: the shared icon-button register (ring on focus,
 // thinnest stroke, enlarged hit area) with the unit named in the label.
@@ -29,7 +30,11 @@ interface Props {
   view: CalendarViewValue
   /** The focused date, yyyy-MM-dd. */
   date: string
+  /** The entry layers currently visible (the Show menu's boxes). */
+  layers: CalendarLayerValue[]
   onViewChange: (view: CalendarViewValue) => void
+  /** The Show menu's write: the full new layer set after a toggle. */
+  onToggleLayers: (layers: CalendarLayerValue[]) => void
   /** Previous/Next: one view-unit back (delta -1) or forward (+1). */
   onShift: (delta: number) => void
   onToday: () => void
@@ -38,14 +43,17 @@ interface Props {
 }
 
 /** The calendar's header: the page title, the view switch (Month, Week,
- *  Day), Previous/Next whose names say the unit, Today, and the range
- *  label - "November 2026", the week's "17 Nov - 23 Nov" style range, or
- *  the day's "Tue 18 Nov" - which opens the date picker. The picker rides
- *  the shared DatePicker with its trigger input hidden (the label button
- *  IS the trigger): desktop gets the anchored popover, phones the bottom
+ *  Day), the Show menu for the entry layers beside it (both choose what
+ *  the view displays and both ride the saved view; phones get Show in the
+ *  filter sheet instead, so its trigger display-nones below 640px),
+ *  Previous/Next whose names say the unit, Today, and the range label -
+ *  "November 2026", the week's "17 Nov - 23 Nov" style range, or the
+ *  day's "Tue 18 Nov" - which opens the date picker. The picker rides the
+ *  shared DatePicker with its trigger input hidden (the label button IS
+ *  the trigger): desktop gets the anchored popover, phones the bottom
  *  sheet, and its Escape consumption lives on this wrapper the same way
  *  DateQuickPick's does. */
-export default function CalendarHeader({ view, date, onViewChange, onShift, onToday, onDatePick }: Props) {
+export default function CalendarHeader({ view, date, layers, onViewChange, onToggleLayers, onShift, onToday, onDatePick }: Props) {
   const { t } = useTranslation('calendar')
   const { language } = useLanguage()
   const { calendarStartDay } = useUserPreferences()
@@ -96,6 +104,11 @@ export default function CalendarHeader({ view, date, onViewChange, onShift, onTo
           }}
         >
           <SegmentedControl value={view} onChange={onViewChange} options={viewOptions} aria-label={t('viewSwitchAria')} />
+          {/* The layer Show menu, 640px and up: phones reach it through
+              the filter sheet, so the trigger display-nones below sm. */}
+          <div className="max-sm:hidden">
+            <ShowMenu variant="menu" layers={layers} onToggle={onToggleLayers} />
+          </div>
           <div className="flex items-center gap-1" role="group" aria-label={t('navGroupAria')}>
             <button type="button" onClick={() => onShift(-1)} aria-label={prevAria} className={STEP_BUTTON_CLASS}>
               <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />

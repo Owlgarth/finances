@@ -80,5 +80,37 @@
   "moreEntries_many": "Jeszcze {{count}} wpisów",
   "moreEntries_other": "Jeszcze {{count}} wpisów",
   "emptyDay": "Brak pozycji tego dnia",
-  "loadFailed": "Nie udało się załadować kalendarza"
+  "loadFailed": "Nie udało się załadować kalendarza",
+  "showMenu": "Pokaż",
+  "layers": {
+    "transactions": "Transakcje",
+    "transfers": "Przelewy",
+    "planned": "Planowane",
+    "forecast": "Prognoza"
+  },
+  "filters": {
+    "account": "Konto",
+    "category": "Kategoria",
+    "currency": "Waluta",
+    "byAccountAria": "Filtruj według konta",
+    "byCategoryAria": "Filtruj według kategorii",
+    "byCurrencyAria": "Filtruj według waluty"
+  },
+  "summary": {
+    "aria": "Sumy zakresu",
+    "moreCurrencies_one": "+{{count}} waluta",
+    "moreCurrencies_few": "+{{count}} waluty",
+    "moreCurrencies_many": "+{{count}} walut",
+    "moreCurrencies_other": "+{{count}} waluty",
+    "fewerCurrencies": "Pokaż mniej walut"
+  },
+  "sheetNoun_one": "wpis",
+  "sheetNoun_few": "wpisy",
+  "sheetNoun_many": "wpisów",
+  "sheetNoun_other": "wpisy",
+  "saveDefaults": "Zapisz jako domyślny widok",
+  "saveDefaultsHint": "Otwiera się przy każdym otwarciu strony Kalendarz",
+  "saveDefaultsPending": "Zapisywanie…",
+  "saveDefaultsSuccess": "Zapisano ustawienia domyślne.",
+  "saveDefaultsFailed": "Nie udało się zapisać ustawień domyślnych"
 }
