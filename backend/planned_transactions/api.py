@@ -21,6 +21,7 @@ from planned_transactions.schemas import (
     PlannedTransactionOut,
     PlannedTransactionTotalsResponse,
     RecurringTransactionCreate,
+    RecurringTransactionForecastOut,
     RecurringTransactionOut,
 )
 from planned_transactions.services import PlannedTransactionService, RecurringTransactionService
@@ -340,6 +341,35 @@ def create_recurring(request: HttpRequest, data: RecurringTransactionCreate):
     workspace_id = request.auth.current_workspace_id
     require_role(user, workspace_id, WRITE_ROLES)
     return Status(201, RecurringTransactionService.create(user, workspace_id, data))
+
+
+# Flat routes register BEFORE the parameterized /{recurring_id} routes below:
+# registration order is the only mechanism, and Ninja compiles /{recurring_id}
+# to a str converter, so a /forecast route placed after it is unreachable.
+@recurring_router.get(
+    '/forecast',
+    response={200: list[RecurringTransactionForecastOut], 400: DetailOut},
+    auth=WorkspaceJWTAuth(),
+)
+def forecast_recurring(
+    request: HttpRequest,
+    start_date: date = Query(...),
+    end_date: date = Query(...),
+):
+    """Forecast upcoming occurrences of the workspace's active recurring rules.
+
+    Read-only projection of the rules' schedules over [start_date,
+    end_date]: each active rule contributes its occurrences from its next
+    unmaterialized occurrence (or the first on/after start_date when that
+    is later) through end_date and the rule's own end date. A date that
+    already has a planned item from the same rule (any status) is skipped;
+    paused and ended rules forecast nothing. The range spans at most
+    MAX_FORECAST_RANGE_DAYS days - a longer one answers 400
+    calendar_range_too_long. No rows are created and no generation
+    pointers move.
+    """
+    workspace_id = request.auth.current_workspace_id
+    return RecurringTransactionService.forecast(workspace_id, start_date, end_date)
 
 
 @recurring_router.get(

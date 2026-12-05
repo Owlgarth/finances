@@ -20,6 +20,7 @@ from core.schemas.pagination import DEFAULT_PAGE_SIZE, paginate_queryset
 from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
 from planned_transactions.exceptions import (
+    CalendarRangeTooLongError,
     PlannedTransactionAccountArchivedError,
     PlannedTransactionAlreadyExecutedError,
     PlannedTransactionCannotRevertError,
@@ -50,6 +51,12 @@ from transactions.services import TransactionService
 # counts them and rejects the rule past this cap, so one generate run can
 # never materialize an unbounded number of rows.
 MAX_MATERIALIZE_OCCURRENCES = 500
+
+# Upper bound on the forecast/calendar query range, inclusive of both
+# endpoints - two month views plus margin. RecurringTransactionService.forecast
+# raises CalendarRangeTooLongError past it; the reports calendar endpoint
+# (phase 30.2) reuses the same cap via this constant.
+MAX_FORECAST_RANGE_DAYS = 62
 
 # Scheduled-figure read-side math for PlannedTransaction aggregates, shared
 # by the budget summary's per-category figures and top-level expected
@@ -1038,6 +1045,72 @@ class RecurringTransactionService:
         if not include_inactive:
             queryset = queryset.filter(is_active=True)
         return list(queryset)
+
+    @staticmethod
+    def forecast(workspace_id: int, start_date: date, end_date: date) -> list[dict]:
+        """Forecast upcoming occurrences of the workspace's active recurring rules.
+
+        Read-only projection of the rules' schedules over [start_date,
+        end_date] - no rows are created and no last_generated_date pointer
+        moves. Each active rule contributes the occurrences it would
+        materialize: the walk starts at the rule's next unmaterialized
+        occurrence (next_occurrence_date, None for paused, ended and
+        exhausted rules - they forecast nothing) or at the first occurrence
+        on/after start_date when that is later, steps with the model's
+        _step (monthly day-of-month clamping included), and stops at
+        end_date and at the rule's own end_date. A date is skipped when a
+        planned item from that rule already exists on it in ANY status, so
+        a skipped occurrence never comes back as a forecast.
+
+        Two queries total, constant in the number of rules: one for the
+        rules (select_related feeds the account/category/currency fields)
+        and one for the (rule, planned_date) pairs those rules already have
+        in the range. Entries are ordered by date, tiebreak rule_id.
+        """
+        if (end_date - start_date).days + 1 > MAX_FORECAST_RANGE_DAYS:
+            raise CalendarRangeTooLongError(MAX_FORECAST_RANGE_DAYS)
+
+        rules = list(
+            RecurringTransaction.objects.for_workspace(workspace_id)
+            .filter(is_active=True)
+            .select_related('account', 'category', 'currency')
+            .order_by('id')
+        )
+        taken: set[tuple[int, date]] = set(
+            PlannedTransaction.objects.for_workspace(workspace_id)
+            .filter(
+                recurring_id__in=[rule.id for rule in rules],
+                planned_date__gte=start_date,
+                planned_date__lte=end_date,
+            )
+            .values_list('recurring_id', 'planned_date')
+        )
+
+        entries: list[dict] = []
+        for rule in rules:
+            occurrence = rule.next_occurrence_date
+            if occurrence is None:
+                continue  # paused, ended or exhausted: forecast nothing
+            if occurrence < start_date:
+                occurrence = rule.next_occurrence_on_or_after(start_date)
+            while occurrence <= end_date and (rule.end_date is None or occurrence <= rule.end_date):
+                if (rule.id, occurrence) not in taken:
+                    entries.append(
+                        {
+                            'rule_id': rule.id,
+                            'name': rule.name,
+                            'date': occurrence,
+                            'amount': rule.amount,
+                            'currency_code': rule.currency_code,
+                            'type': rule.type,
+                            'account_name': rule.account_name,
+                            'category_id': rule.category_id,
+                            'category_name': rule.category_name,
+                        }
+                    )
+                occurrence = rule._step(occurrence)
+        entries.sort(key=lambda entry: (entry['date'], entry['rule_id']))
+        return entries
 
     @staticmethod
     def get_recurring(rule_id: int, workspace_id: int) -> RecurringTransaction:
