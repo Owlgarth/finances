@@ -233,7 +233,7 @@ class TransfersSettingsOut(BaseModel):
 # widget added later joins the END of this tuple: a layout saved before it
 # existed (every then-known key present) merges it in last, at its per-key
 # merge visibility (UserWorkspaceSettingsService._HOME_SECTION_DEFAULT_VISIBLE).
-HomeSectionKey = Literal['accounts', 'budget', 'upcoming', 'recent', 'cashflow', 'balance-trend', 'category']
+HomeSectionKey = Literal['accounts', 'budget', 'upcoming', 'recent', 'cashflow', 'balance-trend', 'category', 'pinned']
 
 # Chart settings (phase 21.6): optional per-widget settings stored under the
 # home facet's `charts` map (widget key -> settings), keyed by the same

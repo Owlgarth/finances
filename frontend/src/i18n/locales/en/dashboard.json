@@ -128,6 +128,28 @@
     "moveDownAria": "Move {{name}} down",
     "saveFailed": "Could not save the layout. Please try again."
   },
+  "pinned": {
+    "title": "Pinned categories",
+    "description": "The budget categories you follow, one meter each.",
+    "noBudget": "Set up a budget to pin categories.",
+    "noPeriod": "No current period - this budget uses custom periods.",
+    "empty": "No pinned categories yet.",
+    "emptyHint": "Pin categories from their menus on the budget page, or pick them in this card's settings.",
+    "noFigures": "Your pinned categories have no figures in this period.",
+    "spentOf": "{{spent}} of {{planned}}",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "colCategory": "Category",
+    "colSpent": "Spent",
+    "colPlanned": "Planned",
+    "colLeft": "Left",
+    "pinAria": "Pin {{name}} on Home",
+    "unpinAria": "Unpin {{name}} from Home",
+    "pickerTitle": "Pinned categories",
+    "pickerCaption": "Choose up to {{count}} categories to follow here.",
+    "pickerAtCap": "You follow the maximum - unpin one to add another.",
+    "pickerSaveFailed": "Could not save the pins. Please try again."
+  },
   "receipts": {
     "toCheck_one": "{{count}} receipt to check",
     "toCheck_other": "{{count}} receipts to check"

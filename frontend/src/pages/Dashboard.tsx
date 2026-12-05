@@ -6,6 +6,7 @@ import BalanceTrendWidget from '../components/dashboard/BalanceTrendWidget'
 import BudgetWidget from '../components/dashboard/BudgetWidget'
 import CashFlowWidget from '../components/dashboard/CashFlowWidget'
 import CategoryWidget from '../components/dashboard/CategoryWidget'
+import PinnedCategoriesWidget from '../components/dashboard/PinnedCategoriesWidget'
 import UpcomingWidget from '../components/dashboard/UpcomingWidget'
 import RecentActivityWidget from '../components/dashboard/RecentActivityWidget'
 import SetupChecklist from '../components/dashboard/SetupChecklist'
@@ -29,6 +30,7 @@ const SECTION_WIDGETS = {
   cashflow: CashFlowWidget,
   'balance-trend': BalanceTrendWidget,
   category: CategoryWidget,
+  pinned: PinnedCategoriesWidget,
 } as const
 
 export default function Dashboard() {

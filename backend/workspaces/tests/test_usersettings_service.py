@@ -328,17 +328,19 @@ class TestHomeFacet(TestCase):
 
     def test_normalize_stored_list_merges_missing_defaults_at_their_default_place(self):
         # The hand-worked merge rule: default order accounts, budget,
-        # upcoming, recent, cashflow, balance-trend, category; the stored
-        # list keeps recent (hidden) and budget; the missing `accounts` has
-        # no stored predecessor so it goes to the front; the missing
-        # `upcoming` goes after `budget`, its nearest stored predecessor;
-        # the missing `cashflow` goes after `recent`, its nearest stored
-        # predecessor - before budget, which the same pass merged in later;
-        # the missing `balance-trend` goes after `cashflow`, its nearest
-        # stored predecessor, hidden (catalog widgets merge in off by
-        # default); the missing `category` goes after `balance-trend`, its
-        # nearest stored predecessor, hidden for the same reason; a missing
-        # `visible` on a stored entry reads True.
+        # upcoming, recent, cashflow, balance-trend, category, pinned; the
+        # stored list keeps recent (hidden) and budget; the missing
+        # `accounts` has no stored predecessor so it goes to the front; the
+        # missing `upcoming` goes after `budget`, its nearest stored
+        # predecessor; the missing `cashflow` goes after `recent`, its
+        # nearest stored predecessor - before budget, which the same pass
+        # merged in later; the missing `balance-trend` goes after
+        # `cashflow`, its nearest stored predecessor, hidden (catalog
+        # widgets merge in off by default); the missing `category` goes
+        # after `balance-trend`, its nearest stored predecessor, hidden for
+        # the same reason; the missing `pinned` goes after `category`, its
+        # nearest stored predecessor, hidden like the other catalog
+        # widgets; a missing `visible` on a stored entry reads True.
         result = UserWorkspaceSettingsService._normalize_settings(
             {'home': {'sections': [{'key': 'recent', 'visible': False}, {'key': 'budget'}]}}
         )
@@ -350,6 +352,7 @@ class TestHomeFacet(TestCase):
                 {'key': 'cashflow', 'visible': True},
                 {'key': 'balance-trend', 'visible': False},
                 {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
                 {'key': 'budget', 'visible': True},
                 {'key': 'upcoming', 'visible': True},
             ],
@@ -359,8 +362,8 @@ class TestHomeFacet(TestCase):
         # A layout saved before a widget existed (every then-known key
         # present, any mix of visibility flags) merges the new defaults in
         # at the very end, each at its own merge visibility: `cashflow`
-        # shipped visible, `balance-trend` and `category` are off by
-        # default (a saved layout must not silently grow a widget).
+        # shipped visible, `balance-trend`, `category` and `pinned` are
+        # off by default (a saved layout must not silently grow a widget).
         result = UserWorkspaceSettingsService._normalize_settings(
             {
                 'home': {
@@ -383,6 +386,7 @@ class TestHomeFacet(TestCase):
                 {'key': 'cashflow', 'visible': True},
                 {'key': 'balance-trend', 'visible': False},
                 {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
             ],
         )
 
@@ -404,6 +408,7 @@ class TestHomeFacet(TestCase):
                 {'key': 'cashflow', 'visible': True},
                 {'key': 'balance-trend', 'visible': False},
                 {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
             ],
         )
         result = UserWorkspaceSettingsService._normalize_settings(
@@ -420,7 +425,8 @@ class TestHomeFacet(TestCase):
         # (True, not the off-by-default merge value); the merged defaults
         # land ahead of it, after their own default-order predecessors -
         # except `category`, whose nearest default-order predecessor IS
-        # the stored balance-trend, so it merges in last, still hidden.
+        # the stored balance-trend, so it merges in last, still hidden;
+        # `pinned` merges after it on the same rule.
         self.assertEqual(
             result['home']['sections'],
             [
@@ -431,6 +437,7 @@ class TestHomeFacet(TestCase):
                 {'key': 'cashflow', 'visible': True},
                 {'key': 'balance-trend', 'visible': True},
                 {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
             ],
         )
 
@@ -461,6 +468,7 @@ class TestHomeFacet(TestCase):
                 {'key': 'cashflow', 'visible': True},
                 {'key': 'balance-trend', 'visible': False},
                 {'key': 'category', 'visible': False},
+                {'key': 'pinned', 'visible': False},
             ],
         )
 
@@ -511,8 +519,8 @@ class TestHomeFacet(TestCase):
         # The planned patch never clobbers the saved layout. The stored
         # home IS re-normalized on every write (the merge rule), so the
         # previously stored list gains `cashflow` (visible) and
-        # `balance-trend` and `category` (hidden, off by default) - its
-        # saved order and visibility flags survive intact.
+        # `balance-trend`, `category` and `pinned` (hidden, off by
+        # default) - its saved order and visibility flags survive intact.
         self.assertEqual(
             row.settings['home'],
             {
@@ -521,6 +529,7 @@ class TestHomeFacet(TestCase):
                     {'key': 'cashflow', 'visible': True},
                     {'key': 'balance-trend', 'visible': False},
                     {'key': 'category', 'visible': False},
+                    {'key': 'pinned', 'visible': False},
                 ],
                 'charts': None,
                 'pinned_category_ids': None,

@@ -30,6 +30,7 @@ const SECTION_LABEL_KEYS = {
   cashflow: 'cashflow.title',
   'balance-trend': 'balanceTrend.title',
   category: 'category.title',
+  pinned: 'pinned.title',
 } as const
 
 // One sentence on what a widget shows, beside its row, for the widgets
@@ -39,6 +40,7 @@ const SECTION_LABEL_KEYS = {
 const SECTION_DESCRIPTION_KEYS = {
   'balance-trend': 'balanceTrend.description',
   category: 'category.description',
+  pinned: 'pinned.description',
 } as const
 
 // Adjacent icon buttons: pointer-coarse 44px floors with a negative vertical
@@ -68,10 +70,21 @@ export default function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps)
   const save = (next: HomeSection[]) => {
     const previous = sections
     setDraft(next)
-    update.mutateAsync({ home: { sections: next } }).catch((error) => {
-      toast.error(getApiErrorMessage(error, t('customize.saveFailed')))
-      setDraft(previous)
-    })
+    // The home facet is replaced whole on every PATCH: the stored chart
+    // settings and pins echo verbatim - an omitted sub-facet would reset
+    // to null and silently wipe them.
+    update
+      .mutateAsync({
+        home: {
+          sections: next,
+          charts: settings?.home?.charts ?? null,
+          pinned_category_ids: settings?.home?.pinned_category_ids ?? null,
+        },
+      })
+      .catch((error) => {
+        toast.error(getApiErrorMessage(error, t('customize.saveFailed')))
+        setDraft(previous)
+      })
   }
 
   const setVisible = (key: HomeSectionKey, visible: boolean) => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
+import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../api/client'
 import type { Category, CategoryMergeRecord, CategoryMergeResult, Period, PeriodRange } from '../types'
@@ -10,6 +10,7 @@ import type { Bookmark as BookmarkModel } from '../types'
 import { useBookmarks } from '../hooks/useBookmarks'
 import { useIsTouch } from '../hooks/useBreakpoint'
 import { useBudgets, useEnabledCurrencies } from '../hooks/useDomain'
+import { MAX_PINNED_CATEGORIES, usePinnedCategoryIds } from '../hooks/useWorkspaceSettings'
 import { useHorizontalStepDrag } from '../hooks/useHorizontalStepDrag'
 import { usePermissions } from '../hooks/usePermissions'
 import { useWorkspace } from '../contexts/WorkspaceContext'
@@ -507,6 +508,8 @@ export default function BudgetDetailPage() {
   const handleMergeCompleted = (result: CategoryMergeResult, source: Category) => {
     invalidateCategories()
     queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId] })
+    // The source category stops existing - drop its Home pin with it.
+    removeCategoryPins(source.id)
     const toastId = `category-merged-${result.id}`
     toast.success(
       <UndoToast
@@ -549,14 +552,33 @@ export default function BudgetDetailPage() {
       onSelect: () => undoCategoryMerge.mutate(record.id),
     }))
 
+  // Home pins (personal member settings - every role manages its own):
+  // the row menu's Pin/Unpin entry and the cleanup when a pinned category
+  // is deleted or merged away. `pinsReady` gates the menu entry until the
+  // settings blob is loaded - a pin action composed from an unloaded blob
+  // would echo null sections over the saved layout.
+  const { ready: pinsReady, pinnedIds, togglePin, removePin } = usePinnedCategoryIds()
+
   // Delete flow: the row's category whose menu opened the sheet; null =
   // closed (the sheet mounts per use, so its usage query re-seeds on every
   // open). The sheet owns the delete call and its failure toast; the page
   // owns the aftermath - the shared category invalidations, the success
   // toast, and closing the sheet.
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null)
+  // A deleted (or merged-away) category must not keep its Home pin: the
+  // cleanup rides the same success seam, removing the id from the
+  // personal pins list. A failed cleanup stays silent - the residue is
+  // invisible (the Home widget renders only categories the period's
+  // summary still explains), and the delete it accompanies succeeded.
+  const removeCategoryPins = (categoryId: number) => {
+    removePin(categoryId).catch(() => {
+      // Pin residue after a successful delete/merge; invisible until
+      // cleaned up by the next write.
+    })
+  }
   const handleDeleteCompleted = () => {
     invalidateCategories()
+    if (deletingCategory != null) removeCategoryPins(deletingCategory.id)
     toast.success(t('detail.catDeleted'))
     setDeletingCategory(null)
   }
@@ -592,8 +614,27 @@ export default function BudgetDetailPage() {
   // does not shift with the row's position.
   const rowActions = (category: Category): ActionSheetAction[] => {
     const activeIndex = activeCategories.findIndex((c) => c.id === category.id)
+    const pinned = pinnedIds.includes(category.id)
     return [
       { label: t('detail.rowRename'), icon: Pencil, onSelect: () => openRename(category) },
+      // Home pin: one entry whose label flips - personal member settings,
+      // so every role sees it. The entry appears only once the settings
+      // blob is loaded (see pinsReady above) and disables at the four-pin
+      // cap instead of disappearing, so the menu shape does not shift
+      // with the row's state (the move entries' rule).
+      ...(pinsReady
+        ? [
+            {
+              label: pinned ? t('detail.rowUnpin') : t('detail.rowPin'),
+              icon: pinned ? PinOff : Pin,
+              disabled: !pinned && pinnedIds.length >= MAX_PINNED_CATEGORIES,
+              onSelect: () =>
+                togglePin(category.id).catch((error) =>
+                  toast.error(getApiErrorMessage(error, t('detail.pinFailed'))),
+                ),
+            },
+          ]
+        : []),
       ...(category.is_archived
         ? []
         : [

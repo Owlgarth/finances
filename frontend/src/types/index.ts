@@ -930,17 +930,44 @@ export interface TransfersPageSettings {
 /** Home layout section keys - the Dashboard widgets. Backend
     workspaces/schemas.py HomeSectionKey is the wire source of truth;
     utils/pageDefaults.ts HOME_SECTIONS mirrors it with the default order. */
-export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent' | 'cashflow' | 'balance-trend' | 'category';
+export type HomeSectionKey = 'accounts' | 'budget' | 'upcoming' | 'recent' | 'cashflow' | 'balance-trend' | 'category' | 'pinned';
 
 export interface HomeSection {
   key: HomeSectionKey;
   visible: boolean;
 }
 
+/** One widget's stored chart settings on the home facet's charts map.
+    Backend workspaces/schemas.py WidgetChartSettingsOut is the wire
+    source of truth - every field is always present, null = keep the
+    widget's built-in default (the backend's read side also degrades an
+    invalid stored value to null). Vocabularies mirror the schema's
+    Chart* Literals; a partial entry never crosses the wire (the Out
+    schema's full-shape, never-partial rule). */
+export interface WidgetChartSettings {
+  range: 3 | 6 | 12 | null;
+  currency: string | null;
+  view: 'chart' | 'table' | null;
+  sort: 'attention' | 'largest' | 'name' | null;
+  metric: 'spent' | 'share' | 'left' | null;
+  top_n: 5 | 8 | 'all' | null;
+  compare: 'previous' | 'last_year' | 'none' | null;
+  hidden_series: string[] | null;
+  width: 'half' | 'full' | null;
+}
+
 /** The home facet of the member-settings blob: the saved section order,
-    null = no preference (the default order, all visible). */
+    the per-widget chart settings, and the pinned category ids - null =
+    no preference on every sub-facet. Mirrors backend workspaces/
+    schemas.py HomeSettingsOut. The backend replaces the home page WHOLE
+    on every PATCH (page-level replace), so a patch that sends `home`
+    must carry all three sub-facets - an omitted one resets to null and
+    silently wipes it (hooks/useWorkspaceSettings.ts homePatchWithPins
+    composes the complete body for pin writes). */
 export interface HomeLayoutSettings {
   sections: HomeSection[] | null;
+  charts: Partial<Record<HomeSectionKey, WidgetChartSettings>> | null;
+  pinned_category_ids: number[] | null;
 }
 
 /** The member-settings blob: GET response, PATCH response. The axios
