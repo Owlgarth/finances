@@ -6,8 +6,9 @@ The detailed, authoritative frontend documentation lives next to the code:
 
 - **[frontend/README.md](../frontend/README.md)** - project structure, pages &
   routes (Dashboard · Accounts · Budgets · Transactions · Planned · Transfers ·
-  the `/new` create flow · Receipts (`/receipts`, and `/receipts/:id` through
-  `ReceiptRecordRoute`) · Bookmarks · the `/workspace` workspace page · Settings), components, contexts, hooks
+  the Calendar (`/calendar`) · the `/new` create flow · Receipts (`/receipts`, and
+  `/receipts/:id` through `ReceiptRecordRoute`) · Bookmarks · the `/workspace`
+  workspace page · Settings), components, contexts, hooks
   (`useDomain`, `usePermissions`), the typed `api/client.ts` modules, core
   TypeScript types, query-key and mutation conventions, translation tooling,
   and styling.
@@ -30,7 +31,7 @@ those receipts can be checked or filled in by hand.
 
 The UI ships in English, Ukrainian, and Polish; language and number-format are
 per-user preferences with localStorage + browser detection for anonymous visitors.
-Catalogs live in `src/i18n/locales/<lang>/<ns>.json` (13 domain namespaces);
+Catalogs live in `src/i18n/locales/<lang>/<ns>.json` (14 domain namespaces);
 `src/i18n/index.ts` initializes i18next synchronously before render (no flash), and
 `LanguageContext` exposes `useLanguage()` for switching (optimistic local switch +
 fire-and-forget preferences PATCH). Number/date formatting goes through the

@@ -359,6 +359,12 @@ unlocking leave and account deletion.
   actuals per day per currency, with the comparison period's series when one exists.
 - **Home attention** (`/reports/home-attention`): the Home strip's counts only -
   uncategorized expenses, overdue plans, last transaction date, receipts to check.
+- **Calendar** (`/reports/calendar?start_date&end_date`): the `/calendar` page's grid
+  entries per day - transactions, transfers, pending planned items and the recurring
+  rules' forecast occurrences (the `layers` param selects which; default all but
+  transfers) - with per-currency day totals. The range spans at most 42 days (a longer
+  one answers 400), and `account_id`/`category_id`/`currency_code` mirror the list
+  endpoints' filters, so a day's figures match the lists for the same filters.
 
 ## Data Export / Import
 
