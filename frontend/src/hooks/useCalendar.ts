@@ -17,10 +17,10 @@ export interface CalendarQuery {
   layers: CalendarLayerValue[] | null
 }
 
-/** The per-day cap: the Day view lists every entry of the day, so the
- *  request tops the endpoint's 1-50 range. The grid views cap their own
- *  render and pass bigger caps when they need whole days (the calendar
- *  views land one task at a time on this hook). */
+/** The per-day cap: the Day and Week views list whole days, so the
+ *  request tops the endpoint's 1-50 range (a day with more left shows a
+ *  count line or a "Show all" path into the Day view); Month caps its
+ *  own render per cell and reads the remainder from `more`. */
 const PER_DAY = 50
 
 export function useCalendar({ from, to, layers }: CalendarQuery) {

@@ -16,6 +16,10 @@
   "dayListAria": "Wpisy dnia",
   "monthGridAria": "Siatka miesiąca",
   "compactMonthAria": "Przegląd miesiąca",
+  "weekColumnsAria": "Siatka tygodnia",
+  "weekAgendaAria": "Przegląd tygodnia",
+  "weekStripAria": "Dni tygodnia",
+  "showAll": "Pokaż wszystko",
   "cellEmpty": "Brak wpisów",
   "cellCount": {
     "overdue_one": "{{count}} zaległa",

@@ -16,6 +16,10 @@
   "dayListAria": "Записи дня",
   "monthGridAria": "Сітка місяця",
   "compactMonthAria": "Огляд місяця",
+  "weekColumnsAria": "Сітка тижня",
+  "weekAgendaAria": "Огляд тижня",
+  "weekStripAria": "Дні тижня",
+  "showAll": "Показати всі",
   "cellEmpty": "Немає записів",
   "cellCount": {
     "overdue_one": "{{count}} прострочена",

@@ -4,6 +4,8 @@ import CalendarDayList from '../components/calendar/CalendarDayList'
 import CalendarHeader from '../components/calendar/CalendarHeader'
 import CompactMonth from '../components/calendar/CompactMonth'
 import MonthGrid from '../components/calendar/MonthGrid'
+import WeekAgenda from '../components/calendar/WeekAgenda'
+import WeekColumns from '../components/calendar/WeekColumns'
 import EmptyState from '../components/common/EmptyState'
 import { useCalendar } from '../hooks/useCalendar'
 import { useCalendarParams } from '../hooks/useCalendarParams'
@@ -17,8 +19,9 @@ import type { CalendarDay } from '../types'
  *  data covers exactly the range the visible view names. Month renders
  *  the whole-month grid from 640px and the compact month below that, with
  *  the focused day's list beside the grid in a side panel at 1024px and
- *  up, or under the compact grid on a phone; Week and Day resolve to the
- *  focused day's list. */
+ *  up, or under the compact grid on a phone; Week renders seven day
+ *  columns from 640px and a day strip above the week's agenda below
+ *  that; Day resolves to the focused day's list. */
 export default function CalendarPage() {
   const { t } = useTranslation('calendar')
   const { view, date, setView, setDate, openDayView, shift, goToday } = useCalendarParams()
@@ -112,6 +115,31 @@ export default function CalendarPage() {
             </div>
           </aside>
         </div>
+      ) : view === 'week' ? (
+        <>
+          {/* Two widths of one Week view, both CSS-gated and always
+              mounted (the month grid's rule): a JS width branch would
+              remount everything below it at each 640px crossing. */}
+          <div className="hidden sm:block">
+            <WeekColumns
+              date={date}
+              daysByDate={daysByDate}
+              isError={isError}
+              onOpenDay={openDayView}
+              onShift={shift}
+            />
+          </div>
+          <div className="sm:hidden">
+            <WeekAgenda
+              date={date}
+              daysByDate={daysByDate}
+              overdue={data?.overdue ?? null}
+              isError={isError}
+              isLoading={isLoading}
+              onShift={shift}
+            />
+          </div>
+        </>
       ) : (
         <div {...dayListDrag} className="touch-pan-y">
           {dayList}

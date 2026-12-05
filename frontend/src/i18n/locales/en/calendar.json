@@ -16,6 +16,10 @@
   "dayListAria": "Day entries",
   "monthGridAria": "Month grid",
   "compactMonthAria": "Month overview",
+  "weekColumnsAria": "Week grid",
+  "weekAgendaAria": "Week overview",
+  "weekStripAria": "Week days",
+  "showAll": "Show all",
   "cellEmpty": "No entries",
   "cellCount": {
     "overdue_one": "{{count}} overdue",
