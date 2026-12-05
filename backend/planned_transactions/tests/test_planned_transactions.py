@@ -1,7 +1,7 @@
 """Tests for account-based planned transactions (B7 semantics)."""
 
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from unittest import mock
 
@@ -1739,3 +1739,289 @@ class TestPaymentAmountGdprRoundTrip(PlannedTransactionTestCase):
         ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
         self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Salary').type, 'income')
         self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Freelance rule').type, 'income')
+
+
+class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
+    """D95/D96: paid_amount/paid_date/paid_account_name/paid_category are
+    read from the linked transaction - the truth for a paid item - and are
+    null when the item is unpaid or its transaction is gone."""
+
+    def _pay_planned1(self, body=None) -> int:
+        data = self.post(
+            f'/api/planned-transactions/{self.planned1.id}/execute',
+            body or {},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        return data['transaction_id']
+
+    def test_paid_at_95_50_lists_paid_amount_and_totals(self):
+        """Done criterion: a plan paid at 95.50 lists paid_amount 95.50 and
+        totals 95.50 (plus pending planned2's 150.00 in the currency strip)."""
+        self._pay_planned1({'amount': '95.50'})
+
+        data = self.get('/api/planned-transactions?status=done', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(len(data['items']), 1)
+        paid = data['items'][0]
+        self.assertEqual(paid['paid_amount'], '95.50')
+        self.assertEqual(paid['paid_date'], '2025-01-05')
+        self.assertEqual(paid['paid_account_name'], 'Main')
+        self.assertEqual(paid['paid_category']['id'], self.rent.id)
+        self.assertEqual(paid['paid_category']['name'], 'Rent')
+
+        totals = self.get('/api/planned-transactions/totals', **self.auth_headers())
+        as_map = {t['currency']: t['total'] for t in totals['totals']}
+        self.assertEqual(as_map['PLN'], '245.50')  # 95.50 paid (replaces 1200) + 150.00 pending
+
+    def test_detail_returns_the_same_paid_values(self):
+        transaction_id = self._pay_planned1({'amount': '95.50'})
+        data = self.get(f'/api/planned-transactions/{self.planned1.id}', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['paid_amount'], '95.50')
+        self.assertEqual(data['paid_date'], '2025-01-05')
+        self.assertEqual(data['paid_account_name'], 'Main')
+        self.assertEqual(data['paid_category']['name'], 'Rent')
+        self.assertEqual(data['transaction_id'], transaction_id)
+
+    def test_unpaid_item_has_null_paid_values(self):
+        data = self.get('/api/planned-transactions', **self.auth_headers())
+        pending = next(item for item in data['items'] if item['id'] == self.planned2.id)
+        self.assertIsNone(pending['paid_amount'])
+        self.assertIsNone(pending['paid_date'])
+        self.assertIsNone(pending['paid_account_name'])
+        self.assertIsNone(pending['paid_category'])
+
+    def test_paid_values_null_when_transaction_gone(self):
+        """The FK is SET_NULL when the transaction row is deleted directly:
+        paid values read null even though the item stays done (payment_date
+        survives - it is the plan's own record)."""
+        transaction_id = self._pay_planned1()
+        Transaction.objects.get(id=transaction_id).delete()
+
+        data = self.get(f'/api/planned-transactions/{self.planned1.id}', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertIsNone(data['paid_amount'])
+        self.assertIsNone(data['paid_date'])
+        self.assertIsNone(data['paid_account_name'])
+        self.assertIsNone(data['paid_category'])
+        self.assertIsNone(data['transaction_id'])
+
+    def test_paid_values_come_from_the_transaction_overrides(self):
+        """D94 overrides applied to the transaction only: the paid_* fields
+        report where it actually booked, not the plan's own values."""
+        self._pay_planned1({'account_id': self.usd_account.id, 'category_id': self.groceries.id})
+
+        data = self.get(f'/api/planned-transactions/{self.planned1.id}', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['paid_account_name'], 'Dollars')
+        self.assertEqual(data['paid_category']['name'], 'Groceries')
+        # The plan's own values are untouched.
+        self.assertEqual(data['account_name'], 'Main')
+        self.assertEqual(data['category']['name'], 'Rent')
+
+
+class TestIsOverdueFlag(PlannedTransactionTestCase):
+    """D97: is_overdue is a pending item whose planned_date is before today
+    - done and cancelled items are never overdue, an item due today is not
+    overdue yet. The clock is patched around the read; auth reads PyJWT's
+    own clock, so the patch does not disturb it."""
+
+    def _list_with_today(self, today):
+        with mock.patch('django.utils.timezone.now', return_value=today):
+            return self.get('/api/planned-transactions', **self.auth_headers())
+
+    def test_pending_past_date_is_overdue(self):
+        today = timezone.make_aware(datetime(2025, 1, 10, 12, 0))
+        data = self._list_with_today(today)
+        rows = {item['id']: item for item in data['items']}
+        self.assertTrue(rows[self.planned1.id]['is_overdue'])  # planned 2025-01-05, before today
+        self.assertFalse(rows[self.planned2.id]['is_overdue'])  # planned 2025-01-15, still ahead
+        self.assertFalse(rows[self.planned3.id]['is_overdue'])  # planned 2025-02-05, still ahead
+
+    def test_item_due_today_is_not_overdue(self):
+        today = timezone.make_aware(datetime(2025, 1, 15, 12, 0))
+        data = self._list_with_today(today)
+        rows = {item['id']: item for item in data['items']}
+        self.assertFalse(rows[self.planned2.id]['is_overdue'])  # due exactly today
+        self.assertTrue(rows[self.planned1.id]['is_overdue'])
+
+    def test_done_and_cancelled_items_are_never_overdue(self):
+        self.planned1.status = 'done'
+        self.planned1.save()
+        self.planned2.status = 'cancelled'
+        self.planned2.save()
+
+        today = timezone.make_aware(datetime(2025, 3, 1, 12, 0))
+        data = self._list_with_today(today)
+        rows = {item['id']: item for item in data['items']}
+        self.assertFalse(rows[self.planned1.id]['is_overdue'])  # done, past date
+        self.assertFalse(rows[self.planned2.id]['is_overdue'])  # cancelled, past date
+        self.assertTrue(rows[self.planned3.id]['is_overdue'])  # still pending, 2025-02-05 before today
+
+
+class TestIncludeOverdue(PlannedTransactionTestCase):
+    """D97: include_overdue=true extends a start_date range back over every
+    PENDING item dated before it; totals accepts the same flag (filter
+    parity). Without the flag saved bookmarks behave as today."""
+
+    def setUp(self):
+        super().setUp()
+        # Car Insurance: pending, dated before the November range - the
+        # earliest pending item in the workspace, so it lands first.
+        self.car_insurance = PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='Car Insurance',
+            amount=Decimal('350.00'),
+            planned_date=date(2024, 11, 15),
+            status='pending',
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        self.november_rent = PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='November Rent',
+            amount=Decimal('100.00'),
+            planned_date=date(2025, 11, 10),
+            status='pending',
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        self.november_query = (
+            f'/api/planned-transactions?start_date={date(2025, 11, 1).isoformat()}'
+            f'&end_date={date(2025, 11, 30).isoformat()}'
+        )
+
+    def test_november_list_with_include_overdue_returns_car_insurance_first(self):
+        """Done criterion: the November list with include_overdue opens with
+        the overdue item; every pending item dated before the range joins,
+        in planned_date order."""
+        data = self.get(f'{self.november_query}&include_overdue=true', **self.auth_headers())
+        self.assertStatus(200)
+        names = [item['name'] for item in data['items']]
+        self.assertEqual(
+            names,
+            [
+                'Car Insurance',  # 2024-11-15
+                'Monthly Rent',  # 2025-01-05
+                'Grocery Shopping',  # 2025-01-15
+                'US Subscription',  # 2025-02-05
+                'November Rent',  # 2025-11-10 (in range)
+            ],
+        )
+
+    def test_without_the_flag_only_the_range_is_listed(self):
+        data = self.get(self.november_query, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual([item['name'] for item in data['items']], ['November Rent'])
+
+    def test_only_pending_items_before_the_range_are_added(self):
+        self.car_insurance.status = 'done'
+        self.car_insurance.save()
+
+        data = self.get(f'{self.november_query}&include_overdue=true', **self.auth_headers())
+        self.assertNotIn('Car Insurance', [item['name'] for item in data['items']])
+        self.assertEqual(len(data['items']), 4)
+
+        self.car_insurance.status = 'cancelled'
+        self.car_insurance.save()
+        data = self.get(f'{self.november_query}&include_overdue=true', **self.auth_headers())
+        self.assertNotIn('Car Insurance', [item['name'] for item in data['items']])
+        self.assertEqual(len(data['items']), 4)
+
+    def test_include_overdue_without_start_date_is_a_noop(self):
+        plain = self.get('/api/planned-transactions', **self.auth_headers())
+        flagged = self.get('/api/planned-transactions?include_overdue=true', **self.auth_headers())
+        self.assertEqual([i['id'] for i in plain['items']], [i['id'] for i in flagged['items']])
+
+    def test_totals_accept_include_overdue_in_filter_parity(self):
+        """Totals with the flag agree with the flagged list: every pending
+        item dated before start_date counts (D95 seam - all pending here,
+        so EFFECTIVE_AMOUNT falls back to amount)."""
+        data = self.get(
+            f'/api/planned-transactions/totals?start_date={date(2025, 11, 1).isoformat()}'
+            f'&end_date={date(2025, 11, 30).isoformat()}&include_overdue=true',
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        as_map = {t['currency']: t['total'] for t in data['totals']}
+        self.assertEqual(as_map['PLN'], '1800.00')  # 350 + 1200 + 150 + 100
+        self.assertEqual(as_map['USD'], '30.00')
+
+        # Parity with the flagged list's own sums.
+        listing = self.get(f'{self.november_query}&include_overdue=true', **self.auth_headers())
+        listed_pln = sum(Decimal(item['amount']) for item in listing['items'] if item['currency_code'] == 'PLN')
+        self.assertEqual(listed_pln, Decimal('1800.00'))
+
+        # Without the flag only the range counts, as today.
+        data = self.get(
+            f'/api/planned-transactions/totals?start_date={date(2025, 11, 1).isoformat()}'
+            f'&end_date={date(2025, 11, 30).isoformat()}',
+            **self.auth_headers(),
+        )
+        as_map = {t['currency']: t['total'] for t in data['totals']}
+        self.assertEqual(as_map, {'PLN': '100.00'})
+
+
+class TestTotalsSumPaidAmount(PlannedTransactionTestCase):
+    """D95: done items sum EFFECTIVE_AMOUNT - what was paid when recorded,
+    else the planned amount; pending and cancelled are unchanged."""
+
+    def test_paid_amount_wins_over_the_planned_amount(self):
+        self.post(
+            f'/api/planned-transactions/{self.planned1.id}/execute',
+            {'amount': '95.50'},
+            **self.auth_headers(),
+        )
+        data = self.get('/api/planned-transactions/totals', **self.auth_headers())
+        as_map = {t['currency']: t['total'] for t in data['totals']}
+        self.assertEqual(as_map['PLN'], '245.50')  # 95.50 paid (replaces 1200) + 150.00 pending
+
+    def test_paid_amount_wins_in_the_type_branch_too(self):
+        self.post(
+            f'/api/planned-transactions/{self.planned1.id}/execute',
+            {'amount': '95.50'},
+            **self.auth_headers(),
+        )
+        data = self.get('/api/planned-transactions/totals?group_by=type', **self.auth_headers())
+        self.assertEqual(
+            data['totals'],
+            [
+                {'group': 'expense', 'currency': 'PLN', 'total': '245.50'},
+                {'group': 'expense', 'currency': 'USD', 'total': '30.00'},
+            ],
+        )
+
+    def test_paid_amount_wins_in_the_category_branch_too(self):
+        self.post(
+            f'/api/planned-transactions/{self.planned1.id}/execute',
+            {'amount': '95.50'},
+            **self.auth_headers(),
+        )
+        data = self.get('/api/planned-transactions/totals?group_by=category', **self.auth_headers())
+        groups = {t['group']: t['total'] for t in data['totals']}
+        self.assertEqual(groups, {'Rent': '95.50', 'Groceries': '150.00', str(TotalsLabel.UNCATEGORIZED): '30.00'})
+
+    def test_done_as_planned_sums_the_planned_amount(self):
+        """payment_amount NULL means as-planned: the done item keeps summing
+        its planned amount (existing behavior, pinned against drift)."""
+        self.post(f'/api/planned-transactions/{self.planned1.id}/execute', {}, **self.auth_headers())
+        data = self.get('/api/planned-transactions/totals', **self.auth_headers())
+        as_map = {t['currency']: t['total'] for t in data['totals']}
+        self.assertEqual(as_map['PLN'], '1350.00')
+
+    def test_cancelled_items_unchanged(self):
+        """Unfiltered totals include cancelled rows (as they always have) at
+        their PLANNED amount - no payment leak into the cancelled status; a
+        pending-only strip excludes them."""
+        self.planned1.status = 'cancelled'
+        self.planned1.save()
+        data = self.get('/api/planned-transactions/totals', **self.auth_headers())
+        as_map = {t['currency']: t['total'] for t in data['totals']}
+        self.assertEqual(as_map['PLN'], '1350.00')  # 1200 cancelled + 150 pending, unchanged
+
+        data = self.get('/api/planned-transactions/totals?status=pending', **self.auth_headers())
+        as_map = {t['currency']: t['total'] for t in data['totals']}
+        self.assertEqual(as_map, {'PLN': '150.00', 'USD': '30.00'})  # cancelled excluded, pending kept

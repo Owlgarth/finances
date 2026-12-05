@@ -150,7 +150,13 @@ class TransactionBulkAccountOut(BaseModel):
 
 
 class TransactionOut(BaseModel):
-    """Schema for transaction response."""
+    """Schema for transaction response.
+
+    planned_id/planned_name describe the planned item this transaction was
+    booked from (D95/D96 link back); null when no plan points at it. The
+    list and detail reads serve them via prefetch_related; other producers
+    (create/update) serialize them straight off the instance.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -171,6 +177,8 @@ class TransactionOut(BaseModel):
     original_currency_code: Optional[str] = None
     source_transaction_id: Optional[int] = None
     original_account_id: Optional[int] = None
+    planned_id: Optional[int] = None
+    planned_name: Optional[str] = None
     tags: TagListFromManager = Field(default_factory=list)
     created_at: datetime
     updated_at: Optional[datetime] = None

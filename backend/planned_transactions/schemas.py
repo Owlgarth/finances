@@ -101,6 +101,11 @@ class PlannedTransactionOut(BaseModel):
 
     recurring_id is set when the row was materialized by (or adopted into) a
     recurring rule - the frontend recurring badge keys on it.
+
+    paid_amount/paid_date/paid_account_name/paid_category describe what
+    actually booked (D96): read from the linked transaction, null when the
+    item is unpaid or its transaction is gone. is_overdue is a pending item
+    whose planned_date is before today (D97).
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -118,6 +123,11 @@ class PlannedTransactionOut(BaseModel):
     planned_date: date
     payment_date: Optional[date]
     payment_amount: Optional[Decimal] = None
+    paid_amount: Optional[Decimal] = None
+    paid_date: Optional[date] = None
+    paid_account_name: Optional[str] = None
+    paid_category: Optional[CategoryOut] = None
+    is_overdue: bool = False
     status: str
     transaction_id: Optional[int]
     recurring_id: Optional[int] = None

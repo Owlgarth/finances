@@ -119,15 +119,28 @@ class PlannedTransactionService:
         search: str | None = None,
         amount_gte: Decimal | None = None,
         amount_lte: Decimal | None = None,
+        include_overdue: bool = False,
     ):
-        """Build a filtered queryset for planned transactions."""
+        """Build a filtered queryset for planned transactions.
+
+        include_overdue (D97) extends a start_date range back over every
+        PENDING item dated before it - rows inside the range keep their own
+        filters, before-range rows join only when pending. Without
+        start_date it is a no-op (list and totals pass the same flag, so
+        the aggregation stays in filter parity with the list).
+        """
         queryset = PlannedTransaction.objects.for_workspace(workspace_id)
         if status:
             queryset = queryset.filter(status=status)
         if account_id:
             queryset = queryset.filter(account_id__in=account_id)
         if start_date:
-            queryset = queryset.filter(planned_date__gte=start_date)
+            if include_overdue:
+                queryset = queryset.filter(
+                    Q(planned_date__gte=start_date) | Q(status='pending', planned_date__lt=start_date)
+                )
+            else:
+                queryset = queryset.filter(planned_date__gte=start_date)
         if end_date:
             queryset = queryset.filter(planned_date__lte=end_date)
         if category_id:
@@ -300,9 +313,15 @@ class PlannedTransactionService:
 
     @staticmethod
     def get_planned(planned_id: int, workspace_id: int) -> PlannedTransaction:
-        """Get a planned transaction and verify it belongs to the workspace."""
+        """Get a planned transaction and verify it belongs to the workspace.
+
+        The transaction select_related chain feeds the paid_* fields in the
+        detail response (D95/D96).
+        """
         planned = (
-            PlannedTransaction.objects.select_related('account', 'category', 'currency')
+            PlannedTransaction.objects.select_related(
+                'account', 'category', 'currency', 'transaction', 'transaction__account', 'transaction__category'
+            )
             .for_workspace(workspace_id)
             .filter(id=planned_id)
             .first()
@@ -324,10 +343,19 @@ class PlannedTransactionService:
         search: str | None = None,
         amount_gte: Decimal | None = None,
         amount_lte: Decimal | None = None,
+        include_overdue: bool = False,
         ordering: str | None = None,
         page: int = 1,
         page_size: int = DEFAULT_PAGE_SIZE,
     ) -> dict:
+        """List planned transactions with optional filters and pagination.
+
+        include_overdue extends a start_date range back over every pending
+        item dated before it (D97); under the default planned_date-ascending
+        ordering those rows land before the range's items. The transaction
+        select_related chain feeds the paid_* read-from-transaction fields
+        (D95/D96) - unpaid items skip it (a null FK never queries).
+        """
         queryset = PlannedTransactionService._build_filtered_queryset(
             workspace_id,
             status,
@@ -340,9 +368,12 @@ class PlannedTransactionService:
             search=search,
             amount_gte=amount_gte,
             amount_lte=amount_lte,
+            include_overdue=include_overdue,
         )
         sort_order = ordering or 'planned_date'
-        queryset = queryset.select_related('account', 'category', 'currency').order_by(sort_order, '-id')
+        queryset = queryset.select_related(
+            'account', 'category', 'currency', 'transaction', 'transaction__account', 'transaction__category'
+        ).order_by(sort_order, '-id')
 
         items, total, page, page_size, total_pages = paginate_queryset(queryset, page, page_size)
         return {
@@ -366,6 +397,7 @@ class PlannedTransactionService:
         search: str | None = None,
         amount_gte: Decimal | None = None,
         amount_lte: Decimal | None = None,
+        include_overdue: bool = False,
         group_by: str = 'currency',
     ) -> list[dict]:
         """Return aggregated totals grouped by type, currency or category.
@@ -373,6 +405,13 @@ class PlannedTransactionService:
         The type branch mirrors TransactionService.totals' default: one row
         per (type, currency), `group` carrying the type. Planned items are
         income | expense only - there is no adjustment branch to exclude.
+
+        Done items sum EFFECTIVE_AMOUNT (D95): what was paid when recorded,
+        else the planned amount; pending and cancelled are unchanged (their
+        payment_amount is NULL, so the Coalesce falls back to amount). The
+        same seam `scheduled_by_category` sums, so the planned strip and the
+        budget's scheduled figures cannot drift. include_overdue matches the
+        list endpoint's flag (filter parity).
         """
         queryset = PlannedTransactionService._build_filtered_queryset(
             workspace_id,
@@ -386,6 +425,7 @@ class PlannedTransactionService:
             search=search,
             amount_gte=amount_gte,
             amount_lte=amount_lte,
+            include_overdue=include_overdue,
         )
 
         if group_by == 'category':
@@ -395,7 +435,7 @@ class PlannedTransactionService:
                     grouped_category_name=Coalesce('category__name', Value(str(TotalsLabel.UNCATEGORIZED))),
                 )
                 .values('grouped_category_name', 'currency_code')
-                .annotate(total=Sum('amount'))
+                .annotate(total=Sum(EFFECTIVE_AMOUNT))
                 .order_by('grouped_category_name', 'currency_code')
             )
             return [
@@ -406,7 +446,7 @@ class PlannedTransactionService:
             rows = (
                 queryset.annotate(currency_code=F('currency__code'))
                 .values('type', 'currency_code')
-                .annotate(total=Sum('amount'))
+                .annotate(total=Sum(EFFECTIVE_AMOUNT))
                 .order_by('type', 'currency_code')
             )
             return [{'group': r['type'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
@@ -415,7 +455,7 @@ class PlannedTransactionService:
         rows = (
             queryset.annotate(currency_code=F('currency__code'))
             .values('currency_code')
-            .annotate(total=Sum('amount'))
+            .annotate(total=Sum(EFFECTIVE_AMOUNT))
             .order_by('currency_code')
         )
         return [{'group': r['currency_code'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]

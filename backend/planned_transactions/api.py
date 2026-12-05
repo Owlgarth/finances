@@ -54,6 +54,7 @@ def list_planned(
     search: str | None = Query(None),
     amount_gte: Decimal | None = Query(None),
     amount_lte: Decimal | None = Query(None),
+    include_overdue: bool = Query(False),
     ordering: str | None = Query(None, pattern=ORDERING_PATTERN),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=MAX_PAGE_SIZE),
@@ -62,6 +63,15 @@ def list_planned(
 
     currency_code filters by the planned transaction's own stored currency;
     unknown codes match nothing (filters are not resource lookups).
+
+    include_overdue=true (D97) extends a start_date range back over every
+    PENDING item dated before it - nothing overdue is out of sight; under
+    the default planned_date ordering those rows land first. Without
+    start_date it is a no-op; totals accepts the same flag (filter parity).
+
+    Each row carries paid_amount/paid_date/paid_account_name/paid_category
+    read from its linked transaction (D95/D96 - null when unpaid or gone)
+    and is_overdue (pending with planned_date before today).
     """
     workspace_id = request.auth.current_workspace_id
     return PlannedTransactionService.list(
@@ -76,6 +86,7 @@ def list_planned(
         search=search,
         amount_gte=amount_gte,
         amount_lte=amount_lte,
+        include_overdue=include_overdue,
         ordering=ordering,
         page=page,
         page_size=page_size,
@@ -115,6 +126,7 @@ def planned_totals(
     search: str | None = Query(None),
     amount_gte: Decimal | None = Query(None),
     amount_lte: Decimal | None = Query(None),
+    include_overdue: bool = Query(False),
     group_by: str = Query('currency', pattern=r'^(currency|category|type)$'),
 ):
     """Get aggregated planned transaction totals grouped by type, currency or category.
@@ -125,6 +137,10 @@ def planned_totals(
     frontend sends group_by=type explicitly for the per-type strip.
     currency_code filters by the planned transaction's own stored currency;
     unknown codes match nothing (filters are not resource lookups).
+
+    include_overdue=true matches the list endpoint's flag (D97 filter
+    parity). Done items sum what was paid when recorded, else the planned
+    amount (D95).
     """
     workspace_id = request.auth.current_workspace_id
     return {
@@ -140,6 +156,7 @@ def planned_totals(
             search=search,
             amount_gte=amount_gte,
             amount_lte=amount_lte,
+            include_overdue=include_overdue,
             group_by=group_by,
         )
     }

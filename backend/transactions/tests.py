@@ -11,7 +11,9 @@ from django.apps import apps
 from django.conf import settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from accounts.factories import AccountFactory
@@ -26,6 +28,8 @@ from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
 from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
+from planned_transactions.factories import PlannedTransactionFactory
+from planned_transactions.models import PlannedTransaction
 from transactions.factories import TransactionFactory, TransactionItemFactory
 from transactions.models import (
     Transaction,
@@ -3556,3 +3560,87 @@ class TestCoverageRepairMigration(TransactionTestCase):
 
         self.assertEqual(TransactionItem.objects.count(), len(before))
         self.assertEqual(self._items_snapshot(), before)
+
+
+class TestTransactionPlannedLink(TransactionTestCase):
+    """D95/D96 link back: a transaction carries planned_id/planned_name for
+    the planned item it was booked from, and deleting it un-pays that plan
+    (back to pending, payment fields cleared) in the same atomic block."""
+
+    def _pay_plan(self, name='Gym', amount='95.50'):
+        planned = PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name=name,
+            amount=Decimal(amount),
+            category=self.groceries,
+            planned_date=date(2025, 1, 5),
+            status='pending',
+        )
+        data = self.post(f'/api/planned-transactions/{planned.id}/execute', {}, **self.auth_headers())
+        self.assertStatus(200)
+        planned.refresh_from_db()
+        return planned, data['transaction_id']
+
+    def test_list_and_detail_carry_the_link_back(self):
+        planned, transaction_id = self._pay_plan()
+        unlinked = TransactionFactory(account=self.account, workspace=self.workspace)
+
+        listing = self.get('/api/transactions', **self.auth_headers())
+        self.assertStatus(200)
+        rows = {item['id']: item for item in listing['items']}
+        self.assertEqual(rows[transaction_id]['planned_id'], planned.id)
+        self.assertEqual(rows[transaction_id]['planned_name'], 'Gym')
+        self.assertIsNone(rows[unlinked.id]['planned_id'])
+        self.assertIsNone(rows[unlinked.id]['planned_name'])
+
+        detail = self.get(f'/api/transactions/{transaction_id}', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(detail['planned_id'], planned.id)
+        self.assertEqual(detail['planned_name'], 'Gym')
+
+    def test_delete_returns_the_linked_plan_to_pending(self):
+        planned, transaction_id = self._pay_plan()
+        self.assertEqual(planned.status, 'done')
+        self.assertEqual(planned.payment_date, date(2025, 1, 5))
+
+        self.delete(f'/api/transactions/{transaction_id}', **self.auth_headers())
+        self.assertStatus(204)
+
+        planned.refresh_from_db()
+        self.assertEqual(planned.status, 'pending')
+        self.assertIsNone(planned.payment_date)
+        self.assertIsNone(planned.payment_amount)
+        self.assertIsNone(planned.transaction_id)
+
+    def test_delete_of_unlinked_transaction_touches_no_plan(self):
+        PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='Standing plan',
+            planned_date=date(2025, 1, 5),
+        )
+        trans = TransactionFactory(account=self.account, workspace=self.workspace)
+
+        self.delete(f'/api/transactions/{trans.id}', **self.auth_headers())
+        self.assertStatus(204)
+
+        plan = PlannedTransaction.objects.get(name='Standing plan')
+        self.assertEqual(plan.status, 'pending')
+
+    def test_delete_locks_the_plan_before_the_transaction(self):
+        """Structural pin: the delete path FOR UPDATE-locks the linked
+        planned row BEFORE it deletes the transaction - unpay's plan-first
+        order - so the two paths can never take the pair in opposite orders
+        (the pre-existing FK SET_NULL took the transaction-first order)."""
+        planned, transaction_id = self._pay_plan()
+
+        with CaptureQueriesContext(connection) as ctx:
+            TransactionService.delete(self.workspace.id, transaction_id)
+
+        queries = [q['sql'] for q in ctx.captured_queries]
+        plan_locks = [i for i, sql in enumerate(queries) if 'planned_transactions' in sql and 'FOR UPDATE' in sql]
+        delete_index = next(i for i, sql in enumerate(queries) if 'DELETE' in sql and '"transactions"' in sql)
+        self.assertEqual(len(plan_locks), 1)
+        self.assertLess(plan_locks[0], delete_index)
+        self.assertFalse(PlannedTransaction.objects.filter(id=planned.id, status='done').exists())

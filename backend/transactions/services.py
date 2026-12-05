@@ -20,6 +20,7 @@ from common.idempotency import IDEMPOTENCY_TTL, create_with_idempotency
 from core.schemas.pagination import DEFAULT_PAGE_SIZE, paginate_queryset
 from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
+from planned_transactions.models import PlannedTransaction
 from transactions.exceptions import (
     TagDuplicateNameError,
     TagNotFoundError,
@@ -345,7 +346,7 @@ class TransactionService:
         """Get a transaction and verify it belongs to the workspace."""
         trans = (
             Transaction.objects.select_related('currency', 'account__currency', 'category', 'original_currency')
-            .prefetch_related('generated_adjustments', 'tags')
+            .prefetch_related('generated_adjustments', 'tags', 'planned_transactions')
             .for_workspace(workspace_id)
             .filter(id=transaction_id)
             .first()
@@ -392,7 +393,7 @@ class TransactionService:
 
         queryset = queryset.select_related(
             'currency', 'account__currency', 'category', 'original_currency'
-        ).prefetch_related('generated_adjustments', 'tags')
+        ).prefetch_related('generated_adjustments', 'tags', 'planned_transactions')
 
         sort_order = ordering or '-date'
         queryset = queryset.order_by(sort_order, '-created_at')
@@ -1043,6 +1044,14 @@ class TransactionService:
         its linked adjustment via the DB CASCADE on source_transaction (pinned
         by test). The storage sweep covers that adjustment too - attachments
         cascade with it, their stored objects do not.
+
+        A transaction can be the paid truth of a planned item (D96): deleting
+        it un-pays that plan in the same atomic block - back to pending with
+        payment fields cleared and the FK nulled. The plan rows are locked
+        BEFORE the delete so every path that touches the pair locks
+        plan-first (unpay's order); the explicit reset also runs before the
+        row is gone, because afterwards the SET_NULL'd FK leaves the linked
+        plan unfindable.
         """
         from transactions.attachments import AttachmentService
 
@@ -1052,6 +1061,18 @@ class TransactionService:
         AttachmentService.delete_storage_for_transactions(
             Transaction.objects.filter(Q(id=trans.id) | Q(source_transaction_id=trans.id))
         )
+        linked_plans = list(
+            PlannedTransaction.objects.for_workspace(workspace_id)
+            .select_for_update()
+            .filter(transaction_id=trans.id)
+            .order_by('id')
+        )
+        for planned in linked_plans:
+            planned.status = 'pending'
+            planned.payment_date = None
+            planned.payment_amount = None
+            planned.transaction_id = None
+            planned.save(update_fields=['status', 'payment_date', 'payment_amount', 'transaction', 'updated_at'])
         trans.delete()
 
     @staticmethod
