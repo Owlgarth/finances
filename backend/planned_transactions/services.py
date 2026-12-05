@@ -28,6 +28,8 @@ from planned_transactions.exceptions import (
     PlannedTransactionCurrencyRequiredError,
     PlannedTransactionImportError,
     PlannedTransactionNotFoundError,
+    PlannedTransactionPaidReadOnlyError,
+    PlannedTransactionRestoreNotAllowedError,
     RecurringTransactionAdoptAlreadyLinkedError,
     RecurringTransactionAdoptNotAllowedError,
     RecurringTransactionAdoptNotPendingError,
@@ -40,6 +42,8 @@ from planned_transactions.models import PlannedTransaction, PlannedTransactionId
 from planned_transactions.schemas import PlannedTransactionCreate, PlannedTransactionImport, RecurringTransactionCreate
 from planned_transactions.tasks import execute_planned_transaction
 from transactions.models import Transaction
+from transactions.schemas import TransactionCreate
+from transactions.services import TransactionService
 
 # Upper bound on how many remaining occurrences a materialize_all rule may
 # have between its generation seed and end_date. _validate_materialize_all
@@ -209,6 +213,90 @@ class PlannedTransactionService:
             created_by=user,
             updated_by=user,
         )
+
+    @staticmethod
+    def _get_planned_locked(planned_id: int, workspace_id: int) -> PlannedTransaction:
+        """Fetch a planned row with select_for_update; caller holds an atomic block.
+
+        The get()-inside-try form is the sanctioned lock+query-in-one-call
+        pattern. No select_related: it cannot combine with select_for_update
+        on nullable FKs (category) - PostgreSQL raises on the outer-join side.
+        Every mutation path on the row (update, execute, unpay, restore) takes
+        this same lock, so concurrent writes serialize in one order.
+        """
+        try:
+            return PlannedTransaction.objects.select_for_update().for_workspace(workspace_id).get(id=planned_id)
+        except PlannedTransaction.DoesNotExist:
+            raise PlannedTransactionNotFoundError()
+
+    @staticmethod
+    def _derive_payment_date(planned_date: date, payment_date: date | None) -> date:
+        """Resolve the paid date for an execution (D94).
+
+        An explicit payment_date is honored as given. The server-side default
+        (no payment_date) is the planned date, or today when the planned date
+        is still ahead - paying early books today, never a future date.
+        """
+        if payment_date is not None:
+            return payment_date
+        today = timezone.now().date()
+        return planned_date if planned_date <= today else today
+
+    @staticmethod
+    def _book_executed_transaction(
+        user,
+        planned: PlannedTransaction,
+        payment_date: date,
+        account_id: int | None = None,
+        category_id: int | None = None,
+    ) -> Transaction:
+        """Create the executed transaction for a done planned row (D94, in-request).
+
+        Runs inside the caller's atomic block - the caller holds the planned
+        row's lock and has re-checked status/transaction_id. Builds on
+        TransactionService.create, so the payload is validated like a
+        transaction create (account resolved and not archived, currency
+        derived from the account, category checked). Overrides apply to the
+        transaction only (D94): the plan's own values stay untouched. An
+        account-less booking carries the plan's stored currency explicitly -
+        a transaction without an account has no account to derive it from.
+        """
+        tx_account_id = account_id if account_id is not None else planned.account_id
+        tx_category_id = category_id if category_id is not None else planned.category_id
+        return TransactionService.create(
+            user,
+            planned.workspace_id,
+            TransactionCreate(
+                date=payment_date,
+                description=planned.name,
+                account_id=tx_account_id,
+                currency_code=planned.currency.code if tx_account_id is None else None,
+                category_id=tx_category_id,
+                amount=planned.effective_amount,
+                type=planned.type,
+            ),
+        )
+
+    @staticmethod
+    def _raise_if_paid_read_only(planned: PlannedTransaction, data: PlannedTransactionCreate) -> None:
+        """Reject paid-item edits D96 reserves to the transaction (paid is read-only).
+
+        A done item's amount, date, account, currency and category come from
+        its transaction and change only through it (unpay, edit, pay again);
+        the name may still change and is copied onto the transaction by
+        update. Compares raw payload values before any resolution so the
+        read-only rejection wins over payload-validity errors for the fields
+        it protects.
+        """
+        currency_changed = data.currency_code is not None and data.currency_code != planned.currency.code
+        if (
+            data.amount != planned.amount
+            or data.planned_date != planned.planned_date
+            or data.account_id != planned.account_id
+            or currency_changed
+            or data.category_id != planned.category_id
+        ):
+            raise PlannedTransactionPaidReadOnlyError()
 
     @staticmethod
     def get_planned(planned_id: int, workspace_id: int) -> PlannedTransaction:
@@ -483,17 +571,25 @@ class PlannedTransactionService:
             return None
 
     @staticmethod
+    @db_transaction.atomic
     def update(user, workspace_id: int, planned_id: int, data: PlannedTransactionCreate) -> PlannedTransaction:
-        """Update a planned transaction.
+        """Update a planned transaction (full-replace).
 
-        Editing a done planned re-applies name/amount/type/category/account
-        to the transaction its execution created, so the two never desync;
-        the transaction keeps its own date (the payment date).
+        A paid (done) item is read-only (D96): the transaction is the
+        truth - its amount, date, account, currency and category change only
+        through it, so a PUT that changes any of them raises
+        planned_paid_read_only. The name may still change and is copied onto
+        the transaction; the type stays the plan's own and is not mirrored.
+        Reverting a done item's status still raises - unpay is the way back.
+        A pending item PUT to done books its transaction in-request (D94)
+        and returns with transaction_id set.
         """
-        planned = PlannedTransactionService.get_planned(planned_id, workspace_id)
+        planned = PlannedTransactionService._get_planned_locked(planned_id, workspace_id)
 
         if planned.status == 'done' and data.status != 'done':
             raise PlannedTransactionCannotRevertError()
+        if planned.status == 'done':
+            PlannedTransactionService._raise_if_paid_read_only(planned, data)
 
         account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
@@ -509,37 +605,22 @@ class PlannedTransactionService:
         planned.updated_by = user
 
         if data.status == 'done' and planned.status != 'done':
+            paid_date = PlannedTransactionService._derive_payment_date(planned.planned_date, None)
+            trans = PlannedTransactionService._book_executed_transaction(user, planned, paid_date)
             planned.status = 'done'
-            planned.payment_date = planned.planned_date
-            with db_transaction.atomic():
-                planned.save()
-            execute_planned_transaction.delay(planned.id)
-            planned.refresh_from_db()
-            return planned
+            planned.payment_date = paid_date
+            planned.transaction_id = trans.id
 
-        planned.status = data.status
-        with db_transaction.atomic():
-            planned.save()
-            if planned.transaction_id:
-                mirror = Transaction.objects.filter(id=planned.transaction_id, workspace_id=workspace_id).first()
-                if mirror:
-                    mirror.description = planned.name
-                    # The executed twin books the ACTUAL amount: a
-                    # payment_amount recorded at execute time wins; NULL
-                    # means as-planned and the planned amount propagates
-                    # (the pre-payment_amount behavior, bit-for-bit).
-                    mirror.amount = planned.effective_amount
-                    mirror.category_id = planned.category_id
-                    # The twin's type follows the plan's (income flips book
-                    # as income); TransactionService.update accepts the same
-                    # change on its own PUT path.
-                    mirror.type = planned.type
-                    # The executed twin tracks the plan's account and stored
-                    # currency in lockstep, including the account-less state.
-                    mirror.account_id = planned.account_id
-                    mirror.currency = planned.currency
-                    mirror.updated_by = user
-                    mirror.save()
+        planned.save()
+
+        if planned.transaction_id:
+            mirror = Transaction.objects.filter(id=planned.transaction_id, workspace_id=workspace_id).first()
+            # D96: the name is the only plan field that still mirrors onto
+            # the executed transaction (a fresh booking already carries it).
+            if mirror and mirror.description != planned.name:
+                mirror.description = planned.name
+                mirror.updated_by = user
+                mirror.save()
         return planned
 
     @staticmethod
@@ -549,35 +630,92 @@ class PlannedTransactionService:
         planned.delete()
 
     @staticmethod
+    @db_transaction.atomic
     def execute(
         user,
         workspace_id: int,
         planned_id: int,
         payment_date: date | None = None,
         amount: Decimal | None = None,
+        account_id: int | None = None,
+        category_id: int | None = None,
     ) -> PlannedTransaction:
-        """Execute a planned transaction, creating an actual transaction on its account.
+        """Execute a planned transaction, booking the transaction in-request (D94).
 
-        An omitted payment_date books on the plan's own planned_date
-        (server-side default), and a supplied amount records the actual
-        paid: planned.payment_amount stores it (NULL = as planned) and the
-        executed transaction books it instead of the planned amount. The
-        plan's own amount is never rewritten.
+        The transaction is created inside the same database transaction as
+        the status change and returned with transaction_id set - no Celery
+        worker involved. A queued execute_planned_transaction message from
+        before the deploy still lands as a no-op on the task's
+        transaction_id guard. Optional overrides apply to the transaction
+        only (D94): account_id and category_id re-target where it books
+        (validated like a transaction create), a supplied amount records the
+        actual paid (planned.payment_amount stores it; the plan's own amount
+        is never rewritten), and an explicit payment_date is honored as
+        given - the server-side default is the planned date, or today when
+        the planned date is still ahead.
         """
+        # Unlocked fast path: the 404 and the already-executed 400 cost no
+        # row lock. The locked re-check below closes the concurrent race.
         planned = PlannedTransactionService.get_planned(planned_id, workspace_id)
-
         if planned.status == 'done':
             raise PlannedTransactionAlreadyExecutedError()
 
-        planned.status = 'done'
-        planned.payment_date = payment_date if payment_date is not None else planned.planned_date
+        planned = PlannedTransactionService._get_planned_locked(planned_id, workspace_id)
+        if planned.status == 'done' or planned.transaction_id:
+            raise PlannedTransactionAlreadyExecutedError()
+
+        paid_date = PlannedTransactionService._derive_payment_date(planned.planned_date, payment_date)
+        # Record the actual BEFORE booking: the transaction books
+        # effective_amount (a recorded payment_amount wins over the planned
+        # amount), so the override must be on the instance first.
         if amount is not None:
             planned.payment_amount = amount
+        trans = PlannedTransactionService._book_executed_transaction(user, planned, paid_date, account_id, category_id)
+        planned.status = 'done'
+        planned.payment_date = paid_date
+        planned.transaction_id = trans.id
         planned.updated_by = user
-        with db_transaction.atomic():
-            planned.save()
-        execute_planned_transaction.delay(planned.id)
-        planned.refresh_from_db()
+        planned.save()
+        return planned
+
+    @staticmethod
+    @db_transaction.atomic
+    def unpay(user, workspace_id: int, planned_id: int) -> PlannedTransaction:
+        """Undo a payment (D96): delete the linked transaction, return to pending.
+
+        The transaction goes through TransactionService.delete, which sweeps
+        attachment storage for it (and its linked adjustment) alongside the
+        row delete. payment_date and payment_amount clear with the status -
+        the plan returns to its pre-payment shape. An item with no
+        transaction left (its row was deleted on the transactions side, FK
+        SET_NULL) just becomes pending.
+        """
+        planned = PlannedTransactionService._get_planned_locked(planned_id, workspace_id)
+        if planned.transaction_id:
+            TransactionService.delete(workspace_id, planned.transaction_id)
+        planned.status = 'pending'
+        planned.payment_date = None
+        planned.payment_amount = None
+        planned.transaction_id = None
+        planned.updated_by = user
+        planned.save()
+        return planned
+
+    @staticmethod
+    @db_transaction.atomic
+    def restore(user, workspace_id: int, planned_id: int) -> PlannedTransaction:
+        """Restore a cancelled planned transaction to pending (D96).
+
+        The dedicated endpoint replaces the frontend's old full-replace PUT
+        for the cancel-undo action; only cancelled items restore (a done
+        item PUT to another status still raises, as today).
+        """
+        planned = PlannedTransactionService._get_planned_locked(planned_id, workspace_id)
+        if planned.status != 'cancelled':
+            raise PlannedTransactionRestoreNotAllowedError()
+        planned.status = 'pending'
+        planned.updated_by = user
+        planned.save()
         return planned
 
     @staticmethod

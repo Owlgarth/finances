@@ -356,6 +356,14 @@ msgstr "Вже виконано"
 msgid "Cannot change status of an executed planned transaction"
 msgstr "Не можна змінювати статус виконаної запланованої транзакції"
 
+#: planned_transactions/exceptions.py:44
+msgid "A paid planned transaction cannot be edited; unpay it to make changes"
+msgstr "Сплачену заплановану транзакцію не можна редагувати; спочатку скасуйте її оплату"
+
+#: planned_transactions/exceptions.py:49
+msgid "Only a cancelled planned transaction can be restored"
+msgstr "Відновити можна лише скасовану заплановану транзакцію"
+
 #: transactions/api.py:180
 msgid "No new transactions to import."
 msgstr "Немає нових транзакцій для імпорту."

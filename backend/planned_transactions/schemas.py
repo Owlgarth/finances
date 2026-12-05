@@ -55,14 +55,19 @@ class PlannedTransactionCreate(BaseModel):
 class PlannedTransactionExecute(BaseModel):
     """Schema for executing a planned transaction.
 
-    Both fields optional: an omitted payment_date books on the plan's own
-    planned_date (server-side default - a client can never send a stale
-    date), and an omitted amount books the planned amount with
-    payment_amount left NULL ("as planned").
+    All fields optional: an omitted payment_date books on the plan's own
+    planned_date (or today when that is still ahead - D94), an omitted
+    amount books the planned amount with payment_amount left NULL ("as
+    planned"), and omitted account_id/category_id book on the plan's own
+    account/category. The overrides apply to the transaction only (D94) -
+    the plan's own values are never rewritten - and are validated like a
+    transaction create in the service.
     """
 
     payment_date: Optional[date] = None
     amount: Optional[Decimal] = Field(None, gt=0)
+    account_id: Optional[int] = None
+    category_id: Optional[int] = None
 
 
 class PlannedTransactionImport(BaseModel):
