@@ -10,7 +10,7 @@ Full-stack web application with:
 - **Backend**: Django 6 + Django Ninja REST API
 - **Database**: PostgreSQL 17
 - **Authentication**: JWT (JSON Web Tokens)
-- **Task Queue**: Celery with Redis broker (planned-transaction execution, recurring-rule
+- **Task Queue**: Celery with Redis broker (create-as-done planned-row booking, recurring-rule
   materialization, receipt extraction, receipt reading) + a beat schedule (nightly recurring
   materialization at 00:05 UTC; the receipt resume job every 15 minutes; the daily
   category-merge-record cleanup at 00:30 UTC)
@@ -214,17 +214,26 @@ parsers that delegate to services. Apps with async work have a `tasks.py`.
 
 ### Async Task Flows
 
-**Planned transaction execution** - the service sets `status='done'` + `payment_date`
-(an omitted request date books on the plan's own `planned_date`; a supplied amount is
-stored on `payment_amount` - NULL means as planned - and the plan's own `amount` is
-never rewritten) and dispatches `execute_planned_transaction.delay(id)`; the create
-path defers the dispatch to `on_commit`, so the message publishes only after the
-outermost transaction commits (never at a savepoint release - a worker that beat the
-commit would find no row and skip permanently). The worker re-fetches with
-`select_for_update()`, guards idempotency via `transaction_id`, and creates the
-`Transaction` with the plan's account (possibly none), the plan's own currency, the
-plan's own `type` (an income plan books income), and `effective_amount` (the actual
-recorded at execute time, else the planned amount).
+**Planned transaction execution** - paying books in-request (D94): the execute endpoint
+and a pending PUT to `status: 'done'` create the `Transaction` and set `status='done'` +
+`payment_date` in one database transaction, and the response carries `transaction_id`.
+An omitted request date books on the plan's own `planned_date` (or today when that is
+still ahead); a supplied amount is stored on `payment_amount` - NULL means as planned -
+and the plan's own `amount` is never rewritten; optional `account_id`/`category_id`
+overrides re-target where the transaction books (validated like a transaction create).
+The booking builds on `TransactionService.create`, so the transaction carries the picked
+account's derived currency (the plan's own stored currency when account-less) and the
+plan's own `type` (an income plan books income). Undoing a payment (`POST .../unpay`,
+D96) deletes the linked transaction - attachment storage swept with it - and returns
+the item to pending with `payment_date`/`payment_amount` cleared; a done item is
+read-only over PUT (`planned_paid_read_only`) and reverting its status raises, so
+unpay is the way back. `POST .../restore` returns a cancelled item to pending. What
+stays async is narrow: the Celery task `execute_planned_transaction` now serves only
+the create-with-`status: 'done'` path - its dispatch still deferred to `on_commit`, so
+the message publishes only after the outermost transaction commits (never at a
+savepoint release - a worker that beat the commit would find no row and skip
+permanently) - plus messages queued before a deploy, and its `transaction_id`
+idempotency guard makes every late call a no-op.
 
 **Recurring-rule materialization** - the daily beat entry `generate-recurring-transactions`
 (crontab `minute=5, hour=0` UTC - the codebase's first periodic task) runs
@@ -330,6 +339,13 @@ frontend/src/
 │   │                       #   Home sections), SetupChecklist (first-run checklist
 │   │                       #   card), AttentionStrip (the Home attention-count row),
 │   │                       #   BudgetInsights (planned-vs-spent charts on the periods page)
+│   ├── planned/            # PaidFold (the To-pay month view's one-line paid
+│   │                       #   fold: "{{count}} paid" + per-currency paid
+│   │                       #   totals; tapping it opens the Paid tab on the
+│   │                       #   same range) + PlannedRow (the planned list's
+│   │                       #   row: status chip, booked values on paid rows,
+│   │                       #   pay button + More menu on fine pointers,
+│   │                       #   check button + swipe tray on touch)
 │   ├── transactions/       # Form fields (TransactionFormFields, TransferFormFields,
 │   │                       #   PlannedFormFields, RecurringFormFields, PayPlannedForm,
 │   │                       #   AmountField), record content (TransactionRecord,

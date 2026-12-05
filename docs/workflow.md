@@ -247,14 +247,18 @@ Create scheduled transactions, optionally on an account and always in their own
 currency (locked to the account's whenever one is set) (member+). Rows open the
 item's record (`/planned/:id`, a full page below 1024px, the list's side panel at
 1024px+), where the fields edit in place through one-field saves and the actions
-live. **Mark as paid** (the execute action) creates a real transaction carrying the
-plan's account and currency (via a Celery task, idempotent), books it on the plan's
-own `planned_date` (server-side default) at the planned amount, and marks the
-planned item done. **Paid differently** runs the same execute with a date + amount
-form prefilled from the plan (`/planned/:id/pay`, the same tier split): a supplied
-amount is stored on the plan's `payment_amount` (NULL = as planned) and booked
-instead of the planned one, without rewriting the plan's own `amount`. A pending
-item can also be skipped (restorable from the record). The list
+live. **Mark as paid** (the execute action) books a real transaction in-request -
+the transaction and the done status land in one request - carrying the plan's
+account and currency unless the pay overrides re-target them, on the plan's
+own `planned_date` (server-side default: today when that is still ahead) at the
+planned amount, and marks the planned item done; a notice pops with the ways
+onward: Undo (which unpays for real - the booked transaction is deleted and the
+item returns to To pay) and an Open transaction link. **Paid differently** runs
+the same execute with a date + amount + account + category form prefilled from
+the plan (`/planned/:id/pay`, the same tier split): a supplied amount is stored
+on the plan's `payment_amount` (NULL = as planned) and booked instead of the
+planned one, the plan's own values never rewritten. A pending item can also be
+skipped (restorable from the record). The list
 shares the Transactions search/filters pattern, including the own-currency filter
 (URL-synced).
 

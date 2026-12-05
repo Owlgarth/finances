@@ -154,7 +154,7 @@ its own rows.
 | Action | Owner | Admin | Member | Viewer |
 |--------|:-----:|:-----:|:------:|:------:|
 | View planned | ✓ | ✓ | ✓ | ✓ |
-| Create / edit / delete / execute planned | ✓ | ✓ | ✓ | ✗ |
+| Create / edit / delete / execute / unpay / restore planned | ✓ | ✓ | ✓ | ✗ |
 | View recurring rules | ✓ | ✓ | ✓ | ✓ |
 | Create / edit / delete recurring rule | ✓ | ✓ | ✓ | ✗ |
 
