@@ -821,6 +821,10 @@ class PlannedTransactionService:
             {
                 'name': pt.name,
                 'amount': str(pt.amount),
+                # income | expense (D21): carried so an income item round-trips
+                # as income (parity with the GDPR export's v3 key); a file
+                # without the key imports as expense.
+                'type': pt.type,
                 'account_name': pt.account_name,
                 'currency_code': pt.currency_code,
                 'category_name': pt.category_name,
@@ -864,6 +868,7 @@ class PlannedTransactionService:
                     currency=account.currency,
                     name=import_item.name,
                     amount=import_item.amount,
+                    type=import_item.type,
                     planned_date=import_item.planned_date,
                     category_id=category_id,
                     status='pending',
