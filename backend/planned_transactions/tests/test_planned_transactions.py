@@ -116,6 +116,32 @@ class TestListPlannedTransactions(PlannedTransactionTestCase):
         data = self.get('/api/planned-transactions?status=done', **self.auth_headers())
         self.assertEqual(len(data['items']), 1)
 
+    def test_list_filtered_by_type(self):
+        self.planned1.type = 'income'
+        self.planned1.save()
+
+        data = self.get('/api/planned-transactions?type=income', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual([item['name'] for item in data['items']], ['Monthly Rent'])
+
+        data = self.get('/api/planned-transactions?type=expense', **self.auth_headers())
+        self.assertEqual(len(data['items']), 2)
+        self.assertEqual({item['name'] for item in data['items']}, {'Grocery Shopping', 'US Subscription'})
+
+    def test_list_filtered_by_multiple_types(self):
+        self.planned1.type = 'income'
+        self.planned1.save()
+
+        data = self.get('/api/planned-transactions?type=income&type=expense', **self.auth_headers())
+        self.assertEqual(len(data['items']), 3)
+
+    def test_list_type_filter_unknown_value_matches_nothing(self):
+        # Filters are not resource lookups: an unknown value matches nothing
+        # (200 with an empty list), it never 422s or 404s.
+        data = self.get('/api/planned-transactions?type=adjustment', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['items'], [])
+
     def test_list_filtered_by_date_range(self):
         data = self.get('/api/planned-transactions?start_date=2025-01-01&end_date=2025-01-31', **self.auth_headers())
         self.assertEqual(len(data['items']), 2)
@@ -124,6 +150,23 @@ class TestListPlannedTransactions(PlannedTransactionTestCase):
         data = self.get('/api/planned-transactions?ordering=-amount', **self.auth_headers())
         amounts = [item['amount'] for item in data['items']]
         self.assertEqual(amounts, ['1200.00', '150.00', '30.00'])
+
+    def test_list_ordering_by_type(self):
+        # Date order is planned1 < planned2 < planned3; type order differs,
+        # so the assertion proves the rows really sorted by type ('expense'
+        # < 'income'), same-type rows falling back to the -id tiebreaker.
+        self.planned2.type = 'income'
+        self.planned2.save()
+
+        data = self.get('/api/planned-transactions?ordering=type', **self.auth_headers())
+        self.assertEqual(
+            [item['name'] for item in data['items']], ['US Subscription', 'Monthly Rent', 'Grocery Shopping']
+        )
+
+        data = self.get('/api/planned-transactions?ordering=-type', **self.auth_headers())
+        self.assertEqual(
+            [item['name'] for item in data['items']], ['Grocery Shopping', 'US Subscription', 'Monthly Rent']
+        )
 
     def test_list_includes_account_and_category_fields(self):
         data = self.get(f'/api/planned-transactions?account_id={self.account.id}', **self.auth_headers())
@@ -307,6 +350,25 @@ class TestPlannedTransactionTotals(PlannedTransactionTestCase):
         data = self.get('/api/planned-transactions/totals?group_by=category&currency_code=USD', **self.auth_headers())
         groups = {t['group']: t['total'] for t in data['totals']}
         self.assertEqual(groups, {str(TotalsLabel.UNCATEGORIZED): '30.00'})
+
+    def test_totals_filtered_by_type_matches_the_filtered_list(self):
+        self.planned1.type = 'income'
+        self.planned1.save()
+
+        # The default currency strip respects the type filter...
+        data = self.get('/api/planned-transactions/totals?type=income', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['totals'], [{'group': 'PLN', 'currency': 'PLN', 'total': '1200.00'}])
+
+        # ...and agrees with the type-filtered list's own sum (aggregation
+        # parity, as the currency filter pins above).
+        listing = self.get('/api/planned-transactions?type=income', **self.auth_headers())
+        listed_sum = sum(Decimal(item['amount']) for item in listing['items'])
+        self.assertEqual(listed_sum, Decimal('1200.00'))
+
+        # The per-type strip respects the filter too.
+        data = self.get('/api/planned-transactions/totals?type=income&group_by=type', **self.auth_headers())
+        self.assertEqual(data['totals'], [{'group': 'income', 'currency': 'PLN', 'total': '1200.00'}])
 
     def test_totals_filtered_by_search_and_amount(self):
         data = self.get('/api/planned-transactions/totals?search=rent&amount_gte=1000', **self.auth_headers())

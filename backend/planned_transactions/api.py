@@ -30,7 +30,7 @@ from workspaces.models import WRITE_ROLES
 router = Router(tags=['Planned Transactions'])
 recurring_router = Router(tags=['Recurring Transactions'])
 
-ORDERING_PATTERN = r'^(-?(name|amount|status|planned_date|category__name|account__name|currency__code))$'
+ORDERING_PATTERN = r'^(-?(name|amount|status|planned_date|type|category__name|account__name|currency__code))$'
 
 
 # =============================================================================
@@ -42,6 +42,7 @@ ORDERING_PATTERN = r'^(-?(name|amount|status|planned_date|category__name|account
 def list_planned(
     request: HttpRequest,
     status: str | None = Query(None),
+    type: list[str] | None = Query(None),
     account_id: list[int] | None = Query(None),
     currency_code: list[str] | None = Query(None),
     start_date: date | None = Query(None),
@@ -61,6 +62,9 @@ def list_planned(
     currency_code filters by the planned transaction's own stored currency;
     unknown codes match nothing (filters are not resource lookups).
 
+    type filters income | expense; unknown values match nothing (filters
+    are not resource lookups).
+
     include_overdue=true (D97) extends a start_date range back over every
     PENDING item dated before it - nothing overdue is out of sight; under
     the default planned_date ordering those rows land first. Without
@@ -77,6 +81,7 @@ def list_planned(
         account_id,
         start_date,
         end_date,
+        type=type,
         category_id=category_id,
         budget_id=budget_id,
         currency_code=currency_code,
@@ -116,6 +121,7 @@ def create_planned(request: HttpRequest, data: PlannedTransactionCreate):
 def planned_totals(
     request: HttpRequest,
     status: str | None = Query(None),
+    type: list[str] | None = Query(None),
     account_id: list[int] | None = Query(None),
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
@@ -137,6 +143,9 @@ def planned_totals(
     currency_code filters by the planned transaction's own stored currency;
     unknown codes match nothing (filters are not resource lookups).
 
+    type filters income | expense (filter parity with the list endpoint);
+    unknown values match nothing (filters are not resource lookups).
+
     include_overdue=true matches the list endpoint's flag (D97 filter
     parity). Done items sum what was paid when recorded, else the planned
     amount (D95).
@@ -149,6 +158,7 @@ def planned_totals(
             account_id,
             start_date,
             end_date,
+            type=type,
             category_id=category_id,
             budget_id=budget_id,
             currency_code=currency_code,

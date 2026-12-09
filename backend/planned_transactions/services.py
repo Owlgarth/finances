@@ -124,6 +124,7 @@ class PlannedTransactionService:
         account_id: list | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
+        type: list | None = None,
         category_id: list | None = None,
         budget_id: list | None = None,
         currency_code: list | None = None,
@@ -133,6 +134,10 @@ class PlannedTransactionService:
         include_overdue: bool = False,
     ):
         """Build a filtered queryset for planned transactions.
+
+        type filters income | expense; unknown values match nothing
+        (filters are not resource lookups). List and totals both pass it,
+        so the aggregation stays in filter parity with the list.
 
         include_overdue (D97) extends a start_date range back over every
         PENDING item dated before it - rows inside the range keep their own
@@ -154,6 +159,8 @@ class PlannedTransactionService:
                 queryset = queryset.filter(planned_date__gte=start_date)
         if end_date:
             queryset = queryset.filter(planned_date__lte=end_date)
+        if type:
+            queryset = queryset.filter(type__in=type)
         if category_id:
             queryset = queryset.filter(category_id__in=category_id)
         if budget_id:
@@ -357,6 +364,7 @@ class PlannedTransactionService:
         account_id: list | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
+        type: list | None = None,
         category_id: list | None = None,
         budget_id: list | None = None,
         currency_code: list | None = None,
@@ -370,6 +378,10 @@ class PlannedTransactionService:
     ) -> dict:
         """List planned transactions with optional filters and pagination.
 
+        type filters income | expense; unknown values match nothing (filters
+        are not resource lookups). ordering accepts type / -type alongside
+        the other allowlisted fields.
+
         include_overdue extends a start_date range back over every pending
         item dated before it (D97); under the default planned_date-ascending
         ordering those rows land before the range's items. The transaction
@@ -382,6 +394,7 @@ class PlannedTransactionService:
             account_id,
             start_date,
             end_date,
+            type=type,
             category_id=category_id,
             budget_id=budget_id,
             currency_code=currency_code,
@@ -411,6 +424,7 @@ class PlannedTransactionService:
         account_id: list | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
+        type: list | None = None,
         category_id: list | None = None,
         budget_id: list | None = None,
         currency_code: list | None = None,
@@ -430,8 +444,8 @@ class PlannedTransactionService:
         else the planned amount; pending and cancelled are unchanged (their
         payment_amount is NULL, so the Coalesce falls back to amount). The
         same seam `scheduled_by_category` sums, so the planned strip and the
-        budget's scheduled figures cannot drift. include_overdue matches the
-        list endpoint's flag (filter parity).
+        budget's scheduled figures cannot drift. The type filter and
+        include_overdue match the list endpoint (filter parity).
         """
         queryset = PlannedTransactionService._build_filtered_queryset(
             workspace_id,
@@ -439,6 +453,7 @@ class PlannedTransactionService:
             account_id,
             start_date,
             end_date,
+            type=type,
             category_id=category_id,
             budget_id=budget_id,
             currency_code=currency_code,
