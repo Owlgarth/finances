@@ -5,8 +5,10 @@ import endpoint (B11). These tests cover v3 version gating, conflict
 strategies, hierarchy restore, and the export→wipe→import round-trip.
 """
 
+import base64
 from datetime import date
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -30,7 +32,7 @@ from planned_transactions.factories import PlannedTransactionFactory, RecurringT
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from planned_transactions.services import RecurringTransactionService
 from transactions.factories import TagFactory, TransactionFactory, TransactionItemFactory
-from transactions.models import Tag, Transaction
+from transactions.models import ReceiptCapture, Tag, Transaction, TransactionAttachment
 from transfers.factories import TransferFactory
 from users.services import UserService
 from workspaces.factories import UserWorkspaceSettingsFactory, WorkspaceFactory, WorkspaceMemberFactory
@@ -427,11 +429,14 @@ class V3AccountLessImportTests(AuthMixin, TestCase):
 
 
 class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
-    """Rows with a missing currency code skip with an error instead of 500ing.
+    """Hand-edited malformed rows skip with an error instead of 500ing.
 
-    A falsy code reaching _resolve_import_currency would attempt
+    A falsy currency code reaching _resolve_import_currency would attempt
     Currency.objects.create(code=None) inside the import's atomic block -
     an IntegrityError (endpoint 500) and a full rollback for one malformed row.
+    The same holds for receipt/attachment entries whose content_b64 is not a
+    string, whose filename exceeds the column width, or whose merchant is
+    not a string.
     """
 
     def _malformed_export(self):
@@ -504,6 +509,95 @@ class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
         self.assertFalse(Account.objects.filter(workspace=ws, name='Broken Account').exists())
         self.assertEqual(CategoryBudget.objects.filter(workspace=ws).count(), 1)
         self.assertTrue(Transaction.objects.filter(workspace=ws, description='Salary').exists())
+
+    def test_malformed_receipt_and_attachment_rows_skip_instead_of_500(self):
+        """A file with a numeric merchant, a numeric content_b64 and a
+        300-character filename imports everything else and reports the
+        three skips. Without the guards all three would raise
+        (TypeError on normalize_merchant/len, DataError on the 255-wide
+        filename column) inside the atomic block and roll back the whole
+        import."""
+        good_b64 = base64.b64encode(b'png bytes').decode('ascii')
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [{'code': 'PLN', 'name': 'Zloty', 'symbol': 'zł', 'decimals': 2}],
+                    'accounts': [{'name': 'Main', 'currency_code': 'PLN'}],
+                    'budgets': [],
+                    'transactions': [
+                        {
+                            'date': '2026-07-05',
+                            'description': 'Salary',
+                            'amount': '100.00',
+                            'type': 'income',
+                            'account_name': 'Main',
+                            'currency_code': 'PLN',
+                            'attachments': [
+                                {
+                                    'filename': 'x' * 300,
+                                    'content_type': 'image/png',
+                                    'size': 9,
+                                    'content_b64': good_b64,
+                                }
+                            ],
+                        }
+                    ],
+                    'receipts': [
+                        {
+                            'filename': 'shop.png',
+                            'content_type': 'image/png',
+                            'size': 9,
+                            'result': {'merchant': 12345, 'total': '87.43'},
+                            'content_b64': good_b64,
+                        },
+                        {
+                            'filename': 'numeric.png',
+                            'content_type': 'image/png',
+                            'size': 9,
+                            'result': None,
+                            'content_b64': 12345,
+                        },
+                    ],
+                }
+            ],
+        }
+
+        # Receipts only restore when storage is configured; patch it like the
+        # receipt lifecycle tests do (transactions.attachments.StorageService).
+        with mock.patch('transactions.attachments.StorageService') as storage:
+            storage._is_enabled.return_value = True
+            storage.save_file.side_effect = lambda bucket, key, content, content_type: key
+            result = self.post('/api/users/me/import', {'data': export}, **self.auth_headers())
+        self.assertStatus(200)
+
+        # Three report lines, each naming the workspace. Order is the import
+        # order: the attachment rides the transaction loop, the two receipt
+        # lines follow in the receipts list's order.
+        errors = result['skipped']['errors']
+        self.assertEqual(len(errors), 3)
+        self.assertIn('attachment has invalid filename', errors[0])
+        self.assertIn('receipt result has invalid merchant', errors[1])
+        self.assertIn('receipt has invalid content_b64', errors[2])
+        for error in errors:
+            self.assertIn('Imported Workspace', error)
+
+        # Everything else imported: the transaction, and the one receipt
+        # whose only defect was the merchant (degraded to no merchant key).
+        self.assertEqual(result['imported_workspaces'], 1)
+        self.assertEqual(result['imported_transactions'], 1)
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertTrue(Transaction.objects.filter(workspace=ws, description='Salary').exists())
+        self.assertEqual(TransactionAttachment.objects.count(), 0)
+        receipts = ReceiptCapture.objects.for_workspace(ws.id)
+        self.assertEqual(receipts.count(), 1)
+        ready = receipts.get()
+        self.assertEqual(ready.state, ReceiptCapture.READY)
+        self.assertIsNone(ready.merchant_key)
+        self.assertEqual(ready.filename, 'shop.png')
+        # Only the good receipt reached storage; both skipped entries wrote nothing.
+        self.assertEqual(storage.save_file.call_count, 1)
 
 
 class V3PeriodPlanCopyImportTests(AuthMixin, TestCase):

@@ -1453,7 +1453,16 @@ class UserService:
                 # unsaved state.
                 trans.refresh_from_db()
                 TransactionService._normalize_coverage(trans)
-                AttachmentService.import_for_transaction(user, trans, tx_data.get('attachments'))
+                # Malformed hand-edited attachment entries (non-string
+                # content_b64, over-long filename) skip with a report line
+                # instead of TypeErroring inside this atomic block.
+                AttachmentService.import_for_transaction(
+                    user,
+                    trans,
+                    tx_data.get('attachments'),
+                    skipped_errors=skipped['errors'],
+                    workspace_name=original_name,
+                )
                 # v3 additive field (absent key -> None on older v3 exports).
                 # A resolvable, currency-matching facet account regenerates the
                 # linked auto-adjustment through the same helper the create
@@ -1482,8 +1491,17 @@ class UserService:
             # Older v3 files lack the key - .get() imports nothing and adds
             # no errors. Rows restore through ReceiptService.import_open
             # (plain objects.create, nothing dispatched); the beat job reads
-            # the waiting rows once the parser is reachable.
-            counts['imported_receipts'] += ReceiptService.import_open(user, workspace, ws_data.get('receipts'))
+            # the waiting rows once the parser is reachable. Malformed
+            # hand-edited entries (non-string content_b64, over-long
+            # filename, non-string merchant) skip or degrade with a report
+            # line instead of failing this atomic block.
+            counts['imported_receipts'] += ReceiptService.import_open(
+                user,
+                workspace,
+                ws_data.get('receipts'),
+                skipped_errors=skipped['errors'],
+                workspace_name=original_name,
+            )
 
             for tr_data in ws_data.get('transfers', []):
                 from_account = account_map.get(tr_data.get('from_account_name'))

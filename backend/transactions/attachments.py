@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 from django.conf import settings
 from django.db import transaction as db_transaction
+from django.utils.translation import gettext as _
 
 from common.storage import StorageService
 from transactions.exceptions import (
@@ -36,6 +37,9 @@ ALLOWED_CONTENT_TYPES = {
 MAX_ATTACHMENT_SIZE_MB = 15
 MAX_ATTACHMENTS_PER_TRANSACTION = 10
 DOWNLOAD_URL_EXPIRY_SECONDS = 300
+# The width of TransactionAttachment.filename and ReceiptCapture.filename; an
+# import entry with a longer (or non-string) filename cannot round-trip.
+MAX_FILENAME_LENGTH = 255
 
 
 class AttachmentService:
@@ -257,11 +261,22 @@ class AttachmentService:
         return result
 
     @staticmethod
-    def import_for_transaction(user, trans: Transaction, attachments_data: list[dict]) -> int:
+    def import_for_transaction(
+        user,
+        trans: Transaction,
+        attachments_data: list[dict],
+        skipped_errors: list[str] | None = None,
+        workspace_name: str | None = None,
+    ) -> int:
         """Recreate attachments from a GDPR export.
 
         Skips entries without content, over the upload size cap, with malformed
         base64, or when storage is off — the same limits `upload` enforces.
+        A hand-edited entry whose `content_b64` is not a string, or whose
+        filename is not a string or exceeds MAX_FILENAME_LENGTH, cannot be
+        stored at all: it skips with a report line appended to `skipped_errors`
+        (when given, with `workspace_name` as the %(name)s value) instead of
+        TypeErroring or DataErroring inside the import's atomic block.
         """
         import base64
         import binascii
@@ -275,6 +290,12 @@ class AttachmentService:
             content_type = (att.get('content_type') or '').lower()
             if not content_b64 or content_type not in ALLOWED_CONTENT_TYPES:
                 continue
+            # A truthy non-string would TypeError on the length check below -
+            # one hand-edited entry must not roll back the whole import.
+            if not isinstance(content_b64, str):
+                if skipped_errors is not None:
+                    skipped_errors.append(_('%(name)s: attachment has invalid content_b64') % {'name': workspace_name})
+                continue
             # 4/3 base64 expansion: a compliant payload can't exceed this.
             if len(content_b64) > max_bytes * 4 // 3 + 4:
                 continue
@@ -284,6 +305,13 @@ class AttachmentService:
                 continue
             if len(content) > max_bytes:
                 continue
+            # Checked before the storage write so a skipped entry leaves no
+            # stored object behind; the column is CharField(max_length=255).
+            filename = att.get('filename') or 'receipt'
+            if not isinstance(filename, str) or len(filename) > MAX_FILENAME_LENGTH:
+                if skipped_errors is not None:
+                    skipped_errors.append(_('%(name)s: attachment has invalid filename') % {'name': workspace_name})
+                continue
             key = AttachmentService._build_key(trans.workspace_id, trans.id, content_type)
             stored_key = StorageService.save_file(AttachmentService._media_bucket(), key, content, content_type)
             if stored_key is None:
@@ -291,7 +319,7 @@ class AttachmentService:
             TransactionAttachment.objects.create(
                 transaction=trans,
                 file_key=stored_key,
-                filename=att.get('filename') or 'receipt',
+                filename=filename,
                 content_type=content_type,
                 size=len(content),
                 uploaded_by=user,

@@ -2613,6 +2613,68 @@ class TestTransactionAttachments(TransactionTestCase):
         self.assertEqual(target.attachments.count(), 1)
         self.assertEqual(target.attachments.first().filename, 'shop.jpg')
 
+    def test_import_reports_non_string_content_b64_entry(self):
+        """A truthy non-string content_b64 would TypeError on the length
+        check inside the caller's atomic import - the importer skips the
+        entry with a report line in the passed list and stores nothing."""
+        from transactions.attachments import AttachmentService
+
+        errors: list[str] = []
+        entries = [
+            {'filename': 'numeric.jpg', 'content_type': 'image/jpeg', 'content_b64': 12345},
+            {'filename': 'kept.jpg', 'content_type': 'image/jpeg', 'content_b64': 'aGVsbG8='},
+        ]
+
+        created = AttachmentService.import_for_transaction(
+            self.user, self.trans, entries, skipped_errors=errors, workspace_name='Imported Workspace'
+        )
+
+        self.assertEqual(created, 1)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('attachment has invalid content_b64', errors[0])
+        self.assertIn('Imported Workspace', errors[0])
+        self.assertEqual(list(self.trans.attachments.values_list('filename', flat=True)), ['kept.jpg'])
+        self.assertEqual(self.storage.save_file.call_count, 1)
+
+    def test_import_reports_over_long_filename_entry(self):
+        """A filename over the 255-character column width would DataError
+        inside the caller's atomic import - the importer skips the entry
+        with a report line before any storage write."""
+        from transactions.attachments import AttachmentService
+
+        errors: list[str] = []
+        entries = [
+            {'filename': 'x' * 300, 'content_type': 'image/jpeg', 'content_b64': 'aGVsbG8='},
+            {'filename': 'kept.jpg', 'content_type': 'image/jpeg', 'content_b64': 'aGVsbG8='},
+        ]
+
+        created = AttachmentService.import_for_transaction(
+            self.user, self.trans, entries, skipped_errors=errors, workspace_name='Imported Workspace'
+        )
+
+        self.assertEqual(created, 1)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('attachment has invalid filename', errors[0])
+        self.assertIn('Imported Workspace', errors[0])
+        self.assertEqual(list(self.trans.attachments.values_list('filename', flat=True)), ['kept.jpg'])
+        self.assertEqual(self.storage.save_file.call_count, 1)
+
+    def test_import_without_report_channel_still_skips_malformed_entries(self):
+        """The old 3-arg call shape keeps working: malformed entries skip
+        silently when no report list is passed."""
+        from transactions.attachments import AttachmentService
+
+        entries = [
+            {'filename': 'numeric.jpg', 'content_type': 'image/jpeg', 'content_b64': 12345},
+            {'filename': 'x' * 300, 'content_type': 'image/jpeg', 'content_b64': 'aGVsbG8='},
+        ]
+
+        created = AttachmentService.import_for_transaction(self.user, self.trans, entries)
+
+        self.assertEqual(created, 0)
+        self.assertEqual(self.trans.attachments.count(), 0)
+        self.storage.save_file.assert_not_called()
+
 
 class TestAttachmentDownload(TransactionTestCase):
     """Authenticated file download endpoint (bytes streamed via the API)."""

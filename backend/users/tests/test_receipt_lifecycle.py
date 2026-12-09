@@ -248,6 +248,72 @@ class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
         self.assertEqual(ReceiptCapture.objects.count(), 0)
         self.storage.save_file.assert_not_called()
 
+    def test_non_string_content_b64_skips_with_report(self):
+        """A truthy non-string content_b64 would TypeError on the length
+        check inside the atomic import - the entry skips with one report
+        line (the workspace name) and a good entry still imports."""
+        export = self._v3(
+            receipts=[
+                self._entry(filename='numeric.png', content_b64=12345),
+                self._entry(filename='kept.png'),
+            ]
+        )
+
+        result = self._import(export)
+
+        self.assertEqual(result['imported_receipts'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('receipt has invalid content_b64', result['skipped']['errors'][0])
+        self.assertIn('Imported Workspace', result['skipped']['errors'][0])
+        ws = self._imported_workspace()
+        self.assertEqual(
+            list(ReceiptCapture.objects.for_workspace(ws.id).values_list('filename', flat=True)), ['kept.png']
+        )
+        # Nothing was written to storage for the skipped entry.
+        self.assertEqual(len(self._saved_files()), 1)
+
+    def test_over_long_filename_skips_with_report(self):
+        """A filename over the 255-character column width would DataError
+        inside the atomic import - the entry skips with one report line,
+        before any storage write, and a good entry still imports."""
+        export = self._v3(
+            receipts=[
+                self._entry(filename='x' * 300),
+                self._entry(filename='kept.png'),
+            ]
+        )
+
+        result = self._import(export)
+
+        self.assertEqual(result['imported_receipts'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('receipt has invalid filename', result['skipped']['errors'][0])
+        self.assertIn('Imported Workspace', result['skipped']['errors'][0])
+        ws = self._imported_workspace()
+        self.assertEqual(
+            list(ReceiptCapture.objects.for_workspace(ws.id).values_list('filename', flat=True)), ['kept.png']
+        )
+        self.assertEqual(len(self._saved_files()), 1)
+
+    def test_non_string_merchant_degrades_to_none_with_report(self):
+        """A hand-edited numeric merchant would TypeError normalize_merchant
+        inside the atomic import - the receipt still imports (merchant key
+        reads as none, the cross-budget self-heal precedent) and the
+        malformed value gets its own report line."""
+        export = self._v3(receipts=[self._entry(filename='ready.png', result={'merchant': 12345, 'total': '5.00'})])
+
+        result = self._import(export)
+
+        self.assertEqual(result['imported_receipts'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('receipt result has invalid merchant', result['skipped']['errors'][0])
+        self.assertIn('Imported Workspace', result['skipped']['errors'][0])
+        ws = self._imported_workspace()
+        ready = ReceiptCapture.objects.for_workspace(ws.id).get()
+        self.assertEqual(ready.state, ReceiptCapture.READY)
+        self.assertIsNone(ready.merchant_key)
+        self.assertEqual(ready.result, {'merchant': 12345, 'total': '5.00'})
+
     def test_import_skips_entry_when_storage_refuses_the_write(self):
         # save_file returning None makes store_file raise AttachmentStorageUnavailableError.
         self.storage.save_file.side_effect = None
