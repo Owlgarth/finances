@@ -30,7 +30,9 @@ from common.tokens import (
 from core.legal import get_privacy, get_terms
 from core.schemas import UserPreferencesUpdate, UserUpdate
 from favorites.models import FavoriteType, TransactionFavorite
+from planned_transactions.exceptions import RecurringTransactionMaterializeAllLimitError
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
+from planned_transactions.services import RecurringTransactionService
 from transactions.attachments import AttachmentService
 from transactions.models import Transaction, TransactionItem
 from transactions.receipts import ReceiptService
@@ -1609,6 +1611,41 @@ class UserService:
                 # Unresolvable category imports category-less (the create-path
                 # degradation), mirroring the planned rows - no skip here.
                 category = category_map.get((rt_data.get('budget_name'), rt_data.get('category_name')))
+                start_date = UserService._parse_import_date(rt_data.get('start_date'))
+                end_date = UserService._parse_import_date(rt_data.get('end_date'))
+                last_generated_date = UserService._parse_import_date(rt_data.get('last_generated_date'))
+                # Degradation, not skip (the category-resolution precedent
+                # two lines up): a hand-edited materialize_all=true with a
+                # missing end_date would violate the
+                # recurring_materialize_all_requires_end check inside this
+                # atomic block and roll back the WHOLE import, so the flag
+                # coerces to False and the rule still restores.
+                materialize_all = rt_data.get('materialize_all', False) and end_date is not None
+                if materialize_all:
+                    # Same cap the create/update path enforces, re-entered
+                    # through the owning service's pure helper (never
+                    # re-implemented math). The import runs now, so now is
+                    # the generation seed a restored rule would use. Past
+                    # the cap the flag degrades again - the rule imports as
+                    # a rolling rule (report line, not a raise), so the
+                    # nightly run materializes only its window instead of
+                    # every occurrence out to end_date in one transaction.
+                    try:
+                        RecurringTransactionService._validate_materialize_all(
+                            interval_kind=rt_data.get('interval_kind', 'monthly'),
+                            interval_count=rt_data.get('interval_count', 1),
+                            start_date=start_date,
+                            end_date=end_date,
+                            materialize_all=True,
+                            last_generated_date=last_generated_date,
+                            created_at_date=timezone.now().date(),
+                        )
+                    except RecurringTransactionMaterializeAllLimitError:
+                        materialize_all = False
+                        skipped['errors'].append(
+                            _('%(name)s: recurring transaction materialize_all exceeds the occurrence cap')
+                            % {'name': original_name}
+                        )
                 RecurringTransaction.objects.create(
                     workspace=workspace,
                     account=account,
@@ -1621,26 +1658,20 @@ class UserService:
                     type=rt_data.get('type', 'expense'),
                     interval_kind=rt_data.get('interval_kind', 'monthly'),
                     interval_count=rt_data.get('interval_count', 1),
-                    start_date=UserService._parse_import_date(rt_data.get('start_date')),
+                    start_date=start_date,
                     # Pre-change v3 files carry lead_days (ignored - the field
                     # is gone) and lack both new keys, so the .get() defaults
                     # mirror the model defaults (1 / False).
                     upfront_count=rt_data.get('upfront_count', 1),
-                    # Degradation, not skip (the category-resolution precedent
-                    # two lines up): a hand-edited materialize_all=true with a
-                    # missing end_date would violate the
-                    # recurring_materialize_all_requires_end check inside this
-                    # atomic block and roll back the WHOLE import, so the flag
-                    # coerces to False and the rule still restores.
-                    materialize_all=rt_data.get('materialize_all', False) and rt_data.get('end_date') is not None,
-                    end_date=UserService._parse_import_date(rt_data.get('end_date')),
+                    materialize_all=materialize_all,
+                    end_date=end_date,
                     is_active=rt_data.get('is_active', True),
                     # Pointer preserved verbatim - the materialization engine
                     # skips occurrences D <= last_generated_date, so a restored
                     # rule never re-materializes what the source system
                     # already generated (its materialized rows import above as
                     # plain planned rows and would otherwise get duplicates).
-                    last_generated_date=UserService._parse_import_date(rt_data.get('last_generated_date')),
+                    last_generated_date=last_generated_date,
                     created_by=user,
                     updated_by=user,
                 )

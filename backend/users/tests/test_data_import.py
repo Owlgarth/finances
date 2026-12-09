@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 
 from accounts.factories import AccountFactory
 from accounts.models import Account
@@ -1581,6 +1582,48 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         rule = RecurringTransaction.objects.get(workspace__owner=self.user, name='Hand edited')
         self.assertFalse(rule.materialize_all)
         self.assertEqual(rule.upfront_count, 2)
+
+    def test_materialize_all_past_cap_degrades_to_rolling_rule(self):
+        """A hand-edited daily materialize_all=true rule with a far-future
+        end_date and no pointer exceeds the 500-occurrence cap the
+        create/update path enforces - the flag degrades to False with a
+        report line (the rule keeps working as a rolling rule), and the
+        nightly run materializes only its window, not every occurrence
+        out to end_date."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Hand edited daily',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 2,
+                    'materialize_all': True,
+                    'end_date': '2100-01-01',
+                    'is_active': True,
+                    'last_generated_date': None,
+                }
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('materialize_all', result['skipped']['errors'][0])
+        rule = RecurringTransaction.objects.get(workspace__owner=self.user, name='Hand edited daily')
+        self.assertFalse(rule.materialize_all)
+        self.assertEqual(rule.end_date, date(2100, 1, 1))
+        # Rolling window only: a daily rule seeded at today (the import
+        # run) always finds today's occurrence (catch-up) plus the
+        # upfront_count future window - 3 rows, not the ~27k occurrences
+        # out to 2100 an uncapped materialize_all run would create.
+        created = RecurringTransactionService.generate_due(today=timezone.now().date())
+        self.assertEqual(created, 3)
+        self.assertEqual(PlannedTransaction.objects.count(), 3)
 
     def test_materialize_all_rule_round_trip_generates_nothing(self):
         """A materialize_all rule whose pointer covers every occurrence up to
