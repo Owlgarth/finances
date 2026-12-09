@@ -130,7 +130,8 @@ Two URLs, two audiences (see [Deployment](architecture.md#deployment)):
 `S3_ENDPOINT_URL` (`http://storage:9000`) is what the backend uses
 server-side inside the compose network - never change it; `S3_EXTERNAL_URL`
 is what gets rendered into browser-facing URLs (Django admin static files,
-receipt-attachment and receipt-photo links).
+plus the admin's own download links for receipt attachments and receipt
+photos; user-facing receipt downloads stream through the authenticated API).
 
 The prod compose publishes no host port for storage. Until you front storage
 with your reverse proxy - or publish a port yourself in an override file -

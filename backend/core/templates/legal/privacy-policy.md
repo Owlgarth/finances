@@ -1,6 +1,6 @@
 ---
-version: "2.7"
-effective_date: "2026-12-02"
+version: "2.8"
+effective_date: "2026-12-09"
 ---
 
 ## 1. Introduction
@@ -87,7 +87,7 @@ To exercise any rights, use the in-app features above or contact us at {{ contac
 
 Receipt attachments are personal data and are handled as follows:
 
-- **Storage:** Uploaded receipt files are stored in private object storage. They are never publicly accessible; the app retrieves them only through short-lived, signed links generated for your authenticated session.
+- **Storage:** Uploaded receipt files are stored in private object storage. They are never publicly accessible; receipt files are served only through the authenticated API for your signed-in account.
 - **Optional extraction:** If you choose "Extract items" (or create a transaction from a receipt), the receipt image is sent to a receipt-extraction service to read its text, so we can pre-fill the total, date, and line items for your review. Extraction is entirely optional — if the operator has not configured an extraction service, the feature is unavailable and no receipt ever leaves our storage.
 - **Where extraction runs:** The extraction service may be self-hosted by the operator or provided by a third-party model provider, depending on this deployment's configuration. When a third-party provider is used, the receipt image is transmitted to that provider solely to perform the extraction. The service is stateless and is not instructed to retain your image; however, a third-party provider's own retention and processing are governed by that provider's terms. Operators who require that no data leaves their infrastructure should configure a self-hosted model.
 - **Deletion:** Deleting a receipt from Receipts, deleting the transaction it belongs to, or deleting your account removes the stored file from object storage along with the database records. An unsaved receipt is never removed automatically.
