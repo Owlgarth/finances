@@ -7,6 +7,7 @@ from django.db import transaction as db_transaction
 from django.utils import timezone
 
 from planned_transactions.models import PlannedTransaction
+from planned_transactions.services import RecurringTransactionService
 from transactions.schemas import TransactionCreate
 from transactions.services import TransactionService
 
@@ -17,14 +18,15 @@ logger = logging.getLogger(__name__)
 def execute_planned_transaction(self, planned_id: int) -> None:
     """Create the Transaction for an executed planned transaction and link it back.
 
-    Since phase 29.1 (D94) the request path books in-request
-    (PlannedTransactionService.execute / update) and no longer dispatches
-    this task; it stays only for messages queued before a deploy and for
-    the create-with-status-done path (still deferred to on_commit). The
-    idempotency guard makes late calls no-ops: if the planned transaction
-    already has a transaction_id set, the task skips execution - this
-    prevents duplicate Transactions if the task is retried after a partial
-    failure.
+    Retired dispatcher (phase 31.2): since phase 29.1 (D94) the request
+    path books in-request (PlannedTransactionService.execute / update),
+    and since phase 31.2 create-with-status-done books in-request too -
+    nothing dispatches this task any more. It stays registered as a thin
+    wrapper for one release so messages queued before the deploy that
+    removed the last dispatch still drain. The idempotency guard makes
+    late calls no-ops: if the planned transaction already has a
+    transaction_id set, the task skips execution - this prevents duplicate
+    Transactions if the task is retried after a partial failure.
     """
     planned = PlannedTransaction.objects.select_related('account', 'category', 'currency').filter(id=planned_id).first()
     if not planned:
@@ -92,10 +94,4 @@ def generate_recurring_transactions(self) -> int:
     partial unique constraint on (recurring, planned_date)), so an autoretry
     after a partial pass re-processes rules as no-ops.
     """
-    # Function-body import (the celery-tasks skill's circular-import
-    # exception): planned_transactions.services already imports this module
-    # at module level (execute_planned_transaction, services.py line ~33), so
-    # a module-level import here would raise ImportError mid-cycle.
-    from planned_transactions.services import RecurringTransactionService
-
     return RecurringTransactionService.generate_due(timezone.now().date())

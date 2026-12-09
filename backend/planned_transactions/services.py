@@ -41,7 +41,6 @@ from planned_transactions.exceptions import (
 )
 from planned_transactions.models import PlannedTransaction, PlannedTransactionIdempotencyKey, RecurringTransaction
 from planned_transactions.schemas import PlannedTransactionCreate, PlannedTransactionImport, RecurringTransactionCreate
-from planned_transactions.tasks import execute_planned_transaction
 from transactions.models import Transaction
 from transactions.schemas import TransactionCreate
 from transactions.services import TransactionService
@@ -193,12 +192,11 @@ class PlannedTransactionService:
         (create_with_idempotency's SAVEPOINT); standalone otherwise. Do NOT
         add a method-level @db_transaction.atomic: create_with_idempotency
         calls do_create inside its own SAVEPOINT and requires no outer
-        atomic here. The done branch records its row in its own SAVEPOINT
-        and defers the Celery dispatch to on_commit, so the message
-        publishes only when the OUTERMOST transaction commits
-        (idempotency-key path included). A savepoint release is not a
-        commit: a worker that beat the real commit would hit the task's
-        not-found branch and skip permanently (that branch never retries).
+        atomic here. The done branch books in-request (D94, like execute):
+        the planned row and its executed transaction are created in one
+        transaction and the caller's return carries transaction_id -
+        nothing is deferred to a worker, so the booking works with the
+        Celery worker stopped (phase 31 retired the last deferred booking).
         """
         account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
@@ -220,7 +218,14 @@ class PlannedTransactionService:
                     created_by=user,
                     updated_by=user,
                 )
-                db_transaction.on_commit(lambda: execute_planned_transaction.delay(planned.id))
+                # In-request booking (D94): the executed transaction joins
+                # the planned row inside this transaction - no worker and
+                # no dispatch. The row is brand-new here (invisible to
+                # concurrent writers until commit), so unlike execute/update
+                # it needs no select_for_update read first.
+                trans = PlannedTransactionService._book_executed_transaction(user, planned, planned.payment_date)
+                planned.transaction_id = trans.id
+                planned.save()
             return planned
 
         return PlannedTransaction.objects.create(
@@ -275,8 +280,11 @@ class PlannedTransactionService:
     ) -> Transaction:
         """Create the executed transaction for a done planned row (D94, in-request).
 
-        Runs inside the caller's atomic block - the caller holds the planned
-        row's lock and has re-checked status/transaction_id. Builds on
+        Runs inside the caller's atomic block. The execute/update callers
+        hold the planned row's lock and have re-checked
+        status/transaction_id; the create caller books for a brand-new row
+        invisible to concurrent writers until commit, so it needs no lock.
+        Builds on
         TransactionService.create, so the payload is validated like a
         transaction create (account resolved and not archived, currency
         derived from the account, category checked). Overrides apply to the
@@ -681,9 +689,16 @@ class PlannedTransactionService:
         return planned
 
     @staticmethod
+    @db_transaction.atomic
     def delete(workspace_id: int, planned_id: int) -> None:
-        """Delete a planned transaction."""
-        planned = PlannedTransactionService.get_planned(planned_id, workspace_id)
+        """Delete a planned transaction.
+
+        The row is read under select_for_update - the same locked read every
+        other mutation path (update, execute, unpay, restore) takes - so a
+        concurrent unpay/execute cannot slip between the read and the
+        delete (phase 31 closed the last unlocked mutation path).
+        """
+        planned = PlannedTransactionService._get_planned_locked(planned_id, workspace_id)
         planned.delete()
 
     @staticmethod
