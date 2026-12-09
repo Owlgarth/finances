@@ -2,6 +2,7 @@
 
 from django.db import transaction as db_transaction
 from django.db.models import Max, Q
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from accounts.models import Account
@@ -92,7 +93,7 @@ class BookmarkService:
         return None, None
 
     @staticmethod
-    def _validate_update_target(bookmark: Bookmark, data: BookmarkUpdate) -> None:
+    def _validate_update_target(workspace_id: int, bookmark: Bookmark, data: BookmarkUpdate) -> None:
         """Apply the create validations to an update's editable target (D75).
 
         The stored kind and target entity stay fixed; only the facets the
@@ -100,13 +101,23 @@ class BookmarkService:
         currency (BookmarkBudgetTargetRequiredError) and must not carry
         params; an account bookmark has no editable target at all; a list
         bookmark must not carry a currency (the create rule - only budget
-        bookmarks reference a currency).
+        bookmarks reference a currency). The create rule that the currency
+        must be enabled in the workspace applies only when the update
+        CHANGES currency_code: a rename that keeps the stored currency
+        still succeeds after that currency was disabled (a stale bookmark
+        degrades gracefully on the page - the _validate_target design
+        contract), while moving the bookmark to another currency requires
+        that currency to be enabled (the create check, same error).
         """
         if bookmark.kind == BookmarkKind.BUDGET:
             if data.currency_code is None:
                 raise BookmarkBudgetTargetRequiredError()
             if data.params:
                 raise BookmarkInvalidTargetError(_('Budget bookmarks cannot carry filter params'))
+            if data.currency_code != bookmark.currency_code:
+                enabled_codes = {currency.code for currency in CurrencyCatalogService.list_enabled(workspace_id)}
+                if data.currency_code not in enabled_codes:
+                    raise BookmarkCurrencyNotEnabledError()
             return
 
         if bookmark.kind == BookmarkKind.ACCOUNT and data.params:
@@ -181,16 +192,19 @@ class BookmarkService:
         the kind: params for list bookmarks (omitted key stores {} - a plain
         page link), currency_code for budget bookmarks (omitted key fails
         the create validation - a budget bookmark always carries a
-        currency). Kind and the budget or account stay fixed: the schema has
-        no members for them, and recreating the bookmark is the documented
-        way to change the kind or target entity.
+        currency; moving it to another currency requires that currency to
+        be enabled - the create check - while keeping the stored currency
+        is exempt, so a rename survives a later disable). Kind and the
+        budget or account stay fixed: the schema has no members for them,
+        and recreating the bookmark is the documented way to change the
+        kind or target entity.
         """
         bookmark = BookmarkService.get(user, workspace_id, bookmark_id)
 
         if data.name.lower() != bookmark.name.lower():
             BookmarkService._check_ci_duplicate(user, workspace_id, data.name, exclude_id=bookmark_id)
 
-        BookmarkService._validate_update_target(bookmark, data)
+        BookmarkService._validate_update_target(workspace_id, bookmark, data)
 
         bookmark.name = data.name
         bookmark.icon = data.icon
@@ -301,15 +315,21 @@ class BookmarkService:
         atomic block; ordering never assumes contiguity. No row locks:
         reorder is rare and worst case last-write-wins; a stale concurrent
         create lands a duplicate position, which the id tiebreak resolves
-        deterministically.
+        deterministically. Every rewritten row is audit-stamped (the move
+        precedent): bulk_update bypasses save(), so the auto_now stamp is
+        written explicitly.
         """
         rows = list(Bookmark.objects.for_workspace(workspace_id).filter(user=user).order_by('position', 'id'))
         if len(ids) != len(rows) or set(ids) != {row.id for row in rows}:
             raise BookmarkOrderMismatchError()
         row_by_id = {row.id: row for row in rows}
+        now = timezone.now()
         for position, bookmark_id in enumerate(ids):
-            row_by_id[bookmark_id].position = position
-        Bookmark.objects.bulk_update(rows, ['position'])
+            row = row_by_id[bookmark_id]
+            row.position = position
+            row.updated_by = user
+            row.updated_at = now
+        Bookmark.objects.bulk_update(rows, ['position', 'updated_by', 'updated_at'])
         return BookmarkService.list(user, workspace_id)
 
     @staticmethod
