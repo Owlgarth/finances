@@ -1505,6 +1505,23 @@ class UserService:
                 counts['imported_transfers'] += 1
 
             for pt_data in ws_data.get('planned_transactions', []):
+                # Guard malformed enums BEFORE the resolvers that write: an
+                # explicit null would IntegrityError the NOT NULL column
+                # (500 + full rollback for one row), and an unknown value
+                # imports a row the services could not produce - a bogus type
+                # later fails booking and strands the plan. Only hand-edited
+                # files can reach these (well-formed exports always carry
+                # both).
+                if pt_data.get('type', 'expense') not in dict(PlannedTransaction.TYPE_CHOICES):
+                    skipped['errors'].append(
+                        _('%(name)s: planned transaction has invalid type') % {'name': original_name}
+                    )
+                    continue
+                if pt_data.get('status', 'pending') not in dict(PlannedTransaction.STATUS_CHOICES):
+                    skipped['errors'].append(
+                        _('%(name)s: planned transaction has invalid status') % {'name': original_name}
+                    )
+                    continue
                 account_name = pt_data.get('account_name')
                 account = account_map.get(account_name) if account_name else None
                 if account_name and not account:
@@ -1548,10 +1565,11 @@ class UserService:
             for rt_data in ws_data.get('recurring_transactions', []):
                 # Guard malformed grammar BEFORE the resolvers that write: a
                 # missing start_date would IntegrityError (500 + full rollback
-                # for one row), and an unknown interval_kind would import a
-                # rule the generator silently steps as monthly. Only
-                # hand-edited files can reach these (well-formed exports
-                # always carry both).
+                # for one row), an unknown interval_kind would import a
+                # rule the generator silently steps as monthly, and an
+                # unknown type imports a rule whose materialized plans later
+                # fail booking. Only hand-edited files can reach these
+                # (well-formed exports always carry all three).
                 if not rt_data.get('start_date'):
                     skipped['errors'].append(
                         _('%(name)s: recurring transaction missing start_date') % {'name': original_name}
@@ -1560,6 +1578,11 @@ class UserService:
                 if rt_data.get('interval_kind', 'monthly') not in RecurringIntervalKind.values:
                     skipped['errors'].append(
                         _('%(name)s: recurring transaction has invalid interval_kind') % {'name': original_name}
+                    )
+                    continue
+                if rt_data.get('type', 'expense') not in dict(RecurringTransaction.TYPE_CHOICES):
+                    skipped['errors'].append(
+                        _('%(name)s: recurring transaction has invalid type') % {'name': original_name}
                     )
                     continue
                 account_name = rt_data.get('account_name')
