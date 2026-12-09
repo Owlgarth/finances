@@ -65,6 +65,14 @@ from workspaces.models import Role, UserWorkspaceSettings, Workspace, WorkspaceM
 # wire by UserService.update_preferences; the model default is 5.
 BOOKMARK_VISIBLE_LIMITS = (0, 3, 5, 8)
 
+# Valid enum values for the v3 import's planned/recurring guards. Plain
+# tuples on purpose: tuple membership scans with ==, so a hand-edited
+# list/dict value is compared, never hashed - dict()/set() membership would
+# TypeError inside the atomic import and roll back the whole file.
+_IMPORT_PLANNED_TYPE_VALUES = tuple(value for value, _label in PlannedTransaction.TYPE_CHOICES)
+_IMPORT_PLANNED_STATUS_VALUES = tuple(value for value, _label in PlannedTransaction.STATUS_CHOICES)
+_IMPORT_RECURRING_TYPE_VALUES = tuple(value for value, _label in RecurringTransaction.TYPE_CHOICES)
+
 
 class UserService:
     @staticmethod
@@ -1532,12 +1540,12 @@ class UserService:
                 # later fails booking and strands the plan. Only hand-edited
                 # files can reach these (well-formed exports always carry
                 # both).
-                if pt_data.get('type', 'expense') not in dict(PlannedTransaction.TYPE_CHOICES):
+                if pt_data.get('type', 'expense') not in _IMPORT_PLANNED_TYPE_VALUES:
                     skipped['errors'].append(
                         _('%(name)s: planned transaction has invalid type') % {'name': original_name}
                     )
                     continue
-                if pt_data.get('status', 'pending') not in dict(PlannedTransaction.STATUS_CHOICES):
+                if pt_data.get('status', 'pending') not in _IMPORT_PLANNED_STATUS_VALUES:
                     skipped['errors'].append(
                         _('%(name)s: planned transaction has invalid status') % {'name': original_name}
                     )
@@ -1600,7 +1608,7 @@ class UserService:
                         _('%(name)s: recurring transaction has invalid interval_kind') % {'name': original_name}
                     )
                     continue
-                if rt_data.get('type', 'expense') not in dict(RecurringTransaction.TYPE_CHOICES):
+                if rt_data.get('type', 'expense') not in _IMPORT_RECURRING_TYPE_VALUES:
                     skipped['errors'].append(
                         _('%(name)s: recurring transaction has invalid type') % {'name': original_name}
                     )

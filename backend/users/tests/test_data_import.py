@@ -1356,6 +1356,44 @@ class V3PlannedTypeImportTests(AuthMixin, TestCase):
         self.assertFalse(PlannedTransaction.objects.filter(workspace=ws, name='Bonus plan').exists())
         self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Salary').type, 'income')
 
+    def test_unhashable_type_list_skips_row_and_imports_the_rest(self):
+        """A hand-edited type value of an unhashable shape (JSON list) skips
+        like a bogus string: one report line, no 500, no rollback. Membership
+        against a dict or set would HASH the value and TypeError inside the
+        atomic import - exactly the failure class the phase exists to
+        prevent."""
+        export = self._v3(
+            planned_transactions=[
+                {
+                    'name': 'List plan',
+                    'amount': '10.00',
+                    'type': ['income'],
+                    'planned_date': '2026-08-01',
+                    'status': 'pending',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Salary',
+                    'amount': '5000.00',
+                    'type': 'income',
+                    'planned_date': '2026-08-01',
+                    'status': 'pending',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_planned_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(PlannedTransaction.objects.filter(workspace=ws, name='List plan').exists())
+        self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Salary').type, 'income')
+
 
 class V3PlannedStatusImportTests(AuthMixin, TestCase):
     """The planned `status` key: an unknown value skips the row with an error."""
@@ -1404,6 +1442,42 @@ class V3PlannedStatusImportTests(AuthMixin, TestCase):
         self.assertIn('Imported Workspace', result['skipped']['errors'][0])
         ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
         self.assertFalse(PlannedTransaction.objects.filter(workspace=ws, name='Ghost plan').exists())
+        self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Rent plan').status, 'done')
+
+    def test_unhashable_status_dict_skips_row_and_imports_the_rest(self):
+        """A hand-edited status value of an unhashable shape (JSON dict)
+        skips like a bogus string: one report line, the other rows still
+        import (dict membership would hash the value and TypeError)."""
+        export = self._v3(
+            planned_transactions=[
+                {
+                    'name': 'Dict plan',
+                    'amount': '10.00',
+                    'type': 'expense',
+                    'planned_date': '2026-08-01',
+                    'status': {'x': 1},
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Rent plan',
+                    'amount': '800.00',
+                    'type': 'expense',
+                    'planned_date': '2026-08-01',
+                    'status': 'done',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_planned_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid status', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(PlannedTransaction.objects.filter(workspace=ws, name='Dict plan').exists())
         self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Rent plan').status, 'done')
 
 
@@ -1643,6 +1717,51 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         self.assertIn('invalid type', result['skipped']['errors'][0])
         ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
         self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Salary rule').type, 'income')
+
+    def test_unhashable_type_dict_skips_rule_and_imports_the_rest(self):
+        """A hand-edited recurring type of an unhashable shape (JSON dict)
+        skips like a bogus string: one report line, no 500, no rollback."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Dict rule',
+                    'amount': '5.00',
+                    'type': {'kind': 'bonus'},
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'budget_name': None,
+                    'category_name': None,
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'type': 'income',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'budget_name': None,
+                    'category_name': None,
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Dict rule').exists())
         self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Salary rule').type, 'income')
 
     def test_bogus_interval_count_string_skips_rule_and_imports_the_rest(self):
