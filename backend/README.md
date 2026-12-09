@@ -382,8 +382,8 @@ can still be saved by hand.
 
 | Method | Endpoint | Query Params | Description |
 |--------|----------|--------------|-------------|
-| GET | `/api/planned-transactions` | `status`, `account_id`, `currency_code[]`, `start_date`, `end_date`, `include_overdue`, `ordering`, `page`, `page_size` | List (paginated; `currency_code` filters by the planned transaction's own stored currency; `include_overdue=true` extends a `start_date` range back over every pending item dated before it - a no-op without `start_date`; each row carries `paid_amount`/`paid_date`/`paid_account_name`/`paid_category` from its linked transaction, null when unpaid or gone, plus the derived `is_overdue`) |
-| GET | `/api/planned-transactions/totals` | `status`, `account_id`, `start_date`, `end_date`, `category_id[]`, `budget_id[]`, `currency_code[]`, `search`, `amount_gte`, `amount_lte`, `include_overdue`, `group_by` | Totals grouped by `currency` or `category` (`currency_code` filters by the planned transaction's own stored currency - unknown codes match nothing; `include_overdue` matches the list endpoint's flag) |
+| GET | `/api/planned-transactions` | `status`, `type[]`, `account_id`, `currency_code[]`, `start_date`, `end_date`, `include_overdue`, `ordering`, `page`, `page_size` | List (paginated; `type` filters income/expense - unknown values match nothing; `currency_code` filters by the planned transaction's own stored currency; `include_overdue=true` extends a `start_date` range back over every pending item dated before it - a no-op without `start_date`; each row carries `paid_amount`/`paid_date`/`paid_account_name`/`paid_category` from its linked transaction, null when unpaid or gone, plus the derived `is_overdue`) |
+| GET | `/api/planned-transactions/totals` | `status`, `type[]`, `account_id`, `start_date`, `end_date`, `category_id[]`, `budget_id[]`, `currency_code[]`, `search`, `amount_gte`, `amount_lte`, `include_overdue`, `group_by` | Totals grouped by `currency` or `category` (`currency_code` filters by the planned transaction's own stored currency - unknown codes match nothing; the `type` filter and `include_overdue` match the list endpoint's) |
 | GET | `/api/planned-transactions/export/` | `status`, `start_date`, `end_date` | JSON file export (honors only these filters) |
 | GET/POST/PUT/DELETE | `/api/planned-transactions[/{id}]` | - | Get / create / update / delete (optional account; own `currency_code`, derived from the account when omitted with an account set, required when account-less; paying books in-request - a create with `status: 'done'` and an update of a pending item to `status: 'done'` both return with `transaction_id` set, the booking part of the request's transaction, so it works with the Celery worker stopped; an `Idempotency-Key` replay returns the stored row; a done item is read-only over PUT (name excepted) and reverting its status raises - unpay is the way back; pending to cancelled and back are plain field updates) |
 | POST | `/api/planned-transactions/import` | - | Import planned transactions from a JSON file into an account (multipart upload, 5 MB max) |
@@ -418,7 +418,7 @@ deterministic id tiebreaker is always appended so pagination stays stable.
 | Endpoint | Sortable fields | Default |
 |----------|-----------------|---------|
 | `GET /api/transactions` | `date`, `description`, `amount`, `type`, `category__name`, `account__name`, `currency__code` | `-date` |
-| `GET /api/planned-transactions` | `name`, `amount`, `status`, `planned_date`, `category__name`, `account__name`, `currency__code` | `planned_date` |
+| `GET /api/planned-transactions` | `name`, `amount`, `status`, `planned_date`, `type`, `category__name`, `account__name`, `currency__code` | `planned_date` |
 
 ### Reports
 

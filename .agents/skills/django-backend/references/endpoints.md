@@ -94,21 +94,20 @@ Transactions use `-date, -id`; transfers and planned transactions use `-date, -i
 
 ### Pagination Param Caps (`page_size`)
 
-Numeric bounds on list-endpoint query params are part of the endpoint contract, declared on the `Query(...)` itself so Django Ninja rejects out-of-range values with an automatic 422 - services keep receiving already-validated ints:
+The page-size contract is the allowlist itself, enforced at request validation through the shared annotated type so Django Ninja rejects off-allowlist values with an automatic 422 - services keep receiving already-validated ints:
 
 ```python
-from core.schemas.pagination import ALLOWED_PAGE_SIZES
+from core.schemas.pagination import PageSize
 
-MAX_PAGE_SIZE = max(ALLOWED_PAGE_SIZES)  # module level in each api.py
-
-page_size: int = Query(25, ge=1, le=MAX_PAGE_SIZE),
+page_size: PageSize = Query(DEFAULT_PAGE_SIZE),
 ```
 
-- Pair `le=` with `ge=1` - the contract rejects 0/negative sizes too, not just huge ones.
-- **Derive the cap from the source of truth** (`max(ALLOWED_PAGE_SIZES)`), never hardcode `le=100`. `paginate_queryset` silently coerces any size outside `ALLOWED_PAGE_SIZES` to its default; deriving `MAX_PAGE_SIZE` keeps the explicit 422 and the silent coercion in lockstep if the allowed set ever changes.
-- **The cap must not fall below the frontend's maximum.** `ALLOWED_PAGE_SIZES` (backend) and `PAGE_SIZE_OPTIONS` (frontend `utils/pageSize.ts`) duplicate the same list with no cross-reference; the frontend persists the user's choice in localStorage and sends it as `page_size` on every list request. A backend cap below the frontend max 422s real users' stored preference on their main pages - a functional regression dressed as a security fix. Lowering the cap or shrinking the allowed set requires a coordinated frontend change (drop the option from `PAGE_SIZE_OPTIONS` + migrate stored prefs) in the same PR.
-- Pin the contract with one boundary test per app: `page_size=1000` → 422, `page_size=0` → 422, and `page_size=<frontend max>` → 200 - the last assertion makes a future cap-lower fail loudly in tests instead of silently breaking the UI.
-- Assertions that cross a page edge (distinct counts across two pages) must use an `ALLOWED_PAGE_SIZES` value: `paginate_queryset` silently coerces anything else to the default, so a `page_size=1` boundary assertion tests the coercion, not the boundary.
+`PageSize` (`core/schemas/pagination.py`) is `Annotated[int, AfterValidator(_validate_page_size)]` over `ALLOWED_PAGE_SIZES`: an off-allowlist value answers a 422 whose message names the allowed sizes, and `paginate_queryset` slices with the size it is given - the old silent rewrite to the default is gone.
+
+- The annotation is the whole contract - `0`, `5` and `1000` all 422 the same way (membership IS the bound; no `ge=`/`le=` pair). Never swap it for `int = Query(25, ge=1, le=...)`: a bounds-only cap lets in-range off-allowlist sizes through to a helper that no longer rewrites them, so `page_size=7` would serve a 7-row page no contract declares.
+- **The allowlist must not fall below the frontend's maximum.** `ALLOWED_PAGE_SIZES` (backend) and `PAGE_SIZE_OPTIONS` (frontend `utils/pageSize.ts`) duplicate the same list with no cross-reference; the frontend persists the user's choice in localStorage and sends it as `page_size` on every list request. A backend allowlist below the frontend max 422s real users' stored preference on their main pages - a functional regression dressed as a security fix. Lowering the cap or shrinking the allowed set requires a coordinated frontend change (drop the option from `PAGE_SIZE_OPTIONS` + migrate stored prefs) in the same PR.
+- Pin the contract with one boundary test per app: `page_size=1000` → 422, `page_size=0` → 422, `page_size=5` → 422 with the message naming the allowed sizes (the in-range off-allowlist case is the contract's sharpest edge), and `page_size=<frontend max>` → 200 - the last assertion makes a future cap-lower fail loudly in tests instead of silently breaking the UI.
+- Assertions that cross a page edge (distinct counts across two pages) must use an `ALLOWED_PAGE_SIZES` value: any other size answers 422 now, so a `page_size=1` boundary assertion tests the rejection, not the boundary.
 - **Stale `?page=N` clamps server-side in the shared helper, never 404s or endpoint caps.** `page = min(page, max(total_pages, 1))` after `total_pages` is computed in `core/schemas/pagination.py` - a client holding a stale bookmark (rows deleted, page_size grew) gets the last valid page WITH its items instead of an empty list whose meta lies (`page=3, total=20, total_pages=1` is indistinguishable from a genuinely empty list for the frontend, which gates pagination UI on `total`). An empty queryset reads as page 1 via the `max(..., 1)` floor. Do not add an `le=` bound or a 404 on `page` at the endpoint - that reintroduces the stale-bookmark failure the clamp exists to absorb; the endpoint keeps `page: int = Query(1, ge=1)` and the helper absorbs the rest.
 
 ### Byte-Streaming Download Endpoints
