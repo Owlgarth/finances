@@ -288,9 +288,13 @@ receipt's `file_key`, the receipt's own key is blanked and its state becomes
 
 On top of these layers, the public auth endpoints (register, login, verify-2fa) are
 rate-limited and return `429` when exceeded - per IP **and** per account (login email,
-registration email, 2FA user), so rotating source IPs cannot reset the counters. The
-client IP is taken from `X-Forwarded-For` only when `TRUSTED_PROXY_COUNT` names the
-exact number of trusted proxies in front of the API (default `0` → `REMOTE_ADDR`,
+registration email, 2FA user), so rotating source IPs cannot reset the counters. Every
+authenticated write (POST/PUT/PATCH/DELETE) additionally shares one per-user backstop
+bucket across all API routers (`RATE_LIMIT_AUTH_WRITE(_PERIOD)`; 0 disables) - ninja
+runs it after authentication and before body validation, so it keys on the authenticated
+user alone, and reads and unauthenticated requests pass through to their own per-endpoint
+limits. The client IP is taken from `X-Forwarded-For` only when `TRUSTED_PROXY_COUNT`
+names the exact number of trusted proxies in front of the API (default `0` → `REMOTE_ADDR`,
 which clients cannot spoof). Changing a password stamps `password_changed_at` and
 invalidates every refresh token issued before the change. 2FA secrets are
 Fernet-encrypted with a dedicated `TWO_FACTOR_ENCRYPTION_KEY` (empty → legacy

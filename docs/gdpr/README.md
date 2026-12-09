@@ -22,7 +22,8 @@ This directory contains documentation for Owlgarth Finances' GDPR compliance imp
   - `POST /api/users/me/consents` - grant consent
   - `DELETE /api/users/me/consents/{type}` - withdraw consent
 - **Registration:** Consent is recorded during user registration (`backend/core/api.py`)
-- **Frontend:** Checkbox on `/register` page requiring acceptance before account creation
+- **Invitation accept:** Consent is recorded when an invited address accepts the invitation and gets a new account (`WorkspaceInvitationService.accept` in `backend/workspaces/services.py`, validated against the active document versions); accepts by a signed-in user of an existing account record none
+- **Frontend:** Checkbox on `/register` page requiring acceptance before account creation; the invitation-accept page requires the same acceptance before it submits
 
 ### Right to Erasure (Article 17)
 

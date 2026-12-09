@@ -68,7 +68,7 @@ Shared utilities used across the project:
 - **`storage.py`**: `StorageService` - S3-compatible object storage operations; methods no-op when `USE_S3_STORAGE` is off
 - **`tasks.py`**: Celery tasks
   - `send_email_task` - Async email sending with retry (3 retries, exponential backoff)
-- **`throttle.py`**: `rate_limit`, `rate_limit_account`, `rate_limit_by_key` decorators - cache-backed 429 rate limiting (by IP, by account, or by arbitrary key)
+- **`throttle.py`**: `rate_limit`, `rate_limit_account`, `rate_limit_by_key` decorators - cache-backed 429 rate limiting (by IP, by account, or by arbitrary key); plus the `AuthenticatedWriteThrottle` class registered as the NinjaAPI default throttle - one per-user bucket for every authenticated write (POST/PUT/PATCH/DELETE) across all routers (`RATE_LIMIT_AUTH_WRITE(_PERIOD)`, 0 disables)
 - **`tokens.py`**: `TimestampSigner` token generation/verification for email verification and email change
 - **`utils.py`**: `get_client_ip(request)` - client IP honoring `TRUSTED_PROXY_COUNT` (the right-most trusted `X-Forwarded-For` entry, never the spoofable first one)
 - **`tests/mixins.py`**: Test utilities
@@ -275,7 +275,7 @@ Both endpoints live in the `core` app (`core/legal_api.py`); the database is the
 | GET | `/api/workspaces/{workspaceId}/invitations` | List pending (unaccepted, unrevoked, unexpired) invitations (admin+) |
 | POST | `/api/workspaces/{workspaceId}/invitations/{invitationId}/resend` | Re-send a pending invitation - rotates the token and restarts the 7-day expiry (admin+) |
 | DELETE | `/api/workspaces/{workspaceId}/invitations/{invitationId}` | Revoke a pending invitation; the link stops working at once (admin+) |
-| POST | `/api/workspaces/invitations/accept` | Public: accept an emailed invitation - `{token}` plus the invitee's own password for a new account, or no password when signed in as the invited address; expired/revoked/accepted links all return the same `400` (IP- and per-address rate limited) |
+| POST | `/api/workspaces/invitations/accept` | Public: accept an emailed invitation - `{token}` plus the invitee's own password and the current Terms/Privacy consent versions for a new account (missing or stale versions answer `400`), or no password when signed in as the invited address; expired/revoked/accepted links all return the same `400` (IP- and per-address rate limited) |
 
 ### Accounts (admin+ to mutate)
 
