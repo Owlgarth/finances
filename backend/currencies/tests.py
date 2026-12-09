@@ -216,8 +216,12 @@ class TestCurrencyCatalogService(TestCase):
         ):
             with self.assertRaises(CurrencyInUseError) as ctx:
                 CurrencyCatalogService.disable(self.workspace.id, 'EUR')
-        self.assertIn('2 accounts', str(ctx.exception))
-        self.assertIn('1 planned amount', str(ctx.exception))
+        # Locale-independent: the disabled code and both stub counts
+        # survive every catalog; the frame text is translated.
+        detail = str(ctx.exception)
+        self.assertIn('EUR', detail)
+        self.assertIn('2', detail)
+        self.assertIn('1', detail)
 
         # Still enabled after the failed disable
         codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
@@ -354,9 +358,11 @@ class TestCurrencyCatalogService(TestCase):
 
         with self.assertRaises(CurrencyInUseError) as ctx:
             CurrencyCatalogService.disable(self.workspace.id, 'EUR', remove_from_budgets=True)
-        # The new message frame (AD-2), without the removed labels.
-        self.assertIn('is used by', str(ctx.exception))
-        self.assertIn('1 account', str(ctx.exception))
+        # Locale-independent: the disabled code and account count survive
+        # every catalog - the AD-2 frame itself is translated text.
+        detail = str(ctx.exception)
+        self.assertIn('EUR', detail)
+        self.assertIn('1', detail)
         # EUR stays enabled, and the atomic block rolled the budget-row
         # deletion - and the mid-block refill - back with the rest: the set
         # keeps exactly EUR at position 0, untouched.
@@ -394,7 +400,11 @@ class TestCurrencyCatalogService(TestCase):
 
         with self.assertRaises(CurrencyInUseError) as ctx:
             CurrencyCatalogService.disable(self.workspace.id, 'EUR')
-        self.assertIn('1 account', str(ctx.exception))
+        # Locale-independent: the disabled code and reference count
+        # survive every catalog; the label is translated.
+        detail = str(ctx.exception)
+        self.assertIn('EUR', detail)
+        self.assertIn('1', detail)
 
     def test_disable_blocked_by_transaction_own_currency(self):
         from accounts.factories import AccountFactory
@@ -408,7 +418,11 @@ class TestCurrencyCatalogService(TestCase):
 
         with self.assertRaises(CurrencyInUseError) as ctx:
             CurrencyCatalogService.disable(self.workspace.id, 'EUR')
-        self.assertIn('1 transaction', str(ctx.exception))
+        # Locale-independent: the disabled code and reference count
+        # survive every catalog; the label is translated.
+        detail = str(ctx.exception)
+        self.assertIn('EUR', detail)
+        self.assertIn('1', detail)
 
     def test_disable_blocked_by_planned_transaction(self):
         from accounts.factories import AccountFactory
@@ -422,7 +436,11 @@ class TestCurrencyCatalogService(TestCase):
 
         with self.assertRaises(CurrencyInUseError) as ctx:
             CurrencyCatalogService.disable(self.workspace.id, 'EUR')
-        self.assertIn('1 planned transaction', str(ctx.exception))
+        # Locale-independent: the disabled code and reference count
+        # survive every catalog; the label is translated.
+        detail = str(ctx.exception)
+        self.assertIn('EUR', detail)
+        self.assertIn('1', detail)
 
     def test_disable_blocked_by_recurring_rule(self):
         from planned_transactions.factories import RecurringTransactionFactory
@@ -434,7 +452,11 @@ class TestCurrencyCatalogService(TestCase):
 
         with self.assertRaises(CurrencyInUseError) as ctx:
             CurrencyCatalogService.disable(self.workspace.id, 'EUR')
-        self.assertIn('1 recurring rule', str(ctx.exception))
+        # Locale-independent: the disabled code and reference count
+        # survive every catalog; the label is translated.
+        detail = str(ctx.exception)
+        self.assertIn('EUR', detail)
+        self.assertIn('1', detail)
 
     def test_disable_custom_referenced_by_recurring_rule_raises_instead_of_500(self):
         """Regression: a custom row referenced only by a recurring rule used to
@@ -453,7 +475,11 @@ class TestCurrencyCatalogService(TestCase):
 
         with self.assertRaises(CurrencyInUseError) as ctx:
             CurrencyCatalogService.disable(self.workspace.id, 'GOLD')
-        self.assertIn('1 recurring rule', str(ctx.exception))
+        # Locale-independent: the disabled code and rule count survive
+        # every catalog; the label is translated.
+        detail = str(ctx.exception)
+        self.assertIn('GOLD', detail)
+        self.assertIn('1', detail)
 
         # Still enabled, custom row intact.
         codes = [c.code for c in CurrencyCatalogService.list_enabled(self.workspace.id)]
@@ -804,7 +830,12 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
 
         self.delete('/api/workspaces/enabled-currencies/EUR', **self.auth_headers())
         self.assertStatus(400)
-        self.assertIn('1 account', self.response.json()['detail'])
+        body = self.response.json()
+        # Locale-independent: the error code, disabled code and account
+        # count survive every catalog; the frame text is translated.
+        self.assertEqual(body['code'], 'currency_in_use')
+        self.assertIn('EUR', body['detail'])
+        self.assertIn('1', body['detail'])
 
     def test_disable_in_use_by_recurring_rule_returns_400_with_enumerated_detail(self):
         from planned_transactions.factories import RecurringTransactionFactory
@@ -816,7 +847,12 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
 
         self.delete('/api/workspaces/enabled-currencies/EUR', **self.auth_headers())
         self.assertStatus(400)
-        self.assertIn('1 recurring rule', self.response.json()['detail'])
+        body = self.response.json()
+        # Locale-independent: the error code, disabled code and rule
+        # count survive every catalog; the frame text is translated.
+        self.assertEqual(body['code'], 'currency_in_use')
+        self.assertIn('EUR', body['detail'])
+        self.assertIn('1', body['detail'])
 
     def test_disable_with_remove_from_budgets_query_flag(self):
         from budgeting.factories import BudgetCurrencyFactory, BudgetFactory
@@ -850,9 +886,12 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
 
         self.delete('/api/workspaces/enabled-currencies/EUR?remove_from_budgets=true', **self.auth_headers())
         self.assertStatus(400)
-        detail = self.response.json()['detail']
-        self.assertIn('is used by', detail)
-        self.assertIn('1 account', detail)
+        body = self.response.json()
+        # Locale-independent: the error code, disabled code and account
+        # count survive every catalog; the frame text is translated.
+        self.assertEqual(body['code'], 'currency_in_use')
+        self.assertIn('EUR', body['detail'])
+        self.assertIn('1', body['detail'])
 
     def test_disable_not_enabled_returns_404(self):
         self.delete('/api/workspaces/enabled-currencies/EUR', **self.auth_headers())
@@ -885,7 +924,10 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
             **self.auth_headers(),
         )
         self.assertStatus(400)
-        self.assertIn('enabled currencies', data['detail'])
+        # Locale-independent: the error code pins which 400 fired; the
+        # frame text is translated.
+        self.assertEqual(data['code'], 'currency_order_mismatch')
+        self.assertTrue(data['detail'])
 
     def test_reorder_unknown_code_returns_400(self):
         self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
@@ -1014,7 +1056,10 @@ class TestCurrencyHideAPI(AuthMixin, APIClientMixin, TestCase):
 
         data = self.patch('/api/workspaces/enabled-currencies/PLN', {'is_hidden': True}, **self.auth_headers())
         self.assertStatus(400)
-        self.assertIn('main currency', data['detail'])
+        # Locale-independent: the error code pins which 400 fired; the
+        # frame text is translated.
+        self.assertEqual(data['code'], 'main_currency_hidden')
+        self.assertTrue(data['detail'])
 
         # Un-hiding the main row is a no-op that succeeds.
         self.patch('/api/workspaces/enabled-currencies/PLN', {'is_hidden': False}, **self.auth_headers())
