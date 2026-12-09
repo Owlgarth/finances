@@ -1608,6 +1608,8 @@ class TestItemCategoryTotalsAndFilters(TransactionTestCase):
             category=self.household,
             amount=Decimal('100.00'),
             type='expense',
+            created_by=self.user,
+            updated_by=self.user,
         )
         TransactionItemFactory(
             transaction=tx2,
@@ -1646,6 +1648,8 @@ class TestItemCategoryTotalsAndFilters(TransactionTestCase):
             category=self.groceries,
             amount=Decimal('70.00'),
             type='expense',
+            created_by=self.user,
+            updated_by=self.user,
         )
 
         data = self.get(f'/api/transactions?category_id={self.household.id}&page_size=10', **self.auth_headers())
@@ -1668,6 +1672,8 @@ class TestItemCategoryTotalsAndFilters(TransactionTestCase):
                 category=self.household,
                 amount=Decimal('10.00'),
                 type='expense',
+                created_by=self.user,
+                updated_by=self.user,
             )
             TransactionItemFactory(
                 transaction=extra,

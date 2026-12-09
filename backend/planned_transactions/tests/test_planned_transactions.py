@@ -1517,12 +1517,16 @@ class TestExportImportPlanned(PlannedTransactionTestCase):
 
 class TestPlannedPagination(PlannedTransactionTestCase):
     def test_pagination(self):
+        # Pin created_by/updated_by: left to the SubFactory defaults each row
+        # mints two users (plus a workspace per user) - pure churn at 30 rows.
         for i in range(30):
             PlannedTransactionFactory(
                 workspace=self.workspace,
                 account=self.account,
                 name=f'Bulk {i}',
                 planned_date=date(2025, 3, 1),
+                created_by=self.user,
+                updated_by=self.user,
             )
 
         data = self.get('/api/planned-transactions?page_size=25', **self.auth_headers())
