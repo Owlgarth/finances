@@ -9,7 +9,9 @@ from unittest import mock
 from celery.schedules import crontab
 from django.conf import settings
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from accounts.factories import AccountFactory
@@ -19,6 +21,7 @@ from budgeting.models import CategoryBudget
 from budgeting.services import PeriodService
 from categories.factories import CategoryFactory, CategoryMergeFactory
 from categories.models import MERGE_UNDO_WINDOW, Category, CategoryMerge
+from categories.schemas import CategoryCreate
 from categories.services import CategoryService
 from categories.tasks import cleanup_category_merges
 from common.tests.factories import UserFactory
@@ -293,6 +296,58 @@ class TestCategoryMoveAsViewer(AuthMixin, APIClientMixin, TestCase):
             **self.auth_headers(),
         )
         self.assertStatus(403)
+
+
+class TestCategoryCreateLockOrder(AuthMixin, TestCase):
+    """create locks the budget's active rows before reading the max display order.
+
+    The lock must be move's exact scope - this budget's active rows in
+    ascending id - so a create racing a move serializes on the same rows in
+    the same order and appends after the renumbered list instead of landing
+    mid-list. The race (and the deadlock-freedom the shared scope buys) is
+    not pytest-pinnable; the pin is structural: exactly one FOR UPDATE read
+    on the categories table, preceding the max-order aggregate.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.budget = BudgetFactory(workspace=self.workspace)
+        self.a = CategoryFactory(budget=self.budget, name='A')
+        self.b = CategoryFactory(budget=self.budget, name='B', display_order=5)
+
+    def test_create_locks_active_rows_before_reading_display_order(self):
+        with CaptureQueriesContext(connection) as ctx:
+            category = CategoryService.create(self.user, self.workspace.id, self.budget.id, CategoryCreate(name='C'))
+
+        queries = [q['sql'] for q in ctx.captured_queries]
+        locks = [i for i, sql in enumerate(queries) if '"categories"' in sql and 'FOR UPDATE' in sql]
+        order_reads = [i for i, sql in enumerate(queries) if 'MAX("categories"."display_order")' in sql]
+
+        self.assertEqual(len(locks), 1)
+        # The lock covers move's scope: this budget's active rows, id-ordered.
+        self.assertIn('"categories"."budget_id"', queries[locks[0]])
+        self.assertIn('"categories"."is_archived"', queries[locks[0]])
+        self.assertIn('ORDER BY', queries[locks[0]])
+        # The order is read exactly once, only after the rows are locked.
+        self.assertEqual(len(order_reads), 1)
+        self.assertLess(locks[0], order_reads[0])
+        # The append lands past the current maximum (5), not at the default 0.
+        self.assertEqual(category.display_order, 6)
+
+    def test_create_lock_scope_equals_move_lock_scope(self):
+        with CaptureQueriesContext(connection) as ctx:
+            CategoryService.move(self.user, self.workspace.id, self.budget.id, self.a.id, 'down')
+        move_locks = [q['sql'] for q in ctx.captured_queries if '"categories"' in q['sql'] and 'FOR UPDATE' in q['sql']]
+        self.assertEqual(len(move_locks), 1)
+
+        with CaptureQueriesContext(connection) as ctx:
+            CategoryService.create(self.user, self.workspace.id, self.budget.id, CategoryCreate(name='C'))
+        create_locks = [
+            q['sql'] for q in ctx.captured_queries if '"categories"' in q['sql'] and 'FOR UPDATE' in q['sql']
+        ]
+        self.assertEqual(len(create_locks), 1)
+        # Byte-identical lock read: same rows, same ascending-id order.
+        self.assertEqual(create_locks[0], move_locks[0])
 
 
 @unittest.skipUnless(shutil.which('msgfmt'), 'gettext not installed')

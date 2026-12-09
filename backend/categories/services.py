@@ -118,6 +118,15 @@ class CategoryService:
         BudgetService.get(budget_id, workspace_id)
         CategoryService._check_ci_duplicate(budget_id, data.name)
 
+        # Append under the lock move takes: lock the budget's active rows in
+        # ascending id (move's exact scope and order) before reading the max
+        # display order, so a create racing a move appends after the
+        # renumbered list instead of landing mid-list. Materialize via
+        # list(): .aggregate() compiles to an aggregate query, from which
+        # Django silently strips FOR UPDATE, so the lock must be its own
+        # row-returning read.
+        list(Category.objects.select_for_update().filter(budget_id=budget_id, is_archived=False).order_by('id'))
+
         return Category.objects.create(
             budget_id=budget_id,
             workspace_id=workspace_id,
