@@ -1587,6 +1587,24 @@ class UserService:
                         _('%(name)s: recurring transaction has invalid type') % {'name': original_name}
                     )
                     continue
+                # Grammar guard before the walk and the create: the model
+                # enforces interval_count >= 1 only at the DB
+                # (recurring_interval_count_gte_1) and the import path has no
+                # schema validation. A 0/negative value would hang the
+                # materialize walk forever (its stepper advances by
+                # timedelta(days=interval_count), so 0 never moves), and a
+                # string/float breaks the walk's arithmetic - either way one
+                # hand-edited row would wedge or roll back the WHOLE import,
+                # so it skips with a report line instead. Missing key
+                # defaults to 1 (old v3 exports predate the field), and bool
+                # is excluded explicitly (an int subclass - true would
+                # otherwise pose as 1).
+                interval_count = rt_data.get('interval_count', 1)
+                if isinstance(interval_count, bool) or not isinstance(interval_count, int) or interval_count < 1:
+                    skipped['errors'].append(
+                        _('%(name)s: recurring transaction has invalid interval_count') % {'name': original_name}
+                    )
+                    continue
                 account_name = rt_data.get('account_name')
                 # Two-branch contract, same as planned rows: null/missing
                 # account_name = account-less rule with its own currency; a
@@ -1633,7 +1651,7 @@ class UserService:
                     try:
                         RecurringTransactionService._validate_materialize_all(
                             interval_kind=rt_data.get('interval_kind', 'monthly'),
-                            interval_count=rt_data.get('interval_count', 1),
+                            interval_count=interval_count,
                             start_date=start_date,
                             end_date=end_date,
                             materialize_all=True,
@@ -1657,7 +1675,7 @@ class UserService:
                     # expense (the model default).
                     type=rt_data.get('type', 'expense'),
                     interval_kind=rt_data.get('interval_kind', 'monthly'),
-                    interval_count=rt_data.get('interval_count', 1),
+                    interval_count=interval_count,
                     start_date=start_date,
                     # Pre-change v3 files carry lead_days (ignored - the field
                     # is gone) and lack both new keys, so the .get() defaults

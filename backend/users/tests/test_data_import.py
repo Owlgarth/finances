@@ -1551,6 +1551,95 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
         self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Salary rule').type, 'income')
 
+    def test_bogus_interval_count_string_skips_rule_and_imports_the_rest(self):
+        """A hand-edited string interval_count would TypeError inside the
+        materialize walk (timedelta(days='2')) and roll back the whole
+        import - the row skips with one report line and the rest imports
+        verbatim, including a valid non-default interval_count."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Ghost rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': '2',
+                    'materialize_all': True,
+                    'end_date': '2100-01-01',
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'weekly',
+                    'interval_count': 2,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid interval_count', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        salary = RecurringTransaction.objects.get(workspace=ws, name='Salary rule')
+        self.assertEqual(salary.interval_count, 2)
+        self.assertEqual(salary.interval_kind, 'weekly')
+
+    def test_zero_interval_count_skips_rule_and_imports_the_rest(self):
+        """A 0 interval_count would hang the materialize walk forever (its
+        stepper advances by timedelta(days=0)) - without the guard this
+        test never returns; with it the row skips with one report line and
+        the rest imports."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Ghost rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': 0,
+                    'materialize_all': True,
+                    'end_date': '2100-01-01',
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid interval_count', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        salary = RecurringTransaction.objects.get(workspace=ws, name='Salary rule')
+        self.assertEqual(salary.interval_count, 1)
+
     def test_materialize_all_without_end_date_coerces_to_false(self):
         """A hand-edited materialize_all=true with no end_date would
         IntegrityError the whole atomic import (the
