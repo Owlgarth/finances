@@ -2575,7 +2575,11 @@ class TestTransactionAttachments(TransactionTestCase):
         from common.services.base import delete_workspace_financial_records
 
         self._upload()
-        delete_workspace_financial_records(self.workspace.id)
+        # The sweep is registered with on_commit; the capture block's exit
+        # (the commit) fires it. Nothing is deleted during the call.
+        with self.captureOnCommitCallbacks(execute=True):
+            delete_workspace_financial_records(self.workspace.id)
+            self.storage.delete_file.assert_not_called()
         self.storage.delete_file.assert_called_once()
         self.assertEqual(TransactionAttachment.objects.count(), 0)
 

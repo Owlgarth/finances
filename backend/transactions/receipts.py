@@ -385,17 +385,18 @@ class ReceiptService:
             AttachmentService.delete_storage_objects([file_key])
 
     @staticmethod
-    def delete_storage_for_workspace(workspace_id: int) -> None:
-        """Remove the stored objects of every receipt in the workspace that still owns one.
+    def storage_keys_for_workspace(workspace_id: int) -> list[str]:
+        """The storage keys of every receipt in the workspace that still owns one.
 
-        Call BEFORE deleting the rows: the FK cascade removes them, and S3
-        objects would otherwise be orphaned. Handed-over receipts (file_key
-        is '') are skipped because their object belongs to an attachment.
+        Collect only: the workspace-wide deletion sweep deletes these after
+        its transaction commits (delete_workspace_financial_records registers
+        the sweep with on_commit). Call BEFORE the rows are deleted.
+        Handed-over receipts (file_key is '') own nothing - their object
+        belongs to an attachment, whose own sweep carries that key.
         """
-        keys = list(
+        return list(
             ReceiptCapture.objects.for_workspace(workspace_id).exclude(file_key='').values_list('file_key', flat=True)
         )
-        AttachmentService.delete_storage_objects(keys)
 
     @staticmethod
     @db_transaction.atomic

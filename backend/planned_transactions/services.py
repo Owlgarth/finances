@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from django.db import IntegrityError
 from django.db import transaction as db_transaction
-from django.db.models import Count, F, Max, Q, Sum, Value, Window
+from django.db.models import Case, Count, F, Max, Q, Sum, Value, When, Window
 from django.db.models.functions import Coalesce, RowNumber
 from django.utils import timezone
 
@@ -41,7 +41,6 @@ from planned_transactions.exceptions import (
 )
 from planned_transactions.models import PlannedTransaction, PlannedTransactionIdempotencyKey, RecurringTransaction
 from planned_transactions.schemas import PlannedTransactionCreate, PlannedTransactionImport, RecurringTransactionCreate
-from planned_transactions.tasks import execute_planned_transaction
 from transactions.models import Transaction
 from transactions.schemas import TransactionCreate
 from transactions.services import TransactionService
@@ -193,12 +192,11 @@ class PlannedTransactionService:
         (create_with_idempotency's SAVEPOINT); standalone otherwise. Do NOT
         add a method-level @db_transaction.atomic: create_with_idempotency
         calls do_create inside its own SAVEPOINT and requires no outer
-        atomic here. The done branch records its row in its own SAVEPOINT
-        and defers the Celery dispatch to on_commit, so the message
-        publishes only when the OUTERMOST transaction commits
-        (idempotency-key path included). A savepoint release is not a
-        commit: a worker that beat the real commit would hit the task's
-        not-found branch and skip permanently (that branch never retries).
+        atomic here. The done branch books in-request (D94, like execute):
+        the planned row and its executed transaction are created in one
+        transaction and the caller's return carries transaction_id -
+        nothing is deferred to a worker, so the booking works with the
+        Celery worker stopped (phase 31 retired the last deferred booking).
         """
         account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
@@ -220,7 +218,14 @@ class PlannedTransactionService:
                     created_by=user,
                     updated_by=user,
                 )
-                db_transaction.on_commit(lambda: execute_planned_transaction.delay(planned.id))
+                # In-request booking (D94): the executed transaction joins
+                # the planned row inside this transaction - no worker and
+                # no dispatch. The row is brand-new here (invisible to
+                # concurrent writers until commit), so unlike execute/update
+                # it needs no select_for_update read first.
+                trans = PlannedTransactionService._book_executed_transaction(user, planned, planned.payment_date)
+                planned.transaction_id = trans.id
+                planned.save()
             return planned
 
         return PlannedTransaction.objects.create(
@@ -275,8 +280,11 @@ class PlannedTransactionService:
     ) -> Transaction:
         """Create the executed transaction for a done planned row (D94, in-request).
 
-        Runs inside the caller's atomic block - the caller holds the planned
-        row's lock and has re-checked status/transaction_id. Builds on
+        Runs inside the caller's atomic block. The execute/update callers
+        hold the planned row's lock and have re-checked
+        status/transaction_id; the create caller books for a brand-new row
+        invisible to concurrent writers until commit, so it needs no lock.
+        Builds on
         TransactionService.create, so the payload is validated like a
         transaction create (account resolved and not archived, currency
         derived from the account, category checked). Overrides apply to the
@@ -471,22 +479,26 @@ class PlannedTransactionService:
         return [{'group': r['currency_code'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
 
     @staticmethod
-    def scheduled_by_category(workspace_id: int, budget_id: int, date_from, date_to) -> list[dict]:
+    def scheduled_by_category(workspace_id: int, budget_id: int, date_from: date, date_to: date) -> list[dict]:
         """Scheduled sums per (category, currency, type) for a budget period.
 
         Rows of {'category_id', 'category_name', 'currency_code', 'type',
         'scheduled', 'scheduled_pending', 'scheduled_count',
         'last_paid_date'} for planned items dated within [date_from,
         date_to] whose category belongs to `budget_id`, cancelled rows
-        excluded. Every counted item books EFFECTIVE_AMOUNT - done items at
-        what was paid, pending at the planned amount; `scheduled_pending`
-        sums pending amounts only (an empty pending sum reads as 0, never
-        None), `scheduled_count` counts pending plus done, and
-        `last_paid_date` is the latest PAID_DATE among done items
-        (None when no done item). Expense rows feed the budget summary's
-        per-category scheduled figures, income rows its top-level expected
-        income. Totals are unquantized sums; callers quantize. One grouped
-        query - the count is constant in the number of categories.
+        excluded. payment_amount resolves only for done rows: a done item
+        books what was paid (EFFECTIVE_AMOUNT), a pending item its planned
+        amount even when it still carries a payment_amount (the data
+        import or a direct write can pair them) - the pair
+        scheduled/scheduled_pending then never reads as a negative paid
+        figure. `scheduled_pending` sums pending amounts only (an empty
+        pending sum reads as 0, never None), `scheduled_count` counts
+        pending plus done, and `last_paid_date` is the latest PAID_DATE
+        among done items (None when no done item). Expense rows feed the
+        budget summary's per-category scheduled figures, income rows its
+        top-level expected income. Totals are unquantized sums; callers
+        quantize. One grouped query - the count is constant in the number
+        of categories.
         """
         rows = (
             PlannedTransaction.objects.for_workspace(workspace_id)
@@ -502,7 +514,9 @@ class PlannedTransactionService:
             .order_by()
             .values('category_id', 'category_name', 'currency_code', 'type')
             .annotate(
-                scheduled=Sum(EFFECTIVE_AMOUNT),
+                # Done rows book EFFECTIVE_AMOUNT (paid, else as planned);
+                # pending rows always book their planned amount.
+                scheduled=Sum(Case(When(status='done', then=EFFECTIVE_AMOUNT), default=F('amount'))),
                 # A done-only group has no pending row; Coalesce keeps the
                 # contract that scheduled_pending is always a number.
                 scheduled_pending=Coalesce(Sum('amount', filter=Q(status='pending')), Value(Decimal('0'))),
@@ -514,7 +528,7 @@ class PlannedTransactionService:
 
     @staticmethod
     def next_scheduled_by_category(
-        workspace_id: int, budget_id: int, date_from, date_to
+        workspace_id: int, budget_id: int, date_from: date, date_to: date
     ) -> dict[tuple[int, str], dict]:
         """Earliest pending expense item per (category, currency) in a period.
 
@@ -597,9 +611,11 @@ class PlannedTransactionService:
         execution validates.
 
         Returns None when a concurrent generator already created this occurrence
-        (IntegrityError on the partial unique constraint (recurring,
-        planned_date)): the caller still advances its last_generated_date pointer,
-        which is what makes the race loss self-healing.
+        (IntegrityError on the partial unique constraint uniq_planned_per_recurring_date
+        (recurring, planned_date)): the caller still advances its last_generated_date
+        pointer, which is what makes the race loss self-healing. Any OTHER
+        IntegrityError re-raises - swallowing it would advance the pointer past an
+        unmaterialized occurrence and silently drop a row.
         """
         try:
             with db_transaction.atomic():  # SAVEPOINT - IntegrityError must not poison the caller's transaction
@@ -617,7 +633,14 @@ class PlannedTransactionService:
                     created_by=rule.created_by,
                     updated_by=rule.created_by,
                 )
-        except IntegrityError:
+        except IntegrityError as exc:
+            # Swallow ONLY the race guard's constraint: the wrapped DB error
+            # names the constraint it violated (psycopg2 diag). Anything else
+            # is a real integrity failure and must propagate; a missing name
+            # (no __cause__) fails the equality and re-raises too.
+            constraint = getattr(getattr(exc.__cause__, 'diag', None), 'constraint_name', None)
+            if constraint != 'uniq_planned_per_recurring_date':
+                raise
             return None
 
     @staticmethod
@@ -681,9 +704,16 @@ class PlannedTransactionService:
         return planned
 
     @staticmethod
+    @db_transaction.atomic
     def delete(workspace_id: int, planned_id: int) -> None:
-        """Delete a planned transaction."""
-        planned = PlannedTransactionService.get_planned(planned_id, workspace_id)
+        """Delete a planned transaction.
+
+        The row is read under select_for_update - the same locked read every
+        other mutation path (update, execute, unpay, restore) takes - so a
+        concurrent unpay/execute cannot slip between the read and the
+        delete (phase 31 closed the last unlocked mutation path).
+        """
+        planned = PlannedTransactionService._get_planned_locked(planned_id, workspace_id)
         planned.delete()
 
     @staticmethod
@@ -1148,7 +1178,9 @@ class RecurringTransactionService:
         BEFORE the rule create so the pointer rides the single INSERT (no
         second save). Sync-generation then materializes the first due
         occurrence(s) - the full upfront window for a future-starting rule -
-        inline before the rule is returned.
+        inline before the rule is returned. The returned instance is a fresh
+        read through get_recurring, so it carries the POST-generation pointer
+        and pending count.
         """
         account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
@@ -1205,7 +1237,11 @@ class RecurringTransactionService:
         # rows are pending, and pending rows never enqueue
         # execute_planned_transaction) - so no on_commit deferral applies.
         RecurringTransactionService._generate_for_rule(rule, timezone.now().date())
-        return rule
+        # Fresh read: `rule` still holds its pre-generation state (the
+        # generator ran on its own locked re-fetch), so the response
+        # serializes the generated pointer and pending count through the
+        # same annotated queryset list() uses.
+        return RecurringTransactionService.get_recurring(rule.id, workspace_id)
 
     @staticmethod
     @db_transaction.atomic
@@ -1222,9 +1258,10 @@ class RecurringTransactionService:
         immediately - extend end_date, raise upfront_count, toggle
         materialize_all, or resume a paused rule and the new rows land now;
         a rule saved with is_active=false generates nothing (the locked
-        re-check guard). The wire response still serializes the
-        PRE-generation state (last_generated_date / pending_planned_count
-        as of the save) - pinned by tests; no re-fetch is added.
+        re-check guard). After sync-generation the rule is re-read through
+        get_recurring (the same annotated queryset list() uses), so the wire
+        response serializes the POST-generation state: last_generated_date
+        and pending_planned_count include the rows just materialized.
         """
         rule = RecurringTransactionService.get_recurring(rule_id, workspace_id)
         if data.adopt_planned_id is not None:
@@ -1264,10 +1301,11 @@ class RecurringTransactionService:
         rule.save()
 
         # Sync-generate with the same call create makes. The generator
-        # re-fetches its own locked instance, so `rule` here keeps the
-        # pre-generation state the response serializes (wire fact, no fix).
+        # re-fetches its own locked instance, so `rule` here still holds the
+        # pre-generation state - the fresh read below is what reports the
+        # generated one.
         RecurringTransactionService._generate_for_rule(rule, timezone.now().date())
-        return rule
+        return RecurringTransactionService.get_recurring(rule.id, workspace_id)
 
     @staticmethod
     @db_transaction.atomic

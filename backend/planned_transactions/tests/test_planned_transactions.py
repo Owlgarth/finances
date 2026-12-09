@@ -6,7 +6,9 @@ from decimal import Decimal
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from accounts.factories import AccountFactory
@@ -432,7 +434,7 @@ class TestCreatePlannedTransaction(PlannedTransactionTestCase):
     def test_create_with_status_done_creates_transaction(self):
         initial_count = Transaction.objects.count()
 
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
             data = self.post(
                 '/api/planned-transactions',
                 self._payload(name='Paid Bill', amount='200.00', status='done'),
@@ -441,13 +443,13 @@ class TestCreatePlannedTransaction(PlannedTransactionTestCase):
         self.assertStatus(201)
         self.assertEqual(data['status'], 'done')
         self.assertEqual(data['payment_date'], '2025-01-20')
-        # The dispatch is deferred to on_commit, so the response is serialized
-        # before the task runs: transaction_id lands on the row only after the
-        # deferred dispatch executes (true in production too - the worker runs
-        # post-commit, asynchronously).
-        self.assertIsNone(data['transaction_id'])
+        # Booked in-request (phase 31 retired the deferred dispatch): the
+        # response itself carries transaction_id and nothing was registered
+        # on on_commit - the booking works with the Celery worker stopped.
+        self.assertIsNotNone(data['transaction_id'])
+        self.assertEqual(len(callbacks), 0)
         planned = PlannedTransaction.objects.get(id=data['id'])
-        self.assertIsNotNone(planned.transaction_id)
+        self.assertEqual(planned.transaction_id, data['transaction_id'])
         self.assertEqual(Transaction.objects.count(), initial_count + 1)
 
         created = Transaction.objects.get(id=planned.transaction_id)
@@ -635,6 +637,29 @@ class TestDeletePlannedTransaction(PlannedTransactionTestCase):
     def test_delete(self):
         self.delete(f'/api/planned-transactions/{self.planned1.id}', **self.auth_headers())
         self.assertStatus(204)
+        self.assertFalse(PlannedTransaction.objects.filter(id=self.planned1.id).exists())
+
+    def test_delete_locks_the_row_before_deleting(self):
+        """The delete reads its row under select_for_update - the same locked
+        read every other mutation path (update, execute, unpay, restore)
+        takes - so a concurrent unpay/execute cannot slip between the read
+        and the delete (phase 31 closed the last unlocked mutation path).
+        Two connections cannot race inside TestCase, so the lock is pinned
+        structurally: exactly one planned_transactions read, it must carry
+        FOR UPDATE, and the DELETE must follow it."""
+        with CaptureQueriesContext(connection) as ctx:
+            PlannedTransactionService.delete(self.workspace.id, self.planned1.id)
+
+        queries = [q['sql'] for q in ctx.captured_queries]
+        read_indexes = [
+            i for i, sql in enumerate(queries) if '"planned_transactions"' in sql and not sql.startswith('DELETE')
+        ]
+        delete_indexes = [i for i, sql in enumerate(queries) if sql.startswith('DELETE FROM "planned_transactions"')]
+
+        self.assertEqual(len(read_indexes), 1)
+        self.assertIn('FOR UPDATE', queries[read_indexes[0]])
+        self.assertEqual(len(delete_indexes), 1)
+        self.assertLess(read_indexes[0], delete_indexes[0])
         self.assertFalse(PlannedTransaction.objects.filter(id=self.planned1.id).exists())
 
     def test_viewer_cannot_delete(self):
@@ -1557,10 +1582,12 @@ class TestPlannedIdempotencyKey(PlannedTransactionTestCase):
         self.assertNotEqual(replay['id'], planned_id)
 
     def test_create_with_key_status_done_replay_returns_original(self):
-        """Done-branch under a key: replay returns the original (and its executed
-        transaction) without re-dispatching or duplicating."""
+        """Done-branch under a key: the first create books in-request inside
+        the dedup SAVEPOINT (the response carries transaction_id, nothing
+        deferred); the replay returns the original without duplicating the
+        executed transaction."""
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
-        with self.captureOnCommitCallbacks(execute=True):
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
             first = self.post(
                 '/api/planned-transactions',
                 self._payload(name='Paid Bill', amount='200.00', status='done'),
@@ -1568,10 +1595,8 @@ class TestPlannedIdempotencyKey(PlannedTransactionTestCase):
             )
         self.assertStatus(201)
         self.assertEqual(first['status'], 'done')
-        # Serialized pre-commit: the deferred dispatch has not run yet.
-        self.assertIsNone(first['transaction_id'])
-        planned = PlannedTransaction.objects.get(id=first['id'])
-        self.assertIsNotNone(planned.transaction_id)
+        self.assertIsNotNone(first['transaction_id'])
+        self.assertEqual(len(callbacks), 0)
         tx_count = Transaction.objects.count()
 
         second = self.post(
@@ -1581,10 +1606,10 @@ class TestPlannedIdempotencyKey(PlannedTransactionTestCase):
         )
         self.assertStatus(201)
         self.assertEqual(second['id'], first['id'])
-        # The replay re-fetches the row fresh, so the executed twin is visible
-        # without re-dispatching (the dedup early-return never reaches the
-        # done branch again).
-        self.assertIsNotNone(second['transaction_id'])
+        # The replay re-fetches the row fresh, so the executed twin is
+        # visible without re-booking (the dedup early-return never reaches
+        # the done branch again).
+        self.assertEqual(second['transaction_id'], first['transaction_id'])
         self.assertEqual(Transaction.objects.count(), tx_count)
 
     def test_user_delete_cascades_to_idempotency_key(self):
@@ -1646,53 +1671,44 @@ class TestPlannedIdempotencyKey(PlannedTransactionTestCase):
         self.assertEqual(PlannedTransactionIdempotencyKey.objects.filter(key='race-key', user=self.user).count(), 1)
 
 
-class TestDoneCreateDispatchDeferredToCommit(PlannedTransactionTestCase):
-    """R-087 pin: the done-branch dispatch defers to on_commit, not savepoint release.
+class TestDoneCreateBooksInRequest(PlannedTransactionTestCase):
+    """Phase 31: the create-with-done branch books in-request - the old
+    R-087 deferral (a dispatch registered on on_commit) is gone, retiring
+    the last deferred booking. The Celery worker can be down: the booking
+    is part of the request's transaction. Pinned on both create paths -
+    plain and under an idempotency key - since both route through
+    _do_create's done branch."""
 
-    The production worker-vs-commit race is not directly testable under
-    CELERY_TASK_ALWAYS_EAGER (the eager task shares the test connection, so
-    it would always see the uncommitted row). Capturing the on_commit
-    callbacks pins the contract instead: exactly one dispatch is registered,
-    it does not run before commit, and it runs after (the execute=True
-    mirror below).
-    """
-
-    def test_done_create_with_key_does_not_dispatch_before_commit(self):
+    def _create_done(self, **extra_headers):
         initial_count = Transaction.objects.count()
-        headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'defer-key'}
-
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             data = self.post(
                 '/api/planned-transactions',
-                self._payload(name='Deferred Bill', amount='200.00', status='done'),
-                **headers,
+                self._payload(name='Booked Bill', amount='200.00', status='done'),
+                **{**self.auth_headers(), **extra_headers},
             )
             self.assertStatus(201)
-            # Pre-commit: the eager task has NOT run - no Transaction row,
-            # no transaction_id. (The callbacks list is populated at context
-            # exit, so its count is asserted after the block below.)
-            self.assertEqual(Transaction.objects.count(), initial_count)
-            self.assertIsNone(PlannedTransaction.objects.get(id=data['id']).transaction_id)
+            # In-request booking: the executed transaction already exists
+            # inside the open transaction (the old deferred dispatch would
+            # not have run yet - execute=False keeps callbacks captured).
+            self.assertEqual(Transaction.objects.count(), initial_count + 1)
+            planned = PlannedTransaction.objects.get(id=data['id'])
+            self.assertIsNotNone(planned.transaction_id)
+        # Nothing was deferred: zero on_commit callbacks registered - the
+        # transaction_id on the response came from the booking itself.
+        self.assertEqual(len(callbacks), 0)
+        self.assertEqual(data['transaction_id'], planned.transaction_id)
+        return planned
 
-        # Exactly one deferred dispatch was registered; execute=False keeps it
-        # captured rather than run.
-        self.assertEqual(len(callbacks), 1)
-        self.assertEqual(Transaction.objects.count(), initial_count)
+    def test_done_create_without_key_books_in_request(self):
+        planned = self._create_done()
+        self.assertEqual(planned.status, 'done')
+        self.assertEqual(planned.payment_date, date(2025, 1, 20))
 
-    def test_done_create_with_key_dispatches_after_commit(self):
-        initial_count = Transaction.objects.count()
-        headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'defer-key'}
-
-        with self.captureOnCommitCallbacks(execute=True):
-            data = self.post(
-                '/api/planned-transactions',
-                self._payload(name='Deferred Bill', amount='200.00', status='done'),
-                **headers,
-            )
-
-        # Post-commit: the callback ran and the task executed.
-        self.assertEqual(Transaction.objects.count(), initial_count + 1)
-        self.assertIsNotNone(PlannedTransaction.objects.get(id=data['id']).transaction_id)
+    def test_done_create_with_key_books_in_request(self):
+        """The idempotency path: the dedup SAVEPOINT wraps the booking too,
+        and no dispatch is deferred there either."""
+        self._create_done(**{'HTTP_IDEMPOTENCY_KEY': 'defer-key'})
 
 
 class TestPaymentAmountGdprRoundTrip(PlannedTransactionTestCase):

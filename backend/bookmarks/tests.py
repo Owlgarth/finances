@@ -389,6 +389,38 @@ class TestUpdateBookmark(BookmarkTestCase):
         self.assertEqual(bookmark.currency_code, 'USD')
         self.assertEqual(bookmark.budget_id, self.budget.id)
 
+    def test_update_budget_bookmark_to_disabled_currency_rejected(self):
+        # The create validation applies on update: moving a budget bookmark
+        # to a currency that is not enabled in the workspace is rejected
+        # with the create error (EUR is never enabled here).
+        with self.assertRaises(BookmarkCurrencyNotEnabledError):
+            BookmarkService.update(
+                self.user,
+                self.workspace.id,
+                self.bookmark.id,
+                self._update_data(currency_code='EUR'),
+            )
+
+    def test_update_rename_keeps_disabled_currency_allowed(self):
+        # Only a CHANGE of currency_code requires an enabled currency: a
+        # rename that keeps the stored currency still succeeds after that
+        # currency was disabled since the bookmark was saved (the stale
+        # bookmark degrades gracefully - _validate_target's contract).
+        # USD is safe to disable here: the setUp account holds PLN and the
+        # budget holds no currency rows, and PLN stays enabled.
+        dollar = BookmarkService.create(
+            self.user, self.workspace.id, self._create_data(name='Dollar view', currency_code='USD')
+        )
+        CurrencyCatalogService.disable(self.workspace.id, 'USD')
+        bookmark = BookmarkService.update(
+            self.user,
+            self.workspace.id,
+            dollar.id,
+            self._update_data(name='Dollar view renamed', currency_code='USD'),
+        )
+        self.assertEqual(bookmark.name, 'Dollar view renamed')
+        self.assertEqual(bookmark.currency_code, 'USD')
+
     def test_update_budget_bookmark_without_currency_rejected(self):
         # The create validation applies on update: a budget bookmark always
         # carries a currency (full-replace omission is not a keep).
@@ -660,6 +692,18 @@ class TestSetOrder(BookmarkTestCase):
         self.assertEqual([row.position for row in result], [0, 1, 2])
         # The stored order survives a fresh read.
         self.assertEqual(self._ordered_ids(), [self.last.id, self.first.id, self.middle.id])
+
+    def test_set_order_stamps_audit_fields(self):
+        # Every rewritten row is audit-stamped (the move precedent):
+        # bulk_update bypasses save(), so the stamp is explicit. The
+        # factory gives each row a distinct updated_by, making the stamp
+        # observable; updated_at must advance past the creation value.
+        before = {row.id: Bookmark.objects.get(pk=row.id).updated_at for row in (self.first, self.middle, self.last)}
+        BookmarkService.set_order(self.user, self.workspace.id, [self.last.id, self.first.id, self.middle.id])
+        for row in (self.first, self.middle, self.last):
+            row.refresh_from_db()
+            self.assertEqual(row.updated_by, self.user)
+            self.assertGreater(row.updated_at, before[row.id])
 
     def test_set_order_same_order_keeps_rows(self):
         ids = self._ordered_ids()
@@ -1218,6 +1262,18 @@ class TestUpdateBookmarkAPI(BookmarkAPITestCase):
         )
         self.assertStatus(200)
         self.assertEqual(data['currency_code'], 'USD')
+
+    def test_update_to_disabled_currency_returns_404(self):
+        # The create error on the wire: a currency not enabled in this
+        # workspace is a resource-reference 404 (the same
+        # BookmarkCurrencyNotEnabledError create raises).
+        detail = self.put(
+            f'/api/bookmarks/{self.bookmark_id}',
+            self._update_payload(currency_code='EUR'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(404)
+        self.assertEqual(detail['code'], 'currency_not_enabled')
 
     def test_update_budget_bookmark_without_currency_returns_400(self):
         detail = self.put(f'/api/bookmarks/{self.bookmark_id}', self._update_payload(), **self.auth_headers())

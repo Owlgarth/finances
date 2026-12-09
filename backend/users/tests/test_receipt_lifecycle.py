@@ -265,7 +265,12 @@ class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
 
 
 class ReceiptDeletionTests(ReceiptStorageMixin, AuthMixin, TestCase):
-    """Deletion paths sweep receipt files before the rows cascade."""
+    """Deletion paths sweep receipt files once their transaction commits.
+
+    The sweep is registered with transaction.on_commit: nothing leaves
+    storage during the service call, and the commit (the capture block's
+    exit here) fires it. An aborted deletion keeps every object.
+    """
 
     def _seed_owned_receipts(self) -> set[str]:
         """Two open receipts plus a saved one (no file of its own) in the owned workspace."""
@@ -291,7 +296,9 @@ class ReceiptDeletionTests(ReceiptStorageMixin, AuthMixin, TestCase):
         )
         workspace_id = self.workspace.id
 
-        WorkspaceService.delete_workspace(user=self.user, workspace_id=workspace_id)
+        with self.captureOnCommitCallbacks(execute=True):
+            WorkspaceService.delete_workspace(user=self.user, workspace_id=workspace_id)
+            self.assertEqual(self._deleted_keys(), set())  # deferred: nothing swept during the call
 
         self.assertEqual(self._deleted_keys(), owned_keys)
         self.assertFalse(ReceiptCapture.objects.filter(workspace_id=workspace_id).exists())
@@ -301,7 +308,9 @@ class ReceiptDeletionTests(ReceiptStorageMixin, AuthMixin, TestCase):
         owned_keys = self._seed_owned_receipts()
         workspace_id = self.workspace.id
 
-        UserService.delete_account(self.user, self.user_password)
+        with self.captureOnCommitCallbacks(execute=True):
+            UserService.delete_account(self.user, self.user_password)
+            self.assertEqual(self._deleted_keys(), set())  # deferred: nothing swept during the call
 
         self.assertEqual(self._deleted_keys(), owned_keys)
         self.assertFalse(ReceiptCapture.objects.filter(workspace_id=workspace_id).exists())
@@ -310,7 +319,9 @@ class ReceiptDeletionTests(ReceiptStorageMixin, AuthMixin, TestCase):
         owned_keys = self._seed_owned_receipts()
         workspace_id = self.workspace.id
 
-        UserService.reset_account(self.user, self.user_password, 'Fresh Start')
+        with self.captureOnCommitCallbacks(execute=True):
+            UserService.reset_account(self.user, self.user_password, 'Fresh Start')
+            self.assertEqual(self._deleted_keys(), set())  # deferred: nothing swept during the call
 
         self.assertEqual(self._deleted_keys(), owned_keys)
         self.assertFalse(ReceiptCapture.objects.filter(workspace_id=workspace_id).exists())
@@ -331,7 +342,8 @@ class ReceiptDeletionTests(ReceiptStorageMixin, AuthMixin, TestCase):
             state='ready',
         )
 
-        UserService.delete_account(self.user, self.user_password)
+        with self.captureOnCommitCallbacks(execute=True):
+            UserService.delete_account(self.user, self.user_password)
 
         receipt.refresh_from_db()
         self.assertIsNone(receipt.created_by)

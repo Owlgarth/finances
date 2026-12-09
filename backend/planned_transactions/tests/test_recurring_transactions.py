@@ -212,9 +212,11 @@ class TestCreateRuleValidation(RecurringRuleTestCase):
         )
         self.assertIsNone(rule.account)
         self.assertEqual(rule.currency.code, 'USD')
-        self.assertIsNone(rule.last_generated_date)  # pre-generation wire shape (no re-fetch)
-        rule.refresh_from_db()
+        # Post-generation wire shape: the returned instance is a fresh read,
+        # so it carries the generated pointer directly.
         self.assertEqual(rule.last_generated_date, date(2027, 6, 1))  # default 2027 start: window 1 filled
+        rule.refresh_from_db()
+        self.assertEqual(rule.last_generated_date, date(2027, 6, 1))
 
     def test_unknown_category_rejected(self):
         with self.assertRaises(PlannedTransactionCategoryNotFoundError):
@@ -397,8 +399,8 @@ class TestCreateSyncGeneratesFirstOccurrence(RecurringRuleTestCase):
         self.assertEqual(row.currency_id, rule.currency_id)
         self.assertEqual(row.created_by, rule.created_by)
         self.assertEqual(row.type, rule.type)
-        # Wire fact: the response instance is pre-generation (no re-fetch).
-        self.assertIsNone(rule.last_generated_date)
+        # Wire shape: the response instance is a fresh post-generation read.
+        self.assertEqual(rule.last_generated_date, today + timedelta(days=1))
         rule.refresh_from_db()
         self.assertEqual(rule.last_generated_date, today + timedelta(days=1))
 
@@ -438,7 +440,7 @@ class TestCreateSyncGeneratesFirstOccurrence(RecurringRuleTestCase):
             .values_list('planned_date', flat=True)
         )
         self.assertEqual(dates, [first, first + timedelta(days=1), first + timedelta(days=2)])
-        self.assertIsNone(rule.last_generated_date)  # pre-generation wire shape
+        self.assertEqual(rule.last_generated_date, first + timedelta(days=2))  # fresh post-generation read
         rule.refresh_from_db()
         self.assertEqual(rule.last_generated_date, first + timedelta(days=2))
 
@@ -795,8 +797,9 @@ class TestMaterializeAllValidation(RecurringRuleTestCase):
 class TestUpdateSyncGenerates(RecurringRuleTestCase):
     """update() re-runs generation after the save (the same call create makes).
 
-    The wire response stays PRE-generation (pointer as of the save) - the
-    generator ran on its own locked re-fetch and no re-fetch is added.
+    The wire response is POST-generation: update re-reads the rule through
+    get_recurring after sync-generation, so the returned pointer and pending
+    count include the rows just materialized.
     """
 
     @staticmethod
@@ -816,7 +819,7 @@ class TestUpdateSyncGenerates(RecurringRuleTestCase):
                     interval_kind='daily', interval_count=1, start_date=date(2026, 2, 1), upfront_count=3
                 ),
             )
-        self.assertEqual(updated.last_generated_date, date(2026, 2, 1))  # pre-generation wire shape
+        self.assertEqual(updated.last_generated_date, date(2026, 2, 3))  # fresh post-generation read
         rule.refresh_from_db()
         self.assertEqual(rule.upfront_count, 3)
         self.assertEqual(rule.last_generated_date, date(2026, 2, 3))
