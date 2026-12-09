@@ -314,6 +314,34 @@ class TestCreateSchemaValidation(TestCase):
         self.assertEqual(BookmarkOrderIn(ids=[3, 1, 2]).ids, [3, 1, 2])
 
 
+class TestUpdateSchemaValidation(TestCase):
+    """Schema-level pins for BookmarkUpdate: the params caps reject before
+    any service logic runs (mirrors the create-side group above - the
+    update schema carries the same ParamValue values, entry cap and
+    total-length model validator)."""
+
+    def _payload(self, **overrides):
+        payload = {'name': 'Filters'}
+        payload.update(overrides)
+        return payload
+
+    def test_params_value_length_cap(self):
+        with self.assertRaises(PydanticValidationError):
+            BookmarkUpdate(**self._payload(params={'account': 'x' * 501}))
+
+    def test_params_entry_cap(self):
+        params = {f'key{index}': str(index) for index in range(21)}
+        with self.assertRaises(PydanticValidationError):
+            BookmarkUpdate(**self._payload(params=params))
+
+    def test_params_total_serialized_length_cap(self):
+        # 10 entries of 500-char values: each value passes its own cap and the
+        # entry count is under 20 - only the total cap can fire.
+        params = {f'k{index}': 'x' * 500 for index in range(10)}
+        with self.assertRaises(PydanticValidationError):
+            BookmarkUpdate(**self._payload(params=params))
+
+
 class TestUpdateBookmark(BookmarkTestCase):
     def setUp(self):
         super().setUp()

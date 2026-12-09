@@ -679,6 +679,23 @@ class TestUpdatePlannedTransaction(PlannedTransactionTestCase):
         self.planned1.refresh_from_db()
         self.assertEqual(self.planned1.type, 'income')
 
+    def test_update_omitted_type_replaces_income_with_expense(self):
+        """Full-replace PUT without type stores the schema default: an income
+        item comes back expense - the update-side twin of
+        test_create_omitted_type_defaults_to_expense."""
+        self.planned1.type = 'income'
+        self.planned1.save()
+
+        data = self.put(
+            f'/api/planned-transactions/{self.planned1.id}',
+            self._payload(),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['type'], 'expense')
+        self.planned1.refresh_from_db()
+        self.assertEqual(self.planned1.type, 'expense')
+
     def test_update_cannot_revert_from_done(self):
         self.planned1.status = 'done'
         self.planned1.save()

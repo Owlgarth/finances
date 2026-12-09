@@ -434,6 +434,13 @@ class TestUpdateRecurring(RecurringApiTestCase):
     def test_update_type_replaces_rule_type(self):
         """Full-replace PUT carries the type; already-materialized rows are
         future-only and keep the type they were generated with."""
+        # Materialize the rule's first occurrence (expense - the rule's
+        # type at generation time) through the production generator path.
+        self.assertEqual(RecurringTransactionService.generate_due(today=self.today), 1)
+        row = PlannedTransaction.objects.get(recurring=self.rule)
+        self.assertEqual(row.type, 'expense')
+        self.assertEqual(row.planned_date, self.today + timedelta(days=60))
+
         data = self.put(
             f'/api/recurring-transactions/{self.rule.id}',
             self._payload(type='income'),
@@ -443,6 +450,31 @@ class TestUpdateRecurring(RecurringApiTestCase):
         self.assertEqual(data['type'], 'income')
         self.rule.refresh_from_db()
         self.assertEqual(self.rule.type, 'income')
+        # The already-materialized row is untouched: it keeps the type it
+        # was generated with, its planned date and its pending status. The
+        # pointer is equally untouched, so the PUT materializes nothing
+        # further - the window is still held by this one pending row.
+        row.refresh_from_db()
+        self.assertEqual(row.type, 'expense')
+        self.assertEqual(row.planned_date, self.today + timedelta(days=60))
+        self.assertEqual(row.status, 'pending')
+        self.assertEqual(data['pending_planned_count'], 1)
+
+    def test_update_omitted_type_replaces_income_with_expense(self):
+        """Full-replace PUT without type stores the schema default: an income
+        rule comes back expense."""
+        self.rule.type = 'income'
+        self.rule.save()
+
+        data = self.put(
+            f'/api/recurring-transactions/{self.rule.id}',
+            self._payload(),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['type'], 'expense')
+        self.rule.refresh_from_db()
+        self.assertEqual(self.rule.type, 'expense')
 
     def test_update_missing_rule_returns_404(self):
         data = self.put('/api/recurring-transactions/99999', self._payload(), **self.auth_headers())

@@ -548,8 +548,10 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
     # Regression group: a (category, currency, type) group whose every
     # item is done leaves the grouped query's filtered pending sum empty.
     # The seam must read it as 0 (Coalesce in scheduled_by_category);
-    # before the fix every request below answered 500 and the budget page
-    # rendered placeholders.
+    # before the fix every done-only expense-group summary request below
+    # answered 500 and the budget page rendered placeholders. The income
+    # requests did not: the income branch feeds expected income from the
+    # `scheduled` sum alone and never reads the group's pending sum.
 
     def test_done_only_group_returns_paid_figures(self):
         self._planned(
