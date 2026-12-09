@@ -14,7 +14,7 @@ from common.idempotency import parse_idempotency_key
 from common.permissions import require_role
 from common.throttle import validate_file_size
 from core.schemas.common import DetailOut
-from core.schemas.pagination import ALLOWED_PAGE_SIZES, PaginatedOut
+from core.schemas.pagination import DEFAULT_PAGE_SIZE, PageSize, PaginatedOut
 from planned_transactions.schemas import (
     PlannedTransactionCreate,
     PlannedTransactionExecute,
@@ -30,11 +30,7 @@ from workspaces.models import WRITE_ROLES
 router = Router(tags=['Planned Transactions'])
 recurring_router = Router(tags=['Recurring Transactions'])
 
-ORDERING_PATTERN = r'^(-?(name|amount|status|planned_date|category__name|account__name|currency__code))$'
-
-# Upper bound for page_size on list endpoints — derived from the pagination
-# module's allowed sizes so the API cap stays in lockstep with the service layer.
-MAX_PAGE_SIZE = max(ALLOWED_PAGE_SIZES)
+ORDERING_PATTERN = r'^(-?(name|amount|status|planned_date|type|category__name|account__name|currency__code))$'
 
 
 # =============================================================================
@@ -46,6 +42,7 @@ MAX_PAGE_SIZE = max(ALLOWED_PAGE_SIZES)
 def list_planned(
     request: HttpRequest,
     status: str | None = Query(None),
+    type: list[str] | None = Query(None),
     account_id: list[int] | None = Query(None),
     currency_code: list[str] | None = Query(None),
     start_date: date | None = Query(None),
@@ -58,12 +55,15 @@ def list_planned(
     include_overdue: bool = Query(False),
     ordering: str | None = Query(None, pattern=ORDERING_PATTERN),
     page: int = Query(1, ge=1),
-    page_size: int = Query(25, ge=1, le=MAX_PAGE_SIZE),
+    page_size: PageSize = Query(DEFAULT_PAGE_SIZE),
 ):
     """List planned transactions for the current workspace with optional filters.
 
     currency_code filters by the planned transaction's own stored currency;
     unknown codes match nothing (filters are not resource lookups).
+
+    type filters income | expense; unknown values match nothing (filters
+    are not resource lookups).
 
     include_overdue=true (D97) extends a start_date range back over every
     PENDING item dated before it - nothing overdue is out of sight; under
@@ -81,6 +81,7 @@ def list_planned(
         account_id,
         start_date,
         end_date,
+        type=type,
         category_id=category_id,
         budget_id=budget_id,
         currency_code=currency_code,
@@ -94,7 +95,9 @@ def list_planned(
     )
 
 
-@router.post('', response={201: PlannedTransactionOut, 400: dict, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.post(
+    '', response={201: PlannedTransactionOut, 400: dict, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
 def create_planned(request: HttpRequest, data: PlannedTransactionCreate):
     """Create a new planned transaction (requires write access).
 
@@ -118,6 +121,7 @@ def create_planned(request: HttpRequest, data: PlannedTransactionCreate):
 def planned_totals(
     request: HttpRequest,
     status: str | None = Query(None),
+    type: list[str] | None = Query(None),
     account_id: list[int] | None = Query(None),
     start_date: date | None = Query(None),
     end_date: date | None = Query(None),
@@ -139,6 +143,9 @@ def planned_totals(
     currency_code filters by the planned transaction's own stored currency;
     unknown codes match nothing (filters are not resource lookups).
 
+    type filters income | expense (filter parity with the list endpoint);
+    unknown values match nothing (filters are not resource lookups).
+
     include_overdue=true matches the list endpoint's flag (D97 filter
     parity). Done items sum what was paid when recorded, else the planned
     amount (D95).
@@ -151,6 +158,7 @@ def planned_totals(
             account_id,
             start_date,
             end_date,
+            type=type,
             category_id=category_id,
             budget_id=budget_id,
             currency_code=currency_code,
@@ -217,7 +225,9 @@ def get_planned(request: HttpRequest, planned_id: int):
 
 
 @router.put(
-    '/{planned_id}', response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+    '/{planned_id}',
+    response={200: PlannedTransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
 )
 def update_planned(request: HttpRequest, planned_id: int, data: PlannedTransactionCreate):
     """Update a planned transaction (requires write access)."""
@@ -229,7 +239,7 @@ def update_planned(request: HttpRequest, planned_id: int, data: PlannedTransacti
     return planned
 
 
-@router.delete('/{planned_id}', response={204: None, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.delete('/{planned_id}', response={204: None, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
 def delete_planned(request: HttpRequest, planned_id: int):
     """Delete a planned transaction (requires write access)."""
     user = request.auth
@@ -242,7 +252,7 @@ def delete_planned(request: HttpRequest, planned_id: int):
 
 @router.post(
     '/{planned_id}/execute',
-    response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut},
+    response={200: PlannedTransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def execute_planned(request: HttpRequest, planned_id: int, data: PlannedTransactionExecute):
@@ -274,7 +284,7 @@ def execute_planned(request: HttpRequest, planned_id: int, data: PlannedTransact
 
 @router.post(
     '/{planned_id}/unpay',
-    response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut},
+    response={200: PlannedTransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def unpay_planned(request: HttpRequest, planned_id: int):
@@ -293,7 +303,7 @@ def unpay_planned(request: HttpRequest, planned_id: int):
 
 @router.post(
     '/{planned_id}/restore',
-    response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut},
+    response={200: PlannedTransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def restore_planned(request: HttpRequest, planned_id: int):

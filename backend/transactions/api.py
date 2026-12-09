@@ -14,7 +14,7 @@ from common.idempotency import parse_idempotency_key
 from common.permissions import require_role
 from common.throttle import validate_file_size
 from core.schemas.common import DetailOut
-from core.schemas.pagination import ALLOWED_PAGE_SIZES, PaginatedOut
+from core.schemas.pagination import DEFAULT_PAGE_SIZE, PageSize, PaginatedOut
 from transactions import parser_client
 from transactions.attachments import MAX_ATTACHMENT_SIZE_MB, AttachmentService
 from transactions.schemas import (
@@ -40,10 +40,6 @@ router = Router(tags=['Transactions'])
 
 ORDERING_PATTERN = r'^(-?(date|description|amount|type|category__name|account__name|currency__code))$'
 
-# Upper bound for page_size on list endpoints — derived from the pagination
-# module's allowed sizes so the API cap stays in lockstep with the service layer.
-MAX_PAGE_SIZE = max(ALLOWED_PAGE_SIZES)
-
 
 @router.get('', response=PaginatedOut[TransactionOut], auth=WorkspaceJWTAuth())
 def list_transactions(
@@ -62,7 +58,7 @@ def list_transactions(
     uncategorized: bool = Query(False),
     ordering: str | None = Query(None, pattern=ORDERING_PATTERN),
     page: int = Query(1, ge=1),
-    page_size: int = Query(25, ge=1, le=MAX_PAGE_SIZE),
+    page_size: PageSize = Query(DEFAULT_PAGE_SIZE),
 ):
     """List transactions for the current workspace with optional filters.
 
@@ -244,7 +240,7 @@ def list_tags(request: HttpRequest):
     return TagService.list(workspace_id)
 
 
-@router.post('/tags', response={201: TagOut, 400: DetailOut}, auth=WorkspaceJWTAuth())
+@router.post('/tags', response={201: TagOut, 400: DetailOut, 403: DetailOut}, auth=WorkspaceJWTAuth())
 def create_tag(request: HttpRequest, data: TagCreate):
     """Create a tag (requires write access).
 
@@ -258,7 +254,9 @@ def create_tag(request: HttpRequest, data: TagCreate):
     return Status(201, TagService.create(user, workspace_id, data))
 
 
-@router.put('/tags/{tag_id}', response={200: TagOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.put(
+    '/tags/{tag_id}', response={200: TagOut, 400: DetailOut, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
 def update_tag(request: HttpRequest, tag_id: int, data: TagUpdate):
     """Full-replace a tag's name and color (requires write access).
 
@@ -270,7 +268,7 @@ def update_tag(request: HttpRequest, tag_id: int, data: TagUpdate):
     return TagService.update(user, workspace_id, tag_id, data)
 
 
-@router.delete('/tags/{tag_id}', response={204: None, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.delete('/tags/{tag_id}', response={204: None, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
 def delete_tag(request: HttpRequest, tag_id: int):
     """Delete a tag (requires write access).
 
@@ -290,7 +288,9 @@ def get_transaction(request: HttpRequest, transaction_id: int):
     return TransactionService.get_transaction(transaction_id, workspace_id)
 
 
-@router.post('', response={201: TransactionOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.post(
+    '', response={201: TransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
 def create_transaction(request: HttpRequest, data: TransactionCreate):
     """Create a new transaction (requires write access).
 
@@ -311,7 +311,9 @@ def create_transaction(request: HttpRequest, data: TransactionCreate):
 
 
 @router.put(
-    '/{transaction_id}', response={200: TransactionOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+    '/{transaction_id}',
+    response={200: TransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
 )
 def update_transaction(request: HttpRequest, transaction_id: int, data: TransactionCreate):
     """Update a transaction (requires write access)."""
@@ -321,7 +323,9 @@ def update_transaction(request: HttpRequest, transaction_id: int, data: Transact
     return TransactionService.update(user, workspace_id, transaction_id, data)
 
 
-@router.delete('/{transaction_id}', response={204: None, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.delete(
+    '/{transaction_id}', response={204: None, 400: DetailOut, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
 def delete_transaction(request: HttpRequest, transaction_id: int):
     """Delete a transaction (requires write access).
 
@@ -343,7 +347,7 @@ def list_transaction_items(request: HttpRequest, transaction_id: int):
 
 @router.put(
     '/{transaction_id}/items',
-    response={200: TransactionItemsOut, 400: DetailOut, 404: DetailOut},
+    response={200: TransactionItemsOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def replace_transaction_items(request: HttpRequest, transaction_id: int, data: TransactionItemsReplace):
@@ -374,7 +378,7 @@ def list_transaction_attachments(request: HttpRequest, transaction_id: int):
 
 @router.post(
     '/{transaction_id}/attachments',
-    response={201: TransactionAttachmentOut, 400: DetailOut, 404: DetailOut, 503: DetailOut},
+    response={201: TransactionAttachmentOut, 400: DetailOut, 403: DetailOut, 404: DetailOut, 503: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def upload_transaction_attachment(request: HttpRequest, transaction_id: int, file: UploadedFile = File(...)):
@@ -392,7 +396,7 @@ def upload_transaction_attachment(request: HttpRequest, transaction_id: int, fil
 
 @router.delete(
     '/{transaction_id}/attachments/{attachment_id}',
-    response={204: None, 404: DetailOut},
+    response={204: None, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def delete_transaction_attachment(request: HttpRequest, transaction_id: int, attachment_id: int):
@@ -434,7 +438,7 @@ def extraction_config(request: HttpRequest):
 
 @router.post(
     '/{transaction_id}/attachments/{attachment_id}/extract',
-    response={202: ExtractionResultOut, 400: DetailOut, 404: DetailOut, 503: DetailOut},
+    response={202: ExtractionResultOut, 400: DetailOut, 403: DetailOut, 404: DetailOut, 503: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def extract_attachment(request: HttpRequest, transaction_id: int, attachment_id: int):

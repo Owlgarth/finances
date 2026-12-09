@@ -1,13 +1,29 @@
 from math import ceil
-from typing import Generic, TypeVar
+from typing import Annotated, Generic, TypeVar
 
 from django.db.models import QuerySet
-from pydantic import BaseModel
+from django.utils.translation import gettext as _
+from pydantic import AfterValidator, BaseModel
 
 T = TypeVar('T')
 
 ALLOWED_PAGE_SIZES = [10, 25, 50, 100, 200]
 DEFAULT_PAGE_SIZE = 25
+
+
+def _validate_page_size(value: int) -> int:
+    """Reject page sizes outside ALLOWED_PAGE_SIZES instead of rewriting them."""
+    if value not in ALLOWED_PAGE_SIZES:
+        raise ValueError(
+            _('page_size must be one of: %(sizes)s') % {'sizes': ', '.join(str(size) for size in ALLOWED_PAGE_SIZES)}
+        )
+    return value
+
+
+# Request-validation contract for paginated list endpoints: an out-of-allowlist
+# page_size is rejected with a 422 naming the allowed sizes instead of being
+# silently served as DEFAULT_PAGE_SIZE rows.
+PageSize = Annotated[int, AfterValidator(_validate_page_size)]
 
 
 class PaginatedOut(BaseModel, Generic[T]):
@@ -35,9 +51,11 @@ def paginate_queryset(
 
     An out-of-range page serves the last valid page rather than an empty
     one; an empty queryset reads as page 1.
+
+    `page_size` must be a member of ALLOWED_PAGE_SIZES - endpoints enforce
+    that at request validation (the PageSize annotated type), and this
+    helper slices with the value it is given.
     """
-    if page_size not in ALLOWED_PAGE_SIZES:
-        page_size = DEFAULT_PAGE_SIZE
     if page < 1:
         page = 1
 

@@ -12,7 +12,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -26,6 +26,8 @@ from common.auth import create_access_token
 from common.enums import TotalsLabel
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
+from config.urls import api
+from core.schemas.pagination import ALLOWED_PAGE_SIZES
 from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
 from planned_transactions.factories import PlannedTransactionFactory
@@ -1426,13 +1428,18 @@ class TestFiltersAndTotals(TransactionTestCase):
         self.get('/api/transactions?page_size=0', **self.auth_headers())
         self.assertStatus(422)
 
-        self.get('/api/transactions?page_size=100', **self.auth_headers())
-        self.assertStatus(200)
+        # An in-range off-allowlist size is rejected too (it used to be
+        # silently served as 25 rows), and the 422 message names the sizes.
+        data = self.get('/api/transactions?page_size=5', **self.auth_headers())
+        self.assertStatus(422)
+        self.assertIn('page_size must be one of: 10, 25, 50, 100, 200', data['detail'][0]['msg'])
 
-        # 200 is the largest supported page size (frontend PAGE_SIZE_OPTIONS /
-        # backend ALLOWED_PAGE_SIZES) — it must keep working under the cap.
-        self.get('/api/transactions?page_size=200', **self.auth_headers())
-        self.assertStatus(200)
+        # Every allowed size keeps working; 200 is the largest supported page
+        # size (frontend PAGE_SIZE_OPTIONS / backend ALLOWED_PAGE_SIZES) - the
+        # stored user preference must keep working under the cap.
+        for size in ALLOWED_PAGE_SIZES:
+            self.get(f'/api/transactions?page_size={size}', **self.auth_headers())
+            self.assertStatus(200)
 
     def test_ordering_by_own_currency_allowed(self):
         self.get('/api/transactions?ordering=currency__code', **self.auth_headers())
@@ -3710,3 +3717,45 @@ class TestTransactionPlannedLink(TransactionTestCase):
         self.assertEqual(len(plan_locks), 1)
         self.assertLess(plan_locks[0], delete_index)
         self.assertFalse(PlannedTransaction.objects.filter(id=planned.id, status='done').exists())
+
+
+class TestOpenAPIDeclares403(SimpleTestCase):
+    """Schema-level pin: the generated OpenAPI document declares 403 for the
+    role-gated operations the API contract names. These handlers call
+    require_role, which raises PermissionDeniedError (403) for non-members and
+    insufficient roles, so an undocumented 403 hides the real contract from
+    clients. No DB: schema generation is pure introspection (SimpleTestCase).
+
+    The full require_role handler census is 16 operations across
+    transactions/api.py and planned_transactions/api.py; this test pins the six
+    the contract names. The response= maps themselves must stay complete for
+    all 16 - the census sweep is the enforcement, this test the tripwire.
+    """
+
+    ROLE_GATED_OPERATIONS = (
+        'create_tag',
+        'update_tag',
+        'delete_tag',
+        'create_transaction',
+        'update_transaction',
+        'delete_transaction',
+    )
+
+    def test_named_role_gated_operations_declare_403(self):
+        schema = api.get_openapi_schema()
+        for name in self.ROLE_GATED_OPERATIONS:
+            matches = [
+                (path, operation)
+                for path, methods in schema['paths'].items()
+                for operation in methods.values()
+                if operation.get('operationId', '').endswith(f'_{name}')
+            ]
+            self.assertEqual(len(matches), 1, f'expected exactly one OpenAPI operation for {name}')
+            path, operation = matches[0]
+            declared = {str(code): entry for code, entry in operation['responses'].items()}
+            self.assertIn('403', declared, f'{name} ({path}) does not declare 403 in the OpenAPI document')
+            self.assertEqual(
+                declared['403']['content']['application/json']['schema'],
+                {'$ref': '#/components/schemas/DetailOut'},
+                f'{name} ({path}) declares 403 with a schema other than the shared DetailOut',
+            )

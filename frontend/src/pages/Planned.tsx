@@ -79,9 +79,12 @@ const EMPTY_BY_STATUS = {
   cancelled: 'emptySkipped',
 } as const
 
-// Totals-strip group labels: the same type keys the Activity page's strip
-// resolves through (transactions namespace; one label per concept).
-const TYPE_TOTALS_OPTIONS = [
+// Wire type enums the planned rows carry: the totals strip groups by them
+// and the type filter validates its URL CSV against the same pair. Option
+// arrays carry keys only: values are wire enums (totals groups, URL
+// ?type=) and never translate; labels resolve through the transactions
+// namespace (the shared type.* keys) inside the component.
+const TYPE_OPTIONS = [
   { value: 'income', labelKey: 'type.income' },
   { value: 'expense', labelKey: 'type.expense' },
 ] as const
@@ -93,6 +96,8 @@ const SORT_OPTIONS = [
   { value: '-planned_date', labelKey: 'sort.latest' },
   { value: '-amount', labelKey: 'sort.amountDesc' },
   { value: 'amount', labelKey: 'sort.amountAsc' },
+  { value: 'type', labelKey: 'sort.expenseFirst' },
+  { value: '-type', labelKey: 'sort.incomeFirst' },
   { value: 'name', labelKey: 'sort.name' },
 ] as const
 
@@ -161,6 +166,7 @@ interface PlannedRecordFacets {
   status: StatusFilter
   search: string
   account: number[]
+  type: string[]
   currency: string[]
   budget: number[]
   category: number[]
@@ -183,6 +189,7 @@ interface PlannedRecordFacets {
 function plannedStillMatches(p: PlannedTransaction, f: PlannedRecordFacets): boolean {
   if (f.status !== 'all' && p.status !== f.status) return false
   if (f.account.length && (p.account_id == null || !f.account.includes(p.account_id))) return false
+  if (f.type.length && !f.type.includes(p.type)) return false
   if (f.currency.length && !f.currency.includes(p.currency_code)) return false
   // The overdue pull extends the range back over pending rows, so a pulled
   // row (pending, dated before the range's start) skips only the from-bound.
@@ -498,12 +505,13 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
 
   const statusOptions = STATUS_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   const sortOptions = SORT_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
-  const typeTotalsOptions = TYPE_TOTALS_OPTIONS.map((o) => ({ value: o.value, label: tTx(o.labelKey) }))
+  const typeOptions = TYPE_OPTIONS.map((o) => ({ value: o.value, label: tTx(o.labelKey) }))
 
   // Resolved in the body, not inside the JSX: the literal-string lint only
   // recognizes the unaliased t() callee, in attributes and children alike.
   const byBudgetAria = tTx('listFilters.byBudgetAria')
   const byCategoryAria = tTx('listFilters.byCategoryAria')
+  const byTypeAria = tTx('filters.byTypeAria')
 
   // Schedule summary for the recurring meta line: "Every month on day 5",
   // "Every 2 weeks". Plural forms resolve via the i18next count; the
@@ -768,6 +776,13 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   const accountFilter = intListParam(searchParams, 'account')
   const budgetFilter = intListParam(searchParams, 'budget')
   const categoryFilter = intListParam(searchParams, 'category')
+  const rawType = searchParams.get('type')
+  // URL param is a CSV of wire enums; unknown entries drop (type-filter
+  // idiom). Absent reads as no filter - the type facet is not one of the
+  // page's defaultable facets, so no latch fallback exists.
+  const typeFilter = rawType !== null
+    ? rawType.split(',').filter((v) => TYPE_OPTIONS.some((o) => o.value === v))
+    : []
   // Filters by ACCOUNT currency - the account a plan books into, never the
   // informational original-amount facet.
   const enabledCodes = new Set(currencies.map((c) => c.code))
@@ -892,11 +907,13 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
     categories,
     multiCurrency,
     selectedCount: (count: number) => tCommon('multiSelect.selectedCount', { count }),
+    typeLabels: Object.fromEntries(TYPE_OPTIONS.map((o) => [o.value, tTx(o.labelKey)])),
   }
   const filterDefs = buildPlannedFilters(filterLookups)
   const filterValues = {
     search,
     account: accountFilter,
+    type: typeFilter,
     currency: currencyFilter,
     budget: budgetFilter,
     category: categoryFilter,
@@ -1022,7 +1039,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
     }))
 
   const { data, isLoading } = useQuery({
-    queryKey: ['planned', statusFilter, page, pageSize, ordering, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
+    queryKey: ['planned', statusFilter, page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
     queryFn: () =>
       plannedTransactionsApi.getAll({
         status: statusFilter === 'all' ? undefined : statusFilter,
@@ -1030,6 +1047,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
         page_size: pageSize,
         search: search || undefined,
         account_id: accountFilter.length ? accountFilter : undefined,
+        type: typeFilter.length ? typeFilter : undefined,
         currency_code: currencyFilter.length ? currencyFilter : undefined,
         budget_id: budgetFilter.length ? budgetFilter : undefined,
         category_id: categoryFilter.length ? categoryFilter : undefined,
@@ -1103,16 +1121,18 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // Keyed INSIDE the ['planned'] family so every existing invalidation of that
   // prefix refetches the strip too.
   // Same dependency values as the list query minus page/pageSize/ordering -
-  // currency_code included: the totals route accepts the same currency
-  // params the list route does. include_overdue mirrors the list request,
-  // so the strip stays in filter parity with the rows it sits above.
+  // currency_code and type included: the totals route accepts the same
+  // currency and type params the list route does. include_overdue mirrors
+  // the list request, so the strip stays in filter parity with the rows it
+  // sits above.
   const { data: totalsData, isLoading: totalsIsLoading } = useQuery({
-    queryKey: ['planned', 'totals', statusFilter, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
+    queryKey: ['planned', 'totals', statusFilter, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
     queryFn: () =>
       plannedTransactionsApi.getTotals({
         status: statusFilter === 'all' ? undefined : statusFilter,
         search: search || undefined,
         account_id: accountFilter.length ? accountFilter : undefined,
+        type: typeFilter.length ? typeFilter : undefined,
         currency_code: currencyFilter.length ? currencyFilter : undefined,
         budget_id: budgetFilter.length ? budgetFilter : undefined,
         category_id: categoryFilter.length ? categoryFilter : undefined,
@@ -1178,6 +1198,15 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
             onChange={(v) => updateParams({ account: v })}
             options={accountOptions}
             aria-label={t('filters.byAccountAria')}
+          />
+        )
+      case 'type':
+        return (
+          <MultiChoiceEditor
+            value={typeFilter}
+            onChange={(v) => updateParams({ type: v })}
+            options={typeOptions}
+            aria-label={byTypeAria}
           />
         )
       case 'currency':
@@ -1296,7 +1325,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   }
 
   // Filter facets only - ordering, page and page size do not change membership.
-  const filterKey = [statusFilter, search, accountFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo].join('|')
+  const filterKey = [statusFilter, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo].join('|')
   // Keep-or-close reconcile for the open panel: a filter change (or an
   // item error - deleted elsewhere, foreign) that proves the item no
   // longer matches the query closes the panel; a still-matching item stays
@@ -1316,7 +1345,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
       navigate({ pathname: `/planned/${record.id}`, search: searchParams.toString() }, { replace: true })
       return
     }
-    if (!plannedStillMatches(record, { status: statusFilter, search, account: accountFilter, currency: currencyFilter, budget: budgetFilter, category: categoryFilter, amountMin, amountMax, dateFrom, dateTo, includeOverdue: foldActive })) {
+    if (!plannedStillMatches(record, { status: statusFilter, search, account: accountFilter, type: typeFilter, currency: currencyFilter, budget: budgetFilter, category: categoryFilter, amountMin, amountMax, dateFrom, dateTo, includeOverdue: foldActive })) {
       handleClosePanel()
     }
     // The effect reads the CURRENT filter values by design; filterKey is
@@ -1437,7 +1466,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
         <ListTotalsStrip
           caption={t('totals.caption', { count: data?.total ?? 0 })}
           items={totalsData?.totals ?? []}
-          groupLabel={(group) => typeTotalsOptions.find((o) => o.value === group)?.label ?? group}
+          groupLabel={(group) => typeOptions.find((o) => o.value === group)?.label ?? group}
           tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           isLoading={totalsIsLoading}
         />
