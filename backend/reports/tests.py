@@ -645,6 +645,48 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertEqual(row['last_paid_date'], '2026-07-08')
         self.assertEqual(data['totals']['USD']['scheduled'], '12.00')
 
+    # Regression: a pending row that still carries a payment_amount (no
+    # API write path sets one - the data import and direct writes can)
+    # must book as planned. The old blanket Coalesce read it at the paid
+    # figure and drove scheduled below scheduled_pending, i.e. a negative
+    # "paid" amount (scheduled - scheduled_pending).
+
+    def test_pending_row_carrying_payment_amount_books_at_planned_amount(self):
+        self._planned(
+            name='Stray payment',
+            planned_date=date(2026, 7, 14),
+            payment_amount=Decimal('60.00'),
+            amount=Decimal('100.00'),
+        )
+
+        data = self._get_summary()
+        row = self._row(data, 'Groceries')
+        # The pending row books its planned amount, never its payment_amount.
+        self.assertEqual(row['scheduled'], '100.00')
+        self.assertEqual(row['scheduled_pending'], '100.00')
+        self.assertEqual(row['scheduled_count'], 1)
+        self.assertIsNone(row['last_paid_date'])
+        # The implied paid figure (scheduled - scheduled_pending) stays
+        # non-negative: 100 - 100 = 0, not 60 - 100 = -40.
+        self.assertGreaterEqual(Decimal(row['scheduled']), Decimal(row['scheduled_pending']))
+        self.assertEqual(data['totals']['PLN']['scheduled'], '100.00')
+        self.assertEqual(data['totals']['PLN']['scheduled_pending'], '100.00')
+        self.assertEqual(data['totals']['PLN']['free_after_scheduled'], '900.00')
+
+    def test_pending_income_carrying_payment_amount_feeds_expected_income(self):
+        self._planned(
+            name='Deposit back',
+            planned_date=date(2026, 7, 21),
+            payment_amount=Decimal('100.00'),
+            amount=Decimal('3000.00'),
+            type='income',
+        )
+
+        data = self._get_summary()
+        self.assertEqual(data['expected_income'], {'PLN': '3000.00'})
+        # Income items neither create a category row nor inflate one (D31).
+        self.assertEqual({i['category_name'] for i in data['items']}, {'Groceries'})
+
 
 class TestBudgetSummaryOutsideFigures(ReportsTestCase):
     """Workspace-wide outside figures (D47): uncategorized spending/count and income.

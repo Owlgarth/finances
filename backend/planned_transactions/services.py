@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from django.db import IntegrityError
 from django.db import transaction as db_transaction
-from django.db.models import Count, F, Max, Q, Sum, Value, Window
+from django.db.models import Case, Count, F, Max, Q, Sum, Value, When, Window
 from django.db.models.functions import Coalesce, RowNumber
 from django.utils import timezone
 
@@ -479,22 +479,26 @@ class PlannedTransactionService:
         return [{'group': r['currency_code'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
 
     @staticmethod
-    def scheduled_by_category(workspace_id: int, budget_id: int, date_from, date_to) -> list[dict]:
+    def scheduled_by_category(workspace_id: int, budget_id: int, date_from: date, date_to: date) -> list[dict]:
         """Scheduled sums per (category, currency, type) for a budget period.
 
         Rows of {'category_id', 'category_name', 'currency_code', 'type',
         'scheduled', 'scheduled_pending', 'scheduled_count',
         'last_paid_date'} for planned items dated within [date_from,
         date_to] whose category belongs to `budget_id`, cancelled rows
-        excluded. Every counted item books EFFECTIVE_AMOUNT - done items at
-        what was paid, pending at the planned amount; `scheduled_pending`
-        sums pending amounts only (an empty pending sum reads as 0, never
-        None), `scheduled_count` counts pending plus done, and
-        `last_paid_date` is the latest PAID_DATE among done items
-        (None when no done item). Expense rows feed the budget summary's
-        per-category scheduled figures, income rows its top-level expected
-        income. Totals are unquantized sums; callers quantize. One grouped
-        query - the count is constant in the number of categories.
+        excluded. payment_amount resolves only for done rows: a done item
+        books what was paid (EFFECTIVE_AMOUNT), a pending item its planned
+        amount even when it still carries a payment_amount (the data
+        import or a direct write can pair them) - the pair
+        scheduled/scheduled_pending then never reads as a negative paid
+        figure. `scheduled_pending` sums pending amounts only (an empty
+        pending sum reads as 0, never None), `scheduled_count` counts
+        pending plus done, and `last_paid_date` is the latest PAID_DATE
+        among done items (None when no done item). Expense rows feed the
+        budget summary's per-category scheduled figures, income rows its
+        top-level expected income. Totals are unquantized sums; callers
+        quantize. One grouped query - the count is constant in the number
+        of categories.
         """
         rows = (
             PlannedTransaction.objects.for_workspace(workspace_id)
@@ -510,7 +514,9 @@ class PlannedTransactionService:
             .order_by()
             .values('category_id', 'category_name', 'currency_code', 'type')
             .annotate(
-                scheduled=Sum(EFFECTIVE_AMOUNT),
+                # Done rows book EFFECTIVE_AMOUNT (paid, else as planned);
+                # pending rows always book their planned amount.
+                scheduled=Sum(Case(When(status='done', then=EFFECTIVE_AMOUNT), default=F('amount'))),
                 # A done-only group has no pending row; Coalesce keeps the
                 # contract that scheduled_pending is always a number.
                 scheduled_pending=Coalesce(Sum('amount', filter=Q(status='pending')), Value(Decimal('0'))),
@@ -522,7 +528,7 @@ class PlannedTransactionService:
 
     @staticmethod
     def next_scheduled_by_category(
-        workspace_id: int, budget_id: int, date_from, date_to
+        workspace_id: int, budget_id: int, date_from: date, date_to: date
     ) -> dict[tuple[int, str], dict]:
         """Earliest pending expense item per (category, currency) in a period.
 
