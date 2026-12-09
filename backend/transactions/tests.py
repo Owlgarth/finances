@@ -26,6 +26,7 @@ from common.auth import create_access_token
 from common.enums import TotalsLabel
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
+from core.schemas.pagination import ALLOWED_PAGE_SIZES
 from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
 from planned_transactions.factories import PlannedTransactionFactory
@@ -1426,13 +1427,18 @@ class TestFiltersAndTotals(TransactionTestCase):
         self.get('/api/transactions?page_size=0', **self.auth_headers())
         self.assertStatus(422)
 
-        self.get('/api/transactions?page_size=100', **self.auth_headers())
-        self.assertStatus(200)
+        # An in-range off-allowlist size is rejected too (it used to be
+        # silently served as 25 rows), and the 422 message names the sizes.
+        data = self.get('/api/transactions?page_size=5', **self.auth_headers())
+        self.assertStatus(422)
+        self.assertIn('page_size must be one of: 10, 25, 50, 100, 200', data['detail'][0]['msg'])
 
-        # 200 is the largest supported page size (frontend PAGE_SIZE_OPTIONS /
-        # backend ALLOWED_PAGE_SIZES) — it must keep working under the cap.
-        self.get('/api/transactions?page_size=200', **self.auth_headers())
-        self.assertStatus(200)
+        # Every allowed size keeps working; 200 is the largest supported page
+        # size (frontend PAGE_SIZE_OPTIONS / backend ALLOWED_PAGE_SIZES) - the
+        # stored user preference must keep working under the cap.
+        for size in ALLOWED_PAGE_SIZES:
+            self.get(f'/api/transactions?page_size={size}', **self.auth_headers())
+            self.assertStatus(200)
 
     def test_ordering_by_own_currency_allowed(self):
         self.get('/api/transactions?ordering=currency__code', **self.auth_headers())

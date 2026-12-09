@@ -1,10 +1,14 @@
 """Unit tests for the shared pagination helper in core.schemas.pagination."""
 
 from django.test import TestCase
+from pydantic import TypeAdapter
+from pydantic import ValidationError as PydanticValidationError
 
 from common.tests.factories import UserFactory
-from core.schemas.pagination import DEFAULT_PAGE_SIZE, paginate_queryset
+from core.schemas.pagination import ALLOWED_PAGE_SIZES, PageSize, paginate_queryset
 from users.models import User
+
+PAGE_SIZE_ADAPTER = TypeAdapter(PageSize)
 
 
 class TestPaginateQueryset(TestCase):
@@ -63,9 +67,17 @@ class TestPaginateQueryset(TestCase):
         self.assertEqual(page, 1)
         self.assertEqual(total_pages, 0)
 
-    def test_page_size_not_in_allowed_sizes_falls_back_to_default(self):
-        UserFactory.create_batch(30)
 
-        _, _, _, page_size, _ = paginate_queryset(User.objects.all(), page=1, page_size=7)
+class TestPageSizeValidator(TestCase):
+    """Request-validation contract: out-of-allowlist page_size is rejected, not rewritten."""
 
-        self.assertEqual(page_size, DEFAULT_PAGE_SIZE)
+    def test_out_of_allowlist_size_rejected_naming_allowed_sizes(self):
+        """The rejection message names every allowed size (the silent 25-row fallback is gone)."""
+        with self.assertRaises(PydanticValidationError) as ctx:
+            PAGE_SIZE_ADAPTER.validate_python(7)
+
+        self.assertIn('page_size must be one of: 10, 25, 50, 100, 200', ctx.exception.errors()[0]['msg'])
+
+    def test_every_allowed_size_validates(self):
+        for size in ALLOWED_PAGE_SIZES:
+            self.assertEqual(PAGE_SIZE_ADAPTER.validate_python(size), size)
