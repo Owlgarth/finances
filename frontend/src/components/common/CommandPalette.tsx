@@ -10,6 +10,7 @@ import { useAccounts, useBudgets } from '../../hooks/useDomain'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useDebouncedField } from '../../hooks/useDebouncedField'
 import { useOverlay } from '../../hooks/useOverlay'
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
 import BottomSheet from './BottomSheet'
 
 // Module-level opener so any trigger (Sidebar, More sheet) can summon the
@@ -157,15 +158,19 @@ export default function CommandPalette() {
   // Palette-local keys, deliberately outside the ['transactions']/['planned']
   // list families: every distinct keystroke creates a new cache entry, and
   // family invalidation (any transaction mutation) would otherwise replay a
-  // request per query string ever typed here.
+  // request per query string ever typed here. The searches request the
+  // page-size floor (PAGE_SIZE_OPTIONS[0] - anything off the backend
+  // allowlist is rejected with a 422); each section's five-row cap is a
+  // client-side slice in the items memo below, matching the Accounts
+  // section's cap.
   const txSearch = useQuery({
     queryKey: ['palette-transactions', q],
-    queryFn: () => transactionsApi.getAll({ search: q, page_size: 5 }),
+    queryFn: () => transactionsApi.getAll({ search: q, page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: asyncEnabled,
   })
   const plannedSearch = useQuery({
     queryKey: ['palette-planned', q],
-    queryFn: () => plannedTransactionsApi.getAll({ search: q, page_size: 5 }),
+    queryFn: () => plannedTransactionsApi.getAll({ search: q, page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: asyncEnabled,
   })
 
@@ -229,8 +234,8 @@ export default function CommandPalette() {
   // there - data stays undefined, the section is simply omitted and the
   // static results keep working.
   const items = useMemo<PaletteItem[]>(() => {
-    const txRows = !txSearch.isLoading ? (txSearch.data?.items ?? []) : []
-    const plannedRows = !plannedSearch.isLoading ? (plannedSearch.data?.items ?? []) : []
+    const txRows = !txSearch.isLoading ? (txSearch.data?.items ?? []).slice(0, 5) : []
+    const plannedRows = !plannedSearch.isLoading ? (plannedSearch.data?.items ?? []).slice(0, 5) : []
     // Data rows and footers navigate to the filtered list page, never an
     // edit modal - a palette pick should land on something addressable.
     const txResultsTo = `/transactions?search=${encodeURIComponent(q)}`

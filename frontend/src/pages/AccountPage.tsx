@@ -14,6 +14,7 @@ import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
 import { formatAmount } from '../utils/format'
 import { getApiErrorMessage } from '../utils/errors'
 import { monthRange, toIsoDate } from '../utils/dates'
+import { PAGE_SIZE_OPTIONS } from '../utils/pageSize'
 import ActionSheet, { type ActionSheetAction } from '../components/common/ActionSheet'
 import ArchivedBadge from '../components/common/ArchivedBadge'
 import NotFoundState from '../components/common/NotFoundState'
@@ -117,7 +118,7 @@ export default function AccountPage() {
   const plannedTo = toIsoDate(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 30))
   const { data: planned } = useQuery({
     queryKey: ['planned', 'account', accountId, plannedFrom, plannedTo],
-    queryFn: () => plannedTransactionsApi.getAll({ status: 'pending', account_id: [accountId], start_date: plannedFrom, end_date: plannedTo, ordering: 'planned_date', page_size: 3 }),
+    queryFn: () => plannedTransactionsApi.getAll({ status: 'pending', account_id: [accountId], start_date: plannedFrom, end_date: plannedTo, ordering: 'planned_date', page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: !!account,
   })
 
@@ -126,14 +127,23 @@ export default function AccountPage() {
   // families.
   const { data: transactions, isLoading: txLoading } = useQuery({
     queryKey: ['transactions', 'recent', 'account', accountId],
-    queryFn: () => transactionsApi.getAll({ account_id: [accountId], ordering: '-date', page_size: 5 }),
+    queryFn: () => transactionsApi.getAll({ account_id: [accountId], ordering: '-date', page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: !!account,
   })
   const { data: transfers } = useQuery({
     queryKey: ['transfers', 'account', accountId],
-    queryFn: () => transfersApi.getAll({ account_id: accountId, page_size: 5 }),
+    queryFn: () => transfersApi.getAll({ account_id: accountId, page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: !!account,
   })
+
+  // The backend page-size allowlist starts at PAGE_SIZE_OPTIONS[0]
+  // (anything off the list is rejected with a 422), so the three requests
+  // above take the floor and each section's cap (3 upcoming, 5
+  // transactions, 5 transfers) is a client-side slice - the dashboard
+  // widgets' pattern.
+  const plannedItems = (planned?.items ?? []).slice(0, 3)
+  const transactionItems = (transactions?.items ?? []).slice(0, 5)
+  const transferItems = (transfers?.items ?? []).slice(0, 5)
 
   const [formOpen, setFormOpen] = useState(false)
   const [setBalanceOpen, setSetBalanceOpen] = useState(false)
@@ -374,7 +384,7 @@ export default function AccountPage() {
         </div>
       </div>
 
-      {(planned?.items.length ?? 0) > 0 && (
+      {plannedItems.length > 0 && (
         <section className="mt-6">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-medium text-text">{t('accountPage.sections.upcoming')}</h2>
@@ -384,7 +394,7 @@ export default function AccountPage() {
           </div>
           {/* Plain rows - no per-item route exists for planned items. */}
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
-            {planned!.items.map((item) => (
+            {plannedItems.map((item) => (
               <div key={item.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">{item.name}</div>
@@ -408,11 +418,11 @@ export default function AccountPage() {
         </div>
         {txLoading ? (
           <div className="space-y-2">{[0, 1].map((i) => <div key={i} className="h-6 bg-surface-muted rounded-sm animate-pulse" />)}</div>
-        ) : (transactions?.items.length ?? 0) === 0 ? (
+        ) : transactionItems.length === 0 ? (
           <p className="text-sm text-text-muted">{t('accountPage.empty.transactions')}</p>
         ) : (
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
-            {transactions!.items.map((tx) => (
+            {transactionItems.map((tx) => (
               <Link key={tx.id} to={`/transactions/${tx.id}`} className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-surface-hover transition-colors">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">{tx.description}</div>
@@ -427,7 +437,7 @@ export default function AccountPage() {
         )}
       </section>
 
-      {(transfers?.items.length ?? 0) > 0 && (
+      {transferItems.length > 0 && (
         <section className="mt-6">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-medium text-text">{t('accountPage.sections.transfers')}</h2>
@@ -439,7 +449,7 @@ export default function AccountPage() {
               transfer record route. Mirrors the Accounts list's
               recent-transfers row minus the repeat button. */}
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
-            {transfers!.items.map((row) => (
+            {transferItems.map((row) => (
               <div key={row.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">
