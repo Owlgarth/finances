@@ -47,8 +47,10 @@ from transactions.services import TransactionService
 
 # Upper bound on how many remaining occurrences a materialize_all rule may
 # have between its generation seed and end_date. _validate_materialize_all
-# counts them and rejects the rule past this cap, so one generate run can
-# never materialize an unbounded number of rows.
+# counts them and rejects the rule past this cap on create and update; the
+# GDPR import re-enters the same check and degrades a past-cap rule to a
+# rolling rule instead (flag coerced to False with a report line), so one
+# generate run can never materialize an unbounded number of rows.
 MAX_MATERIALIZE_OCCURRENCES = 500
 
 # Upper bound on the forecast query range, inclusive of both endpoints -
@@ -821,6 +823,10 @@ class PlannedTransactionService:
             {
                 'name': pt.name,
                 'amount': str(pt.amount),
+                # income | expense (D21): carried so an income item round-trips
+                # as income (parity with the GDPR export's v3 key); a file
+                # without the key imports as expense.
+                'type': pt.type,
                 'account_name': pt.account_name,
                 'currency_code': pt.currency_code,
                 'category_name': pt.category_name,
@@ -864,6 +870,7 @@ class PlannedTransactionService:
                     currency=account.currency,
                     name=import_item.name,
                     amount=import_item.amount,
+                    type=import_item.type,
                     planned_date=import_item.planned_date,
                     category_id=category_id,
                     status='pending',

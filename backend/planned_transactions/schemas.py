@@ -71,10 +71,16 @@ class PlannedTransactionExecute(BaseModel):
 
 
 class PlannedTransactionImport(BaseModel):
-    """Schema for importing a planned transaction."""
+    """Schema for importing a planned transaction.
+
+    type is income | expense (D21): it rides the export payload and
+    restores verbatim; an old file without the key imports as expense
+    (the model default, same tolerance as the GDPR importer).
+    """
 
     name: str = Field(..., max_length=200)
     amount: Decimal = Field(..., gt=0)
+    type: str = Field(default='expense', pattern=r'^(income|expense)$')
     category_name: Optional[str] = Field(None, max_length=100)
     planned_date: date
 

@@ -20,10 +20,16 @@ from django.db import transaction as db_transaction
 from django.db.models import Count, F, Func, Q, TextField, Value, Window
 from django.db.models.functions import Coalesce, Lower, RowNumber, Trim
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from accounts.models import Account
 from transactions import parser_client
-from transactions.attachments import ALLOWED_CONTENT_TYPES, MAX_ATTACHMENT_SIZE_MB, AttachmentService
+from transactions.attachments import (
+    ALLOWED_CONTENT_TYPES,
+    MAX_ATTACHMENT_SIZE_MB,
+    MAX_FILENAME_LENGTH,
+    AttachmentService,
+)
 from transactions.exceptions import (
     AttachmentFileMissingError,
     AttachmentStorageUnavailableError,
@@ -44,8 +50,10 @@ def normalize_merchant(merchant: str | None) -> str | None:
 
     NFKC-normalized, case-folded, whitespace collapsed, a trailing store number dropped, at
     most 255 characters (the width of `ReceiptCapture.merchant_key`), None when nothing is left.
+    A non-string value (a hand-edited file can carry a numeric merchant) reads as none instead
+    of TypeErroring on the normalization.
     """
-    if not merchant:
+    if not merchant or not isinstance(merchant, str):
         return None
     text = unicodedata.normalize('NFKC', merchant).casefold()
     text = _STORE_NUMBER_SUFFIX.sub('', ' '.join(text.split())).strip()
@@ -627,7 +635,7 @@ class ReceiptService:
         if not keys:
             return set()
         condition = Q()
-        for _, key in keys:
+        for receipt_id, key in keys:
             condition = condition | ReceiptService._duplicate_condition(key)
         rows = (
             Transaction.objects.for_workspace(workspace_id).filter(condition).values('date', 'amount', 'currency__code')
@@ -674,14 +682,27 @@ class ReceiptService:
         return exported
 
     @staticmethod
-    def import_open(user, workspace, receipts_data: list[dict] | None) -> int:
+    def import_open(
+        user,
+        workspace,
+        receipts_data: list[dict] | None,
+        skipped_errors: list[str] | None = None,
+        workspace_name: str | None = None,
+    ) -> int:
         """Restore open receipts from a GDPR export; returns the number created.
 
         Mirrors AttachmentService.import_for_transaction: entries without
         content, with a disallowed content type, with malformed or oversized
         base64, whose storage write is refused, or when storage is off are
-        skipped, not errors. A non-empty dict `result` restores the row as
-        ready (merchant key derived from it), anything else as waiting.
+        skipped, not errors. A hand-edited entry whose `content_b64` is not
+        a string, or whose filename is not a string or exceeds
+        MAX_FILENAME_LENGTH, cannot be stored at all: it skips with a report
+        line appended to `skipped_errors` (when given, with `workspace_name`
+        as the %(name)s value) instead of TypeErroring or DataErroring inside
+        the caller's atomic import. A result with a non-string merchant still
+        imports - the merchant reads as none, with its own report line.
+        A non-empty dict `result` restores the row as ready (merchant key
+        derived from it), anything else as waiting.
         Nothing is dispatched - the beat job reads waiting rows once the
         parser is reachable. Runs inside the caller's atomic block, so it
         carries no decorator of its own.
@@ -700,6 +721,12 @@ class ReceiptService:
             content_type = (entry.get('content_type') or '').lower()
             if not content_b64 or content_type not in ALLOWED_CONTENT_TYPES:
                 continue
+            # A truthy non-string would TypeError on the length check below -
+            # one hand-edited entry must not roll back the whole import.
+            if not isinstance(content_b64, str):
+                if skipped_errors is not None:
+                    skipped_errors.append(_('%(name)s: receipt has invalid content_b64') % {'name': workspace_name})
+                continue
             # 4/3 base64 expansion: a compliant payload can't exceed this.
             if len(content_b64) > max_bytes * 4 // 3 + 4:
                 continue
@@ -708,6 +735,13 @@ class ReceiptService:
             except (binascii.Error, ValueError):
                 continue
             if len(content) > max_bytes:
+                continue
+            # Checked before the storage write so a skipped entry leaves no
+            # stored object behind; the column is CharField(max_length=255).
+            filename = entry.get('filename') or 'receipt'
+            if not isinstance(filename, str) or len(filename) > MAX_FILENAME_LENGTH:
+                if skipped_errors is not None:
+                    skipped_errors.append(_('%(name)s: receipt has invalid filename') % {'name': workspace_name})
                 continue
             key = ReceiptService._build_key(workspace.id, content_type)
             # A refused write skips the entry, as for attachments: one bad entry cannot roll back the atomic import.
@@ -720,7 +754,7 @@ class ReceiptService:
                 'created_by': user,
                 'updated_by': user,
                 'file_key': stored_key,
-                'filename': entry.get('filename') or 'receipt',
+                'filename': filename,
                 'content_type': content_type,
                 'size': len(content),
                 'state': ReceiptCapture.WAITING,
@@ -729,7 +763,18 @@ class ReceiptService:
             if isinstance(result, dict) and result:
                 fields['state'] = ReceiptCapture.READY
                 fields['result'] = result
-                fields['merchant_key'] = normalize_merchant(result.get('merchant'))
+                merchant = result.get('merchant')
+                # Degradation, not skip (the cross-budget item-category
+                # precedent): a non-string merchant reads as none and the
+                # receipt still imports - but the malformed value gets a
+                # report line, so the hand-edited file shows up in the
+                # response instead of silently losing the duplicate key.
+                if merchant is not None and not isinstance(merchant, str):
+                    if skipped_errors is not None:
+                        skipped_errors.append(
+                            _('%(name)s: receipt result has invalid merchant') % {'name': workspace_name}
+                        )
+                fields['merchant_key'] = normalize_merchant(merchant)
             ReceiptCapture.objects.create(**fields)
             created += 1
         return created

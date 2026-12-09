@@ -418,6 +418,10 @@ class TestNormalizeMerchant(SimpleTestCase):
             ('', None),
             (None, None),
             ('   ', None),
+            # A truthy non-string (a hand-edited file) reads as none - it used
+            # to TypeError on the normalization and 500 the import.
+            (12345, None),
+            (0, None),
         ]
         for merchant, expected in vectors:
             with self.subTest(merchant=merchant):

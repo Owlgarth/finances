@@ -1389,6 +1389,68 @@ class TestExportImportPlanned(PlannedTransactionTestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_income_type_round_trips_through_export_and_import(self):
+        """D21: the per-app endpoints carry type like the GDPR export does -
+        an income item exports with type income and imports back as income,
+        and an expense item round-trips verbatim too."""
+        PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='Salary',
+            amount=Decimal('5000.00'),
+            planned_date=date(2025, 3, 10),
+            status='pending',
+            type='income',
+        )
+
+        response = self.client.get('/api/planned-transactions/export/', **self.auth_headers())
+        self.assertEqual(response.status_code, 200)
+        rows = json.loads(response.content)
+        self.assertEqual(next(r for r in rows if r['name'] == 'Salary')['type'], 'income')
+        self.assertEqual(next(r for r in rows if r['name'] == 'Grocery Shopping')['type'], 'expense')
+
+        # Import into a wiped state so the surviving rows are unambiguously
+        # the imported ones: the per-app import targets an existing account,
+        # not a fresh workspace like the GDPR importer.
+        PlannedTransaction.objects.all().delete()
+        upload = SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
+        response = self.client.post(
+            '/api/planned-transactions/import',
+            {'account_id': self.account.id, 'budget_id': self.budget.id, 'file': upload},
+            **self.auth_headers(),
+        )
+        self.assertEqual(response.status_code, 201)
+
+        self.assertEqual(PlannedTransaction.objects.count(), 4)
+        self.assertEqual(PlannedTransaction.objects.get(name='Salary').type, 'income')
+        self.assertEqual(PlannedTransaction.objects.get(name='Grocery Shopping').type, 'expense')
+
+    def test_import_without_type_defaults_to_expense(self):
+        """An old file predating the type key imports every row as expense
+        (the model default) - the schema default, same as the GDPR importer."""
+        rows = [{'name': 'Legacy Row', 'amount': '10.00', 'planned_date': '2025-03-01'}]
+        upload = SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
+        response = self.client.post(
+            '/api/planned-transactions/import',
+            {'account_id': self.account.id, 'file': upload},
+            **self.auth_headers(),
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(PlannedTransaction.objects.get(name='Legacy Row').type, 'expense')
+
+    def test_import_invalid_type_returns_400(self):
+        """A type outside income|expense is rejected straight from the schema
+        pattern - nothing lands (the import is all-or-nothing)."""
+        rows = [{'name': 'Bad Type', 'amount': '10.00', 'planned_date': '2025-03-01', 'type': 'transfer'}]
+        upload = SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
+        response = self.client.post(
+            '/api/planned-transactions/import',
+            {'account_id': self.account.id, 'file': upload},
+            **self.auth_headers(),
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(PlannedTransaction.objects.filter(name='Bad Type').exists())
+
 
 class TestPlannedPagination(PlannedTransactionTestCase):
     def test_pagination(self):

@@ -30,7 +30,9 @@ from common.tokens import (
 from core.legal import get_privacy, get_terms
 from core.schemas import UserPreferencesUpdate, UserUpdate
 from favorites.models import FavoriteType, TransactionFavorite
+from planned_transactions.exceptions import RecurringTransactionMaterializeAllLimitError
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
+from planned_transactions.services import RecurringTransactionService
 from transactions.attachments import AttachmentService
 from transactions.models import Transaction, TransactionItem
 from transactions.receipts import ReceiptService
@@ -62,6 +64,14 @@ from workspaces.models import Role, UserWorkspaceSettings, Workspace, WorkspaceM
 # Sidebar/More-menu bookmark cap allowlist (0 = show all). Mirrored on the
 # wire by UserService.update_preferences; the model default is 5.
 BOOKMARK_VISIBLE_LIMITS = (0, 3, 5, 8)
+
+# Valid enum values for the v3 import's planned/recurring guards. Plain
+# tuples on purpose: tuple membership scans with ==, so a hand-edited
+# list/dict value is compared, never hashed - dict()/set() membership would
+# TypeError inside the atomic import and roll back the whole file.
+_IMPORT_PLANNED_TYPE_VALUES = tuple(value for value, _label in PlannedTransaction.TYPE_CHOICES)
+_IMPORT_PLANNED_STATUS_VALUES = tuple(value for value, _label in PlannedTransaction.STATUS_CHOICES)
+_IMPORT_RECURRING_TYPE_VALUES = tuple(value for value, _label in RecurringTransaction.TYPE_CHOICES)
 
 
 class UserService:
@@ -1451,7 +1461,16 @@ class UserService:
                 # unsaved state.
                 trans.refresh_from_db()
                 TransactionService._normalize_coverage(trans)
-                AttachmentService.import_for_transaction(user, trans, tx_data.get('attachments'))
+                # Malformed hand-edited attachment entries (non-string
+                # content_b64, over-long filename) skip with a report line
+                # instead of TypeErroring inside this atomic block.
+                AttachmentService.import_for_transaction(
+                    user,
+                    trans,
+                    tx_data.get('attachments'),
+                    skipped_errors=skipped['errors'],
+                    workspace_name=original_name,
+                )
                 # v3 additive field (absent key -> None on older v3 exports).
                 # A resolvable, currency-matching facet account regenerates the
                 # linked auto-adjustment through the same helper the create
@@ -1480,8 +1499,17 @@ class UserService:
             # Older v3 files lack the key - .get() imports nothing and adds
             # no errors. Rows restore through ReceiptService.import_open
             # (plain objects.create, nothing dispatched); the beat job reads
-            # the waiting rows once the parser is reachable.
-            counts['imported_receipts'] += ReceiptService.import_open(user, workspace, ws_data.get('receipts'))
+            # the waiting rows once the parser is reachable. Malformed
+            # hand-edited entries (non-string content_b64, over-long
+            # filename, non-string merchant) skip or degrade with a report
+            # line instead of failing this atomic block.
+            counts['imported_receipts'] += ReceiptService.import_open(
+                user,
+                workspace,
+                ws_data.get('receipts'),
+                skipped_errors=skipped['errors'],
+                workspace_name=original_name,
+            )
 
             for tr_data in ws_data.get('transfers', []):
                 from_account = account_map.get(tr_data.get('from_account_name'))
@@ -1505,6 +1533,23 @@ class UserService:
                 counts['imported_transfers'] += 1
 
             for pt_data in ws_data.get('planned_transactions', []):
+                # Guard malformed enums BEFORE the resolvers that write: an
+                # explicit null would IntegrityError the NOT NULL column
+                # (500 + full rollback for one row), and an unknown value
+                # imports a row the services could not produce - a bogus type
+                # later fails booking and strands the plan. Only hand-edited
+                # files can reach these (well-formed exports always carry
+                # both).
+                if pt_data.get('type', 'expense') not in _IMPORT_PLANNED_TYPE_VALUES:
+                    skipped['errors'].append(
+                        _('%(name)s: planned transaction has invalid type') % {'name': original_name}
+                    )
+                    continue
+                if pt_data.get('status', 'pending') not in _IMPORT_PLANNED_STATUS_VALUES:
+                    skipped['errors'].append(
+                        _('%(name)s: planned transaction has invalid status') % {'name': original_name}
+                    )
+                    continue
                 account_name = pt_data.get('account_name')
                 account = account_map.get(account_name) if account_name else None
                 if account_name and not account:
@@ -1548,10 +1593,11 @@ class UserService:
             for rt_data in ws_data.get('recurring_transactions', []):
                 # Guard malformed grammar BEFORE the resolvers that write: a
                 # missing start_date would IntegrityError (500 + full rollback
-                # for one row), and an unknown interval_kind would import a
-                # rule the generator silently steps as monthly. Only
-                # hand-edited files can reach these (well-formed exports
-                # always carry both).
+                # for one row), an unknown interval_kind would import a
+                # rule the generator silently steps as monthly, and an
+                # unknown type imports a rule whose materialized plans later
+                # fail booking. Only hand-edited files can reach these
+                # (well-formed exports always carry all three).
                 if not rt_data.get('start_date'):
                     skipped['errors'].append(
                         _('%(name)s: recurring transaction missing start_date') % {'name': original_name}
@@ -1560,6 +1606,29 @@ class UserService:
                 if rt_data.get('interval_kind', 'monthly') not in RecurringIntervalKind.values:
                     skipped['errors'].append(
                         _('%(name)s: recurring transaction has invalid interval_kind') % {'name': original_name}
+                    )
+                    continue
+                if rt_data.get('type', 'expense') not in _IMPORT_RECURRING_TYPE_VALUES:
+                    skipped['errors'].append(
+                        _('%(name)s: recurring transaction has invalid type') % {'name': original_name}
+                    )
+                    continue
+                # Grammar guard before the walk and the create: the model
+                # enforces interval_count >= 1 only at the DB
+                # (recurring_interval_count_gte_1) and the import path has no
+                # schema validation. A 0/negative value would hang the
+                # materialize walk forever (its stepper advances by
+                # timedelta(days=interval_count), so 0 never moves), and a
+                # string/float breaks the walk's arithmetic - either way one
+                # hand-edited row would wedge or roll back the WHOLE import,
+                # so it skips with a report line instead. Missing key
+                # defaults to 1 (old v3 exports predate the field), and bool
+                # is excluded explicitly (an int subclass - true would
+                # otherwise pose as 1).
+                interval_count = rt_data.get('interval_count', 1)
+                if isinstance(interval_count, bool) or not isinstance(interval_count, int) or interval_count < 1:
+                    skipped['errors'].append(
+                        _('%(name)s: recurring transaction has invalid interval_count') % {'name': original_name}
                     )
                     continue
                 account_name = rt_data.get('account_name')
@@ -1586,6 +1655,41 @@ class UserService:
                 # Unresolvable category imports category-less (the create-path
                 # degradation), mirroring the planned rows - no skip here.
                 category = category_map.get((rt_data.get('budget_name'), rt_data.get('category_name')))
+                start_date = UserService._parse_import_date(rt_data.get('start_date'))
+                end_date = UserService._parse_import_date(rt_data.get('end_date'))
+                last_generated_date = UserService._parse_import_date(rt_data.get('last_generated_date'))
+                # Degradation, not skip (the category-resolution precedent
+                # two lines up): a hand-edited materialize_all=true with a
+                # missing end_date would violate the
+                # recurring_materialize_all_requires_end check inside this
+                # atomic block and roll back the WHOLE import, so the flag
+                # coerces to False and the rule still restores.
+                materialize_all = rt_data.get('materialize_all', False) and end_date is not None
+                if materialize_all:
+                    # Same cap the create/update path enforces, re-entered
+                    # through the owning service's pure helper (never
+                    # re-implemented math). The import runs now, so now is
+                    # the generation seed a restored rule would use. Past
+                    # the cap the flag degrades again - the rule imports as
+                    # a rolling rule (report line, not a raise), so the
+                    # nightly run materializes only its window instead of
+                    # every occurrence out to end_date in one transaction.
+                    try:
+                        RecurringTransactionService._validate_materialize_all(
+                            interval_kind=rt_data.get('interval_kind', 'monthly'),
+                            interval_count=interval_count,
+                            start_date=start_date,
+                            end_date=end_date,
+                            materialize_all=True,
+                            last_generated_date=last_generated_date,
+                            created_at_date=timezone.now().date(),
+                        )
+                    except RecurringTransactionMaterializeAllLimitError:
+                        materialize_all = False
+                        skipped['errors'].append(
+                            _('%(name)s: recurring transaction materialize_all exceeds the occurrence cap')
+                            % {'name': original_name}
+                        )
                 RecurringTransaction.objects.create(
                     workspace=workspace,
                     account=account,
@@ -1597,27 +1701,21 @@ class UserService:
                     # expense (the model default).
                     type=rt_data.get('type', 'expense'),
                     interval_kind=rt_data.get('interval_kind', 'monthly'),
-                    interval_count=rt_data.get('interval_count', 1),
-                    start_date=UserService._parse_import_date(rt_data.get('start_date')),
+                    interval_count=interval_count,
+                    start_date=start_date,
                     # Pre-change v3 files carry lead_days (ignored - the field
                     # is gone) and lack both new keys, so the .get() defaults
                     # mirror the model defaults (1 / False).
                     upfront_count=rt_data.get('upfront_count', 1),
-                    # Degradation, not skip (the category-resolution precedent
-                    # two lines up): a hand-edited materialize_all=true with a
-                    # missing end_date would violate the
-                    # recurring_materialize_all_requires_end check inside this
-                    # atomic block and roll back the WHOLE import, so the flag
-                    # coerces to False and the rule still restores.
-                    materialize_all=rt_data.get('materialize_all', False) and rt_data.get('end_date') is not None,
-                    end_date=UserService._parse_import_date(rt_data.get('end_date')),
+                    materialize_all=materialize_all,
+                    end_date=end_date,
                     is_active=rt_data.get('is_active', True),
                     # Pointer preserved verbatim - the materialization engine
                     # skips occurrences D <= last_generated_date, so a restored
                     # rule never re-materializes what the source system
                     # already generated (its materialized rows import above as
                     # plain planned rows and would otherwise get duplicates).
-                    last_generated_date=UserService._parse_import_date(rt_data.get('last_generated_date')),
+                    last_generated_date=last_generated_date,
                     created_by=user,
                     updated_by=user,
                 )
@@ -1904,9 +2002,13 @@ class UserService:
                     continue
                 # Degradation, not skip (the bookmark_visible_limit
                 # precedent): a bool, a number or an unknown word restores
-                # the model default (the first choice) instead of failing
-                # the atomic import.
-                restore_fields[field] = value if value in choices.values else choices.values[0]
+                # the field's model default instead of failing the atomic
+                # import. The declared default is the only source of truth;
+                # never re-derive it from the choices order.
+                if value in choices.values:
+                    restore_fields[field] = value
+                else:
+                    restore_fields[field] = UserPreferences._meta.get_field(field).default
 
             if restore_fields:
                 preferences = UserService.get_or_create_preferences(user)

@@ -5,11 +5,14 @@ import endpoint (B11). These tests cover v3 version gating, conflict
 strategies, hierarchy restore, and the export→wipe→import round-trip.
 """
 
+import base64
 from datetime import date
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 
 from accounts.factories import AccountFactory
 from accounts.models import Account
@@ -29,7 +32,7 @@ from planned_transactions.factories import PlannedTransactionFactory, RecurringT
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from planned_transactions.services import RecurringTransactionService
 from transactions.factories import TagFactory, TransactionFactory, TransactionItemFactory
-from transactions.models import Tag, Transaction
+from transactions.models import ReceiptCapture, Tag, Transaction, TransactionAttachment
 from transfers.factories import TransferFactory
 from users.services import UserService
 from workspaces.factories import UserWorkspaceSettingsFactory, WorkspaceFactory, WorkspaceMemberFactory
@@ -426,11 +429,14 @@ class V3AccountLessImportTests(AuthMixin, TestCase):
 
 
 class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
-    """Rows with a missing currency code skip with an error instead of 500ing.
+    """Hand-edited malformed rows skip with an error instead of 500ing.
 
-    A falsy code reaching _resolve_import_currency would attempt
+    A falsy currency code reaching _resolve_import_currency would attempt
     Currency.objects.create(code=None) inside the import's atomic block -
     an IntegrityError (endpoint 500) and a full rollback for one malformed row.
+    The same holds for receipt/attachment entries whose content_b64 is not a
+    string, whose filename exceeds the column width, or whose merchant is
+    not a string.
     """
 
     def _malformed_export(self):
@@ -503,6 +509,95 @@ class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
         self.assertFalse(Account.objects.filter(workspace=ws, name='Broken Account').exists())
         self.assertEqual(CategoryBudget.objects.filter(workspace=ws).count(), 1)
         self.assertTrue(Transaction.objects.filter(workspace=ws, description='Salary').exists())
+
+    def test_malformed_receipt_and_attachment_rows_skip_instead_of_500(self):
+        """A file with a numeric merchant, a numeric content_b64 and a
+        300-character filename imports everything else and reports the
+        three skips. Without the guards all three would raise
+        (TypeError on normalize_merchant/len, DataError on the 255-wide
+        filename column) inside the atomic block and roll back the whole
+        import."""
+        good_b64 = base64.b64encode(b'png bytes').decode('ascii')
+        export = {
+            'export_version': '3.0',
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'enabled_currencies': [{'code': 'PLN', 'name': 'Zloty', 'symbol': 'zł', 'decimals': 2}],
+                    'accounts': [{'name': 'Main', 'currency_code': 'PLN'}],
+                    'budgets': [],
+                    'transactions': [
+                        {
+                            'date': '2026-07-05',
+                            'description': 'Salary',
+                            'amount': '100.00',
+                            'type': 'income',
+                            'account_name': 'Main',
+                            'currency_code': 'PLN',
+                            'attachments': [
+                                {
+                                    'filename': 'x' * 300,
+                                    'content_type': 'image/png',
+                                    'size': 9,
+                                    'content_b64': good_b64,
+                                }
+                            ],
+                        }
+                    ],
+                    'receipts': [
+                        {
+                            'filename': 'shop.png',
+                            'content_type': 'image/png',
+                            'size': 9,
+                            'result': {'merchant': 12345, 'total': '87.43'},
+                            'content_b64': good_b64,
+                        },
+                        {
+                            'filename': 'numeric.png',
+                            'content_type': 'image/png',
+                            'size': 9,
+                            'result': None,
+                            'content_b64': 12345,
+                        },
+                    ],
+                }
+            ],
+        }
+
+        # Receipts only restore when storage is configured; patch it like the
+        # receipt lifecycle tests do (transactions.attachments.StorageService).
+        with mock.patch('transactions.attachments.StorageService') as storage:
+            storage._is_enabled.return_value = True
+            storage.save_file.side_effect = lambda bucket, key, content, content_type: key
+            result = self.post('/api/users/me/import', {'data': export}, **self.auth_headers())
+        self.assertStatus(200)
+
+        # Three report lines, each naming the workspace. Order is the import
+        # order: the attachment rides the transaction loop, the two receipt
+        # lines follow in the receipts list's order.
+        errors = result['skipped']['errors']
+        self.assertEqual(len(errors), 3)
+        self.assertIn('attachment has invalid filename', errors[0])
+        self.assertIn('receipt result has invalid merchant', errors[1])
+        self.assertIn('receipt has invalid content_b64', errors[2])
+        for error in errors:
+            self.assertIn('Imported Workspace', error)
+
+        # Everything else imported: the transaction, and the one receipt
+        # whose only defect was the merchant (degraded to no merchant key).
+        self.assertEqual(result['imported_workspaces'], 1)
+        self.assertEqual(result['imported_transactions'], 1)
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertTrue(Transaction.objects.filter(workspace=ws, description='Salary').exists())
+        self.assertEqual(TransactionAttachment.objects.count(), 0)
+        receipts = ReceiptCapture.objects.for_workspace(ws.id)
+        self.assertEqual(receipts.count(), 1)
+        ready = receipts.get()
+        self.assertEqual(ready.state, ReceiptCapture.READY)
+        self.assertIsNone(ready.merchant_key)
+        self.assertEqual(ready.filename, 'shop.png')
+        # Only the good receipt reached storage; both skipped entries wrote nothing.
+        self.assertEqual(storage.save_file.call_count, 1)
 
 
 class V3PeriodPlanCopyImportTests(AuthMixin, TestCase):
@@ -1224,6 +1319,167 @@ class V3PlannedTypeImportTests(AuthMixin, TestCase):
         planned = PlannedTransaction.objects.get(workspace__owner=self.user, name='Salary')
         self.assertEqual(planned.type, 'income')
 
+    def test_bogus_type_skips_row_and_imports_the_rest(self):
+        """A hand-edited type='bonus' skips that one row with an error; every
+        other row in the same file still imports (one malformed row never
+        rolls back the import, and no bogus row strands on a later booking)."""
+        export = self._v3(
+            planned_transactions=[
+                {
+                    'name': 'Bonus plan',
+                    'amount': '10.00',
+                    'type': 'bonus',
+                    'planned_date': '2026-08-01',
+                    'status': 'pending',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Salary',
+                    'amount': '5000.00',
+                    'type': 'income',
+                    'planned_date': '2026-08-01',
+                    'status': 'pending',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_planned_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+        self.assertIn('Imported Workspace', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(PlannedTransaction.objects.filter(workspace=ws, name='Bonus plan').exists())
+        self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Salary').type, 'income')
+
+    def test_unhashable_type_list_skips_row_and_imports_the_rest(self):
+        """A hand-edited type value of an unhashable shape (JSON list) skips
+        like a bogus string: one report line, no 500, no rollback. Membership
+        against a dict or set would HASH the value and TypeError inside the
+        atomic import - exactly the failure class the phase exists to
+        prevent."""
+        export = self._v3(
+            planned_transactions=[
+                {
+                    'name': 'List plan',
+                    'amount': '10.00',
+                    'type': ['income'],
+                    'planned_date': '2026-08-01',
+                    'status': 'pending',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Salary',
+                    'amount': '5000.00',
+                    'type': 'income',
+                    'planned_date': '2026-08-01',
+                    'status': 'pending',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_planned_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(PlannedTransaction.objects.filter(workspace=ws, name='List plan').exists())
+        self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Salary').type, 'income')
+
+
+class V3PlannedStatusImportTests(AuthMixin, TestCase):
+    """The planned `status` key: an unknown value skips the row with an error."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3(self, **ws_extra):
+        ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
+        ws.update(ws_extra)
+        return {'export_version': '3.0', 'workspaces': [ws]}
+
+    def test_unknown_status_skips_row_and_imports_the_rest(self):
+        """A hand-edited status='archived' skips that one row with an error;
+        every other row still imports, including a valid non-default status."""
+        export = self._v3(
+            planned_transactions=[
+                {
+                    'name': 'Ghost plan',
+                    'amount': '10.00',
+                    'type': 'expense',
+                    'planned_date': '2026-08-01',
+                    'status': 'archived',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Rent plan',
+                    'amount': '800.00',
+                    'type': 'expense',
+                    'planned_date': '2026-08-01',
+                    'status': 'done',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_planned_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid status', result['skipped']['errors'][0])
+        self.assertIn('Imported Workspace', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(PlannedTransaction.objects.filter(workspace=ws, name='Ghost plan').exists())
+        self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Rent plan').status, 'done')
+
+    def test_unhashable_status_dict_skips_row_and_imports_the_rest(self):
+        """A hand-edited status value of an unhashable shape (JSON dict)
+        skips like a bogus string: one report line, the other rows still
+        import (dict membership would hash the value and TypeError)."""
+        export = self._v3(
+            planned_transactions=[
+                {
+                    'name': 'Dict plan',
+                    'amount': '10.00',
+                    'type': 'expense',
+                    'planned_date': '2026-08-01',
+                    'status': {'x': 1},
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Rent plan',
+                    'amount': '800.00',
+                    'type': 'expense',
+                    'planned_date': '2026-08-01',
+                    'status': 'done',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_planned_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid status', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(PlannedTransaction.objects.filter(workspace=ws, name='Dict plan').exists())
+        self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Rent plan').status, 'done')
+
 
 class V3RecurringImportTests(AuthMixin, TestCase):
     """Recurring rules round-trip; the occurrence pointer survives restore."""
@@ -1418,6 +1674,185 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         salary = RecurringTransaction.objects.get(workspace__owner=self.user, name='Salary rule')
         self.assertEqual(salary.type, 'income')
 
+    def test_bogus_type_skips_rule_and_imports_the_rest(self):
+        """A hand-edited type='bonus' skips that one rule with an error; every
+        other rule in the same file still imports."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Ghost rule',
+                    'amount': '5.00',
+                    'type': 'bonus',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'budget_name': None,
+                    'category_name': None,
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'type': 'income',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'budget_name': None,
+                    'category_name': None,
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Salary rule').type, 'income')
+
+    def test_unhashable_type_dict_skips_rule_and_imports_the_rest(self):
+        """A hand-edited recurring type of an unhashable shape (JSON dict)
+        skips like a bogus string: one report line, no 500, no rollback."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Dict rule',
+                    'amount': '5.00',
+                    'type': {'kind': 'bonus'},
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'budget_name': None,
+                    'category_name': None,
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'type': 'income',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'budget_name': None,
+                    'category_name': None,
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Dict rule').exists())
+        self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Salary rule').type, 'income')
+
+    def test_bogus_interval_count_string_skips_rule_and_imports_the_rest(self):
+        """A hand-edited string interval_count would TypeError inside the
+        materialize walk (timedelta(days='2')) and roll back the whole
+        import - the row skips with one report line and the rest imports
+        verbatim, including a valid non-default interval_count."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Ghost rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': '2',
+                    'materialize_all': True,
+                    'end_date': '2100-01-01',
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'weekly',
+                    'interval_count': 2,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid interval_count', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        salary = RecurringTransaction.objects.get(workspace=ws, name='Salary rule')
+        self.assertEqual(salary.interval_count, 2)
+        self.assertEqual(salary.interval_kind, 'weekly')
+
+    def test_zero_interval_count_skips_rule_and_imports_the_rest(self):
+        """A 0 interval_count would hang the materialize walk forever (its
+        stepper advances by timedelta(days=0)) - without the guard this
+        test never returns; with it the row skips with one report line and
+        the rest imports."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Ghost rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': 0,
+                    'materialize_all': True,
+                    'end_date': '2100-01-01',
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid interval_count', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        salary = RecurringTransaction.objects.get(workspace=ws, name='Salary rule')
+        self.assertEqual(salary.interval_count, 1)
+
     def test_materialize_all_without_end_date_coerces_to_false(self):
         """A hand-edited materialize_all=true with no end_date would
         IntegrityError the whole atomic import (the
@@ -1449,6 +1884,48 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         rule = RecurringTransaction.objects.get(workspace__owner=self.user, name='Hand edited')
         self.assertFalse(rule.materialize_all)
         self.assertEqual(rule.upfront_count, 2)
+
+    def test_materialize_all_past_cap_degrades_to_rolling_rule(self):
+        """A hand-edited daily materialize_all=true rule with a far-future
+        end_date and no pointer exceeds the 500-occurrence cap the
+        create/update path enforces - the flag degrades to False with a
+        report line (the rule keeps working as a rolling rule), and the
+        nightly run materializes only its window, not every occurrence
+        out to end_date."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Hand edited daily',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 2,
+                    'materialize_all': True,
+                    'end_date': '2100-01-01',
+                    'is_active': True,
+                    'last_generated_date': None,
+                }
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('materialize_all', result['skipped']['errors'][0])
+        rule = RecurringTransaction.objects.get(workspace__owner=self.user, name='Hand edited daily')
+        self.assertFalse(rule.materialize_all)
+        self.assertEqual(rule.end_date, date(2100, 1, 1))
+        # Rolling window only: a daily rule seeded at today (the import
+        # run) always finds today's occurrence (catch-up) plus the
+        # upfront_count future window - 3 rows, not the ~27k occurrences
+        # out to 2100 an uncapped materialize_all run would create.
+        created = RecurringTransactionService.generate_due(today=timezone.now().date())
+        self.assertEqual(created, 3)
+        self.assertEqual(PlannedTransaction.objects.count(), 3)
 
     def test_materialize_all_rule_round_trip_generates_nothing(self):
         """A materialize_all rule whose pointer covers every occurrence up to
@@ -2380,17 +2857,52 @@ class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
         self.assertEqual(preferences.density, 'compact')
         self.assertEqual(preferences.bookmark_visible_limit, 3)
 
-    def test_display_preferences_degrade_on_invalid_values(self):
-        """A bool, a number and an unknown word each restore the model default."""
+    def test_unknown_theme_degrades_to_model_default(self):
+        """A hand-edited unknown theme restores the theme model default and
+        leaves the other display keys alone."""
+        preferences = self._set_display_preferences('dark', 'budget', 'compact')
+
         export = self._v3()
-        export['preferences'] = {'theme': 'neon', 'start_page': 7, 'density': True}
+        export['preferences'] = {'theme': 'neon'}
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
         self.assertEqual(result['skipped']['errors'], [])
-        preferences = UserService.get_or_create_preferences(self.user)
+        preferences.refresh_from_db()
         self.assertEqual(preferences.theme, 'system')
+        self.assertEqual(preferences.start_page, 'budget')
+        self.assertEqual(preferences.density, 'compact')
+
+    def test_unknown_start_page_degrades_to_model_default(self):
+        """A hand-edited unknown start_page restores the start_page model
+        default and leaves the other display keys alone."""
+        preferences = self._set_display_preferences('dark', 'budget', 'compact')
+
+        export = self._v3()
+        export['preferences'] = {'start_page': 7}
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        preferences.refresh_from_db()
+        self.assertEqual(preferences.theme, 'dark')
         self.assertEqual(preferences.start_page, 'home')
+        self.assertEqual(preferences.density, 'compact')
+
+    def test_unknown_density_degrades_to_model_default(self):
+        """A hand-edited unknown density (a bool) restores the density model
+        default and leaves the other display keys alone."""
+        preferences = self._set_display_preferences('dark', 'budget', 'compact')
+
+        export = self._v3()
+        export['preferences'] = {'density': True}
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        preferences.refresh_from_db()
+        self.assertEqual(preferences.theme, 'dark')
+        self.assertEqual(preferences.start_page, 'budget')
         self.assertEqual(preferences.density, 'comfortable')
 
     def test_language_font_and_number_format_stay_unimported(self):
