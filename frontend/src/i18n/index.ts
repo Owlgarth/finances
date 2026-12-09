@@ -54,6 +54,14 @@ void i18next
       // React already escapes interpolated values.
       escapeValue: false,
     },
+    react: {
+      // Unescaped interpolation means user-typed text (e.g. custom period
+      // names) can reach <Trans> containing angle brackets; keep basic HTML
+      // tags (br, strong, i, p) as literal text instead of rendering them as
+      // real nodes. Tags mapped through a <Trans> `components` prop are
+      // unaffected and keep rendering.
+      transSupportBasicHtmlNodes: false,
+    },
     detection: {
       order: ['localStorage', 'navigator'],
       lookupLocalStorage: 'owlgarth_language',
