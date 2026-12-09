@@ -67,10 +67,20 @@ in the task that noticed them - the pin is what makes the NEXT FK change provabl
 ## Storage Objects Are Not Cascaded
 
 `TransactionAttachment` rows cascade with their transaction, but the **files in
-S3 do not**. `AttachmentService.delete_storage_for_transactions(qs)` must be
-called *before* deleting the transactions (it is, in both the per-transaction
-delete and `delete_workspace_financial_records`). Any new model that owns stored
-objects needs the same explicit pre-delete sweep.
+S3 do not**. The workspace-wide sweep in `delete_workspace_financial_records` is
+collect-then-delete: the keys are read while the rows still exist
+(`AttachmentService.storage_keys_for_transactions(qs)` plus
+`ReceiptService.storage_keys_for_workspace(workspace_id)` - after the row deletes
+the keys are unreachable), and the deletion is registered with
+`transaction.on_commit`, so it fires only when the caller's transaction commits
+(`_delete_workspace_storage_objects` logs failures, never raises - a post-commit
+storage failure cannot fail an already-successful operation). Deleting inside the
+transaction let an abort (e.g. a deadlock against a receipts confirm) roll the rows
+back after the objects were gone - a retry found no files. The single-transaction
+delete paths still sweep inline before the row delete via
+`AttachmentService.delete_storage_for_transactions(qs)` - they have no wide
+transaction worth protecting. Any new model that owns stored objects joins the
+collect-then-delete sweep.
 
 ## Defense-in-Depth Deletion in `delete_account`
 
