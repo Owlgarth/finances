@@ -979,11 +979,15 @@ export interface WorkspaceInvitation {
 /** Public accept payload. password + full_name ride only on the anonymous
  *  acceptance of an address that has no account yet (the invitee's OWN
  *  password); a signed-in caller sends the token alone and the backend
- *  attaches the signed-in account when the email matches. */
+ *  attaches the signed-in account when the email matches. The consent
+ *  versions ride the same split: a new account records the TOS/privacy
+ *  acceptance register records, signed-in accepts omit them. */
 export interface AcceptInvitationInput {
   token: string;
   password?: string;
   full_name?: string;
+  accepted_terms_version?: string;
+  accepted_privacy_version?: string;
 }
 
 // ============= Workspace Member Settings Types =============
