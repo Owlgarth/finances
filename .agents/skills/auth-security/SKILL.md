@@ -59,6 +59,10 @@ def verify_2fa(request, data: Verify2FAIn):
 
 TOTP codes are single-use via `UserTwoFactor.last_used_timestep`: `TwoFactorService.verify_code` accepts a code only when its timestep is strictly greater than the last used one (null = first use passes). Never reintroduce bare `totp.verify()` there without timestep tracking - `verify_and_enable` intentionally keeps bare `verify` because it checks a not-yet-enabled setup record for the already-authenticated user, not a live credential.
 
+### Global Backstop Throttle Lives on the NinjaAPI Seam
+
+A global/backstop throttle is a `BaseThrottle` subclass in `common/throttle.py` passed as `NinjaAPI(throttle=...)` in `config/urls.py` (exemplar: `AuthenticatedWriteThrottle`, backed by `_atomic_increment`), never a wrapper around registered view functions. Ninja (>= 1.7.3) runs throttling after operation authentication and before body validation (`Operation._run_checks`), so the subclass keys on `request.auth` directly - no JWT re-decoding - and its 429 wins over a body-validation 422. Never use ninja's built-in `SimpleRateThrottle` here: its counter is a non-atomic get/set, the TOCTOU race `_atomic_increment` exists to prevent, and a hand-wrapped view runs after body validation, so rejected requests count differently and schema-agnostic 429 tests break. Pair the seam with an `@api.exception_handler(Throttled)` returning the decorators' translated 429 body, so every rate limit answers one status and message shape.
+
 ## Temp & Refresh Token Consumption
 
 Two functions in `common/auth.py` for temp tokens:

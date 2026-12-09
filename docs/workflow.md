@@ -337,9 +337,10 @@ photos of unsaved receipts).
 Owners/admins invite members by email and manage lower-role members' roles and
 passwords (a reset sends the member a single-use link; the admin never sets a password).
 A registered address joins the workspace at once; an unknown address receives an
-invitation email whose link the invitee accepts with their own password (a pending
-invitation can be resent - the old link stops working - or revoked). The response is
-the same whether the address already had an account (anti-enumeration).
+invitation email whose link the invitee accepts with their own password, consenting to
+the current Terms/Privacy versions (a pending invitation can be resent - the old link
+stops working - or revoked). The response is the same whether the address already had an
+account (anti-enumeration).
 The owner can transfer ownership to another member; the former owner becomes an admin,
 unlocking leave and account deletion.
 
