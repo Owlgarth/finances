@@ -6,6 +6,7 @@ from unittest import mock
 
 from celery.schedules import crontab
 from django.conf import settings
+from django.db import IntegrityError
 from django.test import TestCase
 from django.utils import timezone
 
@@ -176,14 +177,14 @@ class TestCreateRecurring(RecurringApiTestCase):
         row = PlannedTransaction.objects.get(recurring_id=data['id'])
         self.assertEqual(row.status, 'pending')
         self.assertEqual(row.planned_date, self.today + timedelta(days=30))
-        # The pointer advanced in the DB; the response serializes the
-        # in-memory instance created before the generator's locked re-fetch
-        # wrote the pointer, so it honestly reports the pre-write state
-        # (known wire fact, backlog 2026-10-21 - do not "fix").
+        # The response reports the POST-generation state: create re-reads
+        # the rule after sync-generation, so the generated pointer and the
+        # materialized row's pending count are on the wire (and the DB
+        # cross-check confirms the pointer actually persisted).
         rule = RecurringTransaction.objects.get(id=data['id'])
         self.assertEqual(rule.last_generated_date, self.today + timedelta(days=30))
-        self.assertIsNone(data['last_generated_date'])
-        self.assertEqual(data['pending_planned_count'], 0)
+        self.assertEqual(data['last_generated_date'], (self.today + timedelta(days=30)).isoformat())
+        self.assertEqual(data['pending_planned_count'], 1)
 
     def test_create_upfront_count_three_materializes_three_pending_rows(self):
         # Daily grammar keeps the expected dates pure timedelta math.
@@ -221,12 +222,12 @@ class TestCreateRecurring(RecurringApiTestCase):
             {r.planned_date for r in rows},
             {self.today + timedelta(days=k) for k in range(30, 36)},
         )
-        # Same pre-generation wire fact as the default-window create above,
-        # under materialize_all.
+        # Same post-generation wire shape as the default-window create
+        # above, under materialize_all.
         rule = RecurringTransaction.objects.get(id=data['id'])
         self.assertEqual(rule.last_generated_date, self.today + timedelta(days=35))
-        self.assertIsNone(data['last_generated_date'])
-        self.assertEqual(data['pending_planned_count'], 0)
+        self.assertEqual(data['last_generated_date'], (self.today + timedelta(days=35)).isoformat())
+        self.assertEqual(data['pending_planned_count'], 6)
 
     def test_create_accountless_without_currency_returns_400(self):
         payload = self._payload()
@@ -329,6 +330,70 @@ class TestCreateRecurring(RecurringApiTestCase):
         self.assertStatus(403)
 
 
+class TestCreateFromRecurringConstraintFilter(RecurringApiTestCase):
+    """create_from_recurring swallows ONLY its own race constraint.
+
+    The race-loss side (uniq_planned_per_recurring_date fires, None comes
+    back, the pointer still advances) is pinned against the REAL constraint
+    by the race tests in test_recurring_transactions.py. These pin the flip
+    side: an IntegrityError from any other constraint propagates, so nothing
+    advances a pointer past an unmaterialized occurrence.
+    """
+
+    @staticmethod
+    def _integrity_error(constraint_name):
+        class _FakeDBError(Exception):
+            """Stand-in for the wrapped psycopg2 error: diag carries the constraint."""
+
+            def __init__(self):
+                super().__init__('unrelated constraint failure')
+                self.diag = mock.Mock(constraint_name=constraint_name)
+
+        exc = IntegrityError('unrelated constraint failure')
+        exc.__cause__ = _FakeDBError()
+        return exc
+
+    def test_unrelated_integrity_error_propagates_from_create(self):
+        # The materialization insert is the only PlannedTransaction.objects.create
+        # inside the create flow: forcing it to fail on an unrelated constraint
+        # must fail the whole request, not silently advance the seed pointer.
+        with mock.patch(
+            'planned_transactions.services.PlannedTransaction.objects.create',
+            side_effect=self._integrity_error('some_other_table_some_col_key'),
+        ):
+            with self.assertRaises(IntegrityError):
+                self.post('/api/recurring-transactions', self._payload(), **self.auth_headers())
+        # Nothing persisted: the rule, the materialized row, any pointer.
+        self.assertEqual(RecurringTransaction.objects.count(), 1)  # only the setUp rule
+        self.assertFalse(PlannedTransaction.objects.exists())
+
+    def test_unrelated_integrity_error_leaves_pointer_unmoved(self):
+        # generate_due over an existing due rule: the constraint filter must
+        # let the failure kill the run instead of advancing past the row it
+        # could not create.
+        self.rule.is_active = False  # take the setUp rule out of the scan
+        self.rule.save()
+        rule = RecurringTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='Pointer rule',
+            amount=Decimal('10.00'),
+            interval_kind='daily',
+            interval_count=1,
+            start_date=self.today - timedelta(days=5),
+            last_generated_date=self.today - timedelta(days=1),
+        )
+        with mock.patch(
+            'planned_transactions.services.PlannedTransaction.objects.create',
+            side_effect=self._integrity_error('some_other_table_some_col_key'),
+        ):
+            with self.assertRaises(IntegrityError):
+                RecurringTransactionService.generate_due(today=self.today)
+        rule.refresh_from_db()
+        self.assertEqual(rule.last_generated_date, self.today - timedelta(days=1))  # never advanced
+        self.assertEqual(PlannedTransaction.objects.filter(recurring=rule).count(), 0)
+
+
 class TestUpdateRecurring(RecurringApiTestCase):
     def test_update_returns_200_with_updated_fields(self):
         data = self.put(
@@ -428,12 +493,12 @@ class TestUpdateRecurring(RecurringApiTestCase):
             {r.planned_date for r in rows},
             {self.today + timedelta(days=k) for k in range(30, 36)},
         )
-        # Pre-generation wire fact on the update path too: the instance
-        # serialized was annotated/fetched before sync-generation ran.
+        # Post-generation wire shape on the update path too: the PUT
+        # response re-reads the rule after sync-generation.
         self.rule.refresh_from_db()
         self.assertEqual(self.rule.last_generated_date, self.today + timedelta(days=35))
-        self.assertIsNone(data['last_generated_date'])
-        self.assertEqual(data['pending_planned_count'], 0)
+        self.assertEqual(data['last_generated_date'], (self.today + timedelta(days=35)).isoformat())
+        self.assertEqual(data['pending_planned_count'], 6)
 
     def test_update_extending_end_date_tops_up_new_occurrences_sync(self):
         # Only occurrences PAST the pointer materialize on the second PUT

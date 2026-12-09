@@ -611,9 +611,11 @@ class PlannedTransactionService:
         execution validates.
 
         Returns None when a concurrent generator already created this occurrence
-        (IntegrityError on the partial unique constraint (recurring,
-        planned_date)): the caller still advances its last_generated_date pointer,
-        which is what makes the race loss self-healing.
+        (IntegrityError on the partial unique constraint uniq_planned_per_recurring_date
+        (recurring, planned_date)): the caller still advances its last_generated_date
+        pointer, which is what makes the race loss self-healing. Any OTHER
+        IntegrityError re-raises - swallowing it would advance the pointer past an
+        unmaterialized occurrence and silently drop a row.
         """
         try:
             with db_transaction.atomic():  # SAVEPOINT - IntegrityError must not poison the caller's transaction
@@ -631,7 +633,14 @@ class PlannedTransactionService:
                     created_by=rule.created_by,
                     updated_by=rule.created_by,
                 )
-        except IntegrityError:
+        except IntegrityError as exc:
+            # Swallow ONLY the race guard's constraint: the wrapped DB error
+            # names the constraint it violated (psycopg2 diag). Anything else
+            # is a real integrity failure and must propagate; a missing name
+            # (no __cause__) fails the equality and re-raises too.
+            constraint = getattr(getattr(exc.__cause__, 'diag', None), 'constraint_name', None)
+            if constraint != 'uniq_planned_per_recurring_date':
+                raise
             return None
 
     @staticmethod
@@ -1169,7 +1178,9 @@ class RecurringTransactionService:
         BEFORE the rule create so the pointer rides the single INSERT (no
         second save). Sync-generation then materializes the first due
         occurrence(s) - the full upfront window for a future-starting rule -
-        inline before the rule is returned.
+        inline before the rule is returned. The returned instance is a fresh
+        read through get_recurring, so it carries the POST-generation pointer
+        and pending count.
         """
         account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
@@ -1226,7 +1237,11 @@ class RecurringTransactionService:
         # rows are pending, and pending rows never enqueue
         # execute_planned_transaction) - so no on_commit deferral applies.
         RecurringTransactionService._generate_for_rule(rule, timezone.now().date())
-        return rule
+        # Fresh read: `rule` still holds its pre-generation state (the
+        # generator ran on its own locked re-fetch), so the response
+        # serializes the generated pointer and pending count through the
+        # same annotated queryset list() uses.
+        return RecurringTransactionService.get_recurring(rule.id, workspace_id)
 
     @staticmethod
     @db_transaction.atomic
@@ -1243,9 +1258,10 @@ class RecurringTransactionService:
         immediately - extend end_date, raise upfront_count, toggle
         materialize_all, or resume a paused rule and the new rows land now;
         a rule saved with is_active=false generates nothing (the locked
-        re-check guard). The wire response still serializes the
-        PRE-generation state (last_generated_date / pending_planned_count
-        as of the save) - pinned by tests; no re-fetch is added.
+        re-check guard). After sync-generation the rule is re-read through
+        get_recurring (the same annotated queryset list() uses), so the wire
+        response serializes the POST-generation state: last_generated_date
+        and pending_planned_count include the rows just materialized.
         """
         rule = RecurringTransactionService.get_recurring(rule_id, workspace_id)
         if data.adopt_planned_id is not None:
@@ -1285,10 +1301,11 @@ class RecurringTransactionService:
         rule.save()
 
         # Sync-generate with the same call create makes. The generator
-        # re-fetches its own locked instance, so `rule` here keeps the
-        # pre-generation state the response serializes (wire fact, no fix).
+        # re-fetches its own locked instance, so `rule` here still holds the
+        # pre-generation state - the fresh read below is what reports the
+        # generated one.
         RecurringTransactionService._generate_for_rule(rule, timezone.now().date())
-        return rule
+        return RecurringTransactionService.get_recurring(rule.id, workspace_id)
 
     @staticmethod
     @db_transaction.atomic
