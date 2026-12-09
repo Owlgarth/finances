@@ -2,9 +2,11 @@
 
 from functools import wraps
 
+from django.conf import settings
 from django.core.cache import cache
 from django.utils.translation import gettext as _
 from ninja.errors import HttpError
+from ninja.throttling import BaseThrottle
 
 from common.utils import get_client_ip
 
@@ -131,6 +133,50 @@ def rate_limit_account(key_prefix: str, key_extractor, limit: int = 10, period: 
         return wrapper
 
     return decorator
+
+
+_UNSAFE_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})
+
+
+class AuthenticatedWriteThrottle(BaseThrottle):
+    """
+    Global per-user throttle for authenticated write requests.
+
+    Registered as the NinjaAPI default throttle (config/urls.py), so ninja
+    attaches it to every operation of every router. Django Ninja runs
+    throttling after operation authentication and before request-body
+    validation (Operation._run_checks), which gives the exact surface:
+
+    - reads (GET/HEAD/OPTIONS) pass through unthrottled,
+    - requests without an authenticated user pass through too - the public
+      writes (register, login, 2FA, password reset, invitation accept) stay
+      covered by their own stricter per-endpoint decorators,
+    - every authenticated POST/PUT/PATCH/DELETE shares ONE bucket per user
+      across all routers.
+
+    Uses the atomic cache increment (_atomic_increment) - never a get/set
+    pair - keyed by the user id only, so IP rotation or X-Forwarded-For
+    spoofing cannot reset the counter. The limit is read from settings at
+    call time; a limit of 0 or less disables the throttle (test settings
+    run disabled so unrelated suites never trip a cross-cutting counter).
+    """
+
+    def allow_request(self, request) -> bool:
+        if request.method.upper() not in _UNSAFE_METHODS:
+            return True
+
+        user = getattr(request, 'auth', None)
+        user_id = getattr(user, 'pk', None)
+        if user_id is None:
+            return True
+
+        limit = settings.RATE_LIMIT_AUTH_WRITE
+        if limit <= 0:
+            return True
+        period = settings.RATE_LIMIT_AUTH_WRITE_PERIOD
+
+        count = _atomic_increment(f'ratelimit:auth_write:{user_id}', period)
+        return count <= limit
 
 
 def validate_file_size(file, max_size_mb: int = 5):
