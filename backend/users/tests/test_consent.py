@@ -3,6 +3,7 @@
 from django.test import TestCase
 
 from common.tests.mixins import AuthMixin
+from core.legal import get_privacy
 from users.models import ConsentType, UserConsent
 
 
@@ -18,7 +19,7 @@ class ConsentTests(AuthMixin, TestCase):
                 'password': 'testpass123',
                 'workspace_name': 'Test',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
             content_type='application/json',
         )

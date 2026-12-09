@@ -8,6 +8,7 @@ from django.test import TestCase
 from accounts.models import Account
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
+from core.legal import get_privacy
 from currencies.exceptions import (
     CurrencyInUseError,
     CurrencyNotEnabledError,
@@ -1092,7 +1093,7 @@ class TestRegistrationCurrencyCode(APIClientMixin, TestCase):
             'password': 'securepassword123',
             'workspace_name': 'My Workspace',
             'accepted_terms_version': '2.1',
-            'accepted_privacy_version': '2.8',
+            'accepted_privacy_version': get_privacy()['version'],
             **extra,
         }
         return self.post('/api/auth/register', payload)

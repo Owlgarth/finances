@@ -165,7 +165,9 @@ class TestReceiptUpload(ReceiptAPITestCase):
         # One byte over the cap, sent as real bytes: the size is read from the parsed upload.
         response = self._upload(content=b'x' * (MAX_ATTACHMENT_SIZE_MB * 1024 * 1024 + 1))
         self.assertEqual(response.status_code, 400)
-        self.assertIn('File too large', response.json()['detail'])
+        # Locale-independent: the size-cap detail is gettext-translated; pin a
+        # present detail, not the English msgid text.
+        self.assertTrue(response.json()['detail'])
         self.storage.save_file.assert_not_called()
         self.assertEqual(ReceiptCapture.objects.count(), 0)
 

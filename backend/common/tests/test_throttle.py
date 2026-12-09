@@ -63,7 +63,9 @@ class TestRateLimit(SimpleTestCase):
             test_view(request)
 
         self.assertEqual(context.exception.status_code, 429)
-        self.assertIn('Too many requests', str(context.exception))
+        # Locale-independent: the throttle message is gettext-translated; pin a
+        # present message, not the English msgid text.
+        self.assertTrue(context.exception.message)
 
     @patch('common.throttle.cache')
     def test_allows_request_at_exact_limit(self, mock_cache):
@@ -188,7 +190,9 @@ class TestRateLimitAccount(SimpleTestCase):
             with self.assertRaises(HttpError) as context:
                 test_view(request)
             self.assertEqual(context.exception.status_code, 429)
-            self.assertIn('Too many requests', str(context.exception))
+            # Locale-independent: the throttle message is gettext-translated;
+            # pin a present message, not the English msgid text.
+            self.assertTrue(context.exception.message)
 
     @patch('common.throttle.cache')
     def test_different_keys_get_independent_counters(self, mock_cache):
@@ -321,7 +325,9 @@ class TestValidateFileSize(SimpleTestCase):
             validate_file_size(file, max_size_mb=5)
 
         self.assertEqual(context.exception.status_code, 400)
-        self.assertIn('File too large', str(context.exception))
+        # Locale-independent: the size-cap message is gettext-translated; the
+        # interpolated %(max)s value survives every catalog.
+        self.assertTrue(context.exception.message)
         self.assertIn('5MB', str(context.exception))
 
     def test_custom_max_size(self):
