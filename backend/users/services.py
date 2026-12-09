@@ -1994,9 +1994,13 @@ class UserService:
                     continue
                 # Degradation, not skip (the bookmark_visible_limit
                 # precedent): a bool, a number or an unknown word restores
-                # the model default (the first choice) instead of failing
-                # the atomic import.
-                restore_fields[field] = value if value in choices.values else choices.values[0]
+                # the field's model default instead of failing the atomic
+                # import. The declared default is the only source of truth;
+                # never re-derive it from the choices order.
+                if value in choices.values:
+                    restore_fields[field] = value
+                else:
+                    restore_fields[field] = UserPreferences._meta.get_field(field).default
 
             if restore_fields:
                 preferences = UserService.get_or_create_preferences(user)

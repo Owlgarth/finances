@@ -96,8 +96,10 @@ def update_preferences(request, data: UserPreferencesUpdate):
     """Update current user's preferences.
 
     Returns 400 with a translated detail when a provided value fails
-    semantic validation (registry membership or the calendar_start_day
-    range); wrong-typed payloads are rejected by the schema with 422.
+    semantic validation (registry membership, the calendar_start_day
+    range, the bookmark_visible_limit allowlist, or the theme,
+    start_page and density choice sets); wrong-typed payloads are
+    rejected by the schema with 422.
     """
     preferences = services.UserService.update_preferences(request.auth, data)
     return Status(

@@ -2738,17 +2738,52 @@ class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
         self.assertEqual(preferences.density, 'compact')
         self.assertEqual(preferences.bookmark_visible_limit, 3)
 
-    def test_display_preferences_degrade_on_invalid_values(self):
-        """A bool, a number and an unknown word each restore the model default."""
+    def test_unknown_theme_degrades_to_model_default(self):
+        """A hand-edited unknown theme restores the theme model default and
+        leaves the other display keys alone."""
+        preferences = self._set_display_preferences('dark', 'budget', 'compact')
+
         export = self._v3()
-        export['preferences'] = {'theme': 'neon', 'start_page': 7, 'density': True}
+        export['preferences'] = {'theme': 'neon'}
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
         self.assertEqual(result['skipped']['errors'], [])
-        preferences = UserService.get_or_create_preferences(self.user)
+        preferences.refresh_from_db()
         self.assertEqual(preferences.theme, 'system')
+        self.assertEqual(preferences.start_page, 'budget')
+        self.assertEqual(preferences.density, 'compact')
+
+    def test_unknown_start_page_degrades_to_model_default(self):
+        """A hand-edited unknown start_page restores the start_page model
+        default and leaves the other display keys alone."""
+        preferences = self._set_display_preferences('dark', 'budget', 'compact')
+
+        export = self._v3()
+        export['preferences'] = {'start_page': 7}
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        preferences.refresh_from_db()
+        self.assertEqual(preferences.theme, 'dark')
         self.assertEqual(preferences.start_page, 'home')
+        self.assertEqual(preferences.density, 'compact')
+
+    def test_unknown_density_degrades_to_model_default(self):
+        """A hand-edited unknown density (a bool) restores the density model
+        default and leaves the other display keys alone."""
+        preferences = self._set_display_preferences('dark', 'budget', 'compact')
+
+        export = self._v3()
+        export['preferences'] = {'density': True}
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        preferences.refresh_from_db()
+        self.assertEqual(preferences.theme, 'dark')
+        self.assertEqual(preferences.start_page, 'budget')
         self.assertEqual(preferences.density, 'comfortable')
 
     def test_language_font_and_number_format_stay_unimported(self):
