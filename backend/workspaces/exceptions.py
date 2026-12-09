@@ -122,3 +122,39 @@ class WorkspaceInvitationEmailMismatchError(ValidationError):
 class WorkspaceInvitationPasswordRequiredError(ValidationError):
     default_message = gettext_lazy('Password is required to accept this invitation')
     default_code = 'workspace_invitation_password_required'
+
+
+class WorkspaceInvitationConsentRequiredError(ValidationError):
+    """The new-account accept path omits a legal consent version.
+
+    Only an unknown address creates an account, so only that path needs the
+    same TOS/privacy acceptance AuthService.register records; every other
+    accept path omits the fields entirely. The fields are schema-optional
+    for that reason - requiredness is enforced per-path in the service so
+    the failure answers the domain 400 (a schema validator would 422).
+    """
+
+    default_message = gettext_lazy('You must accept the Terms of Service and Privacy Policy to create an account')
+    default_code = 'workspace_invitation_consent_required'
+
+
+class WorkspaceInvitationTermsVersionInvalidError(ValidationError):
+    """A terms version that does not match the active document (register-parity wording)."""
+
+    default_code = 'workspace_invitation_terms_version_invalid'
+
+    def __init__(self, required_version: str):
+        super().__init__(
+            gettext_lazy('Must accept current Terms of Service version (%(version)s)') % {'version': required_version}
+        )
+
+
+class WorkspaceInvitationPrivacyVersionInvalidError(ValidationError):
+    """A privacy version that does not match the active document (register-parity wording)."""
+
+    default_code = 'workspace_invitation_privacy_version_invalid'
+
+    def __init__(self, required_version: str):
+        super().__init__(
+            gettext_lazy('Must accept current Privacy Policy version (%(version)s)') % {'version': required_version}
+        )

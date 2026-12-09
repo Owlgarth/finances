@@ -7,12 +7,15 @@ The `urlpatterns` list routes URLs to views. For more information please see:
 
 from django.contrib import admin
 from django.urls import path
+from django.utils.translation import gettext
 from ninja import NinjaAPI
+from ninja.errors import Throttled
 
 from accounts.api import router as accounts_router
 from bookmarks.api import router as bookmarks_router
 from budgeting.api import router as budgeting_router
 from common.exceptions import ServiceError
+from common.throttle import AuthenticatedWriteThrottle
 from core.api import router as auth_router
 from core.legal_api import router as legal_router
 from currencies.api import router as currencies_router
@@ -26,8 +29,10 @@ from transfers.api import router as transfers_router
 from users.api import router as users_router
 from workspaces.api import router as workspaces_router
 
-# Create main API instance (single entry point for routing)
-api = NinjaAPI(title='Owlgarth Finances API', version='1.0.0')
+# Create main API instance (single entry point for routing). The default
+# throttle applies one per-user limit to every authenticated write (unsafe
+# method) across all routers - see AuthenticatedWriteThrottle.
+api = NinjaAPI(title='Owlgarth Finances API', version='1.0.0', throttle=AuthenticatedWriteThrottle())
 
 
 @api.exception_handler(ServiceError)
@@ -36,6 +41,12 @@ def service_error_handler(request, exc: ServiceError):
     if exc.code:
         body['code'] = exc.code
     return api.create_response(request, body, status=exc.http_status)
+
+
+@api.exception_handler(Throttled)
+def throttled_error_handler(request, exc: Throttled):
+    """Keep the per-endpoint decorators' 429 shape: one status and message for every rate limit."""
+    return api.create_response(request, {'detail': gettext('Too many requests. Please try again later.')}, status=429)
 
 
 # Register all routers to the API

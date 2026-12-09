@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, call, patch
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from ninja.errors import HttpError
 
-from common.throttle import rate_limit, rate_limit_account, validate_file_size
+from common.throttle import AuthenticatedWriteThrottle, rate_limit, rate_limit_account, validate_file_size
 
 
 class TestRateLimit(SimpleTestCase):
@@ -210,6 +210,89 @@ class TestRateLimitAccount(SimpleTestCase):
                 call('ratelimit:login_account:b@example.com', 1, 60),
             ]
         )
+
+
+@override_settings(RATE_LIMIT_AUTH_WRITE=120, RATE_LIMIT_AUTH_WRITE_PERIOD=60)
+class TestAuthenticatedWriteThrottle(SimpleTestCase):
+    """
+    Tests for the AuthenticatedWriteThrottle (global per-user write limit).
+
+    The class override re-enables the throttle: test settings disable it by
+    default (RATE_LIMIT_AUTH_WRITE=0) so unrelated suites never trip it, and
+    a disabled throttle would let the block/key assertions pass vacuously.
+    """
+
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.throttle = AuthenticatedWriteThrottle()
+
+    def _request(self, method='post', with_user=True):
+        request = getattr(self.factory, method)('/')
+        request.META['REMOTE_ADDR'] = '127.0.0.1'
+        if with_user:
+            request.auth = MagicMock(pk=42)
+        return request
+
+    @patch('common.throttle.cache')
+    def test_read_methods_pass_without_cache_touch(self, mock_cache):
+        """GET/HEAD/OPTIONS must never be counted, whatever the cache holds."""
+        for method in ('get', 'head', 'options'):
+            self.assertTrue(self.throttle.allow_request(self._request(method)))
+        mock_cache.add.assert_not_called()
+        mock_cache.incr.assert_not_called()
+
+    @patch('common.throttle.cache')
+    def test_unauthenticated_write_passes_through(self, mock_cache):
+        """No request.auth (public writes) must not be counted."""
+        self.assertTrue(self.throttle.allow_request(self._request(with_user=False)))
+        mock_cache.add.assert_not_called()
+        mock_cache.incr.assert_not_called()
+
+    @patch('common.throttle.cache')
+    def test_cache_key_is_user_id_only(self, mock_cache):
+        """Cache key must contain prefix and user id — no client IP component."""
+        mock_cache.add.return_value = True
+
+        request = self._request()
+        request.META['REMOTE_ADDR'] = '203.0.113.10'
+
+        self.assertTrue(self.throttle.allow_request(request))
+
+        mock_cache.add.assert_called_once_with('ratelimit:auth_write:42', 1, 60)
+
+    @patch('common.throttle.cache')
+    def test_blocks_over_limit(self, mock_cache):
+        """Count above the limit must not be allowed."""
+        mock_cache.add.return_value = False
+        mock_cache.incr.return_value = 121  # over the default limit of 120
+
+        self.assertFalse(self.throttle.allow_request(self._request()))
+
+    @patch('common.throttle.cache')
+    def test_allows_at_exact_limit(self, mock_cache):
+        """Count exactly AT the limit must be allowed (block only above it)."""
+        mock_cache.add.return_value = False
+        mock_cache.incr.return_value = 120
+
+        self.assertTrue(self.throttle.allow_request(self._request()))
+
+    @patch('common.throttle.cache')
+    def test_disabled_when_limit_zero(self, mock_cache):
+        """A limit of 0 disables the throttle entirely (test settings default)."""
+        with override_settings(RATE_LIMIT_AUTH_WRITE=0):
+            self.assertTrue(self.throttle.allow_request(self._request()))
+        mock_cache.add.assert_not_called()
+        mock_cache.incr.assert_not_called()
+
+    @patch('common.throttle.cache')
+    def test_reads_settings_at_call_time(self, mock_cache):
+        """Limit and period come from settings per request, so override_settings works."""
+        mock_cache.add.return_value = True
+
+        with override_settings(RATE_LIMIT_AUTH_WRITE=5, RATE_LIMIT_AUTH_WRITE_PERIOD=30):
+            self.assertTrue(self.throttle.allow_request(self._request()))
+
+        mock_cache.add.assert_called_once_with('ratelimit:auth_write:42', 1, 30)
 
 
 class TestValidateFileSize(SimpleTestCase):

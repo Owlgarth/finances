@@ -211,10 +211,10 @@ class Tag(WorkspaceScopedModel):
 class TransactionAttachment(models.Model):
     """A receipt image/PDF stored in the private media bucket.
 
-    The row holds only metadata; bytes live in S3 under `file_key`. Access is
-    always via short-lived presigned URLs — the bucket has no public policy.
-    Deleting the storage object is the caller's job (services do it) because
-    Django cascades don't reach S3.
+    The row holds only metadata; bytes live in S3 under `file_key`. The bytes
+    are served only through the authenticated API - the bucket has no public
+    policy. Deleting the storage object is the caller's job (services do it)
+    because Django cascades don't reach S3.
     """
 
     EXTRACTION_NONE = 'none'

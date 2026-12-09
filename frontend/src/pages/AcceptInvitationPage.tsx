@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import axios from 'axios'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import AuthLayout from '../components/auth/AuthLayout'
 import FormError from '../components/auth/FormError'
 import PasswordField from '../components/auth/PasswordField'
 import { inputClass, labelClass, primaryButtonClass } from '../components/common/formStyles'
-import { authApi } from '../api/client'
+import { authApi, legalApi } from '../api/client'
 import { useAuth } from '../contexts/AuthContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { getRuntimeDemoMode } from '../runtimeConfig'
@@ -36,11 +36,30 @@ export default function AcceptInvitationPage() {
   const [searchParams] = useSearchParams();
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
+  // One consent line records both legal versions on the new-account path;
+  // the versions themselves load from the legal API and gate the submit
+  // button until they arrive. The signed-in path sends the token alone.
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
+  const [termsVersion, setTermsVersion] = useState('');
+  const [privacyVersion, setPrivacyVersion] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [acceptError, setAcceptError] = useState<AcceptError | null>(null);
   // A link without its token is already unusable, so it opens in the dead
   // state instead of a form that can only fail.
   const [state, setState] = useState<State>(() => (searchParams.get('token') ? 'form' : 'dead'));
+
+  useEffect(() => {
+    const loadLegalVersions = async () => {
+      try {
+        const [terms, privacy] = await Promise.all([legalApi.getTerms(), legalApi.getPrivacy()]);
+        setTermsVersion(terms.version);
+        setPrivacyVersion(privacy.version);
+      } catch {
+        // Versions stay empty; the submit button remains disabled until they load.
+      }
+    };
+    loadLegalVersions();
+  }, []);
 
   const token = searchParams.get('token');
 
@@ -66,10 +85,19 @@ export default function AcceptInvitationPage() {
 
     try {
       // Anonymous: the invitation's address has no account, so the payload
-      // carries the invitee's own password (name optional). Signed in: the
-      // bearer header rides along and the backend attaches this account.
+      // carries the invitee's own password (name optional) plus the consent
+      // versions the new account must record. Signed in: the bearer header
+      // rides along and the backend attaches this account.
       await authApi.acceptInvitation(
-        isAuthenticated ? { token } : { token, password, full_name: fullName || undefined },
+        isAuthenticated
+          ? { token }
+          : {
+              token,
+              password,
+              full_name: fullName || undefined,
+              accepted_terms_version: termsVersion,
+              accepted_privacy_version: privacyVersion,
+            },
       );
       setState('accepted');
     } catch (error) {
@@ -185,6 +213,27 @@ export default function AcceptInvitationPage() {
                 hint={t('acceptInvitation.passwordHint')}
               />
 
+              <div className="flex items-start gap-2">
+                <input
+                  id="invite-accept-legal"
+                  type="checkbox"
+                  required
+                  checked={acceptedLegal}
+                  onChange={(e) => setAcceptedLegal(e.target.checked)}
+                  className="mt-1"
+                />
+                <label htmlFor="invite-accept-legal" className="text-sm text-text-muted">
+                  <Trans
+                    i18nKey="acceptInvitation.acceptLegal"
+                    t={t}
+                    components={{
+                      termsLink: <Link to="/terms" className="text-primary hover:text-primary-hover" />,
+                      privacyLink: <Link to="/privacy" className="text-primary hover:text-primary-hover" />,
+                    }}
+                  />
+                </label>
+              </div>
+
               {acceptError && (
                 <div className="space-y-3">
                   <FormError message={acceptError.message} />
@@ -205,7 +254,7 @@ export default function AcceptInvitationPage() {
               <div>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !acceptedLegal || !termsVersion || !privacyVersion}
                   className={`w-full flex items-center justify-center gap-1.5 ${primaryButtonClass}`}
                 >
                   {isSubmitting ? (

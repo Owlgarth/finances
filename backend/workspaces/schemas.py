@@ -144,11 +144,23 @@ class WorkspaceInvitationAccept(BaseModel):
     password is required only when the invitation's address has no
     account yet - the invitee sets their OWN initial password. It must be
     omitted when accepting while signed in (the account already exists).
+    The same holds for the consent versions: a new account records the
+    TOS/privacy acceptance AuthService.register records, so the new-account
+    path requires both (validated against the active versions in the
+    service - requiredness is path-dependent, so the fields are
+    schema-optional and failures answer the domain 400); signed-in and
+    existing-address accepts omit them.
     """
 
     token: str = Field(..., min_length=1, max_length=255)
     password: str | None = Field(None, min_length=8, max_length=255)
     full_name: str | None = Field(None, max_length=100)
+    accepted_terms_version: str | None = Field(
+        None, description='Version of Terms of Service accepted (new accounts only)'
+    )
+    accepted_privacy_version: str | None = Field(
+        None, description='Version of Privacy Policy accepted (new accounts only)'
+    )
 
 
 class WorkspaceMemberRoleUpdate(BaseModel):

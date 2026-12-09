@@ -25,6 +25,12 @@ CACHES = {
 # Use local filesystem storage in tests (no S3 dependency)
 USE_S3_STORAGE = False
 
+# Disable the global per-user write throttle: unrelated suites hammer write
+# endpoints and must never trip a cross-cutting counter. The throttle's own
+# tests re-enable it per test via override_settings (the throttle reads the
+# limit at call time, so overrides work).
+RATE_LIMIT_AUTH_WRITE = 0
+
 # Allow test server in ALLOWED_HOSTS for API tests
 if 'testserver' not in ALLOWED_HOSTS:  # noqa: F405
     ALLOWED_HOSTS.append('testserver')  # noqa: F405

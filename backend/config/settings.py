@@ -318,6 +318,12 @@ RATE_LIMIT_DATA_IMPORT_PERIOD = int(os.getenv('RATE_LIMIT_DATA_IMPORT_PERIOD', '
 RATE_LIMIT_PUBLIC_CATALOG = int(os.getenv('RATE_LIMIT_PUBLIC_CATALOG', '60'))
 # Time window (seconds) for public catalog rate limiting
 RATE_LIMIT_PUBLIC_CATALOG_PERIOD = int(os.getenv('RATE_LIMIT_PUBLIC_CATALOG_PERIOD', '60'))
+# Max authenticated write requests (POST/PUT/PATCH/DELETE) per user across ALL
+# API routers within the period window (global backstop on top of the
+# per-endpoint decorators; 0 disables it - the test settings run it disabled)
+RATE_LIMIT_AUTH_WRITE = int(os.getenv('RATE_LIMIT_AUTH_WRITE', '120'))
+# Time window (seconds) for the per-user authenticated write throttle
+RATE_LIMIT_AUTH_WRITE_PERIOD = int(os.getenv('RATE_LIMIT_AUTH_WRITE_PERIOD', '60'))
 
 # Cache configuration (used for rate limiting)
 REDIS_URL = os.getenv('REDIS_URL', 'redis://localhost:6379')

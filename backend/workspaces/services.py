@@ -18,17 +18,22 @@ from budgeting.models import Budget, BudgetCurrency, Cadence, CategoryBudget, Pe
 from categories.models import Category
 from common.email import EmailService
 from common.exceptions import ValidationError
+from core.legal import get_privacy, get_terms
 from currencies.exceptions import UnknownCurrencyError
 from currencies.models import Currency
 from currencies.services import CurrencyCatalogService
+from users.models import ConsentType
 from workspaces.demo_fixtures import create_demo_fixtures, create_starter_fixtures
 from workspaces.exceptions import (
     WorkspaceInvitationAccountExistsError,
+    WorkspaceInvitationConsentRequiredError,
     WorkspaceInvitationEmailMismatchError,
     WorkspaceInvitationInvalidError,
     WorkspaceInvitationNotFoundError,
     WorkspaceInvitationNotPendingError,
     WorkspaceInvitationPasswordRequiredError,
+    WorkspaceInvitationPrivacyVersionInvalidError,
+    WorkspaceInvitationTermsVersionInvalidError,
     WorkspaceMemberAdminInsufficientError,
     WorkspaceMemberAlreadyExistsError,
     WorkspaceMemberCannotChangeOwnRoleError,
@@ -1172,15 +1177,51 @@ class WorkspaceInvitationService:
         invitation.save(update_fields=['revoked_at'])
 
     @staticmethod
+    def _validate_new_account_consent(accepted_terms_version: str | None, accepted_privacy_version: str | None) -> None:
+        """Require register-parity consent versions on the new-account accept path.
+
+        Only an unknown address creates an account, so only that path needs
+        the TOS/privacy acceptance AuthService.register records. Runs BEFORE
+        the account create: a missing or stale version raises with nothing
+        written. The comparison and wording mirror the register schema's
+        field_validators (core/schemas/auth.py) against the ACTIVE legal
+        documents; validation lives here rather than on the schema because
+        requiredness is path-dependent and both failures must answer the
+        domain 400, not a Pydantic 422.
+        """
+        if not accepted_terms_version or not accepted_privacy_version:
+            raise WorkspaceInvitationConsentRequiredError()
+
+        required_terms = get_terms()['version']
+        if accepted_terms_version != required_terms:
+            raise WorkspaceInvitationTermsVersionInvalidError(required_terms)
+
+        required_privacy = get_privacy()['version']
+        if accepted_privacy_version != required_privacy:
+            raise WorkspaceInvitationPrivacyVersionInvalidError(required_privacy)
+
+    @staticmethod
     @db_transaction.atomic
-    def accept(raw_token: str, password: str | None, full_name: str | None, acting_user=None) -> dict:
+    def accept(
+        raw_token: str,
+        password: str | None,
+        full_name: str | None,
+        accepted_terms_version: str | None = None,
+        accepted_privacy_version: str | None = None,
+        ip_address: str | None = None,
+        acting_user=None,
+    ) -> dict:
         """Consume an invitation link (public flow - the token is the credential).
 
         - Unknown address: create the account with the invitee's OWN
           password (the only path that sets an initial password from the
-          request), add the member row, stamp accepted_at.
+          request), record the TOS/privacy consent rows that
+          AuthService.register records, add the member row, stamp
+          accepted_at. Both consent versions are REQUIRED here and
+          validated against the active legal documents (register parity);
+          a missing or stale version answers 400 with nothing written.
         - Signed-in user whose email matches the invitation: attach them
-          to the workspace (no password involved).
+          to the workspace (no password, no consent fields involved).
         - Signed-in user with a different email, or an anonymous request
           for an address that registered in the meantime: clear domain
           errors (400) that leave the invitation pending.
@@ -1245,6 +1286,7 @@ class WorkspaceInvitationService:
         else:
             if not password:
                 raise WorkspaceInvitationPasswordRequiredError()
+            WorkspaceInvitationService._validate_new_account_consent(accepted_terms_version, accepted_privacy_version)
             user = User.objects.create_user(
                 email=email,
                 password=password,
@@ -1253,6 +1295,14 @@ class WorkspaceInvitationService:
                 is_active=True,
             )
             new_member = WorkspaceMember.objects.create(workspace=workspace, user=user, role=invitation.role)
+            # Same transaction as the account create (register parity) - a
+            # failure above already aborted before any write; these rows only
+            # exist once the whole accept commits. Deferred import: users.services
+            # imports workspaces services, so a module-level import would cycle.
+            from users.services import UserService
+
+            UserService.record_consent(user, ConsentType.TERMS_OF_SERVICE, accepted_terms_version, ip_address)
+            UserService.record_consent(user, ConsentType.PRIVACY_POLICY, accepted_privacy_version, ip_address)
 
         invitation.accepted_at = timezone.now()
         invitation.save(update_fields=['accepted_at'])
