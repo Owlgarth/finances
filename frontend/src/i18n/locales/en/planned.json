@@ -27,6 +27,8 @@
     "latest": "Latest",
     "amountDesc": "Amount high to low",
     "amountAsc": "Amount low to high",
+    "expenseFirst": "Expense first",
+    "incomeFirst": "Income first",
     "name": "Name A-Z"
   },
   "filters": {

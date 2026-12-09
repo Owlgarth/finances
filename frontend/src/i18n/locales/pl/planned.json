@@ -29,6 +29,8 @@
     "latest": "Najpóźniejsze",
     "amountDesc": "Kwota: od najwyższej do najniższej",
     "amountAsc": "Kwota: od najniższej do najwyższej",
+    "expenseFirst": "Najpierw wydatki",
+    "incomeFirst": "Najpierw przychody",
     "name": "Nazwa A-Z"
   },
   "filters": {

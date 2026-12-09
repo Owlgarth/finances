@@ -25,11 +25,11 @@
 //   buildTransactionsFilters(lookups).map((d) => d.id)
 //     === ['date', 'search', 'account', 'type', 'currency', 'budget', 'category', 'uncategorized', 'tag', 'amount']
 //   buildPlannedFilters(lookups).map((d) => d.id)
-//     === ['date', 'search', 'account', 'currency', 'budget', 'category', 'amount']
+//     === ['date', 'search', 'account', 'type', 'currency', 'budget', 'category', 'amount']
 //   Object.keys(clearAllFilters(buildTransactionsFilters(lookups))).sort()
 //     === ['account', 'amount_max', 'amount_min', 'budget', 'category',
 //           'currency', 'from', 'search', 'tag', 'to', 'type', 'uncategorized']
-//   Object.keys(clearAllFilters(buildPlannedFilters(lookups))).length === 9
+//   Object.keys(clearAllFilters(buildPlannedFilters(lookups))).length === 10
 //   Object.keys(clearAllFilters(buildTransfersFilters(lookups))).sort()
 //     === ['account', 'from', 'to']
 //   budgetChangePatch([5], { category: [10, 11] }, cats(10 in budget 5, 11 in budget 6))
@@ -109,14 +109,17 @@ export interface TransactionsFilterValues {
   dateTo: string
 }
 
-/** EFFECTIVE facet values (Planned; no type facet - status keeps its own
- *  toolbar control. Search IS a registry filter here (the removable
- *  chip); its editor is the always-visible search input, never a registry
- *  editor body). */
+/** EFFECTIVE facet values (Planned; status keeps its own toolbar control
+ *  and is not a registry facet. Search IS a registry filter here (the
+ *  removable chip); its editor is the always-visible search input, never a
+ *  registry editor body). */
 export interface PlannedFilterValues {
   /** Free-text facet: the remembered search (param ?? restored). */
   search: string
   account: number[]
+  /** Income/expense CSV (the transactions-ns wire enums; unknown entries
+   *  drop in the page's own read). */
+  type: string[]
   currency: string[]
   budget: number[]
   category: number[]
@@ -144,14 +147,16 @@ export interface FilterLookups {
   /** The count idiom for multi-facet summaries: the page's resolved
    *  t('multiSelect.selectedCount', { count }) (common ns). */
   selectedCount: (count: number) => string
+  /** The resolved wire-enum type labels (the type.income/type.expense
+   *  keys through the transactions-ns t()); the type defs' summaries read
+   *  it on both list pages. */
+  typeLabels: Record<string, string>
 }
 
-/** Transactions adds the resolved type labels (TYPE_OPTIONS through the
- *  transactions-ns t()) and the workspace tag list (the tag facet is
+/** Transactions adds the workspace tag list (the tag facet is
  *  transactions-only - Planned and Transfers carry no tag def, so the
  *  field lives here and their lookups stay untouched). */
 export interface TransactionsFilterLookups extends FilterLookups {
-  typeLabels: Record<string, string>
   tags: Tag[]
   /** Pre-localized state fragment for the URL-only uncategorized chip
    *  (its summary slot; the label slot is the shared category label). */
@@ -374,6 +379,19 @@ export function buildPlannedFilters(
       clear: () => ({ account: null }),
     },
     {
+      // The same def the Transactions page ships: income/expense through
+      // the shared transactions-ns keys (the label via the established
+      // cross-page home, the options resolved into the lookups' typeLabels).
+      id: 'type',
+      paramKeys: ['type'],
+      labelKey: 'transactions:filters.type',
+      editor: 'multi',
+      available: true,
+      isActive: (v) => v.type.length > 0,
+      summarize: (v, l) => summarizeMulti(v.type, (value) => l.typeLabels[value], l.selectedCount),
+      clear: () => ({ type: null }),
+    },
+    {
       id: 'currency',
       paramKeys: ['currency'],
       labelKey: 'filters.currency',
@@ -506,7 +524,7 @@ export function activeFilterCount<V, L>(filters: FilterDef<V, L>[], values: V, l
 }
 
 /** Union of every def's clear patch - key-for-key today's hand-written
- *  per-page clear patches (Transactions 11 keys, Planned 9, Transfers 3).
+ *  per-page clear patches (Transactions 11 keys, Planned 10, Transfers 3).
  *  All-null values mean createUpdateParams only deletes keys, so union
  *  order cannot affect the resulting URL. */
 export function clearAllFilters<V, L>(filters: FilterDef<V, L>[]): ParamPatch {

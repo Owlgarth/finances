@@ -40,6 +40,7 @@ export type TransactionOrdering =
 export type PlannedTransactionOrdering =
   | '-name' | 'name' | '-amount' | 'amount'
   | '-status' | 'status' | '-planned_date' | 'planned_date'
+  | '-type' | 'type'
   | '-category__name' | 'category__name'
   | '-account__name' | 'account__name' | '-currency__code' | 'currency__code';
 
@@ -762,9 +763,9 @@ export interface PlannedExecuteInput {
 }
 
 export const plannedTransactionsApi = {
-  getAll: (params?: { status?: string; account_id?: number[]; currency_code?: string[]; start_date?: string; end_date?: string; category_id?: number[]; budget_id?: number[]; search?: string; amount_gte?: number; amount_lte?: number; page?: number; page_size?: number; ordering?: PlannedTransactionOrdering; include_overdue?: boolean }): Promise<PaginatedResponse<PlannedTransaction>> =>
+  getAll: (params?: { status?: string; account_id?: number[]; type?: string[]; currency_code?: string[]; start_date?: string; end_date?: string; category_id?: number[]; budget_id?: number[]; search?: string; amount_gte?: number; amount_lte?: number; page?: number; page_size?: number; ordering?: PlannedTransactionOrdering; include_overdue?: boolean }): Promise<PaginatedResponse<PlannedTransaction>> =>
     api.get<PaginatedResponse<PlannedTransaction>>('/planned-transactions', { params }).then(res => res.data),
-  getTotals: (params?: { status?: string; account_id?: number[]; currency_code?: string[]; start_date?: string; end_date?: string; category_id?: number[]; budget_id?: number[]; search?: string; amount_gte?: number; amount_lte?: number; group_by?: 'currency' | 'category' | 'type'; include_overdue?: boolean }): Promise<PlannedTransactionTotalsResponse> =>
+  getTotals: (params?: { status?: string; account_id?: number[]; type?: string[]; currency_code?: string[]; start_date?: string; end_date?: string; category_id?: number[]; budget_id?: number[]; search?: string; amount_gte?: number; amount_lte?: number; group_by?: 'currency' | 'category' | 'type'; include_overdue?: boolean }): Promise<PlannedTransactionTotalsResponse> =>
     api.get<PlannedTransactionTotalsResponse>('/planned-transactions/totals', { params }).then(res => res.data),
   get: (id: number): Promise<PlannedTransaction> =>
     api.get<PlannedTransaction>(`/planned-transactions/${id}`).then(res => res.data),
