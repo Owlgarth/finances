@@ -5,7 +5,7 @@ description: Backend test conventions for Owlgarth Finances (pytest, Factory Boy
 
 # Backend Testing Conventions
 
-Core rules below. When a test needs time control, token expiry, rate limits, Accept-Language, import-time settings branches, race-loss branches, TransactionTestCase flush semantics, DB check constraints, query-count invariance, data-migration functions, or a dry run against real dev data, read `.agents/skills/backend-testing/references/specialized-tests.md`.
+Core rules below. When a test needs time control, token expiry, rate limits, Accept-Language, import-time settings branches, race-loss branches, statement-order abort proofs, TransactionTestCase flush semantics, DB check constraints, query-count invariance, data-migration functions, or a dry run against real dev data, read `.agents/skills/backend-testing/references/specialized-tests.md`.
 
 ## Commands
 
@@ -113,7 +113,7 @@ with self.captureOnCommitCallbacks(execute=True) as callbacks:
 self.assertEqual(len(callbacks), 1)  # asserted AFTER the block - see gotcha
 ```
 
-**Django 6 gotcha:** the context manager snapshots `run_on_commit` on entry and populates the yielded list only at context EXIT - `len(callbacks)` read inside the `with` block is stale (usually 0); assert callback counts after the block, not inside it. Exemplar: `TestDoneCreateDispatchDeferredToCommit` in `planned_transactions/tests/test_planned_transactions.py`.
+**Django 6 gotcha:** the context manager snapshots `run_on_commit` on entry and populates the yielded list only at context EXIT - `len(callbacks)` read inside the `with` block is stale (usually 0); assert callback counts after the block, not inside it. Exemplar: `TestDoneCreateBooksInRequest` in `planned_transactions/tests/test_planned_transactions.py`.
 
 **Capture instead of patching when the code under test actually calls `on_commit`.** Patching remains only for the narrow case where the callback must run inline in the middle of a flow (e.g. the registration email at `core/services.py`, pinned by `test_email_verification.py`):
 
@@ -132,7 +132,7 @@ class TestMyFeature(TestCase):
 
 Only patch `on_commit` for the specific tests that need it - never globally, and never on code that does not call `on_commit` at all: an inert patch passes trivially and proves nothing about the code under test (23 such patches were deleted in one audit-remediation sweep).
 
-**Pin the production contract, not the eager-mode artifact.** With dispatch deferred to commit, the synchronous response reflects pre-worker state (e.g. `transaction_id: null`) - under `ALWAYS_EAGER` plus an immediate-on_commit patch, old tests "saw" the task's row, an artifact no production path produces. Assert the null; when the worker's effect matters, capture with `execute=True` and assert after the block. Dispatch placement itself is in the `celery-tasks` skill. The separate-instance variant (side effects that run on a re-fetched instance inside the same request, not a deferred task - the recurring generator re-fetches the rule under lock) pins the same way on EVERY mutation path: assert the response's PRE-side-effect value AND the advanced value in the DB via a fresh query, so a future "fix" that re-fetches before returning breaks tests loudly instead of silently changing the wire (the design rule is in the `django-backend` skill).
+**Pin the production contract, not the eager-mode artifact.** With dispatch deferred to commit, the synchronous response reflects pre-worker state (e.g. a receipt still `queued` or `waiting` immediately after `POST /api/receipts`, whose read worker runs post-commit) - under `ALWAYS_EAGER` plus an immediate-on_commit patch, old tests "saw" the task's row, an artifact no production path produces. Assert the pre-worker value; when the worker's effect matters, capture with `execute=True` and assert after the block. Dispatch placement itself is in the `celery-tasks` skill. When the endpoint's own side effect IS the wire contract - the recurring generator materializes occurrences before recurring create/update return, and both re-read the rule through `get_recurring` - the tests assert the response's POST-side-effect value AND the same values via a fresh DB query on EVERY mutation path, so a regression to serializing the stale in-memory instance (or a change dropping the re-read) breaks loudly instead of silently changing the wire (the design rule is in the `django-backend` skill).
 ## Testing Celery Tasks
 
 Test settings use `CELERY_TASK_ALWAYS_EAGER=True`, so `.delay()` executes synchronously - no worker needed. Call tasks directly (`execute_planned_transaction(planned_id)`) instead of via `.delay()` for clearer error messages. After dispatching a task in a test, call `instance.refresh_from_db()` to pick up changes the synchronous task made.

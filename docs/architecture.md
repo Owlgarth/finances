@@ -214,9 +214,11 @@ parsers that delegate to services. Apps with async work have a `tasks.py`.
 
 ### Async Task Flows
 
-**Planned transaction execution** - paying books in-request (D94): the execute endpoint
-and a pending PUT to `status: 'done'` create the `Transaction` and set `status='done'` +
-`payment_date` in one database transaction, and the response carries `transaction_id`.
+**Planned transaction execution** - paying books in-request (D94): the execute endpoint,
+a pending PUT to `status: 'done'`, and a create with `status: 'done'` (idempotency-key
+path included) create the `Transaction` and set `status='done'` + `payment_date` in one
+database transaction, and the response itself carries `transaction_id` - the booking is
+part of the request's transaction and works with the Celery worker stopped.
 An omitted request date books on the plan's own `planned_date` (or today when that is
 still ahead); a supplied amount is stored on `payment_amount` - NULL means as planned -
 and the plan's own `amount` is never rewritten; optional `account_id`/`category_id`
@@ -228,11 +230,10 @@ D96) deletes the linked transaction - attachment storage swept with it - and ret
 the item to pending with `payment_date`/`payment_amount` cleared; a done item is
 read-only over PUT (`planned_paid_read_only`) and reverting its status raises, so
 unpay is the way back. `POST .../restore` returns a cancelled item to pending. What
-stays async is narrow: the Celery task `execute_planned_transaction` now serves only
-the create-with-`status: 'done'` path - its dispatch still deferred to `on_commit`, so
-the message publishes only after the outermost transaction commits (never at a
-savepoint release - a worker that beat the commit would find no row and skip
-permanently) - plus messages queued before a deploy, and its `transaction_id`
+stays async is narrow: nothing dispatches the Celery task `execute_planned_transaction`
+any more - the create-with-`status: 'done'` path books in-request like the other done
+paths, retiring the last deferred booking - but the task stays registered as a thin
+wrapper so messages queued before that deploy still drain, and its `transaction_id`
 idempotency guard makes every late call a no-op.
 
 **Recurring-rule materialization** - the daily beat entry `generate-recurring-transactions`
