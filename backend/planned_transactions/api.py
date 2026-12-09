@@ -90,7 +90,9 @@ def list_planned(
     )
 
 
-@router.post('', response={201: PlannedTransactionOut, 400: dict, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.post(
+    '', response={201: PlannedTransactionOut, 400: dict, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
 def create_planned(request: HttpRequest, data: PlannedTransactionCreate):
     """Create a new planned transaction (requires write access).
 
@@ -213,7 +215,9 @@ def get_planned(request: HttpRequest, planned_id: int):
 
 
 @router.put(
-    '/{planned_id}', response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+    '/{planned_id}',
+    response={200: PlannedTransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
 )
 def update_planned(request: HttpRequest, planned_id: int, data: PlannedTransactionCreate):
     """Update a planned transaction (requires write access)."""
@@ -225,7 +229,7 @@ def update_planned(request: HttpRequest, planned_id: int, data: PlannedTransacti
     return planned
 
 
-@router.delete('/{planned_id}', response={204: None, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.delete('/{planned_id}', response={204: None, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
 def delete_planned(request: HttpRequest, planned_id: int):
     """Delete a planned transaction (requires write access)."""
     user = request.auth
@@ -238,7 +242,7 @@ def delete_planned(request: HttpRequest, planned_id: int):
 
 @router.post(
     '/{planned_id}/execute',
-    response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut},
+    response={200: PlannedTransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def execute_planned(request: HttpRequest, planned_id: int, data: PlannedTransactionExecute):
@@ -270,7 +274,7 @@ def execute_planned(request: HttpRequest, planned_id: int, data: PlannedTransact
 
 @router.post(
     '/{planned_id}/unpay',
-    response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut},
+    response={200: PlannedTransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def unpay_planned(request: HttpRequest, planned_id: int):
@@ -289,7 +293,7 @@ def unpay_planned(request: HttpRequest, planned_id: int):
 
 @router.post(
     '/{planned_id}/restore',
-    response={200: PlannedTransactionOut, 400: DetailOut, 404: DetailOut},
+    response={200: PlannedTransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def restore_planned(request: HttpRequest, planned_id: int):

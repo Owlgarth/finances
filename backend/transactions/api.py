@@ -240,7 +240,7 @@ def list_tags(request: HttpRequest):
     return TagService.list(workspace_id)
 
 
-@router.post('/tags', response={201: TagOut, 400: DetailOut}, auth=WorkspaceJWTAuth())
+@router.post('/tags', response={201: TagOut, 400: DetailOut, 403: DetailOut}, auth=WorkspaceJWTAuth())
 def create_tag(request: HttpRequest, data: TagCreate):
     """Create a tag (requires write access).
 
@@ -254,7 +254,9 @@ def create_tag(request: HttpRequest, data: TagCreate):
     return Status(201, TagService.create(user, workspace_id, data))
 
 
-@router.put('/tags/{tag_id}', response={200: TagOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.put(
+    '/tags/{tag_id}', response={200: TagOut, 400: DetailOut, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
 def update_tag(request: HttpRequest, tag_id: int, data: TagUpdate):
     """Full-replace a tag's name and color (requires write access).
 
@@ -266,7 +268,7 @@ def update_tag(request: HttpRequest, tag_id: int, data: TagUpdate):
     return TagService.update(user, workspace_id, tag_id, data)
 
 
-@router.delete('/tags/{tag_id}', response={204: None, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.delete('/tags/{tag_id}', response={204: None, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
 def delete_tag(request: HttpRequest, tag_id: int):
     """Delete a tag (requires write access).
 
@@ -286,7 +288,9 @@ def get_transaction(request: HttpRequest, transaction_id: int):
     return TransactionService.get_transaction(transaction_id, workspace_id)
 
 
-@router.post('', response={201: TransactionOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.post(
+    '', response={201: TransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
 def create_transaction(request: HttpRequest, data: TransactionCreate):
     """Create a new transaction (requires write access).
 
@@ -307,7 +311,9 @@ def create_transaction(request: HttpRequest, data: TransactionCreate):
 
 
 @router.put(
-    '/{transaction_id}', response={200: TransactionOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+    '/{transaction_id}',
+    response={200: TransactionOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
+    auth=WorkspaceJWTAuth(),
 )
 def update_transaction(request: HttpRequest, transaction_id: int, data: TransactionCreate):
     """Update a transaction (requires write access)."""
@@ -317,7 +323,9 @@ def update_transaction(request: HttpRequest, transaction_id: int, data: Transact
     return TransactionService.update(user, workspace_id, transaction_id, data)
 
 
-@router.delete('/{transaction_id}', response={204: None, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
+@router.delete(
+    '/{transaction_id}', response={204: None, 400: DetailOut, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
+)
 def delete_transaction(request: HttpRequest, transaction_id: int):
     """Delete a transaction (requires write access).
 
@@ -339,7 +347,7 @@ def list_transaction_items(request: HttpRequest, transaction_id: int):
 
 @router.put(
     '/{transaction_id}/items',
-    response={200: TransactionItemsOut, 400: DetailOut, 404: DetailOut},
+    response={200: TransactionItemsOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def replace_transaction_items(request: HttpRequest, transaction_id: int, data: TransactionItemsReplace):
@@ -370,7 +378,7 @@ def list_transaction_attachments(request: HttpRequest, transaction_id: int):
 
 @router.post(
     '/{transaction_id}/attachments',
-    response={201: TransactionAttachmentOut, 400: DetailOut, 404: DetailOut, 503: DetailOut},
+    response={201: TransactionAttachmentOut, 400: DetailOut, 403: DetailOut, 404: DetailOut, 503: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def upload_transaction_attachment(request: HttpRequest, transaction_id: int, file: UploadedFile = File(...)):
@@ -388,7 +396,7 @@ def upload_transaction_attachment(request: HttpRequest, transaction_id: int, fil
 
 @router.delete(
     '/{transaction_id}/attachments/{attachment_id}',
-    response={204: None, 404: DetailOut},
+    response={204: None, 403: DetailOut, 404: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def delete_transaction_attachment(request: HttpRequest, transaction_id: int, attachment_id: int):
@@ -430,7 +438,7 @@ def extraction_config(request: HttpRequest):
 
 @router.post(
     '/{transaction_id}/attachments/{attachment_id}/extract',
-    response={202: ExtractionResultOut, 400: DetailOut, 404: DetailOut, 503: DetailOut},
+    response={202: ExtractionResultOut, 400: DetailOut, 403: DetailOut, 404: DetailOut, 503: DetailOut},
     auth=WorkspaceJWTAuth(),
 )
 def extract_attachment(request: HttpRequest, transaction_id: int, attachment_id: int):
