@@ -13,6 +13,7 @@ from django.core import mail
 from django.test import TestCase
 
 from common.tests.factories import UserFactory
+from core.legal import get_privacy, get_terms
 from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
 from workspaces.models import WorkspaceInvitation
 from workspaces.services import WorkspaceInvitationService, WorkspaceMemberService
@@ -65,7 +66,11 @@ class TestUnknownAddressInvitationEmail(TestCase):
         self.assertEqual(invitation.token_hash, WorkspaceInvitation.hash_token(raw_token))
 
         result = WorkspaceInvitationService.accept(
-            raw_token=raw_token, password='roundtrip-pass-1', full_name='Roundtrip'
+            raw_token=raw_token,
+            password='roundtrip-pass-1',
+            full_name='Roundtrip',
+            accepted_terms_version=get_terms()['version'],
+            accepted_privacy_version=get_privacy()['version'],
         )
         self.assertIn('user_id', result)
         invitation.refresh_from_db()

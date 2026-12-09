@@ -10,6 +10,7 @@ from ninja import Router, Status
 from common.auth import JWTAuth, WorkspaceJWTAuth
 from common.permissions import require_role
 from common.throttle import rate_limit, rate_limit_account
+from common.utils import get_client_ip
 from core.schemas import DetailOut, MessageOut
 from currencies.schemas import (
     CurrencyCatalogOut,
@@ -317,6 +318,9 @@ def accept_workspace_invitation(request: HttpRequest, data: WorkspaceInvitationA
         raw_token=data.token,
         password=data.password,
         full_name=data.full_name,
+        accepted_terms_version=data.accepted_terms_version,
+        accepted_privacy_version=data.accepted_privacy_version,
+        ip_address=get_client_ip(request),
         acting_user=_resolve_optional_user(request),
     )
     # The ids the service returns stay service-internal: an anonymous acceptee

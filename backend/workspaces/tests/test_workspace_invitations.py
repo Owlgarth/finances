@@ -16,10 +16,13 @@ from common.auth import create_access_token
 from common.exceptions import ValidationError
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
-from users.models import User
+from core.legal import get_privacy, get_terms
+from users.models import ConsentType, User, UserConsent
 from workspaces.exceptions import (
+    WorkspaceInvitationConsentRequiredError,
     WorkspaceInvitationInvalidError,
     WorkspaceInvitationNotPendingError,
+    WorkspaceInvitationTermsVersionInvalidError,
     WorkspaceMemberAlreadyExistsError,
     WorkspaceMemberLimitReachedError,
 )
@@ -151,7 +154,15 @@ class InvitationTestBase(APIClientMixin, TestCase):
         )
 
     def accept_url_payload(self, **overrides):
-        payload = {'token': self.raw_token, 'password': 'my-own-password-123', 'full_name': 'Invitee'}
+        payload = {
+            'token': self.raw_token,
+            'password': 'my-own-password-123',
+            'full_name': 'Invitee',
+            # Active-document versions, read dynamically: the strings move with
+            # every legal-doc version bump, so tests must never hard-code them.
+            'accepted_terms_version': get_terms()['version'],
+            'accepted_privacy_version': get_privacy()['version'],
+        }
         payload.update(overrides)
         return {key: value for key, value in payload.items() if value is not None or key == 'token'}
 
@@ -257,6 +268,94 @@ class TestAcceptNewAccount(InvitationTestBase):
             WorkspaceMember.objects.filter(workspace=self.workspace).count(),
             settings.WORKSPACE_MAX_MEMBERS,
         )
+
+
+class TestAcceptConsent(InvitationTestBase):
+    """The new-account accept path records the consent rows register records;
+    a missing or stale version answers 400 with nothing written."""
+
+    def test_accept_new_account_records_both_consents(self):
+        self.post_accept()
+        self.assertStatus(200)
+
+        invitee = WorkspaceMember.objects.get(workspace=self.workspace, user__email=self.invite_email).user
+        consents = UserConsent.objects.filter(user=invitee)
+        self.assertEqual(
+            {(row.consent_type, row.version) for row in consents},
+            {
+                (ConsentType.TERMS_OF_SERVICE, get_terms()['version']),
+                (ConsentType.PRIVACY_POLICY, get_privacy()['version']),
+            },
+        )
+        # The endpoint passes the request client IP, mirroring register
+        self.assertTrue(all(row.ip_address == '127.0.0.1' for row in consents))
+        self.assertTrue(all(row.withdrawn_at is None for row in consents))
+
+    def test_accept_missing_consent_versions_rejected(self):
+        data = self.post_accept(accepted_terms_version=None, accepted_privacy_version=None)
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'workspace_invitation_consent_required')
+        # Nothing half-created: no account, no consent rows, invitation still pending
+        self.assertFalse(User.objects.filter(email=self.invite_email).exists())
+        self.assertEqual(UserConsent.objects.count(), 0)
+        self.assertIsNone(WorkspaceInvitation.objects.get(pk=self.invitation.pk).accepted_at)
+
+    def test_accept_missing_privacy_version_rejected(self):
+        """Per-field requiredness: terms alone does not satisfy the new-account path."""
+        data = self.post_accept(accepted_privacy_version=None)
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'workspace_invitation_consent_required')
+        self.assertFalse(User.objects.filter(email=self.invite_email).exists())
+
+    def test_accept_stale_terms_version_rejected(self):
+        data = self.post_accept(accepted_terms_version='0.0')
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'workspace_invitation_terms_version_invalid')
+        # Register-parity wording, naming the active version
+        self.assertIn(f'Must accept current Terms of Service version ({get_terms()["version"]})', data['detail'])
+        self.assertFalse(User.objects.filter(email=self.invite_email).exists())
+        self.assertEqual(UserConsent.objects.count(), 0)
+        self.assertIsNone(WorkspaceInvitation.objects.get(pk=self.invitation.pk).accepted_at)
+
+    def test_accept_stale_privacy_version_rejected(self):
+        data = self.post_accept(accepted_privacy_version='0.0')
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'workspace_invitation_privacy_version_invalid')
+        self.assertIn(f'Must accept current Privacy Policy version ({get_privacy()["version"]})', data['detail'])
+        self.assertFalse(User.objects.filter(email=self.invite_email).exists())
+        self.assertEqual(UserConsent.objects.count(), 0)
+
+    def test_signed_in_accept_ignores_consent_fields(self):
+        """Existing-account accepts are unchanged: consent fields ride along
+        (the schema tolerates them) but no consent rows are recorded."""
+        matching = UserFactory(email=self.invite_email, current_workspace=None)
+        headers = {'HTTP_AUTHORIZATION': f'Bearer {create_access_token(matching)}'}
+
+        self.post('/api/workspaces/invitations/accept', self.accept_url_payload(), **headers)
+        self.assertStatus(200)
+
+        self.assertEqual(UserConsent.objects.filter(user=matching).count(), 0)
+        self.assertTrue(WorkspaceMember.objects.filter(workspace=self.workspace, user=matching).exists())
+
+    def test_service_rejects_missing_consent_before_account_create(self):
+        """Direct-service guard: the new-account path without consent versions
+        raises the domain error before any row exists."""
+        with self.assertRaises(WorkspaceInvitationConsentRequiredError):
+            WorkspaceInvitationService.accept(raw_token=self.raw_token, password='password-abc-123', full_name=None)
+        self.assertFalse(User.objects.filter(email=self.invite_email).exists())
+        self.assertIsNone(WorkspaceInvitation.objects.get(pk=self.invitation.pk).accepted_at)
+
+    def test_service_rejects_stale_consent_version(self):
+        with self.assertRaises(WorkspaceInvitationTermsVersionInvalidError) as ctx:
+            WorkspaceInvitationService.accept(
+                raw_token=self.raw_token,
+                password='password-abc-123',
+                full_name=None,
+                accepted_terms_version='0.0',
+                accepted_privacy_version=get_privacy()['version'],
+            )
+        self.assertIn(f'Must accept current Terms of Service version ({get_terms()["version"]})', ctx.exception.message)
+        self.assertFalse(User.objects.filter(email=self.invite_email).exists())
 
 
 class TestAcceptSignedIn(InvitationTestBase):
@@ -390,7 +489,13 @@ class TestInvitationManagement(AuthMixin, APIClientMixin, TestCase):
         # Old link dead, new link consumable
         with self.assertRaises(WorkspaceInvitationInvalidError):
             WorkspaceInvitationService.accept(raw_token=old_raw_token, password='password-abc-123', full_name=None)
-        result = WorkspaceInvitationService.accept(raw_token=new_raw_token, password='password-abc-123', full_name=None)
+        result = WorkspaceInvitationService.accept(
+            raw_token=new_raw_token,
+            password='password-abc-123',
+            full_name=None,
+            accepted_terms_version=get_terms()['version'],
+            accepted_privacy_version=get_privacy()['version'],
+        )
         self.assertIn('user_id', result)
 
     def test_resend_expired_invitation_succeeds(self):
@@ -538,7 +643,13 @@ class TestAcceptLockOrder(TestCase):
 
     def test_accept_resolves_unlocked_then_locks_workspace_before_invitation(self):
         with CaptureQueriesContext(connection) as ctx:
-            WorkspaceInvitationService.accept(raw_token=self.raw_token, password='password-abc-123', full_name=None)
+            WorkspaceInvitationService.accept(
+                raw_token=self.raw_token,
+                password='password-abc-123',
+                full_name=None,
+                accepted_terms_version=get_terms()['version'],
+                accepted_privacy_version=get_privacy()['version'],
+            )
 
         queries = [q['sql'] for q in ctx.captured_queries]
         workspace_locks = [i for i, sql in enumerate(queries) if '"workspaces"' in sql and 'FOR UPDATE' in sql]
