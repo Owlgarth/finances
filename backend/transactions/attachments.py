@@ -166,18 +166,31 @@ class AttachmentService:
         AttachmentService.delete_storage_objects([file_key])
 
     @staticmethod
-    def delete_storage_for_transactions(transaction_queryset) -> None:
-        """Remove storage objects for every attachment under the given transactions.
+    def storage_keys_for_transactions(transaction_queryset) -> list[str]:
+        """The storage keys of every attachment under the given transactions.
 
-        Call BEFORE deleting the transactions — the FK cascade removes the
-        metadata rows, and S3 objects would otherwise be orphaned.
+        Collect only: the workspace-wide deletion sweep deletes these after
+        its transaction commits (delete_workspace_financial_records registers
+        the sweep with on_commit). Call BEFORE the transaction rows are gone -
+        afterwards their attachment keys are unreachable.
         """
-        keys = list(
+        return list(
             TransactionAttachment.objects.filter(transaction__in=transaction_queryset).values_list(
                 'file_key', flat=True
             )
         )
-        AttachmentService.delete_storage_objects(keys)
+
+    @staticmethod
+    def delete_storage_for_transactions(transaction_queryset) -> None:
+        """Remove storage objects for every attachment under the given transactions.
+
+        Call BEFORE deleting the transactions - the FK cascade removes the
+        metadata rows, and S3 objects would otherwise be orphaned. Single-
+        transaction deletes use this directly; the workspace-wide sweep
+        instead collects the keys here and defers the deletion past its
+        transaction commit.
+        """
+        AttachmentService.delete_storage_objects(AttachmentService.storage_keys_for_transactions(transaction_queryset))
 
     @staticmethod
     def delete_storage_objects(keys: list[str]) -> None:

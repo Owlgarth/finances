@@ -10,7 +10,7 @@ from unittest import mock
 from django.contrib import admin as django_admin
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, OperationalError, connection
 from django.db import transaction as db_transaction
 from django.db.migrations.recorder import MigrationRecorder
 from django.test import TestCase, TransactionTestCase, override_settings
@@ -26,12 +26,14 @@ from transactions.exceptions import (
     AttachmentTypeError,
     ReceiptNotFoundError,
 )
-from transactions.factories import ReceiptCaptureFactory
+from transactions.factories import ReceiptCaptureFactory, TransactionFactory
 from transactions.models import ReceiptCapture, Transaction, TransactionAttachment
 from transactions.receipts import ReceiptService
 from transactions.schemas import ReceiptConfirmIn
 from transactions.services import TransactionService
 from workspaces.factories import WorkspaceFactory
+from workspaces.models import Workspace
+from workspaces.services import WorkspaceService
 
 
 class ReceiptTestCase(AuthMixin, APIClientMixin, TestCase):
@@ -245,20 +247,20 @@ class TestReceiptBytesAndDelete(ReceiptTestCase):
         self.assertTrue(ReceiptCapture.objects.filter(id=foreign.id).exists())
         self.storage.delete_file.assert_not_called()
 
-    def test_delete_storage_for_workspace_removes_only_its_keys(self):
+    def test_storage_keys_for_workspace_collects_only_owned_keys(self):
         own_keys = {
             self._receipt(file_key=f'receipts/{self.workspace.id}/a.jpg').file_key,
             self._receipt(file_key=f'receipts/{self.workspace.id}/b.jpg').file_key,
         }
         self._receipt(file_key='', state=ReceiptCapture.SAVED)  # owns nothing: an attachment has the file
         ReceiptCaptureFactory(file_key='receipts/other/c.jpg')
-        ReceiptService.delete_storage_for_workspace(self.workspace.id)
-        deleted = {call.args[1] for call in self.storage.delete_file.call_args_list}
-        self.assertEqual(deleted, own_keys)
-        self.assertEqual(self.storage.delete_file.call_count, 2)
+        keys = ReceiptService.storage_keys_for_workspace(self.workspace.id)
+        self.assertEqual(set(keys), own_keys)
+        self.assertEqual(len(keys), 2)
+        self.storage.delete_file.assert_not_called()  # collecting deletes nothing
 
-    def test_delete_storage_for_workspace_without_receipts_touches_no_storage(self):
-        ReceiptService.delete_storage_for_workspace(self.workspace.id)
+    def test_storage_keys_for_workspace_without_receipts_collects_nothing(self):
+        self.assertEqual(ReceiptService.storage_keys_for_workspace(self.workspace.id), [])
         self.storage.delete_file.assert_not_called()
 
 
@@ -430,3 +432,97 @@ class TestDeleteWaitsForConfirm(AuthMixin, TransactionTestCase):
             'amount': '50.00',
             'account_id': self.account.id,
         }
+
+
+class TestWorkspaceDeleteRollbackKeepsObjects(AuthMixin, TransactionTestCase):
+    """An aborted workspace deletion leaves every stored object in place.
+
+    The sweep used to delete the objects INSIDE the caller's transaction: an
+    abort (the bug report shows a deadlock against a receipts confirm) rolled
+    the rows back after the objects were gone, and a retry found no files. A
+    real race needs two database connections, so this class commits instead
+    of wrapping each test in a transaction. Like TestDeleteWaitsForConfirm,
+    its per-test flush empties the tables the session seeds once: setUp
+    re-seeds the currency catalog and tearDownClass re-seeds both for the
+    classes that follow. Keep it small and never rely in it on rows another
+    test created.
+
+    The abort is forced deterministically: a second connection holds a row
+    lock the deletion must pass, and lock_timeout turns the delete's wait
+    into a real database abort - the failure shape a deadlock produces,
+    without scheduling one.
+    """
+
+    @classmethod
+    def tearDownClass(cls):
+        call_command('seed_currencies', verbosity=0)
+        call_command('seed_legal_documents', verbosity=0)
+        super().tearDownClass()
+
+    def setUp(self):
+        super().setUp()
+        call_command('seed_currencies', verbosity=0)
+        patcher = mock.patch('transactions.attachments.StorageService')
+        self.storage = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.storage._is_enabled.return_value = True
+        self.storage.delete_file.return_value = True
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        self.account = AccountFactory(workspace=self.workspace, name='Main')
+
+    def _seed_stored_objects(self):
+        """One attachment file and one open receipt photo in the workspace."""
+        trans = TransactionFactory(account=self.account, workspace=self.workspace)
+        TransactionAttachment.objects.create(
+            transaction=trans,
+            file_key=f'attachments/{self.workspace.id}/{trans.id}/receipt.jpg',
+            filename='receipt.jpg',
+            content_type='image/jpeg',
+            size=9,
+        )
+        self.open_receipt = ReceiptCaptureFactory(
+            workspace=self.workspace,
+            created_by=self.user,
+            file_key=f'receipts/{self.workspace.id}/open.jpg',
+            state=ReceiptCapture.READY,
+        )
+        return trans
+
+    def test_aborted_delete_leaves_every_stored_object_in_place(self):
+        trans = self._seed_stored_objects()
+        lock_held, release = threading.Event(), threading.Event()
+
+        def hold_transaction_row():
+            try:
+                with db_transaction.atomic():
+                    Transaction.objects.select_for_update().get(id=trans.id)
+                    lock_held.set()
+                    release.wait(timeout=10)
+            finally:
+                connection.close()
+
+        blocker = threading.Thread(target=hold_transaction_row, daemon=True)
+        blocker.start()
+        self.assertTrue(lock_held.wait(timeout=10), 'blocker never locked the transaction row')
+
+        # The deletion collects the storage keys, deletes rows table by table
+        # and blocks on the locked transaction row; lock_timeout aborts it
+        # there - after the point where the old code had already swept.
+        with connection.cursor() as cursor:
+            cursor.execute("SET lock_timeout = '500ms'")
+        try:
+            with self.assertRaises(OperationalError):
+                WorkspaceService.delete_workspace(user=self.user, workspace_id=self.workspace.id)
+        finally:
+            release.set()
+            blocker.join(timeout=10)
+        self.assertFalse(blocker.is_alive(), 'blocker did not finish')
+        connection.close()
+
+        # Every row the aborted transaction touched is back ...
+        self.assertTrue(Workspace.objects.filter(id=self.workspace.id).exists())
+        self.assertTrue(Transaction.objects.filter(id=trans.id).exists())
+        self.assertTrue(TransactionAttachment.objects.filter(transaction_id=trans.id).exists())
+        self.assertTrue(ReceiptCapture.objects.filter(id=self.open_receipt.id).exists())
+        # ... and the sweep is post-commit: a rollback can never fire it.
+        self.storage.delete_file.assert_not_called()
