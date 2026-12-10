@@ -41,13 +41,17 @@ export function useWorkspaceSettings() {
 // consuming components (settings panel).
 
 /** Persist changed page defaults (send only changed page keys); refetches
-    the blob on success. */
+    the blob on success. The invalidation promise is returned from
+    onSuccess, so mutateAsync (and mutate's callbacks) settle only after
+    that refetch completes, and exactly one refetch runs per save - a
+    second invalidateQueries of this key would cancel the first request
+    mid-flight and start another, so callers must not re-invalidate. */
 export function useUpdateWorkspaceSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (data: WorkspaceSettingsPatch) => workspaceSettingsApi.update(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: workspaceSettingsKey })
+      return queryClient.invalidateQueries({ queryKey: workspaceSettingsKey })
     },
   })
 }
