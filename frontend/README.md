@@ -1054,7 +1054,7 @@ user looks at the tab again.
 ['transactions', page, filters]
 ['transaction-attachments', transactionId]
 ['attachment-blob', transactionId, attachmentId]  // immutable files: staleTime/gcTime Infinity; the cache owns the object URL
-['receipts', 'list' | 'detail' | 'file', ...]  // built by the key builders in hooks/useReceipts.ts; marked stale only through invalidateReceipts (the photo bytes never go stale)
+['receipts', 'list' | 'detail' | 'file', ...]  // built by the key builders in hooks/useReceipts.ts; marked stale through invalidateReceipts, plus one direct detail invalidation from the ready notice's Check button (the photo bytes never go stale)
 ['current-balances', includeArchived]
 ['workspace-members', workspaceId]
 ['workspace-settings']  // personal page-defaults blob - workspace-scoped (purged on switch), never in the user keep-set

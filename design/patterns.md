@@ -1006,7 +1006,7 @@ deleting it is the only way its photo is removed before it is saved.
 | Saved, reading | `queued`, `reading` | The reading view: "Photo saved", the steps below, and the note that the user does not have to wait |
 | Ready to check | `ready` | The check screen |
 | Waiting for the scanner | `waiting` | "Your photo is saved" and the hand-entry form, with the photo in view |
-| Could not read | `failed` | The reason in plain words, with "Retake photo", "Try again" and "Fill it in by hand now" |
+| Could not read | `failed` | The reason in plain words, with "Retake photo" and "Try again" |
 | Saved | `saved` | Gone from Receipts: the page replaces to the saved transaction, whose receipt is the photo |
 
 - The view switches when the state changes under the user: the receipt's detail query polls

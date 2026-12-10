@@ -81,8 +81,8 @@ export default function ReceiptManual({ receipt, onShowCheck, onSaved }: Props) 
       <div className="flex flex-col gap-4">
         <ReceiptImage receiptId={receipt.id} mode="strip" />
         {listsReady && (
-        <ManualForm key={receipt.id} receipt={receipt} onShowCheck={onShowCheck} onSaved={onSaved} footerHost={footerHost} />
-      )}
+          <ManualForm key={receipt.id} receipt={receipt} onShowCheck={onShowCheck} onSaved={onSaved} footerHost={footerHost} />
+        )}
       </div>
     </FormPage>
   )

@@ -222,9 +222,8 @@ export default function TransactionAttachments({ transaction, save, isSaving }: 
                       )}
                     </span>
                   ) : (
-                    // Unlike the synchronous "From receipt" flow, this queues work:
-                    // the worker retries until the scanner is back, so it stays
-                    // clickable while offline.
+                    // This queues work: the worker retries until the scanner
+                    // is back, so it stays clickable while offline.
                     <button
                       type="button"
                       onClick={() => startExtraction.mutate(a.id)}

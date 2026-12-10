@@ -1290,8 +1290,9 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
  *  the open state; the page passes the close write). Single form flavor:
  *  the fields component renders its full layout (no shared rows), no
  *  transfer flavor, no receipt-first prefill - that entry stays /new's
- *  Scan action at every width; the fields component's own More-details
- *  receipt affordance needs no host wiring. */
+ *  Scan action at every width. The fields component holds no receipt
+ *  upload of its own (its More-details disclosure is the note and the
+ *  tags), so the panel needs no receipt wiring either. */
 function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('transactions')
   const [searchParams] = useSearchParams()
