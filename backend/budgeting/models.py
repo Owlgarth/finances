@@ -27,7 +27,7 @@ class Budget(WorkspaceScopedModel):
     # cadence_weeks/cadence_anchor are required iff cadence == WEEKS, null otherwise.
     cadence_weeks = models.PositiveSmallIntegerField(null=True, blank=True)
     cadence_anchor = models.DateField(null=True, blank=True)
-    # D45: the day a MONTHLY period runs from. The 1-28 bound (not 31) exists
+    # The day a MONTHLY period runs from. The 1-28 bound (not 31) exists
     # so the anchored end-date math stays valid in every month. WEEKS/CUSTOM
     # budgets ignore the field; the service normalizes it to the default (1)
     # on those cadences, so the stored value always satisfies the constraint.
@@ -78,7 +78,7 @@ class Period(WorkspaceScopedModel):
     """A time slice of a budget. Auto-created lazily per cadence; is_custom for manual ranges."""
 
     budget = models.ForeignKey(Budget, on_delete=models.CASCADE, related_name='periods')
-    # Plan provenance (D43): set by copy_forward when the period's plan was
+    # Plan provenance: set by copy_forward when the period's plan was
     # copied from its predecessor, cleared and stamped with plan_edited_at by
     # the first plan edit. plan_copied_from non-null = "copied, never edited".
     plan_copied_from = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, related_name='plan_copies')

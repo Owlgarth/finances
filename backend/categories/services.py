@@ -36,7 +36,7 @@ from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from transactions.models import Transaction, TransactionItem
 
 # The tables a merge re-points and an undo moves back, keyed by the undo
-# record's payload names (D51). Module-level constant, not a class attribute
+# record's payload names. Module-level constant, not a class attribute
 # (service-adjacent constants live in the service's module).
 _MOVED_ROW_TABLES = (
     ('transactions', Transaction),
@@ -187,7 +187,7 @@ class CategoryService:
         would narrow the restored page filter to nothing). Tokens that do
         not parse as ids ride along untouched, and rows whose params end up
         unchanged are not saved. Every member's bookmarks are in scope:
-        bookmarks are personal, the category is shared (D50).
+        bookmarks are personal, the category is shared.
 
         Returns the ids of the bookmarks whose params changed (the
         merge-history record's bookmark seam).
@@ -228,7 +228,7 @@ class CategoryService:
 
     @staticmethod
     def _restore_bookmark_category_params(workspace_id: int, record: CategoryMergeRecord) -> None:
-        """Undo-side inverse of _rewrite_bookmark_category_params (D51).
+        """Undo-side inverse of _rewrite_bookmark_category_params.
 
         For every bookmark the merge rewrote - recorded with its pre-merge
         params value - restore the 'category' key to that value: the merge's
@@ -258,7 +258,7 @@ class CategoryService:
         The source category is deleted afterwards.
 
         Everything the merge changed is recorded in a CategoryMerge row
-        (D51) so the merge can be undone within MERGE_UNDO_WINDOW; the
+        so the merge can be undone within MERGE_UNDO_WINDOW; the
         returned pair is the surviving target and the record's id (the
         response's merge_id).
         """
@@ -282,9 +282,9 @@ class CategoryService:
             raise CategoryNotFoundError()
 
         # Capture the ids each re-point is about to move - the undo record's
-        # per-table payloads (D51). The recurring move is the pinned bulk
+        # per-table payloads. The recurring move is the pinned bulk
         # form, which returns only a count, so every table's ids must be
-        # read before its update (branch note, Task 1).
+        # read before its update.
         moved_ids = {
             key: list(model.objects.filter(category=source).values_list('id', flat=True))
             for key, model in _MOVED_ROW_TABLES
@@ -356,7 +356,7 @@ class CategoryService:
     @staticmethod
     @db_transaction.atomic
     def undo(user, workspace_id: int, budget_id: int, merge_id: int) -> Category:
-        """Undo a merge within MERGE_UNDO_WINDOW of its record (D51).
+        """Undo a merge within MERGE_UNDO_WINDOW of its record.
 
         Recreates the source category (new id, old name and archived flag;
         a name taken since the merge refuses the whole undo), moves the
@@ -478,7 +478,7 @@ class CategoryService:
 
     @staticmethod
     def _reference_counts(source: Category, workspace_id: int) -> dict[str, int]:
-        """The five counts of rows pointing at the category (D49).
+        """The five counts of rows pointing at the category.
 
         Shared by merge_preview and usage: these are exactly the rows the
         merge re-points and the delete uncategorizes (SET_NULL), so the
@@ -487,8 +487,8 @@ class CategoryService:
         workspace-scoped itself - the category FK is the scope
         (BudgetService.usage precedent). Planned rows split pending/done
         via one filtered count each; 'cancelled' plans move under merge and
-        uncategorize under delete too but carry no count (D49's list is the
-        contract).
+        uncategorize under delete too but carry no count (the previewed
+        list is the contract).
         """
         return {
             'transactions_count': Transaction.objects.for_workspace(workspace_id).filter(category=source).count(),
@@ -555,7 +555,7 @@ class CategoryService:
 
     @staticmethod
     def merge_preview(workspace_id: int, budget_id: int, source_id: int, into_id: int) -> MergePreviewOut:
-        """Preview what merging source into `into` would change (D49), read-only.
+        """Preview what merging source into `into` would change, read-only.
 
         Same validation as merge (both categories of this budget, never
         itself; a foreign row is 404, as everywhere) and the numbers it

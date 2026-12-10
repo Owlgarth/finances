@@ -361,7 +361,7 @@ class TestAuthRegister(AuthTestCase):
 
 @unittest.skipUnless(shutil.which('msgfmt'), 'gettext not installed')
 class TestRegisterMessageLocalization(AuthTestCase):
-    """Accept-Language selection for the generic taken-email registration error (D91).
+    """Accept-Language selection for the generic taken-email registration error.
 
     Requires compiled catalogs: setUpClass compiles them via
     ``manage.py compilemessages`` (msgfmt must be on PATH - hence the class

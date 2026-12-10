@@ -18,9 +18,9 @@ logger = logging.getLogger(__name__)
 def execute_planned_transaction(self, planned_id: int) -> None:
     """Create the Transaction for an executed planned transaction and link it back.
 
-    Retired dispatcher (phase 31.2): since phase 29.1 (D94) the request
+    Retired dispatcher: the request
     path books in-request (PlannedTransactionService.execute / update),
-    and since phase 31.2 create-with-status-done books in-request too -
+    and create-with-status-done books in-request too -
     nothing dispatches this task any more. It stays registered as a thin
     wrapper for one release so messages queued before the deploy that
     removed the last dispatch still drain. The idempotency guard makes
@@ -68,7 +68,7 @@ def execute_planned_transaction(self, planned_id: int) -> None:
                 currency_code=planned.currency.code,
                 category_id=planned.category_id,
                 amount=planned.effective_amount,
-                # The booked transaction carries the plan's own type (D21):
+                # The booked transaction carries the plan's own type:
                 # an income plan books income, everything else expense.
                 type=planned.type,
             ),

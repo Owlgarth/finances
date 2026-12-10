@@ -26,7 +26,7 @@ class Bookmark(WorkspaceScopedModel):
 
     Personal per workspace: rows carry user + workspace; a member sees and
     manages only their own bookmarks. is_pinned is the one visibility
-    setting (D73): pinned rows render in the sidebar and More menu, unpinned
+    setting: pinned rows render in the sidebar and More menu, unpinned
     rows stay on the manage page only.
 
     Target shape per kind:

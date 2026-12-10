@@ -195,7 +195,7 @@ class TestCreateTransactionWithItems(TransactionTestCase):
         self.assertStatus(422)  # Pydantic max_length=200
 
     def test_create_with_items_does_not_change_amount_or_balance(self):
-        """Over-sum items are rejected with 400 (D4); amount and balance are the hard gate."""
+        """Over-sum items are rejected with 400; amount and balance are the hard gate."""
         balance_before = AccountService.balance(self.account)
         data = self.post(
             '/api/transactions',
@@ -1454,7 +1454,7 @@ class TestItemCategoryTotalsAndFilters(TransactionTestCase):
     """Item-based category attribution (post coverage-invariant).
 
     Totals group by effective category over item rows; category_id/budget_id
-    list filters OR-match item categories with distinct pagination (D9).
+    list filters OR-match item categories with distinct pagination.
     """
 
     def setUp(self):
@@ -2483,7 +2483,7 @@ class TestTransactionItems(TransactionTestCase):
         self.assertEqual(remainder['line_total'], '16.16')
 
     def test_items_do_not_change_amount_or_balance(self):
-        """Over-sum replace is the hard 400 gate (D4); amount/balance never follow items."""
+        """Over-sum replace is the hard 400 gate; amount/balance never follow items."""
         balance_before = AccountService.balance(self.account)
         data = self.put(self._items_url(), {'items': [{'name': 'X', 'line_total': '999.99'}]}, **self.auth_headers())
         self.assertStatus(400)
@@ -3184,7 +3184,7 @@ class TestAutoFillFromExtraction(TransactionTestCase):
         self.assertEqual(remainder.line_total, Decimal('79.53'))  # 100.00 - 20.47
 
     def test_auto_fill_over_sum_keeps_parsed_rows_and_drops_remainder(self):
-        """D8: parsed rows always survive; no 400 from the task context."""
+        """Parsed rows always survive; no 400 from the task context."""
         self.trans.amount = Decimal('10.00')
         self.trans.save(update_fields=['amount'])
 
@@ -3199,7 +3199,7 @@ class TestAutoFillFromExtraction(TransactionTestCase):
 
 
 class TestItemCategoryValidation(TransactionTestCase):
-    """D5/D6 write-path gates: item categories are same-budget-only, NULL tx category forbids them."""
+    """Write-path gates: item categories are same-budget-only, NULL tx category forbids them."""
 
     def _items(self, **overrides):
         item = {'name': 'Bread', 'quantity': '1', 'unit_price': '4.99', 'line_total': '4.99'}
@@ -3249,7 +3249,7 @@ class TestItemCategoryValidation(TransactionTestCase):
         self.assertEqual(data['code'], 'category_not_found')
 
     def test_update_tx_category_cross_budget_with_explicit_items_returns_400(self):
-        """D6: moving the tx category across budgets is blocked while items carry
+        """Moving the tx category across budgets is blocked while items carry
         explicit categories in the old budget."""
         other_budget = BudgetFactory(workspace=self.workspace)
         other_cat = CategoryFactory(budget=other_budget, workspace=self.workspace, name='Elsewhere')
@@ -3300,13 +3300,13 @@ class TestItemCategoryValidation(TransactionTestCase):
         )
         self.assertStatus(200)
         self.assertEqual(data['category_id'], produce.id)
-        # Explicit item category is untouched (D3: only NULL items follow the tx).
+        # Explicit item category is untouched (only NULL items follow the tx).
         items_data = self.get(f'/api/transactions/{created["id"]}/items', **self.auth_headers())
         self.assertEqual(items_data['items'][0]['category_id'], self.groceries.id)
 
 
 class TestCoverageInvariant(TransactionTestCase):
-    """The materialized remainder: items always sum to the transaction amount (D1-D8)."""
+    """The materialized remainder: items always sum to the transaction amount."""
 
     def test_update_amount_growth_resizes_remainder(self):
         created = self.post('/api/transactions', self._payload(), **self.auth_headers())
@@ -3327,7 +3327,7 @@ class TestCoverageInvariant(TransactionTestCase):
         self.assertEqual(TransactionItem.objects.get(transaction_id=trans_id).line_total, Decimal('30.00'))
 
     def test_update_amount_below_user_items_returns_400(self):
-        """D4 on the update path: stored items over-sum the new amount."""
+        """On the update path: stored items over-sum the new amount."""
         created = self.post(
             '/api/transactions',
             self._payload(category_id=self.groceries.id, items=[{'name': 'Bread', 'line_total': '30.00'}]),
@@ -3363,9 +3363,9 @@ class TestCoverageInvariant(TransactionTestCase):
         self.assertFalse(rows.first().is_remainder)
 
     def test_remainder_recategorization_via_replace(self):
-        """D7: remainder_category_id + remainder_name are the client-controlled remainder fields.
+        """remainder_category_id + remainder_name are the client-controlled remainder fields.
 
-        The transaction carries a category: D5 limits remainder recategorization
+        The transaction carries a category: the same-budget rule limits remainder recategorization
         to the transaction category's budget, so the positive case needs one
         (an uncategorized tx is pinned to 400 by the sibling test below).
         """
@@ -3530,7 +3530,7 @@ class TestCoverageRepairMigration(TransactionTestCase):
             account=self.account, workspace=self.workspace, amount=Decimal('30.00'), type='expense'
         )
         TransactionItemFactory(transaction=exact, position=0, name='All', line_total=Decimal('30.00'))
-        # (d) over-sum expense without a remainder: deliberately untouched (D4).
+        # (d) over-sum expense without a remainder: deliberately untouched.
         over = TransactionFactory(
             account=self.account, workspace=self.workspace, amount=Decimal('20.00'), type='expense'
         )
@@ -3642,7 +3642,7 @@ class TestCoverageRepairMigration(TransactionTestCase):
 
 
 class TestTransactionPlannedLink(TransactionTestCase):
-    """D95/D96 link back: a transaction carries planned_id/planned_name for
+    """Link back: a transaction carries planned_id/planned_name for
     the planned item it was booked from, and deleting it un-pays that plan
     (back to pending, payment fields cleared) in the same atomic block."""
 

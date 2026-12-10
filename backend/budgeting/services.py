@@ -53,7 +53,7 @@ class BudgetService:
     def _validated_month_start_day(cadence: str, month_start_day: int | None) -> int:
         """Validate the monthly start day; normalize to the default for non-monthly cadences.
 
-        MONTHLY periods run from this day (1-28, D45 - the bound keeps the
+        MONTHLY periods run from this day (1-28 - the bound keeps the
         anchored end-date math valid in every month). WEEKS/CUSTOM budgets
         ignore the field: any sent value normalizes to the model default (1),
         mirroring _validated_cadence_fields. The named check constraint on
@@ -85,7 +85,7 @@ class BudgetService:
 
     @staticmethod
     def _create_starter_categories(user, workspace_id: int, budget: Budget, names: list[str]) -> None:
-        """Create the budget's starter categories by name (AD-7).
+        """Create the budget's starter categories by name.
 
         Each name is checked case-insensitively against the categories the
         budget already has (the CategoryDuplicateNameError shape), so a
@@ -208,7 +208,7 @@ class BudgetService:
 
     @staticmethod
     def _default_currency_codes(workspace_id: int) -> list[str]:
-        """The create-time fill for an omitted/empty currency_codes (D68):
+        """The create-time fill for an omitted/empty currency_codes:
         the workspace's main currency, i.e. position 0 of the enabled list.
 
         A production workspace always has at least one enabled currency
@@ -245,7 +245,7 @@ class BudgetService:
             created_by=user,
             updated_by=user,
         )
-        # D68: an empty payload is not an error on create - it resolves to
+        # An empty payload is not an error on create - it resolves to
         # the workspace's main currency (update-empty is rejected instead).
         codes = data.currency_codes or BudgetService._default_currency_codes(workspace_id)
         BudgetService._set_currencies(workspace_id, budget, codes)
@@ -319,7 +319,7 @@ class BudgetService:
 
     @staticmethod
     def usage(workspace_id: int, budget_id: int) -> BudgetUsageOut:
-        """Count what deleting this budget would remove (D46).
+        """Count what deleting this budget would remove.
 
         Eight counts, one .count() query each, no rows fetched; ownership via
         BudgetService.get (a foreign budget is 404, as everywhere). The counts
@@ -359,7 +359,7 @@ class PeriodService:
         """
         if budget.cadence == Cadence.MONTHLY:
             start_day = budget.month_start_day
-            # Anchored-month math (D45): a probe before the start day belongs
+            # Anchored-month math: a probe before the start day belongs
             # to the window the previous month started (January rolls back a
             # year). The default start day 1 reproduces the calendar month.
             if target_date.day < start_day:
@@ -373,7 +373,7 @@ class PeriodService:
             # exists in every month, so the next-month date is always valid.
             end_year, end_month = (start.year + 1, 1) if start.month == 12 else (start.year, start.month + 1)
             end = date(end_year, end_month, start_day) - timedelta(days=1)
-            # Stored name (D20, AD-16): the month the window STARTS in, so
+            # Stored name: the month the window STARTS in, so
             # every probe inside a window derives the same name. Byte-identical
             # to the old calendar-month name for the default start day 1.
             return start, end, start.strftime('%B %Y')
@@ -418,7 +418,7 @@ class PeriodService:
         """Compute, clamp and create the derived period covering target_date.
 
         The single constructor for derived (non-custom) periods: clamp math,
-        plan copy and the plan_copied_from stamp stay together so the D42
+        plan copy and the plan_copied_from stamp stay together so the
         gap-fill loop and the target creation cannot drift. Runs inside the
         caller's atomic block.
         """
@@ -451,7 +451,7 @@ class PeriodService:
         double-count actuals in reports, which aggregate by date range).
 
         When the derived range starts more than a day after the newest
-        existing period's end (D42), every skipped period in between is
+        existing period's end, every skipped period in between is
         created first, each copying its predecessor's plan forward. Periods
         are never created before the budget's first one: a target predating
         it skips the gap fill and only the clamp math applies.
@@ -468,7 +468,7 @@ class PeriodService:
         try:
             with db_transaction.atomic():
                 if newest_end is not None and start > newest_end + timedelta(days=1):
-                    # D42: fill the gap between the newest existing period and
+                    # Fill the gap between the newest existing period and
                     # the derived range, one cadence window at a time, each
                     # period copying its predecessor's plan.
                     walk = newest_end + timedelta(days=1)
@@ -488,7 +488,7 @@ class PeriodService:
 
         Copies CategoryBudget rows (same category/currency/amount) except those
         of archived categories, and stamps plan_copied_from with that source
-        period (D43: the visible "copied from" link, cleared by the first plan
+        period (the visible "copied from" link, cleared by the first plan
         edit). Runs inside the period-creation transaction.
         """
         previous = period.budget.periods.filter(start_date__lt=period.start_date).order_by('-start_date').first()
@@ -554,7 +554,7 @@ class PeriodService:
 
     @staticmethod
     def _mark_plan_edited(period: Period) -> None:
-        """Stamp a plan mutation on the period (D43).
+        """Stamp a plan mutation on the period.
 
         Every plan mutation clears plan_copied_from (the "copied, never
         edited" provenance breaks) and records plan_edited_at. Runs inside
@@ -661,7 +661,7 @@ class CategoryBudgetService:
         if category_budget.created_by is None:
             category_budget.created_by = user
             category_budget.save(update_fields=['created_by'])
-        # The plan changed: break the copy provenance and stamp the edit (D43).
+        # The plan changed: break the copy provenance and stamp the edit.
         PeriodService._mark_plan_edited(period)
         return category_budget
 
@@ -674,18 +674,18 @@ class CategoryBudgetService:
         if not category_budget:
             raise CategoryBudgetNotFoundError()
         category_budget.delete()
-        # The plan changed: break the copy provenance and stamp the edit (D43).
+        # The plan changed: break the copy provenance and stamp the edit.
         PeriodService._mark_plan_edited(period)
 
     @staticmethod
     @db_transaction.atomic
     def clear_plan(user, workspace_id: int, budget_id: int, period_id: int) -> Period:
-        """Set every planned amount of the period to zero, keeping the rows (D44).
+        """Set every planned amount of the period to zero, keeping the rows.
 
         The rows survive with amount zero so the plan layout (categories and
         currencies) stays in place for the user to refill. Bulk update
         bypasses save(), so updated_at is stamped explicitly. The plan
-        changed: the copy provenance breaks and the edit stamp is set (D43).
+        changed: the copy provenance breaks and the edit stamp is set.
         """
         period = PeriodService._get_period(workspace_id, budget_id, period_id)
         period.category_budgets.update(amount=Decimal('0.00'), updated_by=user, updated_at=timezone.now())
@@ -695,7 +695,7 @@ class CategoryBudgetService:
     @staticmethod
     @db_transaction.atomic
     def copy_plan(user, workspace_id: int, budget_id: int, period_id: int, from_period_id: int) -> Period:
-        """Replace the period's plan with another period's plan of the SAME budget (D44).
+        """Replace the period's plan with another period's plan of the SAME budget.
 
         The source must be a period of this budget (a period of another
         budget, of the same workspace or not, raises the 400 the done
@@ -704,7 +704,7 @@ class CategoryBudgetService:
         copy_forward precedent). The source rows are materialized before
         the delete so copying a period onto itself is safe. The copy link
         points at the source (the latest copy IS the provenance) and the
-        edit stamp is set: a copy is a plan mutation (D43).
+        edit stamp is set: a copy is a plan mutation.
         """
         period = PeriodService._get_period(workspace_id, budget_id, period_id)
         source = Period.objects.for_workspace(workspace_id).filter(id=from_period_id, budget_id=budget_id).first()
@@ -734,7 +734,7 @@ class CategoryBudgetService:
     @staticmethod
     @db_transaction.atomic
     def apply_forward(user, workspace_id: int, budget_id: int, period_id: int, category_ids: list[int]) -> Period:
-        """Copy the listed categories' amounts from this period to every later period (D44).
+        """Copy the listed categories' amounts from this period to every later period.
 
         Every listed category must belong to this budget (the validation
         runs before any write, so a bad payload leaves every period
@@ -742,7 +742,7 @@ class CategoryBudgetService:
         delete-then-copy, mirroring plan/copy per category: only the listed
         categories and only later periods (start_date after this period's)
         are touched. Each changed target period has its copy link cleared
-        and its edit stamp set (AD-4); the source period's own plan and
+        and its edit stamp set; the source period's own plan and
         flags are unchanged, so it is not stamped.
         """
         from categories.models import Category

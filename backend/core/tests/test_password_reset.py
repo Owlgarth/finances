@@ -134,7 +134,7 @@ class TestPasswordChangedNotification(AuthTestCase):
 class TestAdminResetPasswordNotification(AuthMixin, APIClientMixin, TestCase):
     """An admin-triggered password reset emails the member a reset link.
 
-    D23: the admin no longer sets a password; the reset-link email itself
+    The admin no longer sets a password; the reset-link email itself
     is the victim notification (it names the administrator request).
     """
 

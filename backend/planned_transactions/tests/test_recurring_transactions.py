@@ -364,7 +364,7 @@ class TestAdoptPlannedTransaction(RecurringRuleTestCase):
 
 
 class TestCreateSyncGeneratesFirstOccurrence(RecurringRuleTestCase):
-    """create() materializes inline (plan decision 8): catch-up plus window fill.
+    """create() materializes inline: catch-up plus window fill.
 
     Dates are clock-RELATIVE so the real timezone.now().date() inside
     create() is deterministic. With the default N=1 the run is exactly two
@@ -405,7 +405,7 @@ class TestCreateSyncGeneratesFirstOccurrence(RecurringRuleTestCase):
         self.assertEqual(rule.last_generated_date, today + timedelta(days=1))
 
     def test_income_rule_sync_generates_income_rows(self):
-        """D21: the rule's type copies onto every sync-generated row."""
+        """The rule's type copies onto every sync-generated row."""
         today = timezone.now().date()
         rule = RecurringTransactionService.create(
             user=self.user,
@@ -486,7 +486,7 @@ class TestGenerateDue(RecurringRuleTestCase):
         self.assertEqual(rule.last_generated_date, date(2026, 2, 3))
 
     def test_income_rule_materializes_income_rows(self):
-        """D21: the rule's type copies onto every generated planned row."""
+        """The rule's type copies onto every generated planned row."""
         rule = self._rule(
             interval_kind='daily', interval_count=1, start_date=date(2026, 2, 1), upfront_count=3, type='income'
         )

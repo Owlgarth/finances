@@ -70,7 +70,7 @@ class TestBudgetsAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(data['month_start_day'], 10)
 
     def test_create_monthly_start_day_boundaries_accepted(self):
-        """The bound is 1-28 (D45): both edges are valid start days."""
+        """The bound is 1-28: both edges are valid start days."""
         data = self.post('/api/budgets', {'name': 'First', 'month_start_day': 1}, **self.auth_headers())
         self.assertStatus(201)
         self.assertEqual(data['month_start_day'], 1)
@@ -155,7 +155,7 @@ class TestBudgetsAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(data['month_start_day'], 1)  # weeks cadence ignores it
 
     def test_update_month_start_day_leaves_periods_and_applies_forward(self):
-        """Done criterion 2: changing the start day never changes an existing
+        """Changing the start day never changes an existing
         period; the next created period continues from the newest end under
         the new rule."""
         budget = BudgetFactory(workspace=self.workspace)
@@ -172,7 +172,7 @@ class TestBudgetsAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertTrue(Period.objects.filter(id=period.id).exists())
 
         # Resolving August 20 fills the gap with the Aug 1-9 tail of the
-        # July-start window (named for the month it derives from, AD-16),
+        # July-start window (named for the month it derives from),
         # then the anchored Aug 10 - Sep 9 window.
         anchored = PeriodService.get_or_create_for_date(self.user, budget, date(2026, 8, 20))
         self.assertEqual(
@@ -225,7 +225,7 @@ class TestBudgetCurrenciesAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(positions, ['EUR', 'PLN'])
 
     def test_create_without_currency_codes_defaults_to_main(self):
-        """D68: an omitted currency_codes fills the workspace's main currency
+        """An omitted currency_codes fills the workspace's main currency
         (position 0 of the enabled list - PLN in this setUp's enable order)."""
         data = self.post('/api/budgets', {'name': 'Plain'}, **self.auth_headers())
         self.assertStatus(201)
@@ -238,7 +238,7 @@ class TestBudgetCurrenciesAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(positions, ['PLN'])
 
     def test_create_with_empty_list_defaults_to_main(self):
-        """D68: an explicitly empty list behaves like an omitted one on
+        """An explicitly empty list behaves like an omitted one on
         create (it is only an error on update)."""
         data = self.post('/api/budgets', {'name': 'Empty', 'currency_codes': []}, **self.auth_headers())
         self.assertStatus(201)
@@ -300,7 +300,7 @@ class TestBudgetCurrenciesAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(BudgetCurrency.objects.filter(budget=budget).count(), 1)
 
     def test_update_with_empty_list_rejected(self):
-        """D68/AD-8: an explicitly empty list is a schema 422 - a budget
+        """An explicitly empty list is a schema 422 - a budget
         always plans in at least one currency; the stored set is untouched."""
         budget = BudgetFactory(workspace=self.workspace)
         BudgetCurrencyFactory(budget=budget, currency=self.pln, position=0)
@@ -330,7 +330,7 @@ class TestBudgetCurrenciesAPI(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestBudgetCurrencySetMigration(TestCase):
-    """0007 fills empty BudgetCurrency sets (D68/AD-10): direct-call against
+    """0007 fills empty BudgetCurrency sets: direct-call against
     seeded rows - bypassing the migration recorder by design, proving the
     function's effect, not Django's migration-state machinery."""
 
@@ -466,7 +466,7 @@ class TestBudgetRolePermissions(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestBudgetUsage(AuthMixin, APIClientMixin, TestCase):
-    """GET /budgets/{id}/usage: the numbers the delete confirmation shows (D46)."""
+    """GET /budgets/{id}/usage: the numbers the delete confirmation shows."""
 
     def setUp(self):
         super().setUp()
@@ -637,7 +637,7 @@ class TestBudgetUsage(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestBudgetUsageRolePermissions(AuthMixin, APIClientMixin, TestCase):
-    """The usage preview is admin-gated (AD-17): it feeds the delete confirmation."""
+    """The usage preview is admin-gated: it feeds the delete confirmation."""
 
     user_role = 'member'
 
@@ -675,13 +675,13 @@ class TestComputeRangeMonthly(TestCase):
 
 
 class TestComputeRangeAnchoredMonthly(TestCase):
-    """compute_range for MONTHLY cadence with a non-default month start day (D45)."""
+    """compute_range for MONTHLY cadence with a non-default month start day."""
 
     def setUp(self):
         self.budget = BudgetFactory(month_start_day=10)
 
     def test_probe_after_start_day(self):
-        """Done criterion 1: start day 10 probed mid-November gives 10 Nov to 9 Dec."""
+        """Start day 10 probed mid-November gives 10 Nov to 9 Dec."""
         start, end, name = PeriodService.compute_range(self.budget, date(2026, 11, 20))
         self.assertEqual((start, end, name), (date(2026, 11, 10), date(2026, 12, 9), 'November 2026'))
 
@@ -700,7 +700,7 @@ class TestComputeRangeAnchoredMonthly(TestCase):
         self.assertEqual((start, end, name), (date(2026, 2, 10), date(2026, 3, 9), 'February 2026'))
 
     def test_february_window_leap_year(self):
-        """Brief done criterion: 10 Feb to 9 Mar in a leap year."""
+        """A start day of 10 spans 10 Feb to 9 Mar in a leap year."""
         start, end, name = PeriodService.compute_range(self.budget, date(2028, 2, 10))
         self.assertEqual((start, end, name), (date(2028, 2, 10), date(2028, 3, 9), 'February 2028'))
 
@@ -866,7 +866,7 @@ class TestGetOrCreateForDate(TestCase):
             PeriodService.get_or_create_for_date(self.user, budget, date(2026, 8, 1))
 
     def test_gap_months_created_with_plan_and_copy_links(self):
-        """D42: resolving November after August first creates September and October,
+        """Resolving November after August first creates September and October,
         each copying August's plan (archived categories skipped) and linked to its predecessor."""
         CurrencyCatalogService.enable(self.user, self.budget.workspace_id, 'PLN')
         august = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 8, 15))
@@ -1024,7 +1024,7 @@ class TestPeriodsAPI(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestPeriodPlanProvenanceAPI(AuthMixin, APIClientMixin, TestCase):
-    """PeriodOut plan provenance (D43): copied-from link and edit stamp on the wire."""
+    """PeriodOut plan provenance: copied-from link and edit stamp on the wire."""
 
     def setUp(self):
         super().setUp()
@@ -1251,7 +1251,7 @@ class TestAppearanceMigrations(TestCase):
 
 
 class TestPlanOperationsAPI(AuthMixin, APIClientMixin, TestCase):
-    """Plan operations (D44): clear, copy from a same-budget period, apply forward."""
+    """Plan operations: clear, copy from a same-budget period, apply forward."""
 
     def setUp(self):
         super().setUp()
@@ -1318,7 +1318,7 @@ class TestPlanOperationsAPI(AuthMixin, APIClientMixin, TestCase):
             self._rows(july),
             sorted([(self.category_a.id, 'PLN', Decimal('50.00')), (self.category_b.id, 'PLN', Decimal('75.00'))]),
         )
-        # The copy link points at the source; a copy is a plan mutation (D43).
+        # The copy link points at the source; a copy is a plan mutation.
         self.assertEqual(data['plan_copied_from_id'], june.id)
         self.assertEqual(data['plan_copied_from_name'], 'June 2026')
         self.assertIsNotNone(data['plan_edited_at'])
@@ -1328,7 +1328,7 @@ class TestPlanOperationsAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual((june.plan_copied_from_id, june.plan_edited_at), june_flags_before)
 
     def test_copy_from_other_budget_period_returns_400(self):
-        """A period of another budget (same workspace) or an unknown id is rejected (done criterion)."""
+        """A period of another budget (same workspace) or an unknown id is rejected."""
         june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
         july = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
         self._set_amount(july, self.category_a, Decimal('100.00'))
@@ -1399,7 +1399,7 @@ class TestPlanOperationsAPI(AuthMixin, APIClientMixin, TestCase):
         july.refresh_from_db()
         self.assertEqual(self._rows(july), july_rows_before)
         self.assertEqual((july.plan_copied_from_id, july.plan_edited_at), july_flags_before)
-        # Only the target period was re-stamped (AD-4).
+        # Only the target period was re-stamped.
         august.refresh_from_db()
         self.assertNotEqual(august.plan_edited_at, august_stamp_before)
 
@@ -1516,7 +1516,7 @@ class TestPlanOperationsRolePermissions(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestBudgetCreateStartingPointAPI(AuthMixin, APIClientMixin, TestCase):
-    """BudgetCreate starting points: category_names and copy_from_budget_id (AD-7)."""
+    """BudgetCreate starting points: category_names and copy_from_budget_id."""
 
     def setUp(self):
         super().setUp()

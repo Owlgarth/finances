@@ -1,9 +1,9 @@
-"""Fill empty budget currency sets (D68).
+"""Fill empty budget currency sets.
 
 A budget's currency set is never empty anymore: BudgetService.create fills
 the workspace's main currency for an omitted/empty payload and BudgetUpdate
 rejects an explicitly empty list. This migration fills the sets that predate
-the rule (AD-10): the main currency (position 0 of the workspace's enabled
+the rule: the main currency (position 0 of the workspace's enabled
 list) first, then every distinct currency the budget has CategoryBudget rows
 in, ordered by the workspace's WorkspaceCurrency.position; currencies with
 plans but no enablement row append after the enabled ones, in Currency.code

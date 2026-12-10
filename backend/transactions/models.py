@@ -92,7 +92,7 @@ class Transaction(WorkspaceScopedModel):
         db_index=False,
     )
 
-    # Workspace-shared labels (D27). The auto through table cascades both
+    # Workspace-shared labels. The auto through table cascades both
     # ways: deleting a tag removes it from every transaction, deleting a
     # transaction drops its links. No budget aggregate ever reads this -
     # only TransactionService filtering and group-by totals do.
@@ -156,8 +156,8 @@ class Transaction(WorkspaceScopedModel):
 
     @property
     def planned_id(self) -> int | None:
-        """Id of the planned item this transaction was booked from (D95/D96
-        link back), None when no plan points at it.
+        """Id of the planned item this transaction was booked from
+        (link back), None when no plan points at it.
 
         Same cache-safe all() + index pattern as original_account_id above:
         a `prefetch_related('planned_transactions')` on the queryset serves
@@ -170,7 +170,7 @@ class Transaction(WorkspaceScopedModel):
 
     @property
     def planned_name(self) -> str | None:
-        """Name of the linking planned item (D96: the plan keeps its name and
+        """Name of the linking planned item (the plan keeps its name and
         mirrors renames onto the transaction description), None when no plan
         points at this transaction. Same read pattern as planned_id."""
         planned_rows = self.planned_transactions.all()
@@ -181,7 +181,7 @@ class Transaction(WorkspaceScopedModel):
 
 
 class Tag(WorkspaceScopedModel):
-    """A workspace-shared transaction label (D27).
+    """A workspace-shared transaction label.
 
     Tags color-group transactions without touching budgets: no report or
     budget aggregate reads them - filtering and group-by totals live in
@@ -285,7 +285,7 @@ class TransactionItem(models.Model):
     # Explicit per-item category; NULL = inherit the transaction's
     # category (read-side Coalesce). SET_NULL mirrors Transaction.category:
     # a deleted category drops items back to inherit. The same-budget rule
-    # (SESSION_CONTEXT D5) is service-validated on write, never a DB
+    # is service-validated on write, never a DB
     # invariant. db_index=False because the explicit Meta index below
     # serves category lookups (merge updates + aggregation) - a plain FK
     # index here would duplicate it physically.
@@ -324,7 +324,7 @@ class ReceiptCapture(WorkspaceScopedModel):
     Bytes live in the private media bucket under `file_key`; the row holds
     metadata and the reading `state`. `saved` means the photo became a
     transaction: `transaction` is set and `file_key` is '' because the
-    attachment that took the bytes over owns the object from then on (D14).
+    attachment that took the bytes over owns the object from then on.
     `error` is stored data, not UI text. Deleting the storage object is the
     caller's job (ReceiptService): Django cascades do not reach S3.
     """
@@ -332,9 +332,9 @@ class ReceiptCapture(WorkspaceScopedModel):
     QUEUED = 'queued'  # stored; a read is due
     READING = 'reading'  # a worker is reading it
     READY = 'ready'  # result holds the parser contract document
-    WAITING = 'waiting'  # parser unconfigured or unreachable; never failed for that (D13)
+    WAITING = 'waiting'  # parser unconfigured or unreachable; never failed for that
     FAILED = 'failed'  # parser rejected the file, or the stored bytes are gone
-    SAVED = 'saved'  # became a transaction: file_key is '' and transaction is set (D14)
+    SAVED = 'saved'  # became a transaction: file_key is '' and transaction is set
     STATE_CHOICES = [
         (QUEUED, 'Queued'),
         (READING, 'Reading'),

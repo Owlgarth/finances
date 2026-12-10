@@ -510,7 +510,7 @@ class BookmarkExportTests(AuthMixin, TestCase):
             is_pinned=False,
         )
         # The account kind exports its FK by account_name, mirroring
-        # budget_name (D76).
+        # budget_name.
         BookmarkFactory(
             user=self.user,
             budget=None,
@@ -565,7 +565,7 @@ class BookmarkExportTests(AuthMixin, TestCase):
         self.assertIsNone(account_bm['budget_name'])
         self.assertEqual(account_bm['params_names'], {})
         self.assertEqual([b['position'] for b in bookmarks], [0, 1, 2, 3])
-        # D73 dropped the flags: pre-phase-26 keys no longer export.
+        # The pinned rename dropped the flags: the old keys no longer export.
         self.assertNotIn('is_active', budget_bm)
         self.assertNotIn('is_archived', budget_bm)
 

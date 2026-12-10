@@ -384,7 +384,7 @@ class TestPlannedTransactionTotals(PlannedTransactionTestCase):
         self.assertEqual(as_map, {'PLN': '1350.00', 'USD': '30.00'})
 
     def test_totals_grouped_by_type(self):
-        """D21: the type strip mirrors the transactions totals - one row per
+        """The type strip mirrors the transactions totals - one row per
         (type, currency), `group` carrying income/expense, ordered by type
         then currency."""
         PlannedTransactionFactory(
@@ -484,7 +484,7 @@ class TestCreatePlannedTransaction(PlannedTransactionTestCase):
         self.assertEqual(PlannedTransaction.objects.get(id=data['id']).type, 'income')
 
     def test_create_omitted_type_defaults_to_expense(self):
-        """A payload without type (pre-D21 client) stores the model default."""
+        """A payload without type (a client predating the type field) stores the model default."""
         data = self.post('/api/planned-transactions', self._payload(), **self.auth_headers())
         self.assertStatus(201)
         self.assertEqual(data['type'], 'expense')
@@ -583,13 +583,13 @@ class TestUpdatePlannedTransaction(PlannedTransactionTestCase):
         self.assertEqual(data['status'], 'done')
         self.assertIsNotNone(data['transaction_id'])
         self.assertEqual(Transaction.objects.count(), initial_count + 1)
-        # D94: booked in-request - the created transaction carries the
+        # Booked in-request - the created transaction carries the
         # payment date (the past planned date, unchanged by the today-clamp).
         created = Transaction.objects.get(id=data['transaction_id'])
         self.assertEqual(created.date, date(2025, 1, 5))
 
     def test_update_to_done_future_planned_date_books_today(self):
-        """D94: the server-side default date is today when the planned date
+        """The server-side default date is today when the planned date
         is still ahead - a done item never books a future-dated transaction."""
         future = timezone.now().date() + timedelta(days=7)
         planned = PlannedTransactionFactory(
@@ -771,7 +771,7 @@ class TestExecutePlannedTransaction(PlannedTransactionTestCase):
         self.assertEqual(created.category_id, self.rent.id)
 
     def test_execute_income_item_creates_income_transaction(self):
-        """D21: an income plan books an income transaction (execution used to
+        """An income plan books an income transaction (execution used to
         hard-code expense)."""
         salary = PlannedTransactionFactory(
             workspace=self.workspace,
@@ -886,7 +886,7 @@ class TestExecutePlannedTransaction(PlannedTransactionTestCase):
 
 
 class TestExecutePaymentDateDefault(PlannedTransactionTestCase):
-    """D94: with no payment_date, the date is the planned date, or today
+    """With no payment_date, the date is the planned date, or today
     when the planned date is still ahead - paying early books today, never
     a future date."""
 
@@ -929,7 +929,7 @@ class TestExecutePaymentDateDefault(PlannedTransactionTestCase):
 
 
 class TestExecuteOverrides(PlannedTransactionTestCase):
-    """D94: execute's account_id/category_id apply to the transaction only -
+    """Execute's account_id/category_id apply to the transaction only -
     the plan's own values stay unchanged."""
 
     def test_execute_override_account_and_category_books_there(self):
@@ -1006,7 +1006,7 @@ class TestExecuteOverrides(PlannedTransactionTestCase):
 
 
 class TestPaidReadOnlyUpdate(PlannedTransactionTestCase):
-    """D96: a paid (done) item is read-only - the transaction is the truth.
+    """A paid (done) item is read-only - the transaction is the truth.
 
     Its amount, date, account, currency and category change only through
     the transaction (unpay, edit, pay again): a PUT that changes any of
@@ -1156,8 +1156,8 @@ class TestPaidReadOnlyUpdate(PlannedTransactionTestCase):
         self.assertEqual(mirror.amount, Decimal('1200.00'))
 
     def test_update_done_type_flip_allowed_without_mirroring(self):
-        """Type is not in the read-only set and no longer mirrors (D96 made
-        the transaction the truth): the plan's type changes, the executed
+        """Type is not in the read-only set and no longer mirrors (the
+        transaction is the truth): the plan's type changes, the executed
         transaction keeps its own."""
         transaction_id = self._pay_planned1()
         data = self._put_done(type='income')
@@ -1254,7 +1254,7 @@ class TestExecutePlannedTransactionTask(PlannedTransactionTestCase):
 
 
 class TestExecutePlannedTransactionService(PlannedTransactionTestCase):
-    """Direct service invocation - books in-request since D94 (no worker)."""
+    """Direct service invocation - books in-request (no worker)."""
 
     def test_execute_creates_transaction(self):
         initial_count = Transaction.objects.count()
@@ -1295,7 +1295,7 @@ class TestExecutePlannedTransactionService(PlannedTransactionTestCase):
 
 
 class TestUnpayPlannedTransaction(PlannedTransactionTestCase):
-    """D96: POST /{id}/unpay deletes the linked transaction (attachment sweep
+    """POST /{id}/unpay deletes the linked transaction (attachment sweep
     included) and returns the item to pending with payment fields cleared -
     the pay notice's Undo action."""
 
@@ -1372,7 +1372,7 @@ class TestUnpayPlannedTransaction(PlannedTransactionTestCase):
 
 
 class TestRestorePlannedTransaction(PlannedTransactionTestCase):
-    """D96: POST /{id}/restore turns cancelled into pending - the new
+    """POST /{id}/restore turns cancelled into pending - the new
     contract for the cancel-undo action (the full-replace PUT no longer
     reverts; a done item PUT to another status still raises)."""
 
@@ -1470,7 +1470,7 @@ class TestExportImportPlanned(PlannedTransactionTestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_income_type_round_trips_through_export_and_import(self):
-        """D21: the per-app endpoints carry type like the GDPR export does -
+        """The per-app endpoints carry type like the GDPR export does -
         an income item exports with type income and imports back as income,
         and an expense item round-trips verbatim too."""
         PlannedTransactionFactory(
@@ -1902,7 +1902,7 @@ class TestPaymentAmountGdprRoundTrip(PlannedTransactionTestCase):
         self.assertIsNone(rent_row.payment_amount)
 
     def test_income_type_round_trips_through_export_and_import(self):
-        """D21: the type key rides the v3 export (additive, no version bump)
+        """The type key rides the v3 export (additive, no version bump)
         and restores verbatim for planned rows and recurring rules alike."""
         PlannedTransactionFactory(
             workspace=self.workspace,
@@ -1944,7 +1944,7 @@ class TestPaymentAmountGdprRoundTrip(PlannedTransactionTestCase):
 
 
 class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
-    """D95/D96: paid_amount/paid_date/paid_account_name/paid_category are
+    """The paid_amount/paid_date/paid_account_name/paid_category fields are
     read from the linked transaction - the truth for a paid item - and are
     null when the item is unpaid or its transaction is gone."""
 
@@ -1958,7 +1958,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
         return data['transaction_id']
 
     def test_paid_at_95_50_lists_paid_amount_and_totals(self):
-        """Done criterion: a plan paid at 95.50 lists paid_amount 95.50 and
+        """A plan paid at 95.50 lists paid_amount 95.50 and
         totals 95.50 (plus pending planned2's 150.00 in the currency strip)."""
         self._pay_planned1({'amount': '95.50'})
 
@@ -2010,7 +2010,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
         self.assertIsNone(data['transaction_id'])
 
     def test_paid_values_come_from_the_transaction_overrides(self):
-        """D94 overrides applied to the transaction only: the paid_* fields
+        """Overrides applied to the transaction only: the paid_* fields
         report where it actually booked, not the plan's own values."""
         self._pay_planned1({'account_id': self.usd_account.id, 'category_id': self.groceries.id})
 
@@ -2024,7 +2024,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
 
 
 class TestIsOverdueFlag(PlannedTransactionTestCase):
-    """D97: is_overdue is a pending item whose planned_date is before today
+    """is_overdue is a pending item whose planned_date is before today
     - done and cancelled items are never overdue, an item due today is not
     overdue yet. The clock is patched around the read; auth reads PyJWT's
     own clock, so the patch does not disturb it."""
@@ -2063,7 +2063,7 @@ class TestIsOverdueFlag(PlannedTransactionTestCase):
 
 
 class TestIncludeOverdue(PlannedTransactionTestCase):
-    """D97: include_overdue=true extends a start_date range back over every
+    """include_overdue=true extends a start_date range back over every
     PENDING item dated before it; totals accepts the same flag (filter
     parity). Without the flag saved bookmarks behave as today."""
 
@@ -2097,7 +2097,7 @@ class TestIncludeOverdue(PlannedTransactionTestCase):
         )
 
     def test_november_list_with_include_overdue_returns_car_insurance_first(self):
-        """Done criterion: the November list with include_overdue opens with
+        """The November list with include_overdue opens with
         the overdue item; every pending item dated before the range joins,
         in planned_date order."""
         data = self.get(f'{self.november_query}&include_overdue=true', **self.auth_headers())
@@ -2140,7 +2140,7 @@ class TestIncludeOverdue(PlannedTransactionTestCase):
 
     def test_totals_accept_include_overdue_in_filter_parity(self):
         """Totals with the flag agree with the flagged list: every pending
-        item dated before start_date counts (D95 seam - all pending here,
+        item dated before start_date counts (shared sum seam - all pending here,
         so EFFECTIVE_AMOUNT falls back to amount)."""
         data = self.get(
             f'/api/planned-transactions/totals?start_date={date(2025, 11, 1).isoformat()}'
@@ -2168,7 +2168,7 @@ class TestIncludeOverdue(PlannedTransactionTestCase):
 
 
 class TestTotalsSumPaidAmount(PlannedTransactionTestCase):
-    """D95: done items sum EFFECTIVE_AMOUNT - what was paid when recorded,
+    """Done items sum EFFECTIVE_AMOUNT - what was paid when recorded,
     else the planned amount; pending and cancelled are unchanged."""
 
     def test_paid_amount_wins_over_the_planned_amount(self):

@@ -60,7 +60,7 @@ class WorkspaceCurrency(models.Model):
     # enablements append at max+1, reorders rewrite 0..n-1, disables leave
     # gaps (harmless - ordering compares positions, never assumes contiguity).
     position = models.PositiveSmallIntegerField(default=0)
-    # Hidden from the pickers that offer currencies for NEW records (D67);
+    # Hidden from the pickers that offer currencies for NEW records;
     # existing records keep using it and making the row main (reorder to
     # position 0) clears the flag. The position-0 row can never be hidden.
     is_hidden = models.BooleanField(default=False)

@@ -198,7 +198,7 @@ class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
 
 
 class V3BudgetMonthStartDayImportTests(AuthMixin, TestCase):
-    """month_start_day (D45): round-trip, pre-change default, hand-edit degradation."""
+    """month_start_day: round-trip, pre-change default, hand-edit degradation."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
@@ -1230,8 +1230,8 @@ class V3ItemCategoryImportTests(AuthMixin, TestCase):
 
     def test_cross_budget_item_category_self_heals_to_inherit(self):
         """A category name that exists only in a DIFFERENT budget of the same
-        export does not resolve: resolution is scoped to the tx's own budget
-        (D5), so the item imports NULL-inherit with a skip error."""
+        export does not resolve: resolution is scoped to the tx's own budget,
+        so the item imports NULL-inherit with a skip error."""
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
         account = AccountFactory(workspace=self.workspace)
         household = BudgetFactory(workspace=self.workspace, name='Household')
@@ -1262,7 +1262,7 @@ class V3ItemCategoryImportTests(AuthMixin, TestCase):
 
 
 class V3PlannedTypeImportTests(AuthMixin, TestCase):
-    """The planned `type` key (D21): additive on the v3 export, defaulted on import."""
+    """The planned `type` key: additive on the v3 export, defaulted on import."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
@@ -1275,7 +1275,7 @@ class V3PlannedTypeImportTests(AuthMixin, TestCase):
         return {'export_version': '3.0', 'workspaces': [ws]}
 
     def test_older_export_without_type_imports_expense(self):
-        """Done criterion: older v3 exports predate the key - every planned
+        """Older v3 exports predate the key - every planned
         row imports as expense (the model default)."""
         export = self._v3(
             planned_transactions=[
@@ -1631,7 +1631,7 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         self.assertFalse(rule.materialize_all)
 
     def test_type_key_defaults_expense_on_old_exports_and_rides_income(self):
-        """D21 additive contract, same shape as upfront_count above: pre-type
+        """Additive contract, same shape as upfront_count above: pre-type
         files lack the key and import expense; an explicit income rides through."""
         export = self._v3(
             recurring_transactions=[
@@ -2420,7 +2420,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertEqual(preferences.bookmark_visible_limit, 8)
 
     def test_account_bookmark_round_trip_by_account_name(self):
-        """Account bookmarks round-trip by account_name, mirroring budget_name (D76)."""
+        """Account bookmarks round-trip by account_name, mirroring budget_name."""
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
         cash = AccountFactory(workspace=self.workspace, name='Cash')
         BookmarkFactory(
@@ -2481,7 +2481,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertEqual(bm.params, {'account': str(Account.objects.get(workspace=ws, name='Main').id)})
 
     def test_pre_pinned_export_flags_map_as_migration_does(self):
-        """Pre-phase-26 files carry is_active/is_archived (no is_pinned key):
+        """Pre-rename files carry is_active/is_archived (no is_pinned key):
         pinned derives exactly as the data migration does (active and not
         archived). is_pinned=None in the row builder removes the current key
         so the legacy mapping path is exercised."""
@@ -2963,7 +2963,7 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         row = UserWorkspaceSettings.objects.get(workspace=imported_ws, user=self.user)
         # The import stores the NORMALIZED blob: the raw stored v1 blob
         # gains the home facet on restore (the read shape it now serves as,
-        # with the phase-21.6 chart facets at their null defaults) and the
+        # with the chart facets at their null defaults) and the
         # calendar saved-view facet at its null defaults (v4).
         self.assertEqual(
             row.settings,
@@ -3133,8 +3133,8 @@ class V3AppearanceImportTests(AuthMixin, TestCase):
         self.assertEqual(category.display_order, 2)
 
     def test_older_v3_file_imports_defaults(self):
-        """Rows without the keys restore the model defaults (the done criterion
-        "older exports import with defaults")."""
+        """Rows without the keys restore the model defaults (older exports
+        import with defaults)."""
         export = self._v3(
             accounts=[{'name': 'Plain', 'currency_code': 'PLN'}],
             budgets=[{'name': 'General', 'categories': [{'name': 'Food'}]}],

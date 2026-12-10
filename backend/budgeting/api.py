@@ -116,7 +116,7 @@ def delete_budget(request: HttpRequest, budget_id: int):
 def get_budget_usage(request: HttpRequest, budget_id: int):
     """Count what deleting this budget would remove (requires owner or admin role).
 
-    Admin-gated (AD-17): the counts, other members' bookmarks included, feed
+    Admin-gated: the counts, other members' bookmarks included, feed
     the delete confirmation - BudgetService.usage documents each number."""
     user = request.auth
     workspace_id = request.auth.current_workspace_id
@@ -201,7 +201,7 @@ def delete_custom_period(request: HttpRequest, budget_id: int, period_id: int):
     return Status(204, None)
 
 
-# Plan operations (D44): bulk plan mutations are admin-gated, like the
+# Plan operations: bulk plan mutations are admin-gated, like the
 # budget write/archive/delete routes above.
 @router.post(
     '/{budget_id}/periods/{period_id}/plan/clear',
@@ -302,7 +302,7 @@ def merge_category(request: HttpRequest, budget_id: int, category_id: int, data:
     """Merge another category into this one; the source category is deleted.
 
     The response adds merge_id to the category fields - the undo record's
-    id, undoable for 24 hours after the merge (D51).
+    id, undoable for 24 hours after the merge.
     """
     user = request.auth
     workspace_id = request.auth.current_workspace_id

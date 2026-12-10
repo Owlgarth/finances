@@ -471,7 +471,7 @@ class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertFalse(Category.objects.filter(id=self.source.id).exists())
 
     def test_merge_moves_recurring_rules(self):
-        """Recurring rules pointing at the source re-point at the target (D50)."""
+        """Recurring rules pointing at the source re-point at the target."""
         elsewhere = CategoryFactory(budget=self.budget, name='Transport')
         account = AccountFactory(workspace=self.workspace)
         moved_rule = RecurringTransactionFactory(account=account, workspace=self.workspace, category=self.source)
@@ -538,7 +538,7 @@ class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(budget_link.params, {})
 
     def test_merge_leaves_no_reference_to_the_source_anywhere(self):
-        """D50 done line: after a merge no row anywhere refers to the source.
+        """After a merge no row anywhere refers to the source.
 
         One row per category-referencing table (transactions, items, planned
         transactions, recurring rules, category budgets, favorites, bookmark
@@ -640,7 +640,7 @@ class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertFalse(CategoryBudget.objects.filter(category_id=self.source.id).exists())
 
     def test_merge_records_everything_the_undo_needs(self):
-        """The undo record covers every moved table, the plan split, and the source state (D51)."""
+        """The undo record covers every moved table, the plan split, and the source state."""
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
         currency = CurrencyCatalogService.get_enabled(self.workspace.id, 'PLN')
         june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
@@ -755,7 +755,7 @@ class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestCategoryMergeUndoAPI(AuthMixin, APIClientMixin, TestCase):
-    """Undoing a merge restores every row and plan the merge moved (D51)."""
+    """Undoing a merge restores every row and plan the merge moved."""
 
     def setUp(self):
         super().setUp()
@@ -807,7 +807,7 @@ class TestCategoryMergeUndoAPI(AuthMixin, APIClientMixin, TestCase):
                         self.assertEqual(after[field], value, f'{model.__name__} {row_id}.{field}')
 
     def test_merge_then_undo_restores_every_row_and_plan(self):
-        """D51 done line: undo returns every row and plan to its pre-merge state.
+        """Undo returns every row and plan to its pre-merge state.
 
         One row per category-referencing table (transactions, items, planned
         transactions, recurring rules, favorites) plus a rewritten bookmark
@@ -1250,7 +1250,7 @@ class TestCategoryMergeBeatConfig(TestCase):
 
 
 class TestCategoryMergePreviewAPI(AuthMixin, APIClientMixin, TestCase):
-    """GET merge-preview reports exactly what POST merge then changes (D49).
+    """GET merge-preview reports exactly what POST merge then changes.
 
     The counts are the rows the merge re-points, the plan lines mirror its
     sum-or-move loop; validation matches the merge (same budget, never
@@ -1538,7 +1538,7 @@ class TestCategoryUsageAPI(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestCategoryDeleteItemInheritance(AuthMixin, APIClientMixin, TestCase):
-    """Deleting a category SET_NULLs item categories - NULL means inherit (D3)."""
+    """Deleting a category SET_NULLs item categories - NULL means inherit."""
 
     def setUp(self):
         super().setUp()
@@ -1556,14 +1556,14 @@ class TestCategoryDeleteItemInheritance(AuthMixin, APIClientMixin, TestCase):
             amount=Decimal('100.00'),
             date=date(2026, 6, 15),
         )
-        # Explicit item category, same budget as the transaction's (D5).
+        # Explicit item category, same budget as the transaction's.
         item = TransactionItemFactory(transaction=trans, category=self.household, line_total=Decimal('100.00'))
 
         self.delete(f'/api/budgets/{self.budget.id}/categories/{self.household.id}', **self.auth_headers())
         self.assertStatus(204)
 
         # FK SET_NULL: the explicit item category is gone, so the item inherits
-        # the transaction's category (NULL = inherit, D3). The transaction
+        # the transaction's category (NULL = inherit). The transaction
         # itself keeps its own category.
         item.refresh_from_db()
         trans.refresh_from_db()

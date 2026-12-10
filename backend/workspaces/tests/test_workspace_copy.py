@@ -1,4 +1,4 @@
-"""Tests for workspace copy-on-create (17.4).
+"""Tests for workspace copy-on-create.
 
 ``create_workspace(copy_from_workspace_id=...)`` seeds the new workspace
 with the source's structure - currencies (same order, first = primary,
@@ -335,7 +335,7 @@ class TestWorkspaceCopyAuthorization(WorkspaceCopyTestBase):
 
 
 class TestWorkspaceCopySwitchTo(WorkspaceCopyTestBase):
-    """switch_to (D83) is honoured on the copy branch as on the default one."""
+    """switch_to is honoured on the copy branch as on the default one."""
 
     def test_switch_to_true_sets_current_workspace(self):
         self.user.current_workspace = self.source

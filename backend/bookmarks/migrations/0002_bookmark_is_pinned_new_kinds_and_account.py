@@ -8,7 +8,7 @@ from django.db import migrations, models
 
 
 def derive_pinned_from_flags(apps, schema_editor):
-    """Compute is_pinned (D73) from the pre-migration flags, in place.
+    """Compute is_pinned from the pre-migration flags, in place.
 
     Runs right after RenameField moved is_active's data into is_pinned, so
     the column already holds "was active": pinned = active AND not archived

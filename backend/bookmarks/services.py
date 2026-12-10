@@ -94,7 +94,7 @@ class BookmarkService:
 
     @staticmethod
     def _validate_update_target(workspace_id: int, bookmark: Bookmark, data: BookmarkUpdate) -> None:
-        """Apply the create validations to an update's editable target (D75).
+        """Apply the create validations to an update's editable target.
 
         The stored kind and target entity stay fixed; only the facets the
         kind actually carries are writable. A budget bookmark must keep a
@@ -184,7 +184,7 @@ class BookmarkService:
     @db_transaction.atomic
     def update(user, workspace_id: int, bookmark_id: int, data: BookmarkUpdate) -> Bookmark:
         """Full-replace the editable fields: name/icon/color plus the kind's
-        editable target facet (D75).
+        editable target facet.
 
         icon/color are direct assignments, so an omitted key stores the
         schema default (None) - it CLEARS the field; that is the documented
@@ -223,7 +223,7 @@ class BookmarkService:
         """Partial update of the pinned toggle (exclude_unset semantics).
 
         An omitted flag is left unchanged - sending False is a real write,
-        not an omission. Pinned is the one visibility setting (D73): pinned
+        not an omission. Pinned is the one visibility setting: pinned
         rows render in the sidebar and More menu; unpinned rows stay on the
         manage page only.
         """

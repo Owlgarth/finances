@@ -59,7 +59,7 @@ class WorkspaceOut(BaseModel):
 
 
 class WorkspaceSummaryOut(BaseModel):
-    """Counts for the current workspace's overview (D81)."""
+    """Counts for the current workspace's overview."""
 
     member_count: int
     account_count: int
@@ -80,12 +80,12 @@ class WorkspaceCreate(BaseModel):
     (or null), ``currency_code`` is the primary and the service silently
     enables the DEFAULT_WORKSPACE_EXTRA_CURRENCIES alongside it.
 
-    ``switch_to`` (D83): False creates the workspace WITHOUT making it the
+    ``switch_to``: False creates the workspace WITHOUT making it the
     user's current one - creation from the settings sheet lists it while
     the user stays where they are. Default True keeps the historical
     auto-switch for existing clients.
 
-    ``copy_from_workspace_id`` (optional, 17.4): seed the new workspace
+    ``copy_from_workspace_id`` (optional): seed the new workspace
     with another workspace's structure instead of the starter fixtures -
     the source's enabled currencies (same order, first = primary), active
     accounts at zero balance, budgets with currency sets and categories,
@@ -112,7 +112,7 @@ class WorkspaceCreate(BaseModel):
 
 
 class WorkspaceMemberAdd(BaseModel):
-    """Request to invite an email address to the workspace (D22).
+    """Request to invite an email address to the workspace.
 
     An address that already has an account is added to the workspace at
     once; an unknown address gets an email invitation instead, and the
@@ -170,7 +170,7 @@ class WorkspaceMemberRoleUpdate(BaseModel):
 
 
 class WorkspaceOwnershipTransfer(BaseModel):
-    """Request to transfer workspace ownership to another member (D29)."""
+    """Request to transfer workspace ownership to another member."""
 
     member_user_id: int
 
@@ -210,7 +210,7 @@ PlannedOrdering = Literal['planned_date', '-planned_date', '-amount', 'amount', 
 TransactionsOrdering = Literal['-date', 'date', '-amount', 'amount', 'description']
 TransactionsTypeValue = Literal['income', 'expense', 'adjustment']
 
-# Calendar saved view (phase 30.2, D107): month/week/day plus the visible
+# Calendar saved view: month/week/day plus the visible
 # entry layers. The layers vocabulary mirrors the reports calendar
 # endpoint's CalendarLayer Literal (reports/schemas.py) so the frontend
 # passes the stored values straight through as the query param (the
@@ -248,7 +248,7 @@ class TransfersSettingsOut(BaseModel):
 
 
 class CalendarSettingsOut(BaseModel):
-    """Calendar page defaults in the GET/PATCH response (D107).
+    """Calendar page defaults in the GET/PATCH response.
 
     Every facet is required (never defaulted) so a response built from a
     dict missing a key fails loudly - the full-shape, never-partial rule
@@ -298,16 +298,16 @@ class CalendarSettingsUpdate(BaseModel):
 # merge visibility (UserWorkspaceSettingsService._HOME_SECTION_DEFAULT_VISIBLE).
 HomeSectionKey = Literal['accounts', 'budget', 'upcoming', 'recent', 'cashflow', 'balance-trend', 'category', 'pinned']
 
-# Chart settings (phase 21.6): optional per-widget settings stored under the
+# Chart settings: optional per-widget settings stored under the
 # home facet's `charts` map (widget key -> settings), keyed by the same
 # HomeSectionKey Literal - a task that adds a widget key grows this map's
 # allowlist automatically. The vocabularies mirror the settings menu options
-# (phase 21.14: range 3/6/12 periods or months; sort/metric/top_n from the
-# category widget's declared settings, 21.11) and D36's comparison options
+# (range 3/6/12 periods or months; sort/metric/top_n from the
+# category widget's declared settings) and the comparison options
 # reuse the reports pace endpoint's query contract (PaceCompare in
 # reports/api.py: previous | last_year | none) so the frontend passes the
 # stored value straight through as the query param. `view` and `width`
-# cover the chart-or-table toggle (D37) and the desktop half/full choice.
+# cover the chart-or-table toggle and the desktop half/full choice.
 ChartRangeValue = Literal[3, 6, 12]
 ChartViewValue = Literal['chart', 'table']
 ChartSortValue = Literal['attention', 'largest', 'name']
@@ -336,7 +336,7 @@ class WidgetChartSettingsOut(BaseModel):
     Every field is required (never defaulted) so a response built from a
     dict missing a key fails loudly - the full-shape, never-partial rule
     (PlannedSettingsOut precedent). Null = no preference: the widget falls
-    back to its built-in default (its D34 default currency included).
+    back to its built-in default (its per-chart default currency included).
     """
 
     range: ChartRangeValue | None
@@ -358,7 +358,7 @@ class WidgetChartSettingsUpdate(BaseModel):
     built-in default. Unknown keys are ignored (Pydantic default) and can
     never persist, the same page-model contract as the per-page update
     schemas. ``hidden_series`` holds the series keys toggled off through
-    the chart legend (21.7); series keys are widget-specific, so there is
+    the chart legend; series keys are widget-specific, so there is
     no server-side vocabulary to validate them against - only the shape.
     """
 

@@ -89,7 +89,7 @@ def list_enabled_currencies(request: HttpRequest):
 
     Each row carries a ``usage`` summary (counts plus the budgets whose
     currency set holds the code) so the settings section renders its usage
-    lines from this one request (D65), and ``is_hidden`` (D67) so the
+    lines from this one request, and ``is_hidden`` so the
     section can show the hidden state and pickers can keep hidden
     currencies out of new-record offers.
     """
@@ -178,7 +178,7 @@ def reorder_enabled_currencies(request: HttpRequest, data: EnabledCurrenciesOrde
 def set_enabled_currency_hidden(request: HttpRequest, code: str, data: EnabledCurrencyHideIn):
     """Hide or un-hide an enabled currency for the current workspace (owner or admin).
 
-    Hiding only changes what pickers offer for NEW records (D67) - records
+    Hiding only changes what pickers offer for NEW records - records
     using the currency keep working. Hiding the position-first row (the
     workspace's main currency) is rejected with 400 main_currency_hidden;
     un-hiding any row is always allowed, and making a hidden currency main
@@ -207,14 +207,14 @@ def list_workspaces(request: HttpRequest):
 
 @router.post('', response={201: WorkspaceOut, 404: DetailOut}, auth=JWTAuth())
 def create_workspace_endpoint(request: HttpRequest, data: WorkspaceCreate):
-    """Create a new workspace. User becomes owner; switch_to=false (D83)
+    """Create a new workspace. User becomes owner; switch_to=false
     leaves the current workspace unchanged instead of auto-switching.
 
     ``currency_codes`` (optional, first = primary) is enabled verbatim when
     sent; otherwise ``currency_code`` plus silent defaults. Unknown codes in
     an explicit list return 404 (unknown_currency).
 
-    ``copy_from_workspace_id`` (optional, 17.4) seeds the workspace from
+    ``copy_from_workspace_id`` (optional) seeds the workspace from
     another workspace's structure instead of the starter fixtures; the
     caller must be a member of the source workspace - unknown id and
     non-member both answer 404 (workspace_not_found). No money records or
@@ -247,7 +247,7 @@ def get_current_workspace_info(request: HttpRequest):
     auth=WorkspaceJWTAuth(),
 )
 def get_current_workspace_summary(request: HttpRequest):
-    """Member/account/budget counts for the current workspace's overview (D81).
+    """Member/account/budget counts for the current workspace's overview.
 
     No role gate - any member may read it (it feeds the overview cards).
     Accounts count non-archived rows; budgets count active rows.
@@ -382,7 +382,7 @@ def list_workspace_members(request: HttpRequest, workspace_id: int):
 )
 def add_member_to_workspace(request: HttpRequest, workspace_id: int, data: WorkspaceMemberAdd):
     """
-    Invite an email address to the workspace (D22).
+    Invite an email address to the workspace.
 
     One response shape for both branches (anti-enumeration):
     - If the address already has an account: added to the workspace at once.
@@ -466,7 +466,7 @@ def reset_member_password(
     user_id: int,
 ):
     """
-    Send a workspace member a password reset link (admin action, D23).
+    Send a workspace member a password reset link (admin action).
 
     The admin never sets a password: the member sets their own through the
     emailed single-use link (the forgot-password token flow), and the reset
@@ -504,7 +504,7 @@ def reset_member_2fa(request: HttpRequest, workspace_id: int, user_id: int):
 )
 def transfer_workspace_ownership(request: HttpRequest, workspace_id: int, data: WorkspaceOwnershipTransfer):
     """
-    Transfer workspace ownership to another member (D29). Owner only.
+    Transfer workspace ownership to another member. Owner only.
 
     Business rules:
     - Only the current owner can transfer
@@ -522,7 +522,7 @@ def transfer_workspace_ownership(request: HttpRequest, workspace_id: int, data: 
 
 
 # =============================================================================
-# Workspace Invitations Endpoints (D22)
+# Workspace Invitations Endpoints
 # =============================================================================
 
 

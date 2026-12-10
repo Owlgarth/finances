@@ -90,7 +90,7 @@ User = get_user_model()
 # lists bypass these defaults entirely.
 DEFAULT_WORKSPACE_EXTRA_CURRENCIES: tuple[str, ...] = ('EUR', 'USD')
 
-# Days an invitation link stays consumable (D22). The email copy states
+# Days an invitation link stays consumable. The email copy states
 # the same window - keep the templates in sync when this changes.
 INVITATION_EXPIRY_DAYS = 7
 
@@ -299,12 +299,12 @@ class WorkspaceService:
           + starter categories + current period
         - Opt-in sample data when ``create_demo`` is True
         - Sets user.current_workspace to the new workspace, except when
-          ``switch_to`` is False (D83): creation without leaving the
+          ``switch_to`` is False: creation without leaving the
           current workspace
         - ``icon``/``color`` are registry appearance keys (schema-validated)
           stored verbatim on the row; null = no appearance set
 
-        With ``copy_from_workspace_id`` (17.4) the starter fixtures (Main
+        With ``copy_from_workspace_id`` the starter fixtures (Main
         account, General budget, starter categories) are replaced by the
         source workspace's structure: its enabled currencies in the
         source's order (first = primary, custom rows replicated), active
@@ -443,7 +443,7 @@ class WorkspaceService:
 
     @staticmethod
     def get_current_summary(user) -> WorkspaceSummaryOut:
-        """Counts for the current workspace's overview (D81).
+        """Counts for the current workspace's overview.
 
         Membership is normally already verified by WorkspaceJWTAuth; the
         ``filter().first()`` + ``None`` check is defense-in-depth, mirroring
@@ -644,7 +644,7 @@ class WorkspaceMemberService:
     @staticmethod
     def add_member(user, workspace_id: int, data) -> dict:
         """
-        Invite an email address to the workspace (D22).
+        Invite an email address to the workspace.
 
         One response shape for both branches - the new-vs-existing split
         stays server-side and only picks which email goes out
@@ -865,7 +865,7 @@ class WorkspaceMemberService:
     @staticmethod
     def reset_password(user, workspace_id: int, target_user_id: int, current_role: str) -> dict:
         """
-        Send a workspace member a password reset link (admin action, D23).
+        Send a workspace member a password reset link (admin action).
 
         The admin never sets a password: the member sets their own through
         the emailed single-use link (the forgot-password token flow). The
@@ -907,7 +907,7 @@ class WorkspaceMemberService:
     @staticmethod
     def transfer_ownership(user, workspace_id: int, member_user_id: int) -> dict:
         """
-        Transfer workspace ownership to another member (D29).
+        Transfer workspace ownership to another member.
 
         Business rules:
         - Only the current owner can transfer
@@ -1057,7 +1057,7 @@ class WorkspaceMemberService:
 
 
 class WorkspaceInvitationService:
-    """Email invitation lifecycle (D22): create, list pending, resend, revoke, accept.
+    """Email invitation lifecycle: create, list pending, resend, revoke, accept.
 
     Only the token hash is stored (WorkspaceInvitation.hash_token); the raw
     token exists solely inside the emailed accept link. Links die on
@@ -1551,7 +1551,7 @@ class UserWorkspaceSettingsService:
         a well-formed value for the non-scalar fields) passes through;
         anything else - unknown value, wrong type, absent - degrades to
         None and the widget falls back to its built-in default (invalid
-        values fall back to defaults, phase 21.6).
+        values fall back to defaults).
         """
         service = UserWorkspaceSettingsService
         allowed = service._CHART_FIELDS[field]
@@ -1561,7 +1561,7 @@ class UserWorkspaceSettingsService:
             return value if not isinstance(value, bool) and value in allowed else None
         if field == 'currency':
             # Write side: the CurrencyCode pattern. Read side degrades a
-            # malformed code to None (the widget's D34 default currency).
+            # malformed code to None (the widget's default currency).
             return value if isinstance(value, str) and _CURRENCY_CODE_RE.fullmatch(value) else None
         return service._hidden_series_or_none(value)
 

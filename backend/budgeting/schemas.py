@@ -24,13 +24,13 @@ class BudgetCreate(BaseModel):
     cadence: str = Field(default='monthly', pattern=r'^(monthly|weeks|custom)$')
     cadence_weeks: int | None = Field(None, ge=1, le=52)
     cadence_anchor: date | None = None
-    # D45: the day a MONTHLY period runs from. The 1-28 range is validated in
+    # The day a MONTHLY period runs from. The 1-28 range is validated in
     # the service (house 400, cadence-dependent); other cadences ignore it.
     month_start_day: int | None = None
     # Starting point (create page): create the budget from another workspace
     # budget's active categories and newest period plan.
     copy_from_budget_id: int | None = None
-    # Starter categories created by name; stripped, max 100 chars each (AD-7).
+    # Starter categories created by name; stripped, max 100 chars each.
     category_names: list[str] = Field(default_factory=list, max_length=30)
 
     @field_validator('name')
@@ -67,14 +67,14 @@ class BudgetUpdate(BaseModel):
     cadence: str | None = Field(None, pattern=r'^(monthly|weeks|custom)$')
     cadence_weeks: int | None = Field(None, ge=1, le=52)
     cadence_anchor: date | None = None
-    # D45: the day a MONTHLY period runs from; 1-28 validated in the service
+    # The day a MONTHLY period runs from; 1-28 validated in the service
     # (house 400, cadence-dependent), other cadences ignore it.
     month_start_day: int | None = None
 
     @field_validator('currency_codes')
     @classmethod
     def currency_codes_not_empty(cls, v):
-        """D68: an explicitly empty list is rejected (422) - a budget always
+        """An explicitly empty list is rejected (422) - a budget always
         plans in at least one currency. None (key omitted) leaves the set
         untouched, so only the empty-list shape raises here; the create path
         fills its empty payload with the main currency instead."""
@@ -119,7 +119,7 @@ class BudgetOut(BaseModel):
 
 
 class BudgetUsageOut(BaseModel):
-    """What deleting this budget would remove (D46) - each count is exactly
+    """What deleting this budget would remove - each count is exactly
     what a real delete changes."""
 
     # The budget's own rows (CASCADE on the budget FK).
@@ -187,7 +187,7 @@ class PeriodOut(BaseModel):
     start_date: date
     end_date: date
     is_custom: bool
-    # Plan provenance (D43): the copy link's source period id/name and the
+    # Plan provenance: the copy link's source period id/name and the
     # last plan-edit timestamp. A non-null link with a null stamp reads as
     # "copied forward, never edited"; any plan edit clears the link and
     # stamps the time. The name resolves through the FK like

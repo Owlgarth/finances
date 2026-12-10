@@ -65,13 +65,13 @@ def list_planned(
     type filters income | expense; unknown values match nothing (filters
     are not resource lookups).
 
-    include_overdue=true (D97) extends a start_date range back over every
+    include_overdue=true extends a start_date range back over every
     PENDING item dated before it - nothing overdue is out of sight; under
     the default planned_date ordering those rows land first. Without
     start_date it is a no-op; totals accepts the same flag (filter parity).
 
     Each row carries paid_amount/paid_date/paid_account_name/paid_category
-    read from its linked transaction (D95/D96 - null when unpaid or gone)
+    read from its linked transaction (null when unpaid or gone)
     and is_overdue (pending with planned_date before today).
     """
     workspace_id = request.auth.current_workspace_id
@@ -146,9 +146,9 @@ def planned_totals(
     type filters income | expense (filter parity with the list endpoint);
     unknown values match nothing (filters are not resource lookups).
 
-    include_overdue=true matches the list endpoint's flag (D97 filter
+    include_overdue=true matches the list endpoint's flag (filter
     parity). Done items sum what was paid when recorded, else the planned
-    amount (D95).
+    amount.
     """
     workspace_id = request.auth.current_workspace_id
     return {

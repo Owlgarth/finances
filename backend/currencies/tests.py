@@ -296,7 +296,7 @@ class TestCurrencyCatalogService(TestCase):
         self.assertEqual(codes, ['PLN'])
         self.assertFalse(BudgetCurrency.objects.filter(budget=budget, currency=eur).exists())
         # EUR was the set's only member: the refill leaves exactly the
-        # post-removal main currency (PLN, position 0) - never an empty set (D68).
+        # post-removal main currency (PLN, position 0) - never an empty set.
         self.assertEqual(
             list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
             [('PLN', 0)],
@@ -359,7 +359,7 @@ class TestCurrencyCatalogService(TestCase):
         with self.assertRaises(CurrencyInUseError) as ctx:
             CurrencyCatalogService.disable(self.workspace.id, 'EUR', remove_from_budgets=True)
         # Locale-independent: the disabled code and account count survive
-        # every catalog - the AD-2 frame itself is translated text.
+        # every catalog - the error frame itself is translated text.
         detail = str(ctx.exception)
         self.assertIn('EUR', detail)
         self.assertIn('1', detail)
@@ -609,7 +609,7 @@ class TestCurrencyOrderService(TestCase):
 
 
 class TestCurrencyHideService(TestCase):
-    """Tests for set_hidden and its reorder interplay (D67)."""
+    """Tests for set_hidden and its reorder interplay."""
 
     def setUp(self):
         self.user = UserFactory()
@@ -649,7 +649,7 @@ class TestCurrencyHideService(TestCase):
             CurrencyCatalogService.set_hidden(self.user, self.workspace.id, 'GBP', True)
 
     def test_set_enabled_order_to_front_clears_hidden(self):
-        """Making a hidden currency main shows it first (D67): position 0
+        """Making a hidden currency main shows it first: position 0
         loses the flag; the other hidden row keeps it."""
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
@@ -870,7 +870,7 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
         data = self.get('/api/workspaces/enabled-currencies', **self.auth_headers())
         self.assertEqual([row['code'] for row in data], ['PLN'])
         # EUR was the set's only member: the refill gives General exactly the
-        # post-removal main currency at position 0 - never an empty set (D68).
+        # post-removal main currency at position 0 - never an empty set.
         self.assertEqual(
             list(BudgetCurrency.objects.filter(budget=budget).values_list('currency__code', 'position')),
             [('PLN', 0)],
@@ -945,7 +945,7 @@ class TestCurrencyCatalogAPI(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestPublicCurrencyCatalog(APIClientMixin, TestCase):
-    """Tests for GET /api/currencies/public-catalog (D87): no auth, global rows only."""
+    """Tests for GET /api/currencies/public-catalog: no auth, global rows only."""
 
     def test_public_catalog_matches_global_rows_and_excludes_custom(self):
         CustomCurrencyFactory(code='GOLD')
@@ -1026,7 +1026,7 @@ class TestCurrencyHideAdminPermissions(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestCurrencyHideAPI(AuthMixin, APIClientMixin, TestCase):
-    """Tests for PATCH /api/workspaces/enabled-currencies/{code} (D67)."""
+    """Tests for PATCH /api/workspaces/enabled-currencies/{code}."""
 
     def _enable_pln_eur(self):
         self.post('/api/workspaces/enabled-currencies', {'code': 'PLN'}, **self.auth_headers())
@@ -1089,7 +1089,7 @@ class TestCurrencyHideAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertFalse(by_code['PLN'])
 
     def test_hidden_currency_still_accepted_on_transaction_edit(self):
-        """D67 regression: hiding changes nothing in the write paths - an
+        """Hiding changes nothing in the write paths - an
         existing transaction on a hidden currency still edits fine."""
         from accounts.factories import AccountFactory
 
@@ -1206,7 +1206,7 @@ class TestCreateWorkspaceEndpointCurrency(AuthMixin, APIClientMixin, TestCase):
 
 
 class TestHiddenCurrencyExportImport(AuthMixin, TestCase):
-    """The hidden flag rides the GDPR export and survives the import (D67)."""
+    """The hidden flag rides the GDPR export and survives the import."""
 
     def _enable_pln_eur(self):
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')

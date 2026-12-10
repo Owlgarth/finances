@@ -80,7 +80,7 @@ class TestCreateBookmark(BookmarkTestCase):
         self.assertEqual(bookmark.params, {'account': '5', 'budget': '1,2'})
 
     def test_create_transfers_bookmark_stores_params_verbatim(self):
-        # The transfers kind is a list kind: params, no target FK (D76).
+        # The transfers kind is a list kind: params, no target FK.
         data = self._create_data(kind='transfers', budget_id=None, currency_code=None, params={'account': '7'})
         bookmark = BookmarkService.create(self.user, self.workspace.id, data)
         self.assertEqual(bookmark.kind, 'transfers')
@@ -94,7 +94,7 @@ class TestCreateBookmark(BookmarkTestCase):
         self.assertEqual(bookmark.params, {})
 
     def test_create_account_bookmark(self):
-        # The account kind carries the account FK and no params (D76).
+        # The account kind carries the account FK and no params.
         data = self._create_data(kind='account', budget_id=None, currency_code=None, account_id=self.account.id)
         bookmark = BookmarkService.create(self.user, self.workspace.id, data)
         self.assertEqual(bookmark.kind, 'account')
@@ -577,7 +577,7 @@ class TestSetVisibility(BookmarkTestCase):
         self.assertTrue(bookmark.is_pinned)
 
     def test_visibility_schema_has_only_pinned(self):
-        # D73: pinned is the one visibility setting - is_archived is gone.
+        # Pinned is the one visibility setting - is_archived is gone.
         self.assertEqual(set(BookmarkVisibility.model_fields), {'is_pinned'})
 
     def test_neither_toggle_sent_is_noop(self):
@@ -677,8 +677,8 @@ class TestMoveBookmark(BookmarkTestCase):
     def test_move_swaps_with_unpinned_neighbor(self):
         # The ordering move operates in is the FULL own list - unpinned rows
         # participate, keeping their relative place while rows reorder around
-        # them (pinned design decision; under D73 the rows that used to be
-        # archived are simply unpinned).
+        # them; the rows that used to be
+        # archived are simply unpinned.
         BookmarkService.set_visibility(
             self.user, self.workspace.id, self.middle.id, BookmarkVisibility(is_pinned=False)
         )
@@ -874,7 +874,7 @@ class TestBookmarkOut(BookmarkTestCase):
         self.assertTrue(out.is_pinned)
         self.assertIsNone(out.account_id)
         self.assertIsNone(out.account_name)
-        # D73: is_archived no longer exists on the wire.
+        # is_archived no longer exists on the wire.
         self.assertFalse(hasattr(out, 'is_archived'))
         self.assertFalse(hasattr(out, 'is_active'))
 
@@ -1064,7 +1064,7 @@ class TestBookmarkListAPI(BookmarkAPITestCase):
         self.assertEqual([b['name'] for b in data], ['Groceries view', 'Txns', 'Planned'])
         # Unpinned rows ride along (the manage page lists them).
         self.assertFalse(next(b for b in data if b['id'] == second['id'])['is_pinned'])
-        # D73: the archived flag is gone from the wire.
+        # The archived flag is gone from the wire.
         self.assertNotIn('is_archived', data[0])
         self.assertNotIn('is_active', data[0])
 
@@ -1099,7 +1099,7 @@ class TestCreateBookmarkAPI(BookmarkAPITestCase):
         data = self.post('/api/bookmarks', self._budget_payload('Groceries view'), **self.auth_headers())
         self.assertStatus(201)
         # Field set derives from the landed BookmarkOut: is_pinned is the one
-        # visibility flag (D73), and account facets ride every response.
+        # visibility flag, and account facets ride every response.
         self.assertEqual(
             set(data),
             {
@@ -1253,7 +1253,7 @@ class TestCreateBookmarkAPI(BookmarkAPITestCase):
 
 class TestUpdateBookmarkAPI(BookmarkAPITestCase):
     """PUT /api/bookmarks/{id} - full-replace of name/icon/color plus the
-    kind's editable target facet (D75); kind and entity stay fixed."""
+    kind's editable target facet; kind and entity stay fixed."""
 
     def setUp(self):
         super().setUp()
@@ -1384,7 +1384,7 @@ class TestUpdateBookmarkAPI(BookmarkAPITestCase):
 
 
 class TestBookmarkVisibilityAPI(BookmarkAPITestCase):
-    """PATCH /api/bookmarks/{id}/visibility - partial is_pinned (D73)."""
+    """PATCH /api/bookmarks/{id}/visibility - partial is_pinned."""
 
     def setUp(self):
         super().setUp()
@@ -1404,7 +1404,7 @@ class TestBookmarkVisibilityAPI(BookmarkAPITestCase):
         self.assertTrue(data['is_pinned'])
 
     def test_archived_key_is_dropped_not_applied(self):
-        # D73 dropped the flag: Pydantic's extra='ignore' swallows a stale
+        # is_archived no longer exists: Pydantic's extra='ignore' swallows a stale
         # client key, and the response never carries it.
         data = self.patch(
             f'/api/bookmarks/{self.bookmark_id}/visibility',

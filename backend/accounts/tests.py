@@ -173,7 +173,7 @@ class TestAccountsAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertTrue(data['is_default_for_currency'])
 
     def test_first_account_becomes_default_without_ask(self):
-        """Automatic default (D57): the first PLN account defaults implicitly."""
+        """Automatic default: the first PLN account defaults implicitly."""
         data = self.post('/api/accounts', {'name': 'Only', 'currency_code': 'PLN'}, **self.auth_headers())
         self.assertStatus(201)
         self.assertTrue(data['is_default_for_currency'])
@@ -496,7 +496,7 @@ class TestAccountUsage(AuthMixin, APIClientMixin, TestCase):
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
 
     def test_usage_empty_account_can_delete(self):
-        """All counts zero means can_delete, even with a non-zero balance (D60)."""
+        """All counts zero means can_delete, even with a non-zero balance."""
         account = AccountFactory(workspace=self.workspace, opening_balance=Decimal('50.00'))
         data = self.get(f'/api/accounts/{account.id}/usage', **self.auth_headers())
         self.assertStatus(200)

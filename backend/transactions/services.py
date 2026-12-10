@@ -124,7 +124,7 @@ class TransactionService:
 
     @staticmethod
     def _validate_item_categories(workspace_id: int, tx_category: Category | None, category_ids) -> None:
-        """D5/D6: explicit item categories need a transaction category in the same budget.
+        """Explicit item categories need a transaction category in the same budget.
 
         category_ids may be any iterable (schema field values or a values_list
         queryset); falsy entries (None ids = inherit) are skipped. Raises
@@ -280,7 +280,7 @@ class TransactionService:
         if tag_id:
             queryset = queryset.filter(tags__id__in=tag_id).distinct()
         if category_id:
-            # D9: a transaction matches when its own category OR any item's
+            # A transaction matches when its own category OR any item's
             # explicit category is in the list. Items with NULL categories
             # COALESCE to the transaction's category at read time, so the
             # first arm already covers inherited matches - only explicit
@@ -305,7 +305,7 @@ class TransactionService:
         if amount_lte is not None:
             queryset = queryset.filter(amount__lte=amount_lte)
         if uncategorized:
-            # D47: no category on the transaction AND none on any item. The
+            # Uncategorized: no category on the transaction AND none on any item. The
             # negated multi-valued arm compiles to a NOT-IN subquery over
             # the items (exclude-with-relation semantics); .distinct()
             # keeps one row per transaction like the OR-match filters.
@@ -600,7 +600,7 @@ class TransactionService:
     def uncategorized_and_income_by_currency(workspace_id: int, date_from, date_to) -> dict[str, dict]:
         """Workspace-wide spending outside every category, plus actual income, per currency.
 
-        Feeds the budget summary's "outside the budget" figures (D47),
+        Feeds the budget summary's "outside the budget" figures,
         which are workspace-wide over [date_from, date_to] - never
         budget-scoped - and grouped by the transaction's own currency,
         account-less transactions counting. The uncategorized side
@@ -976,9 +976,9 @@ class TransactionService:
         TransactionService._validate_type_amount(data.type, data.amount, data.category_id, data.account_id)
         currency = TransactionService._resolve_currency(workspace_id, account, data.currency_code)
         category = TransactionService._validate_category(data.category_id, workspace_id)
-        # D6: validated against the incoming category BEFORE any write - stored
+        # Validated against the incoming category BEFORE any write - stored
         # items still hold their pre-update explicit categories at this point.
-        # A NULL incoming category forbids stored explicit item categories (D5).
+        # A NULL incoming category forbids stored explicit item categories.
         TransactionService._validate_item_categories(
             workspace_id, category, trans.items.exclude(category=None).values_list('category_id', flat=True)
         )
@@ -1045,7 +1045,7 @@ class TransactionService:
         by test). The storage sweep covers that adjustment too - attachments
         cascade with it, their stored objects do not.
 
-        A transaction can be the paid truth of a planned item (D96): deleting
+        A transaction can be the paid truth of a planned item: deleting
         it un-pays that plan in the same atomic block - back to pending with
         payment fields cleared and the FK nulled. The plan rows are locked
         BEFORE the delete so every path that touches the pair locks
@@ -1109,7 +1109,7 @@ class TransactionService:
         validated after _normalize_coverage, only when a remainder row
         actually results - at exact cover both remainder fields are silently
         ignored (the system owns the row's existence) and the atomic block
-        still rolls a rejected payload back untouched. Over-sum raises (D4).
+        still rolls a rejected payload back untouched. Over-sum raises.
         remainder_name None leaves the stored name; a provided value (may be
         empty string) is stripped and written - the UI renders the translated
         label for empty names.
@@ -1407,7 +1407,7 @@ class TransactionService:
 
 
 class TagService:
-    """Workspace-shared transaction tags (D27): CRUD beside TransactionService.
+    """Workspace-shared transaction tags: CRUD beside TransactionService.
 
     Shared rows - every member sees every tag; reads are any role, writes
     are WRITE_ROLES (enforced at the endpoints). The DB constraint is the

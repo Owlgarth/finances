@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from common.models import WorkspaceScopedModel
 
-# How long a merge stays undoable (D51). Lives beside the record it governs
+# How long a merge stays undoable. Lives beside the record it governs
 # so the undo check, the listing filter, and the cleanup sweep cannot drift
 # apart - the idempotency-TTL precedent.
 MERGE_UNDO_WINDOW = timedelta(hours=24)
@@ -41,7 +41,7 @@ class Category(WorkspaceScopedModel):
 
 
 class CategoryMerge(WorkspaceScopedModel):
-    """One category merge, kept MERGE_UNDO_WINDOW so it can be undone (D51).
+    """One category merge, kept MERGE_UNDO_WINDOW so it can be undone.
 
     Transient operational record: cascades away with its workspace, budget,
     or target category, is deleted by the daily ``cleanup-category-merges``

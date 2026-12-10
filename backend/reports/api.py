@@ -47,7 +47,7 @@ def current_balances(request, include_archived: bool = Query(False)):
 
 @router.get('/balance-history', response={200: BalanceHistoryResponse}, auth=WorkspaceJWTAuth())
 def balance_history(request, months: int = Query(12, ge=1, le=36)):
-    """Month-end balances per active account and per-currency totals, oldest first (D38)."""
+    """Month-end balances per active account and per-currency totals, oldest first."""
     workspace_id = request.auth.current_workspace_id
     return ReportService.get_balance_history(workspace_id, months)
 
@@ -89,7 +89,7 @@ def calendar(
     category_id: list[int] | None = Query(None),
     currency_code: list[str] | None = Query(None),
 ):
-    """The calendar grid over [start_date, end_date] (D100-D108).
+    """The calendar grid over [start_date, end_date].
 
     The range covers at most 42 days (the six weeks of a month grid); a
     longer one answers 400 (calendar_range_too_long). `layers` selects

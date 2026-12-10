@@ -314,7 +314,7 @@ RATE_LIMIT_INVITATION_ACCEPT_ACCOUNT_PERIOD = int(os.getenv('RATE_LIMIT_INVITATI
 RATE_LIMIT_DATA_IMPORT = int(os.getenv('RATE_LIMIT_DATA_IMPORT', '3'))
 # Time window (seconds) for data-import rate limiting
 RATE_LIMIT_DATA_IMPORT_PERIOD = int(os.getenv('RATE_LIMIT_DATA_IMPORT_PERIOD', '3600'))
-# Max public currency catalog requests per IP within the period window (unauthenticated D87 endpoint)
+# Max public currency catalog requests per IP within the period window (unauthenticated endpoint)
 RATE_LIMIT_PUBLIC_CATALOG = int(os.getenv('RATE_LIMIT_PUBLIC_CATALOG', '60'))
 # Time window (seconds) for public catalog rate limiting
 RATE_LIMIT_PUBLIC_CATALOG_PERIOD = int(os.getenv('RATE_LIMIT_PUBLIC_CATALOG_PERIOD', '60'))
@@ -363,7 +363,7 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'transactions.tasks.resume_waiting_receipts',
         'schedule': crontab(minute='*/15'),
     },
-    # Daily sweep of the category-merge undo records (D51): rows past the
+    # Daily sweep of the category-merge undo records: rows past the
     # 24-hour undo window are deleted. 00:30 keeps it off the 00:05
     # recurring-materialization slot.
     'cleanup-category-merges': {

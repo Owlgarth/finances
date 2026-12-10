@@ -194,7 +194,7 @@ class UserService:
         Same link the forgot-password flow sends: the existing
         default_token_generator token, consumed by POST /api/auth/reset-password.
         `requested_by_admin` adds the administrator-requested notice so an
-        admin-triggered send (D23) still notifies the member it targets.
+        admin-triggered send still notifies the member it targets.
         """
         uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
@@ -224,7 +224,7 @@ class UserService:
 
     @staticmethod
     def send_admin_password_reset_email(user) -> None:
-        """Send a workspace member the password reset link (D23).
+        """Send a workspace member the password reset link.
 
         The admin-triggered variant of the forgot-password flow: the member
         sets their own password through the emailed link. The reset email
@@ -751,7 +751,7 @@ class UserService:
                         'end_date': period.end_date.isoformat(),
                         'is_custom': period.is_custom,
                         # v3 additive key (no version bump - same contract as
-                        # note): the plan's copy provenance (D43) as the source
+                        # note): the plan's copy provenance as the source
                         # period's start_date, resolved against the same
                         # budget's periods on import. Older readers ignore the
                         # key; the importer .get()s it for pre-link exports.
@@ -797,9 +797,9 @@ class UserService:
         # that pair). Account bookmarks export the account FK by
         # account_name, mirroring budget_name. Personal rows only: the
         # section carries the exporting member's own bookmarks, never other
-        # members'. is_pinned is the one visibility flag (D73); the dropped
+        # members'. is_pinned is the one visibility flag; the dropped
         # is_active/is_archived keys are re-derived on import from
-        # pre-phase-26 files (the import-side mapping).
+        # pre-rename files (the import-side mapping).
         account_name_by_id = dict(Account.objects.for_workspace(ws.id).values_list('id', 'name'))
         budget_name_by_id = dict(Budget.objects.for_workspace(ws.id).values_list('id', 'name'))
         category_qualified_by_id = {
@@ -879,7 +879,7 @@ class UserService:
                     'decimals': wc.currency.decimals,
                     'is_custom': wc.currency.is_custom,
                     # v3 additive key (no export_version bump): hidden-state
-                    # rides along (D67); older readers ignore it.
+                    # rides along; older readers ignore it.
                     'is_hidden': wc.is_hidden,
                 }
                 for wc in WorkspaceCurrency.objects.filter(workspace=ws).select_related('currency')
@@ -943,7 +943,7 @@ class UserService:
                             # travels as a name resolved against the
                             # transaction's budget on import (ids are not
                             # portable across instances); the flag preserves
-                            # the user-editable remainder row (D7 name +
+                            # the user-editable remainder row (name +
                             # category). Older readers ignore both keys; the
                             # importer .get()s them for pre-item-category
                             # exports.
@@ -988,7 +988,7 @@ class UserService:
                     'name': pt.name,
                     'amount': pt.amount,
                     # v3 additive key (no export_version bump): income |
-                    # expense (D21). Older readers ignore it; the importer
+                    # expense. Older readers ignore it; the importer
                     # .get()s it with the model default for pre-type exports.
                     'type': pt.type,
                     'planned_date': pt.planned_date.isoformat() if pt.planned_date else None,
@@ -1413,7 +1413,7 @@ class UserService:
                 if tag_names:
                     trans.tags.set(tag_names)
                 # Item categories resolve by name within the transaction's
-                # resolved budget only (D5: same budget as the tx category; a
+                # resolved budget only (the same budget as the tx category; a
                 # NULL tx category leaves every item NULL-inherit). Resolution
                 # goes through the same category_map the tx row used; the map
                 # key's budget segment comes from the resolved category's own
@@ -1421,7 +1421,7 @@ class UserService:
                 # A non-null name that fails to resolve (hand-edited file,
                 # cross-budget name) self-heals to NULL-inherit with a skip
                 # error - the row still imports, mirroring the unknown-account
-                # branch above. Remainder rows resolve identically (D7:
+                # branch above. Remainder rows resolve identically (they are
                 # recategorizable within the same rule).
                 item_budget_name = category.budget.name if category else None
                 imported_items = []
@@ -1452,7 +1452,7 @@ class UserService:
                 # Coverage invariant (single writer helper from the write-path
                 # task): recreates the top-up remainder for older exports that
                 # predate remainder rows, resizes or drops it around the
-                # imported ones (system owns size - D7), and no-ops
+                # imported ones (the system owns its size), and no-ops
                 # adjustments (they never carry items). JSON-round-tripped
                 # exports carry the amount as a string, and the in-memory
                 # instance keeps the raw value (Django coerces only on the DB
@@ -1744,8 +1744,8 @@ class UserService:
             # with positions pinned to file order: the enumerate index
             # renumbers 0..n-1, and since the export orders by (position,
             # id), relative order round-trips exactly without calling the
-            # service's next-position helper. Pinned (D73): current files
-            # carry is_pinned; pre-phase-26 files carry is_active/is_archived
+            # service's next-position helper. Pinned: current files
+            # carry is_pinned; pre-rename files carry is_active/is_archived
             # and map as the data migration does (pinned = active and not
             # archived).
             bookmark_names: set[str] = set()
@@ -1842,8 +1842,8 @@ class UserService:
                 if name.lower() in bookmark_names:
                     skipped['errors'].append(_('%(name)s: bookmark duplicate name') % {'name': original_name})
                     continue
-                # Pinned mapping (D73): current files carry is_pinned
-                # directly; pre-phase-26 files carry is_active/is_archived
+                # Pinned mapping: current files carry is_pinned
+                # directly; pre-rename files carry is_active/is_archived
                 # and map exactly as the data migration does (pinned =
                 # active and not archived).
                 is_pinned = bm_data.get('is_pinned')

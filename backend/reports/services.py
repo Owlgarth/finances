@@ -23,22 +23,22 @@ from transactions.services import EFFECTIVE_TOTAL, TransactionService
 from transfers.models import Transfer
 
 # Upper bound on the /reports/calendar query range, inclusive of both
-# endpoints - the six weeks of a month grid (D100). A longer range raises
+# endpoints - the six weeks of a month grid. A longer range raises
 # CalendarRangeTooLongError (the same domain error the forecast endpoint
 # raises past its wider 62-day cap; a calendar request can never trip
 # that one, since 42 < 62).
 MAX_CALENDAR_RANGE_DAYS = 42
 
-# Layers /reports/calendar renders when the request omits `layers` (D103):
+# Layers /reports/calendar renders when the request omits `layers`:
 # every layer except transfers. The saved calendar view's null layers
 # facet (workspaces settings) resolves to the same set client-side.
 CALENDAR_DEFAULT_LAYERS = frozenset({'transactions', 'planned', 'forecast'})
 
-# The overdue section's entry preview size (D104): `count` is exact, the
+# The overdue section's entry preview size: `count` is exact, the
 # `items` list stops here.
 CALENDAR_OVERDUE_PREVIEW = 10
 
-# Entry order within a day (D103): overdue planned first, then upcoming
+# Entry order within a day: overdue planned first, then upcoming
 # planned, forecasts, transactions by size, transfers. planned carries
 # ranks 0 (overdue) and 1 (upcoming) inline - one layer, two positions;
 # the rest read this map. The per-layer tiebreak rides the sort tuple
@@ -61,7 +61,7 @@ class ReportService:
         PlannedTransactionService.scheduled_by_category; expected_income is
         the same math over planned income items, keyed by the item's currency.
 
-        Outside the budget (D47): uncategorized_spending and
+        Outside the budget: uncategorized_spending and
         uncategorized_count aggregate expense ITEM rows whose effective
         category is NULL - a mixed transaction counts only its uncategorized
         part, the count is distinct transactions - and income sums income
@@ -90,7 +90,7 @@ class ReportService:
             workspace_id, budget_id, period.start_date, period.end_date
         ):
             # Income items feed only the top-level expected income; they
-            # neither create a category row nor inflate its figures (D31).
+            # neither create a category row nor inflate its figures.
             if row['type'] == 'income':
                 income_totals[row['currency_code']] += row['scheduled']
                 continue
@@ -265,8 +265,8 @@ class ReportService:
         this aggregate applies the exclusion itself. Transfers are a
         separate model and never appear. Months with no records come
         back with zeros for every currency seen in the window so gaps
-        stay visible, and values are never converted across currencies
-        (D34). One Trunc aggregate covers the whole window regardless
+        stay visible, and values are never converted across currencies.
+        One Trunc aggregate covers the whole window regardless
         of its length.
         """
         today = timezone.now().date()
@@ -334,7 +334,7 @@ class ReportService:
 
     @staticmethod
     def get_balance_history(workspace_id: int, months: int = 12) -> dict:
-        """Month-end balance per account plus per-currency totals (D38).
+        """Month-end balance per account plus per-currency totals.
 
         Each month-end balance is today's computed balance minus the net
         effect of records dated after that month end - opening balance
@@ -350,9 +350,9 @@ class ReportService:
 
         Inclusion mirrors the balance report's totals side: archived
         accounts are left out and accounts flagged exclude_from_totals
-        are left out too (D38: accounts left out of totals are not
+        are left out too (accounts left out of totals are not
         counted). Balances stay in each account's own currency, never
-        converted (D34); `totals` are per-currency sums over the
+        converted; `totals` are per-currency sums over the
         included accounts, aligned index-for-index with `months`.
         """
         today = timezone.now().date()
@@ -369,7 +369,7 @@ class ReportService:
         # Month-end dates oldest first; the last is the current month's end.
         month_ends = [(month + timedelta(days=32)).replace(day=1) - timedelta(days=1) for month in window_months]
 
-        # D38: archived accounts and accounts flagged exclude_from_totals
+        # Archived accounts and accounts flagged exclude_from_totals
         # are not counted - left out of the whole report.
         accounts = [
             account
@@ -435,7 +435,7 @@ class ReportService:
             # Walking the window backwards from today: `after` always
             # holds the net effect dated after the month end being
             # solved, starting with the buckets beyond the window - so
-            # balance = opening + total - after is exactly D38.
+            # balance = opening + total - after is the month-end balance.
             after = sum((delta for bucket, delta in per_month.items() if bucket > current_month), Decimal('0'))
             series: list[Decimal] = []
             for position in range(len(month_ends) - 1, -1, -1):
@@ -634,13 +634,13 @@ class ReportService:
         categorized item (or a transaction-level category) already makes
         the row categorized, so only fully uncategorized expenses ask for
         attention here (deliberately narrower than the budget summary's
-        D47 item-side figure, which counts a mixed transaction's
+        item-side figure, which counts a mixed transaction's
         uncategorized part). overdue_planned_count: pending planned items
         dated before today - today itself is not overdue.
         last_transaction_date: the newest transaction's date, any type,
         null when the workspace has none. receipts_to_check: open receipts
         in the `ready` state - a parser result waiting to be checked
-        (13.3's entry-point count, via ReceiptService.counts).
+        (the receipts entry-point count, via ReceiptService.counts).
         """
         today = timezone.now().date()
         current_month = today.replace(day=1)
@@ -672,7 +672,7 @@ class ReportService:
             'receipts_to_check': receipts_to_check,
         }
 
-    # ---- Calendar (phase 30.2, D100-D108) ----
+    # ---- Calendar ----
 
     @staticmethod
     def _calendar_empty_totals() -> dict[str, Decimal]:
@@ -725,7 +725,7 @@ class ReportService:
             'planned_id': trans.planned_id,
             'rule_id': None,
         }
-        # Transactions sit after the forecast layer, largest first (D103).
+        # Transactions sit after the forecast layer, largest first.
         return (_CALENDAR_LAYER_RANK['transaction'], -trans.amount, -trans.id), entry
 
     @staticmethod
@@ -814,14 +814,14 @@ class ReportService:
         category_id: list | None = None,
         currency_code: list | None = None,
     ) -> dict:
-        """The calendar grid over [start_date, end_date] (D100-D104).
+        """The calendar grid over [start_date, end_date].
 
         Every date of the range - up to MAX_CALENDAR_RANGE_DAYS (the six
         weeks of a month grid) - comes back with `entries` (at most
         `per_day`, overdue planned first, then upcoming planned,
         forecasts, transactions by size, transfers), `more` (how many
         were left out) and per-currency `totals`: spent/received (whole
-        transaction amounts, adjustments count in no total - D61),
+        transaction amounts, adjustments count in no total),
         to_pay/to_receive (pending planned items by type) and the
         forecast layer's net expected movement. `summary` folds the same
         figures for the whole range. When the range contains today,
@@ -835,16 +835,16 @@ class ReportService:
         CALENDAR_DEFAULT_LAYERS. `overdue` is a response section, not a
         layer - it never depends on `layers`.
 
-        Nothing appears twice (D101): only pending planned items render
+        Nothing appears twice: only pending planned items render
         (a paid one exists solely as its transaction, linked through
         planned_id), and the forecast layer skips dates a materialized
         row of the same rule already occupies - the shared range-check
-        and forecast math come from RecurringTransactionService (30.1).
+        and forecast math come from RecurringTransactionService.
 
-        Same rules as the lists (D104): the day figures reuse the
+        Same rules as the lists: the day figures reuse the
         Transactions, Transfers and Planned lists' filter builders, so a
         day's spent equals the Transactions list total for the same day
-        and filters. Values stay per currency, never converted (D34).
+        and filters. Values stay per currency, never converted.
         The query count is constant in the range length and in per_day:
         one query per selected layer over the whole range (the forecast
         layer's own two plus one category map), then Python-side
@@ -867,7 +867,7 @@ class ReportService:
         day_totals: dict[date, dict[str, dict[str, Decimal]]] = defaultdict(dict)
 
         if 'transactions' in selected_layers:
-            # Filter parity with the transactions list (D104): the same
+            # Filter parity with the transactions list: the same
             # builder feeds the list, its totals strip and these days, so
             # a day's spent equals the list total for the same filters.
             transactions = (
@@ -893,7 +893,7 @@ class ReportService:
                     ReportService._calendar_add_total(day_totals, day, trans.currency.code, 'spent', trans.amount)
                 elif trans.type == 'income':
                     ReportService._calendar_add_total(day_totals, day, trans.currency.code, 'received', trans.amount)
-                # Adjustments count in no total (D61); they still render.
+                # Adjustments count in no total; they still render.
 
         if 'transfers' in selected_layers:
             # The transfers list' filter shape (date range + account on
@@ -909,7 +909,7 @@ class ReportService:
                 # accounts - never an income/expense figure.
 
         if 'planned' in selected_layers:
-            # Pending items only (D101): a done item exists solely as its
+            # Pending items only: a done item exists solely as its
             # transaction, a cancelled one nowhere.
             planned_rows = (
                 PlannedTransactionService._build_filtered_queryset(
@@ -981,7 +981,7 @@ class ReportService:
 
         overdue = None
         if days and days[0] <= today <= days[-1]:
-            # D104: pending items dated before the range, list filters
+            # Pending items dated before the range, list filters
             # applied (filter parity). end_date = the day before the
             # range start; a cancelled/done item never matches.
             overdue_queryset = (

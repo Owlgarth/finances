@@ -26,7 +26,7 @@ def list_catalog(request: HttpRequest):
     period=settings.RATE_LIMIT_PUBLIC_CATALOG_PERIOD,
 )
 def public_catalog(request: HttpRequest):
-    """Public currency catalog (D87): the global ISO catalog, no authentication.
+    """Public currency catalog: the global ISO catalog, no authentication.
 
     Identical for every caller and cacheable for a day; never includes
     custom currencies. 429 when the per-IP rate limit fires.

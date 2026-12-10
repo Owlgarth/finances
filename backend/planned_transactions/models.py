@@ -56,7 +56,7 @@ class PlannedTransaction(WorkspaceScopedModel):
     currency = models.ForeignKey('currencies.Currency', on_delete=models.PROTECT, related_name='planned_transactions')
     name = models.CharField(max_length=200)
     amount = models.DecimalField(max_digits=15, decimal_places=2)
-    # income | expense (D21): what the plan books as when executed. Existing
+    # income | expense: what the plan books as when executed. Existing
     # rows default to expense; adjustment is a Transaction-only type (a plan
     # never books one).
     TYPE_CHOICES = [
@@ -122,14 +122,14 @@ class PlannedTransaction(WorkspaceScopedModel):
         return self.payment_amount if self.payment_amount is not None else self.amount
 
     # The paid_* properties read the linked transaction - the truth for a
-    # paid item (D96). They all null out when the item is unpaid or its
+    # paid item. They all null out when the item is unpaid or its
     # transaction is gone (FK SET_NULL); serialize read paths with
     # select_related('transaction', 'transaction__account',
     # 'transaction__category') so the four share one fetched row.
 
     @property
     def paid_amount(self) -> Decimal | None:
-        """What actually booked (D96): the linked transaction's amount.
+        """What actually booked: the linked transaction's amount.
 
         The transaction is the truth even after a post-payment edit; the
         recorded payment_amount stays the at-pay-time actual.
@@ -145,7 +145,7 @@ class PlannedTransaction(WorkspaceScopedModel):
     @property
     def paid_account_name(self) -> str | None:
         """Account the linked transaction booked on - execute's account
-        override (D94) may have moved it off the plan's own account. None
+        override may have moved it off the plan's own account. None
         when unpaid, the transaction is gone, or it booked account-less."""
         if self.transaction is None or self.transaction.account is None:
             return None
@@ -154,13 +154,13 @@ class PlannedTransaction(WorkspaceScopedModel):
     @property
     def paid_category(self) -> Category | None:
         """Category the linked transaction carries - execute's category
-        override (D94) may differ from the plan's own. None when unpaid or
+        override may differ from the plan's own. None when unpaid or
         the transaction is gone."""
         return self.transaction.category if self.transaction else None
 
     @property
     def is_overdue(self) -> bool:
-        """D97: a pending item whose planned_date is before today.
+        """A pending item whose planned_date is before today.
 
         Done and cancelled items are never overdue; an item due today is
         not overdue yet. Pure comparison - no query.
@@ -225,7 +225,7 @@ class RecurringTransaction(WorkspaceScopedModel):
     )
     name = models.CharField(max_length=200)
     amount = models.DecimalField(max_digits=15, decimal_places=2)
-    # income | expense (D21), copied onto every materialized planned row;
+    # income | expense, copied onto every materialized planned row;
     # adjustment is a Transaction-only type. Existing rules default to expense.
     TYPE_CHOICES = [
         ('income', 'Income'),

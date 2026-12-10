@@ -9,7 +9,7 @@ BACKFILL_CHUNK = 500
 
 
 def backfill_coverage_items(apps, schema_editor):
-    """Materialize the coverage invariant for existing rows (SESSION_CONTEXT D2).
+    """Materialize the coverage invariant for existing rows.
 
     Every non-adjustment transaction ends up with items summing to its
     amount: item-less rows get one amount-sized remainder row; item-bearing

@@ -153,7 +153,7 @@ class TransactionOut(BaseModel):
     """Schema for transaction response.
 
     planned_id/planned_name describe the planned item this transaction was
-    booked from (D95/D96 link back); null when no plan points at it. The
+    booked from (link back); null when no plan points at it. The
     list and detail reads serve them via prefetch_related; other producers
     (create/update) serialize them straight off the instance.
     """
@@ -342,7 +342,7 @@ class ReceiptOut(BaseModel):
     size: int
     uploader_name: Optional[str] = None  # full_name or email of created_by; None when that user is gone
     transaction_id: Optional[int] = None  # set once saved
-    possible_duplicate: bool = False  # a transaction matching D18 exists; the list and detail fill it
+    possible_duplicate: bool = False  # a near-duplicate transaction exists; the list and detail fill it
     created_at: datetime
     updated_at: Optional[datetime] = None
     result: Optional[dict] = None  # the parser contract document, when state == ready
@@ -395,7 +395,7 @@ class ReceiptSuggestionsOut(BaseModel):
 
 
 class ReceiptDuplicateOut(BaseModel):
-    """An existing transaction that may already be this purchase (D18)."""
+    """An existing transaction that may already be this purchase."""
 
     id: int
     date: date

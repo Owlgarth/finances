@@ -68,7 +68,7 @@ def set_bookmarks_order(request: HttpRequest, data: BookmarkOrderIn):
 @router.put('/{bookmark_id}', response={200: BookmarkOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
 def update_bookmark(request: HttpRequest, bookmark_id: int, data: BookmarkUpdate):
     """Full-replace update of name, icon, color plus the kind's editable
-    target facet (D75).
+    target facet.
 
     The kind and the target entity (budget or account) stay fixed - the
     schema has no members for them; recreate the bookmark to change those.
@@ -88,7 +88,7 @@ def update_bookmark(request: HttpRequest, bookmark_id: int, data: BookmarkUpdate
     auth=WorkspaceJWTAuth(),
 )
 def set_bookmark_visibility(request: HttpRequest, bookmark_id: int, data: BookmarkVisibility):
-    """Partial update of is_pinned - the one visibility setting (D73).
+    """Partial update of is_pinned - the one visibility setting.
 
     The flag is optional; omitted it keeps its stored value
     (exclude_unset semantics - an empty body is a no-op that returns the
