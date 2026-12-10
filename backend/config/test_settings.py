@@ -1,4 +1,7 @@
 import os
+import re
+
+from django.core.exceptions import ImproperlyConfigured
 
 os.environ.setdefault('SECRET_KEY', 'test-secret-key-for-pytest')
 os.environ.setdefault('JWT_SECRET_KEY', 'test-jwt-secret-key-for-pytest-suite')
@@ -10,6 +13,20 @@ os.environ.setdefault('ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver')
 os.environ.setdefault('DEBUG', 'true')
 
 from config.settings import *  # noqa: F403
+
+# Each pytest run can get its own test database: concurrent runs share one
+# Postgres, and without a suffix they all drop/recreate the same
+# test_<NAME>, reading as false regressions in each other. dev.sh test sets
+# one suffix per invocation (run$$); without the variable Django's default
+# test_<NAME> applies. Fail loud on a suffix that would not survive as a
+# Postgres identifier rather than crashing mid-run on a bad CREATE DATABASE.
+TEST_DB_SUFFIX = os.environ.get('TEST_DB_SUFFIX', '')
+if TEST_DB_SUFFIX:
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', TEST_DB_SUFFIX):
+        raise ImproperlyConfigured(f"TEST_DB_SUFFIX accepts only letters, digits, '_' and '-', got {TEST_DB_SUFFIX!r}")
+    DATABASES['default']['TEST'] = {  # noqa: F405
+        'NAME': f'test_{DATABASES["default"]["NAME"]}_{TEST_DB_SUFFIX}',  # noqa: F405
+    }
 
 # Capture sent emails in memory during tests
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'

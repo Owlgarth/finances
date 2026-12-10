@@ -44,7 +44,7 @@ Backend
   manage seed_qa_user   Create/reset the QA demo user (idempotent, demo data)
   shell                 Django shell
   psql                  psql session on the dev database
-  test [args]           pytest
+  test [args]           pytest (each run gets its own test DB)
   lint                  ruff check --fix + ruff format + eslint
 
 Frontend
@@ -495,7 +495,20 @@ psql)
     ;;
 test)
     require_service db
-    backend_run pytest "$@"
+    # Each run gets its own test database: concurrent pytest --create-db runs
+    # share one Postgres and would otherwise drop/recreate the same
+    # test_<NAME>, reading as false regressions in each other. $$ is this
+    # script's PID, unique per invocation; config/test_settings.py names the
+    # run's database from TEST_DB_SUFFIX. docker compose exec/run does not
+    # pass host shell env into the container, so in Docker the assignment
+    # rides the command line via env instead of an export.
+    suffix="run$$"
+    if on_host; then
+        export TEST_DB_SUFFIX="$suffix"
+        backend_run pytest "$@"
+    else
+        in_service api env TEST_DB_SUFFIX="$suffix" /venv/bin/pytest "$@"
+    fi
     ;;
 lint)
     backend_run ruff check --fix .

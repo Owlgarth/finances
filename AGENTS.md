@@ -92,7 +92,7 @@ to the published ports; it can also be set per command
 ## Working Rules
 
 - Never stage or commit personal data exports (`*_data_export_*.json`); stage explicit paths only - no `git add -A` / `git add .`.
-- Every published port comes from `.env` (`DB_PORT`, `REDIS_PORT`, `API_PORT`, `UI_PORT`, `STORAGE_PORT`, `STORAGE_CONSOLE_PORT`). Check `docker ps` before starting the stack and shift those values rather than stopping someone else's containers - a shared Postgres/Redis and other checkouts of this repo may already hold the defaults. Backend pytest against a running Postgres is safe (Django creates an isolated `test_*` database).
+- Every published port comes from `.env` (`DB_PORT`, `REDIS_PORT`, `API_PORT`, `UI_PORT`, `STORAGE_PORT`, `STORAGE_CONSOLE_PORT`). Check `docker ps` before starting the stack and shift those values rather than stopping someone else's containers - a shared Postgres/Redis and other checkouts of this repo may already hold the defaults. Backend pytest against a running Postgres is safe: `./dev.sh test` isolates each run via a unique `TEST_DB_SUFFIX` (one `test_*` database per run), but a bare `pytest --create-db` is safe only serially - concurrent runs share one database name and trample each other.
 
 ## Data Model
 
