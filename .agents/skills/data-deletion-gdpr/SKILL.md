@@ -84,14 +84,14 @@ collect-then-delete sweep.
 
 ## Defense-in-Depth Deletion in `delete_account`
 
-Even models with `on_delete=CASCADE` should be explicitly deleted in `UserService.delete_account()` before `user.delete()`. This keeps the flow robust if it's refactored to not delete the User row directly, and makes cleanup order auditable:
+Even models with `on_delete=CASCADE` should be explicitly deleted in the shared deletion core, `UserService._delete_account_core()` - the body `delete_account()` runs after its password check, and the one the `cleanup_probe_users` management command reuses (it cannot password-check and sends no email) - before `user.delete()`. This keeps the flow robust if it's refactored to not delete the User row directly, and makes cleanup order auditable across both entry points:
 
 ```python
 UserTwoFactor.objects.filter(user=user).delete()  # CASCADE handles this, but explicit for defense-in-depth
 user.delete()
 ```
 
-> **When adding a new model owned by User**: Explicitly delete it in `delete_account()` regardless of `on_delete` behavior.
+> **When adding a new model owned by User**: Explicitly delete it in `_delete_account_core()` regardless of `on_delete` behavior.
 
 ## GDPR Rules
 

@@ -426,10 +426,13 @@ and `pytest` against a Postgres 17 service; frontend `npm ci`, a production
 `build`. Pushing a `v*` tag (or dispatching `release.yml` manually)
 re-runs the same `ci-test.yml` as a gate, then builds
 `ghcr.io/owlgarth/finances-backend` and `ghcr.io/owlgarth/finances-ui`
-natively for amd64 and arm64 (one native runner per arch, no QEMU emulation),
-merges the per-arch manifests into `vX.Y.Z` and `latest` tags, and - on a tag
-push - creates the GitHub Release with git-cliff-generated notes. A dispatch
-rebuild of an existing tag rebuilds the images but skips the Release.
+natively for amd64 and arm64 (one native runner per arch, no QEMU emulation)
+and merges the per-arch manifests into the `vX.Y.Z` tag. On a tag push the
+GitHub Release is then created with git-cliff-generated notes (idempotently:
+a re-run edits an existing Release in place), and only after it succeeds a
+final job moves the floating `latest` tag, so a failed Release leaves
+`latest` untouched. A dispatch rebuild of an existing tag rebuilds the
+images and manifests and moves `latest`, but skips the Release.
 
 **git-cliff.** CI self-installs the pinned v2.13.1 binary on the runner to
 render the Release notes. Local runs need nothing: without git-cliff

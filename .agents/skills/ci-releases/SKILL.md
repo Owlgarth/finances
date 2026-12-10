@@ -35,9 +35,9 @@ The frontend job runs `npm audit --omit=dev --audit-level=high` between `npm ci`
 
 - Dual-arch via two native builds (`ubuntu-latest` amd64 + `ubuntu-24.04-arm` arm64), no QEMU; per-arch literal tags merged with `docker buildx imagetools create`.
 - `needs:` carries only DIRECT dependencies: list `version` explicitly in every consuming job even when another `needs` entry implies it transitively.
-- Release notes flow through the git-cliff action's `OUTPUT` env file into `gh release create --notes-file`; never pass multiline content through `${{ }}` interpolation.
+- Release notes flow through the git-cliff action's `OUTPUT` env file into the Release step - `gh release create --notes-file`, or `gh release edit` when the Release already exists, so a re-run for a pushed tag is idempotent instead of dying on gh's 422 already_exists; never pass multiline content through `${{ }}` interpolation.
 - `workflow_dispatch` rebuilds run the test gate but skip the GitHub Release: `if: github.event_name == 'push'`.
-- Concurrency group `inputs.ref || github.ref` serializes tag pushes and dispatches separately. A dispatch rebuild of an older tag moves `latest` backward - inherent to the tag scheme; keep the in-file comment.
+- `latest` moves only in the final `latest` job, after the Release step has succeeded (the job accepts a `skipped` Release so dispatch rebuilds still move it): the manifest job creates the `vX.Y.Z` tag only, so a failed Release leaves `latest` untouched instead of stranding it on a version with no release. Concurrency group `inputs.ref || github.ref` serializes tag pushes and dispatches separately. A dispatch rebuild of an older tag moves `latest` backward - inherent to the tag scheme; keep the in-file comment.
 - `build-contexts:` comes from a per-image `build_contexts` matrix field - `backend=./backend` on the ui legs, `""` on the backend legs (build-push-action skips the flag on an empty input). The rule it serves - mirroring out-of-context imports via named additional contexts at the exact resolved path - lives in the `docker-infra` skill.
 
 ## Render-Test Binaries Pinned by Version
