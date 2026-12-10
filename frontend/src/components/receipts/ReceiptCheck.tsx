@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -19,7 +19,7 @@ import { formatAmount, formatFullDate } from '../../utils/format'
 import CheckField from './CheckField'
 import ReceiptImage from './ReceiptImage'
 import ReceiptItems, { ItemsCategoryButton } from './ReceiptItems'
-import { useReceiptPaneGuard } from './ReceiptPaneGuardContext'
+import { useReceiptPaneGuard, leaveThroughPaneGuard } from './ReceiptPaneGuardContext'
 import {
   RECEIPT_LOW_CONFIDENCE,
   dropInvalidRowCategories,
@@ -86,7 +86,7 @@ function useLeaveReceipt() {
 function useGuardedClose() {
   const leave = useLeaveReceipt()
   const paneGuard = useReceiptPaneGuard()
-  return () => (paneGuard ? paneGuard.requestLeave(leave) : leave())
+  return () => leaveThroughPaneGuard(paneGuard, leave)
 }
 
 /** The check screen's shell: the title row, the back action and the footer slot. */
@@ -489,6 +489,16 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   const rootRef = useRef<HTMLDivElement>(null)
   const handleClose = useGuardedClose()
 
+  // Opening a duplicate leaves this receipt for the transaction: a plain click goes
+  // through the pane guard like every other way out, and asks while the form holds
+  // unsaved edits. A click with a modifier key is the browser's own (a new tab, a new
+  // window), stays on this page and is left alone.
+  const openDuplicate = (duplicateId: number) => (e: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    leaveThroughPaneGuard(paneGuard, () => navigate(`/transactions/${duplicateId}`))
+  }
+
   // In the three-pane host the form reports its unsaved edits, so that every way out of the
   // pane can ask first. The report clears with the form. On the full page there is no guard.
   useEffect(() => {
@@ -622,6 +632,7 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
                   </span>
                   <Link
                     to={`/transactions/${duplicate.id}`}
+                    onClick={openDuplicate(duplicate.id)}
                     className="inline-flex items-center gap-1 font-medium text-warning-text hover:text-text transition-colors touch-hit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                   >
                     {t('receipts.check.openDuplicate')}

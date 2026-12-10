@@ -63,7 +63,7 @@ export default function ReceiptQueueColumn({ groups, placeholder, selectedId, on
     // neither the photo nor the form.
     <aside
       aria-label={t('receipts.queue.label')}
-      className="sticky top-6 self-start hidden xl:block w-56 shrink-0 max-h-[calc(100vh-3rem)] overflow-y-auto bg-surface border border-border rounded-sm"
+      className="sticky top-6 self-start hidden xl:block w-60 shrink-0 max-h-[calc(100vh-3rem)] overflow-y-auto bg-surface border border-border rounded-sm"
     >
       {groups.length === 0 ? placeholder : <QueueRows groups={groups} selectedId={selectedId} onOpen={onOpen} />}
     </aside>

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { CloudOff, Receipt as ReceiptIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Receipt, ReceiptState } from '../types'
@@ -15,11 +15,16 @@ import DropUploadZone from '../components/receipts/DropUploadZone'
 import ReceiptRow from '../components/receipts/ReceiptRow'
 import ReceiptImage from '../components/receipts/ReceiptImage'
 import ReceiptFormHost from '../components/receipts/ReceiptFormHost'
-import { ReceiptPaneGuardContext, type ReceiptPaneGuard } from '../components/receipts/ReceiptPaneGuardContext'
+import {
+  ReceiptPaneGuardContext,
+  setActivePaneGuard,
+  type ReceiptPaneGuard,
+} from '../components/receipts/ReceiptPaneGuardContext'
 import ReceiptQueueColumn, { ReceiptQueueMenu, type ReceiptGroup } from '../components/receipts/ReceiptQueueColumn'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
 import { SkeletonRows } from '../components/common/Skeleton'
+import { secondaryButtonClass } from '../components/common/formStyles'
 import { formatAmount } from '../utils/format'
 
 // Faster than this, a blank beat reads better than a flash of placeholder shapes.
@@ -88,12 +93,16 @@ export default function ReceiptsPage() {
   // here, so it reads :id itself, as the transactions page does.
   const params = useParams()
   const routeId = params.id && /^\d+$/.test(params.id) ? Number(params.id) : null
+  // A receipt route whose id carries something the page cannot read (`/receipts/abc`)
+  // shows the record's not-found at every width, not the bare list.
+  const invalidId = params.id !== undefined && routeId === null
   // A receipt whose delete is armed is not open: no list shows it any more.
   const threePane = isDesktop && routeId !== null && routeId !== pendingId
 
   // The leave guard of the three panes. The form in the pane reports its unsaved-edits
   // state here, and every way out of it (a row of the queue, the form's own back action,
-  // Escape) goes through the one confirm.
+  // Escape, a scan from the header, the ready notice's Check) goes through the one
+  // confirm.
   const paneDirtyRef = useRef(false)
   const [pendingLeave, setPendingLeave] = useState<{ target: () => void } | null>(null)
   const [paneGuard] = useState<ReceiptPaneGuard>(() => ({
@@ -105,6 +114,15 @@ export default function ReceiptsPage() {
       paneDirtyRef.current = dirty
     },
   }))
+
+  // The layout's ready notice reaches this guard through the module bridge: the notice
+  // sits outside this tree, and its Check action must ask before it swaps the open
+  // receipt while the form holds unsaved edits.
+  useEffect(() => {
+    if (!threePane) return
+    setActivePaneGuard(paneGuard)
+    return () => setActivePaneGuard(null)
+  }, [threePane, paneGuard])
   const { enabled: extractionEnabled, reachable: extractionReachable, loaded: extractionLoaded } = useExtractionConfig()
   const isPending = list.isPending
 
@@ -124,6 +142,20 @@ export default function ReceiptsPage() {
   // so a viewer fires no receipts request even in the tick before this redirect.
   if (!workspaceLoading && (!workspace || !canWrite)) {
     return <Navigate to="/" replace />
+  }
+
+  // An id the page cannot read is not an open receipt: the record's not-found, the same
+  // view the full page below 1024 shows for it.
+  if (invalidId) {
+    return (
+      <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+        <PageHeader title={t('receipts.title')} backTo="/receipts" />
+        <p className="text-sm text-text-muted mb-4">{t('receipts.notFound')}</p>
+        <Link to="/receipts" className={secondaryButtonClass}>
+          {t('receipts.backToReceipts')}
+        </Link>
+      </div>
+    )
   }
 
   const items = list.data?.items ?? []
@@ -168,50 +200,56 @@ export default function ReceiptsPage() {
 
   return (
     <DropUploadZone onUploaded={handleDropped}>
-      <div className={threePane ? 'p-6 max-sm:p-0' : 'p-6 max-sm:p-0 max-w-5xl mx-auto'}>
-        <PageHeader title={t('receipts.list.title')} actions={<ScanReceiptButton />} showAccountActions />
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4">
-          <ScannerChip loaded={extractionLoaded} enabled={extractionEnabled} reachable={extractionReachable} />
-          <p className="text-xs text-text-muted">{t('receipts.list.retention')}</p>
+      {/* Around the whole page, the header included: the scan button lives there, and
+          its open of what was stored is one of the exits the guard must ask about.
+          Only a form in the panes can report unsaved edits, so on the bare list the
+          guard answers every exit at once. */}
+      <ReceiptPaneGuardContext.Provider value={paneGuard}>
+        <div className={threePane ? 'p-6 max-sm:p-0' : 'p-6 max-sm:p-0 max-w-5xl mx-auto'}>
+          <PageHeader title={t('receipts.list.title')} actions={<ScanReceiptButton />} showAccountActions />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4">
+            <ScannerChip loaded={extractionLoaded} enabled={extractionEnabled} reachable={extractionReachable} />
+            <p className="text-xs text-text-muted">{t('receipts.list.retention')}</p>
+          </div>
+          {threePane && routeId !== null ? (
+            <>
+              <ReceiptQueueMenu groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
+              <div className="flex gap-6">
+                <ReceiptQueueColumn groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
+                <ReceiptPanes receiptId={routeId} />
+              </div>
+              <ConfirmDialog
+                isOpen={pendingLeave !== null}
+                title={t('unsavedChanges.title')}
+                message={t('unsavedChanges.message')}
+                confirmLabel={t('unsavedChanges.discard')}
+                destructive
+                onConfirm={() => {
+                  const target = pendingLeave?.target ?? null
+                  setPendingLeave(null)
+                  target?.()
+                }}
+                onCancel={() => setPendingLeave(null)}
+              />
+            </>
+          ) : list.data && items.length > 0 ? (
+            groups.map((group) => (
+              <section key={group.labelKey} className="mb-4">
+                <h2 className="font-mono text-[10px] font-medium uppercase tracking-wider text-text-muted mb-1">
+                  {t(group.labelKey, { count: group.items.length })}
+                </h2>
+                <ul className="border border-border rounded-sm overflow-hidden divide-y divide-border">
+                  {group.items.map((receipt) => (
+                    <ReceiptRow key={receipt.id} receipt={receipt} />
+                  ))}
+                </ul>
+              </section>
+            ))
+          ) : (
+            placeholder
+          )}
         </div>
-        {threePane && routeId !== null ? (
-          <ReceiptPaneGuardContext.Provider value={paneGuard}>
-            <ReceiptQueueMenu groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
-            <div className="flex gap-6">
-              <ReceiptQueueColumn groups={groups} placeholder={placeholder} selectedId={routeId} onOpen={selectReceipt} />
-              <ReceiptPanes receiptId={routeId} />
-            </div>
-            <ConfirmDialog
-              isOpen={pendingLeave !== null}
-              title={t('unsavedChanges.title')}
-              message={t('unsavedChanges.message')}
-              confirmLabel={t('unsavedChanges.discard')}
-              destructive
-              onConfirm={() => {
-                const target = pendingLeave?.target ?? null
-                setPendingLeave(null)
-                target?.()
-              }}
-              onCancel={() => setPendingLeave(null)}
-            />
-          </ReceiptPaneGuardContext.Provider>
-        ) : list.data && items.length > 0 ? (
-          groups.map((group) => (
-            <section key={group.labelKey} className="mb-4">
-              <h2 className="font-mono text-[10px] font-medium uppercase tracking-wider text-text-muted mb-1">
-                {t(group.labelKey, { count: group.items.length })}
-              </h2>
-              <ul className="border border-border rounded-sm overflow-hidden divide-y divide-border">
-                {group.items.map((receipt) => (
-                  <ReceiptRow key={receipt.id} receipt={receipt} />
-                ))}
-              </ul>
-            </section>
-          ))
-        ) : (
-          placeholder
-        )}
-      </div>
+      </ReceiptPaneGuardContext.Provider>
     </DropUploadZone>
   )
 }

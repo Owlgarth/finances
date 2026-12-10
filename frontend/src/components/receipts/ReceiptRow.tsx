@@ -91,7 +91,9 @@ export default function ReceiptRow({ receipt, selected = false, onOpen, menuitem
         className={selected ? ROW_SELECTED : ROW_UNSELECTED}
       >
         <span className="flex items-center justify-between gap-3 min-w-0">
-          <span className="min-w-0 truncate text-sm text-text">{headline}</span>
+          {/* The count leads the headline in every locale, and the floor keeps it past
+              any squeeze: the words yield to the amount, the number never does. */}
+          <span className="min-w-16 truncate text-sm text-text">{headline}</span>
           {total !== null && (
             <span className="shrink-0 font-mono text-sm text-text whitespace-nowrap">{total}</span>
           )}
