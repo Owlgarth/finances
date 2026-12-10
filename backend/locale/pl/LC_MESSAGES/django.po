@@ -64,32 +64,32 @@ msgstr "Nazwa nie może być pusta"
 
 #: bookmarks/exceptions.py:9
 msgid "Bookmark not found"
-msgstr ""
+msgstr "Nie znaleziono zakładki"
 
 
 #: bookmarks/exceptions.py:14
 msgid "A bookmark with this name already exists"
-msgstr ""
+msgstr "Zakładka o tej nazwie już istnieje"
 
 
 #: bookmarks/exceptions.py:25
 msgid "Bookmark target is invalid for its kind"
-msgstr ""
+msgstr "Cel zakładki jest nieprawidłowy dla jej rodzaju"
 
 
 #: bookmarks/exceptions.py:30
 msgid "Budget bookmarks require a budget and a currency"
-msgstr ""
+msgstr "Zakładki budżetu wymagają budżetu i waluty"
 
 
 #: bookmarks/exceptions.py:35
 msgid "Account bookmarks require an account"
-msgstr ""
+msgstr "Zakładki rachunku wymagają rachunku"
 
 
 #: bookmarks/exceptions.py:40
 msgid "Only budget bookmarks can reference a budget or currency"
-msgstr ""
+msgstr "Tylko zakładki budżetu mogą odwoływać się do budżetu lub waluty"
 
 
 #: bookmarks/exceptions.py:48 workspaces/services.py:509
@@ -99,40 +99,40 @@ msgstr "Nie znaleziono budżetu w tej przestrzeni roboczej"
 
 #: bookmarks/exceptions.py:56 favorites/exceptions.py:23
 msgid "Account not found in this workspace"
-msgstr ""
+msgstr "Nie znaleziono rachunku w tej przestrzeni roboczej"
 
 
 #: bookmarks/exceptions.py:64
 msgid "Currency is not enabled in this workspace"
-msgstr ""
+msgstr "Waluta nie jest włączona dla tej przestrzeni roboczej"
 
 
 #: bookmarks/exceptions.py:73
 msgid ""
 "The bookmark order must list exactly your bookmarks in this workspace (same "
 "set, no duplicates, none missing, none extra)"
-msgstr ""
+msgstr "Kolejność zakładek musi zawierać dokładnie wszystkie Twoje zakładki w tej przestrzeni roboczej (ten sam zestaw, bez duplikatów, bez brakujących i bez dodatkowych)"
 
 
 #: bookmarks/schemas.py:57 bookmarks/schemas.py:94
 msgid "params total length must not exceed 4000 characters"
-msgstr ""
+msgstr "łączna długość params nie może przekraczać 4000 znaków"
 
 
 #: bookmarks/services.py:67 bookmarks/services.py:116
 msgid "Budget bookmarks cannot carry filter params"
-msgstr ""
+msgstr "Zakładki budżetu nie mogą zawierać parametrów filtrowania"
 
 
 #: bookmarks/services.py:80 bookmarks/services.py:125
 msgid "Account bookmarks cannot carry filter params"
-msgstr ""
+msgstr "Zakładki rachunku nie mogą zawierać parametrów filtrowania"
 
 
 #: bookmarks/services.py:254 categories/services.py:631
 #: favorites/services.py:162
 msgid "direction must be one of: up, down"
-msgstr ""
+msgstr "direction musi mieć jedną z wartości: up, down"
 
 
 #: budgeting/exceptions.py:9
@@ -153,7 +153,7 @@ msgstr "Cykl „co N tygodni” wymaga cadence_weeks >= 1 i daty cadence_anchor"
 
 #: budgeting/exceptions.py:24
 msgid "Month start day must be between 1 and 28"
-msgstr ""
+msgstr "Dzień rozpoczęcia miesiąca musi mieć wartość od 1 do 28"
 
 
 #: budgeting/exceptions.py:29
@@ -177,7 +177,7 @@ msgstr "Okres nakłada się na istniejący okres tego budżetu"
 msgid ""
 "Auto-created periods cannot be edited, and past or current ones cannot be "
 "deleted"
-msgstr ""
+msgstr "Automatycznie utworzonych okresów nie można edytować, a minionych ani bieżących nie można usuwać"
 
 
 #: budgeting/exceptions.py:49
@@ -192,22 +192,22 @@ msgstr "Kategoria nie należy do tego budżetu"
 
 #: budgeting/exceptions.py:59
 msgid "The source period must be a period of the same budget"
-msgstr ""
+msgstr "Okres źródłowy musi być okresem tego samego budżetu"
 
 
 #: budgeting/schemas.py:50
 msgid "Category name cannot be empty"
-msgstr ""
+msgstr "Nazwa kategorii nie może być pusta"
 
 
 #: budgeting/schemas.py:52
 msgid "Category name cannot exceed 100 characters"
-msgstr ""
+msgstr "Nazwa kategorii nie może przekraczać 100 znaków"
 
 
 #: budgeting/schemas.py:82
 msgid "A budget must plan in at least one currency"
-msgstr ""
+msgstr "Budżet musi być planowany w co najmniej jednej walucie"
 
 
 #: budgeting/schemas.py:160 budgeting/services.py:596
@@ -227,12 +227,12 @@ msgstr "Kategorii nie można scalić z nią samą."
 
 #: categories/exceptions.py:31
 msgid "Merge record not found"
-msgstr ""
+msgstr "Nie znaleziono rekordu połączenia"
 
 
 #: categories/exceptions.py:36
 msgid "This merge can no longer be undone: the 24-hour undo window has passed."
-msgstr ""
+msgstr "Tego połączenia nie można już cofnąć: upłynął 24-godzinny termin na cofnięcie."
 
 
 #: categories/services.py:61
@@ -360,7 +360,7 @@ msgstr "Adres e-mail został pomyślnie zmieniony"
 msgid ""
 "Legal documents are not configured. Run: python manage.py "
 "seed_legal_documents"
-msgstr ""
+msgstr "Dokumenty prawne nie są skonfigurowane. Uruchom: python manage.py seed_legal_documents"
 
 
 #: core/schemas/auth.py:19
@@ -383,13 +383,13 @@ msgstr "Musisz zaakceptować aktualną wersję Polityki prywatności (%(version)
 #: core/schemas/common.py:31
 #, python-format
 msgid "icon must be one of: %(keys)s"
-msgstr ""
+msgstr "icon musi mieć jedną z wartości: %(keys)s"
 
 
 #: core/schemas/common.py:37
 #, python-format
 msgid "color must be one of: %(keys)s"
-msgstr ""
+msgstr "color musi mieć jedną z wartości: %(keys)s"
 
 
 #: core/schemas/consent.py:20
@@ -401,7 +401,7 @@ msgstr "consent_type musi mieć jedną z wartości: %(types)s"
 #: core/schemas/pagination.py:18
 #, python-format
 msgid "page_size must be one of: %(sizes)s"
-msgstr ""
+msgstr "page_size musi mieć jedną z wartości: %(sizes)s"
 
 
 #: core/services.py:67
@@ -473,7 +473,7 @@ msgstr ""
 
 #: currencies/exceptions.py:43
 msgid "The workspace main currency cannot be hidden"
-msgstr ""
+msgstr "Głównej waluty przestrzeni roboczej nie można ukryć"
 
 
 #: currencies/exceptions.py:59
@@ -544,17 +544,17 @@ msgstr "name i symbol są wymagane przy tworzeniu własnej waluty"
 
 #: favorites/exceptions.py:9
 msgid "Favorite not found"
-msgstr ""
+msgstr "Nie znaleziono ulubionych"
 
 
 #: favorites/exceptions.py:14
 msgid "A favorite with this name already exists"
-msgstr ""
+msgstr "Ulubione o tej nazwie już istnieją"
 
 
 #: favorites/exceptions.py:31
 msgid "Category not found in this workspace"
-msgstr ""
+msgstr "Nie znaleziono kategorii w tej przestrzeni roboczej"
 
 
 #: favorites/schemas.py:39 transactions/schemas.py:107
@@ -632,44 +632,44 @@ msgstr "Przywrócić można tylko anulowaną zaplanowaną transakcję"
 
 #: planned_transactions/exceptions.py:59
 msgid "Recurring transaction not found"
-msgstr ""
+msgstr "Nie znaleziono transakcji cyklicznej"
 
 
 #: planned_transactions/exceptions.py:64
 msgid "End date must be on or after the start date"
-msgstr ""
+msgstr "Data końcowa nie może być wcześniejsza niż data początkowa"
 
 
 #: planned_transactions/exceptions.py:69
 msgid ""
 "A planned transaction can only be adopted when creating a recurring rule"
-msgstr ""
+msgstr "Zaplanowaną transakcję można wykorzystać jako pierwsze wystąpienie tylko podczas tworzenia reguły cyklicznej"
 
 
 #: planned_transactions/exceptions.py:74
 msgid "Only a pending planned transaction can be converted to recurring"
-msgstr ""
+msgstr "Tylko oczekującą zaplanowaną transakcję można przekształcić w cykliczną"
 
 
 #: planned_transactions/exceptions.py:79
 msgid "Planned transaction is already linked to a recurring rule"
-msgstr ""
+msgstr "Zaplanowana transakcja jest już powiązana z regułą cykliczną"
 
 
 #: planned_transactions/exceptions.py:84
 msgid "Materializing all occurrences requires an end date"
-msgstr ""
+msgstr "Utworzenie wszystkich wystąpień wymaga daty końcowej"
 
 
 #: planned_transactions/exceptions.py:89
 msgid "Materializing all occurrences would exceed the allowed limit"
-msgstr ""
+msgstr "Utworzenie wszystkich wystąpień przekroczyłoby dozwolony limit"
 
 
 #: planned_transactions/exceptions.py:99
 #, python-format
 msgid "The date range cannot exceed %(days)s days"
-msgstr ""
+msgstr "Zakres dat nie może przekraczać %(days)s dni"
 
 
 #: transactions/api.py:212
@@ -691,13 +691,13 @@ msgstr "Wyodrębnianie pozycji z paragonu nie jest skonfigurowane."
 #: transactions/attachments.py:297
 #, python-format
 msgid "%(name)s: attachment has invalid content_b64"
-msgstr ""
+msgstr "%(name)s: załącznik ma nieprawidłową wartość content_b64"
 
 
 #: transactions/attachments.py:313
 #, python-format
 msgid "%(name)s: attachment has invalid filename"
-msgstr ""
+msgstr "%(name)s: załącznik ma nieprawidłową nazwę pliku"
 
 
 #: transactions/exceptions.py:9
@@ -707,17 +707,17 @@ msgstr "Nie znaleziono transakcji"
 
 #: transactions/exceptions.py:19
 msgid "Tag not found in this workspace"
-msgstr ""
+msgstr "Nie znaleziono tagu w tej przestrzeni roboczej"
 
 
 #: transactions/exceptions.py:24
 msgid "Tag not found"
-msgstr ""
+msgstr "Nie znaleziono tagu"
 
 
 #: transactions/exceptions.py:29
 msgid "A tag with this name already exists"
-msgstr ""
+msgstr "Tag o tej nazwie już istnieje"
 
 
 #: transactions/exceptions.py:34
@@ -778,18 +778,18 @@ msgstr "Waluta pierwotna jest nieznana lub równa walucie transakcji"
 
 #: transactions/exceptions.py:91
 msgid "Original-currency account not found, archived, or not in this workspace"
-msgstr ""
+msgstr "Nie znaleziono rachunku w walucie pierwotnej, jest zarchiwizowany lub nie należy do tej przestrzeni roboczej"
 
 
 #: transactions/exceptions.py:96
 msgid "Original-currency account must hold the facet currency"
-msgstr ""
+msgstr "Rachunek w walucie pierwotnej musi być prowadzony w walucie aspektu"
 
 
 #: transactions/exceptions.py:101
 msgid ""
 "This adjustment is managed by its transaction; edit the transaction instead"
-msgstr ""
+msgstr "Ta korekta jest zarządzana przez swoją transakcję; zamiast tego edytuj transakcję"
 
 
 #: transactions/exceptions.py:106
@@ -811,7 +811,7 @@ msgstr ""
 msgid ""
 "Selected transactions include auto-generated adjustments; move the source "
 "transaction instead"
-msgstr ""
+msgstr "Wybrane transakcje zawierają automatycznie generowane korekty; zamiast tego przenieś transakcję źródłową"
 
 
 #: transactions/exceptions.py:128
@@ -821,7 +821,7 @@ msgstr "Nie znaleziono załącznika"
 
 #: transactions/exceptions.py:133
 msgid "Unsupported file type - allowed: JPEG, PNG, HEIC, WebP, PDF"
-msgstr ""
+msgstr "Nieobsługiwany typ pliku - dozwolone: JPEG, PNG, HEIC, WebP, PDF"
 
 
 #: transactions/exceptions.py:139
@@ -842,19 +842,19 @@ msgstr "Nie znaleziono paragonu"
 #: transactions/receipts.py:728
 #, python-format
 msgid "%(name)s: receipt has invalid content_b64"
-msgstr ""
+msgstr "%(name)s: paragon ma nieprawidłową wartość content_b64"
 
 
 #: transactions/receipts.py:744
 #, python-format
 msgid "%(name)s: receipt has invalid filename"
-msgstr ""
+msgstr "%(name)s: paragon ma nieprawidłową nazwę pliku"
 
 
 #: transactions/receipts.py:775
 #, python-format
 msgid "%(name)s: receipt result has invalid merchant"
-msgstr ""
+msgstr "%(name)s: wynik paragonu ma nieprawidłowego sprzedawcę"
 
 
 #: transactions/schemas.py:113
@@ -868,12 +868,12 @@ msgstr ""
 
 #: transactions/schemas.py:115
 msgid "original_account_id requires original_amount and original_currency_code"
-msgstr ""
+msgstr "original_account_id wymaga original_amount i original_currency_code"
 
 
 #: transactions/schemas.py:117
 msgid "Adjustments cannot carry an original-currency facet"
-msgstr ""
+msgstr "Korekty nie mogą mieć aspektu w walucie pierwotnej"
 
 
 #: transactions/schemas.py:255
@@ -897,7 +897,7 @@ msgstr "Waluta pierwotna musi różnić się od waluty transakcji"
 msgid ""
 "Adjustment for \"%(description)s\" (paid in %(original)s, recorded in "
 "%(recorded)s)"
-msgstr ""
+msgstr "Korekta dla \"%(description)s\" (zapłacono w %(original)s, zapisano w %(recorded)s)"
 
 
 #: transactions/services.py:1379
@@ -1052,7 +1052,7 @@ msgstr "number_format musi mieć jedną z wartości: %(codes)s"
 #: users/services.py:116
 #, python-format
 msgid "bookmark_visible_limit must be one of: %(limits)s"
-msgstr ""
+msgstr "bookmark_visible_limit musi mieć jedną z wartości: %(limits)s"
 
 
 #: users/services.py:120
@@ -1111,37 +1111,37 @@ msgstr "nieznana"
 #: users/services.py:1185
 #, python-format
 msgid "%(name)s: enabled currency missing code"
-msgstr ""
+msgstr "%(name)s: włączona waluta nie zawiera code"
 
 
 #: users/services.py:1202
 #, python-format
 msgid "%(name)s: account missing currency_code"
-msgstr ""
+msgstr "%(name)s: rachunek nie zawiera currency_code"
 
 
 #: users/services.py:1256
 #, python-format
 msgid "%(name)s: budget currency missing code"
-msgstr ""
+msgstr "%(name)s: waluta budżetu nie zawiera code"
 
 
 #: users/services.py:1301
 #, python-format
 msgid "%(name)s: category budget missing currency_code"
-msgstr ""
+msgstr "%(name)s: budżet kategorii nie zawiera currency_code"
 
 
 #: users/services.py:1342
 #, python-format
 msgid "%(name)s: tag missing name"
-msgstr ""
+msgstr "%(name)s: tag nie zawiera nazwy"
 
 
 #: users/services.py:1349
 #, python-format
 msgid "%(name)s: tag duplicate name"
-msgstr ""
+msgstr "%(name)s: tag o tej nazwie już istnieje"
 
 
 #: users/services.py:1370
@@ -1165,13 +1165,13 @@ msgstr "%(name)s: pozycja transakcji odwołuje się do nieznanej kategorii"
 #: users/services.py:1488
 #, python-format
 msgid "%(name)s: transaction facet account currency mismatch"
-msgstr ""
+msgstr "%(name)s: waluta rachunku aspektu transakcji się nie zgadza"
 
 
 #: users/services.py:1494
 #, python-format
 msgid "%(name)s: transaction facet references unknown account"
-msgstr ""
+msgstr "%(name)s: aspekt transakcji odwołuje się do nieznanego rachunku"
 
 
 #: users/services.py:1519
@@ -1183,13 +1183,13 @@ msgstr "%(name)s: przelew odwołuje się do nieznanego rachunku"
 #: users/services.py:1545
 #, python-format
 msgid "%(name)s: planned transaction has invalid type"
-msgstr ""
+msgstr "%(name)s: zaplanowana transakcja ma nieprawidłowy typ"
 
 
 #: users/services.py:1550
 #, python-format
 msgid "%(name)s: planned transaction has invalid status"
-msgstr ""
+msgstr "%(name)s: zaplanowana transakcja ma nieprawidłowy status"
 
 
 #: users/services.py:1557
@@ -1208,125 +1208,125 @@ msgstr ""
 #: users/services.py:1603
 #, python-format
 msgid "%(name)s: recurring transaction missing start_date"
-msgstr ""
+msgstr "%(name)s: transakcja cykliczna nie zawiera start_date"
 
 
 #: users/services.py:1608
 #, python-format
 msgid "%(name)s: recurring transaction has invalid interval_kind"
-msgstr ""
+msgstr "%(name)s: transakcja cykliczna ma nieprawidłową wartość interval_kind"
 
 
 #: users/services.py:1613
 #, python-format
 msgid "%(name)s: recurring transaction has invalid type"
-msgstr ""
+msgstr "%(name)s: transakcja cykliczna ma nieprawidłowy typ"
 
 
 #: users/services.py:1631
 #, python-format
 msgid "%(name)s: recurring transaction has invalid interval_count"
-msgstr ""
+msgstr "%(name)s: transakcja cykliczna ma nieprawidłową wartość interval_count"
 
 
 #: users/services.py:1642
 #, python-format
 msgid "%(name)s: recurring transaction references unknown account"
-msgstr ""
+msgstr "%(name)s: transakcja cykliczna odwołuje się do nieznanego rachunku"
 
 
 #: users/services.py:1648
 #, python-format
 msgid "%(name)s: account-less recurring transaction missing currency_code"
-msgstr ""
+msgstr "%(name)s: transakcja cykliczna bez rachunku nie zawiera currency_code"
 
 
 #: users/services.py:1690
 #, python-format
 msgid ""
 "%(name)s: recurring transaction materialize_all exceeds the occurrence cap"
-msgstr ""
+msgstr "%(name)s: materialize_all transakcji cyklicznej przekracza limit wystąpień"
 
 
 #: users/services.py:1759
 #, python-format
 msgid "%(name)s: bookmark missing name or kind"
-msgstr ""
+msgstr "%(name)s: zakładka nie zawiera nazwy lub rodzaju"
 
 
 #: users/services.py:1765
 #, python-format
 msgid "%(name)s: bookmark has invalid kind"
-msgstr ""
+msgstr "%(name)s: zakładka ma nieprawidłowy rodzaj"
 
 
 #: users/services.py:1774
 #, python-format
 msgid "%(name)s: bookmark references unknown budget"
-msgstr ""
+msgstr "%(name)s: zakładka odwołuje się do nieznanego budżetu"
 
 
 #: users/services.py:1782
 #, python-format
 msgid "%(name)s: budget bookmark missing currency_code"
-msgstr ""
+msgstr "%(name)s: zakładka budżetu nie zawiera currency_code"
 
 
 #: users/services.py:1793
 #, python-format
 msgid "%(name)s: bookmark references unknown account"
-msgstr ""
+msgstr "%(name)s: zakładka odwołuje się do nieznanego rachunku"
 
 
 #: users/services.py:1805
 #, python-format
 msgid "%(name)s: bookmark has invalid params"
-msgstr ""
+msgstr "%(name)s: zakładka ma nieprawidłowe parametry"
 
 
 #: users/services.py:1829
 msgid "bookmark references unknown account"
-msgstr ""
+msgstr "zakładka odwołuje się do nieznanego rachunku"
 
 
 #: users/services.py:1830
 msgid "bookmark references unknown budget"
-msgstr ""
+msgstr "zakładka odwołuje się do nieznanego budżetu"
 
 
 #: users/services.py:1831
 msgid "bookmark references unknown category"
-msgstr ""
+msgstr "zakładka odwołuje się do nieznanej kategorii"
 
 
 #: users/services.py:1833
 #, python-format
 msgid "%(name)s: "
-msgstr ""
+msgstr "%(name)s: "
 
 
 #: users/services.py:1843
 #, python-format
 msgid "%(name)s: bookmark duplicate name"
-msgstr ""
+msgstr "%(name)s: zakładka o tej nazwie już istnieje"
 
 
 #: users/services.py:1889
 #, python-format
 msgid "%(name)s: favorite missing name, type or description"
-msgstr ""
+msgstr "%(name)s: ulubione nie zawierają nazwy, typu ani opisu"
 
 
 #: users/services.py:1896
 #, python-format
 msgid "%(name)s: favorite has invalid type"
-msgstr ""
+msgstr "%(name)s: ulubione mają nieprawidłowy typ"
 
 
 #: users/services.py:1924
 #, python-format
 msgid "%(name)s: favorite duplicate name"
-msgstr ""
+msgstr "%(name)s: ulubione o tej nazwie już istnieją"
 
 
 #: users/services.py:2034
@@ -1347,12 +1347,12 @@ msgstr "Uwierzytelnianie dwuskładnikowe zostało zresetowane"
 
 #: workspaces/api.py:328
 msgid "Invitation accepted"
-msgstr ""
+msgstr "Zaproszenie przyjęte"
 
 
 #: workspaces/api.py:561
 msgid "Invitation sent"
-msgstr ""
+msgstr "Wysłano zaproszenie"
 
 
 #: workspaces/exceptions.py:10
@@ -1425,7 +1425,7 @@ msgstr "Nie można zresetować hasła właściciela"
 
 #: workspaces/exceptions.py:69
 msgid "Cannot transfer ownership to the current workspace owner"
-msgstr ""
+msgstr "Nie można przekazać własności obecnemu właścicielowi przestrzeni roboczej"
 
 
 #: workspaces/exceptions.py:74
@@ -1443,24 +1443,24 @@ msgstr ""
 
 #: workspaces/exceptions.py:86
 msgid "Invitation not found in this workspace"
-msgstr ""
+msgstr "Nie znaleziono zaproszenia w tej przestrzeni roboczej"
 
 
 #: workspaces/exceptions.py:91
 msgid "This invitation is no longer pending"
-msgstr ""
+msgstr "To zaproszenie nie jest już oczekujące"
 
 
 #: workspaces/exceptions.py:101
 msgid "This invitation link is invalid or has expired"
-msgstr ""
+msgstr "Ten link zaproszenia jest nieprawidłowy lub wygasł"
 
 
 #: workspaces/exceptions.py:107
 msgid ""
 "An account with this email already exists. Sign in and open this invitation "
 "link again to join."
-msgstr ""
+msgstr "Konto z tym adresem e-mail już istnieje. Zaloguj się i otwórz ten link zaproszenia ponownie, aby dołączyć."
 
 
 #: workspaces/exceptions.py:117
@@ -1468,18 +1468,18 @@ msgstr ""
 msgid ""
 "This invitation was sent to %(email)s. Sign in with that address to accept "
 "it."
-msgstr ""
+msgstr "To zaproszenie zostało wysłane na adres %(email)s. Zaloguj się przy użyciu tego adresu, aby je przyjąć."
 
 
 #: workspaces/exceptions.py:123
 msgid "Password is required to accept this invitation"
-msgstr ""
+msgstr "Aby przyjąć to zaproszenie, wymagane jest hasło"
 
 
 #: workspaces/exceptions.py:137
 msgid ""
 "You must accept the Terms of Service and Privacy Policy to create an account"
-msgstr ""
+msgstr "Aby utworzyć konto, musisz zaakceptować Regulamin i Politykę prywatności"
 
 
 #: workspaces/services.py:528
@@ -1490,7 +1490,7 @@ msgstr "Przestrzeń robocza została pomyślnie przełączona"
 #: workspaces/services.py:704
 #, python-format
 msgid "Invitation sent to %(email)s"
-msgstr ""
+msgstr "Wysłano zaproszenie do %(email)s"
 
 
 #: workspaces/services.py:749
@@ -1532,4 +1532,4 @@ msgstr "Link do resetowania hasła został wysłany do %(email)s"
 
 #: workspaces/services.py:972
 msgid "Ownership transferred successfully"
-msgstr ""
+msgstr "Własność została pomyślnie przekazana"
