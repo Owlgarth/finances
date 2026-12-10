@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -8,6 +9,16 @@ interface ProtectedRouteProps {
 export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
+  // True once this mount has served an authenticated render. A flip back to
+  // false inside the same mount means the user signed out from a page below
+  // this route, so the sign-in redirect below carries no return state: the
+  // next sign-in lands on Home instead of the page they left. A visitor who
+  // was never authenticated in this mount (deep link, session-expiry reload)
+  // still carries the state and returns to the page they asked for.
+  const [sawAuthenticated, setSawAuthenticated] = useState(isAuthenticated);
+  if (isAuthenticated && !sawAuthenticated) {
+    setSawAuthenticated(true);
+  }
 
   if (isLoading) {
     return (
@@ -23,7 +34,17 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   if (!isAuthenticated) {
     // The requested location rides in router state (not a ?next= param):
     // state is not bookmarkable or shareable, so no open-redirect surface.
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    // A sign-out render carries none - the sign-out navigation already aimed
+    // at /login and this redirect replaces the same history entry afterwards,
+    // so a from-state here would win the entry and pull the next sign-in
+    // back to the page the user deliberately left.
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={sawAuthenticated ? undefined : { from: location }}
+      />
+    );
   }
 
   return <>{children}</>;
