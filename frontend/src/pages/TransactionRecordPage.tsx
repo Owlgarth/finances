@@ -113,6 +113,7 @@ export default function TransactionRecordPage() {
         <TransactionRecord
           transaction={record.data}
           canWrite={canWrite}
+          detailFetching={record.isFetching}
           onDuplicate={handleDuplicate}
           onDelete={handleDelete}
         />

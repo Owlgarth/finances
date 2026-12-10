@@ -92,6 +92,13 @@ export interface TransactionRecordProps {
    *  False renders every row read-only and hides the Items and Receipt
    *  sections and the footer actions. */
   canWrite: boolean
+  /** True while the host's detail query is fetching. Saves flow through
+   *  useTransactionFieldSave, whose invalidations refetch this record's own
+   *  detail entry; that refetch briefly outlives `isSaving`, and until it
+   *  lands the `transaction` prop is the stale base row a full-replace PUT
+   *  would be assembled from. Folded into the row gate so no editor opens
+   *  in that window. Both hosts derive it from useTransaction's isFetching. */
+  detailFetching?: boolean
   /** Host-neutral duplicate hook. The host owns navigation (the create flow
    *  with this row as the copy source). */
   onDuplicate: (transaction: Transaction) => void
@@ -100,7 +107,7 @@ export interface TransactionRecordProps {
   onDelete: (transaction: Transaction) => void
 }
 
-export default function TransactionRecord({ transaction, canWrite, onDuplicate, onDelete }: TransactionRecordProps) {
+export default function TransactionRecord({ transaction, canWrite, detailFetching = false, onDuplicate, onDelete }: TransactionRecordProps) {
   const { t } = useTranslation('transactions')
   const { save, isSaving } = useTransactionFieldSave(transaction)
   const { data: accounts = [] } = useAccounts(false)
@@ -112,12 +119,16 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
   const isAdjustment = transaction.type === 'adjustment'
   // Auto-created facet adjustments reject updates (they are managed by their
   // source transaction), and read-only roles never edit: both render the
-  // same disabled rows. A pending field save closes the remaining rows too:
-  // each save is a full-replace PUT assembled from the loaded row, so a
-  // second edit committed before the refetch lands would revert the first.
-  // The gate only blocks opening an editor - one already in progress keeps
-  // its draft and settles on its own.
-  const rowsDisabled = !canWrite || isAuto || isSaving
+  // same disabled rows. A pending field save closes the remaining rows too,
+  // and they stay closed until the host's detail refetch lands: each save
+  // is a full-replace PUT assembled from the loaded row, so an edit made
+  // after the PUT settled but before its refetch re-rendered the record
+  // would build its PUT from the stale row and silently revert the field
+  // just saved. `isSaving` covers the PUT itself, `detailFetching` the
+  // refetch that follows it. The gate only blocks opening an editor - one
+  // already in progress keeps its draft and settles on its own.
+  const editsGated = isSaving || detailFetching
+  const rowsDisabled = !canWrite || isAuto || editsGated
   const budgetId = transaction.category_budget_id
   const budget = budgets.find((b) => b.id === budgetId) ?? null
   const [facetOpen, setFacetOpen] = useState(false)
@@ -473,9 +484,11 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
               {canWrite && !isAuto && !isAdjustment && otherCurrencyOptions.length > 0 && (
                 <button
                   type="button"
-                  // Same pending-save gate as the rows: the modal seeds from
-                  // the loaded row and its save is another full-replace PUT.
-                  disabled={isSaving}
+                  // Same pending-save gate as the rows (editsGated): the
+                  // modal seeds from the loaded row and its save is another
+                  // full-replace PUT, so opening it on the stale base row
+                  // would let its save revert the field just written.
+                  disabled={editsGated}
                   onClick={() => setFacetOpen(true)}
                   className={
                     (facetSet
@@ -501,8 +514,8 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
       )}
       {showReceipts && (
         <Section title={t('record.receiptTitle')}>
-          {/* The attachment read result saves through the record's one-field save, under the same pending gate as the rows. */}
-          <TransactionAttachments transaction={transaction} save={save} isSaving={isSaving} />
+          {/* The attachment read result saves through the record's one-field save, under the same pending gate as the rows (editsGated - the "Use" commit is another full-replace PUT built from the loaded row). */}
+          <TransactionAttachments transaction={transaction} save={save} isSaving={editsGated} />
         </Section>
       )}
 

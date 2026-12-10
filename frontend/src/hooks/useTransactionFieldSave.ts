@@ -25,9 +25,15 @@ export type TransactionFieldPatch = Omit<Partial<TransactionInput>, 'items'>
  * `save` rejects on failure: the editor owns error display (EditableField
  * shows the server message under the row and restores the previous value),
  * so this hook never toasts. `isSaving` spans the PUT through its
- * invalidation dispatch; callers should keep other editors closed while it
- * is true - two overlapping saves built from the same base row make the
- * second full PUT silently revert the first field.
+ * invalidation dispatch - but it lifts the moment the PUT settles, while
+ * the invalidation's detail refetch is still in flight and the row this
+ * hook closes over is still the stale base. Two overlapping saves built
+ * from the same base row make the second full PUT silently revert the
+ * first field, and an edit committed in that post-PUT window reverts a
+ * field the same way, so the record keeps its rows gated on `isSaving`
+ * plus the host's detail-query `isFetching` (TransactionRecord's
+ * `detailFetching` prop): editors stay closed until the fresh record has
+ * landed.
  */
 export function useTransactionFieldSave(transaction: Transaction): {
   save: (patch: TransactionFieldPatch) => Promise<Transaction>
