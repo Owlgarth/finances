@@ -30,7 +30,9 @@ each TOTP code is single-use. Every workspace-scoped request carries
 while signed out redirects to `/login` with the intended destination carried in
 router state (never a URL param, so it cannot be bookmarked or shared); a successful
 sign-in returns the user there - search string included - while direct `/login`
-visits land on the dashboard.
+visits land on the stored start page (the dashboard unless the preference names
+Activity or Budgets; sign-out drops the return target, so signing back in lands
+there too).
 
 ## Accounts & Balances
 
