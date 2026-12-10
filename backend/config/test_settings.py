@@ -28,8 +28,13 @@ if TEST_DB_SUFFIX:
         'NAME': f'test_{DATABASES["default"]["NAME"]}_{TEST_DB_SUFFIX}',  # noqa: F405
     }
 
-# Capture sent emails in memory during tests
-EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+# Capture sent emails in memory during tests (inspect with mail.outbox).
+# MAILERS replaces the deprecated EMAIL_BACKEND surface: Django rejects any
+# EMAIL_* setting defined alongside MAILERS, so this override replaces the
+# settings-module MAILERS dict wholesale instead of setting EMAIL_BACKEND.
+MAILERS = {
+    'default': {'BACKEND': 'django.core.mail.backends.locmem.EmailBackend'},
+}
 
 # Use local memory cache for tests (no Redis dependency)
 CACHES = {

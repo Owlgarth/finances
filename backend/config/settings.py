@@ -397,10 +397,14 @@ PARSER_EXTRACT_RETRY_BACKOFF_MAX = int(os.getenv('PARSER_EXTRACT_RETRY_BACKOFF_M
 RECEIPT_RESUME_BATCH_SIZE = int(os.getenv('RECEIPT_RESUME_BATCH_SIZE', '50'))  # oldest first
 
 # Email configuration
-# EMAIL_MODE selects the email backend:
+# EMAIL_MODE selects the mailer used for all outgoing email - the 'default'
+# entry of Django's MAILERS setting. The EMAIL_* settings MAILERS replaces are
+# removed in Django 2028, and Django rejects any EMAIL_* setting defined
+# alongside MAILERS, so this block must stay the only email configuration.
 #   'console' - print emails to stdout (zero-setup development default)
 #   'file'    - write each email as a raw .log file under EMAIL_FILE_PATH
-#               (default: backend/sent-emails/, created on first send)
+#               (default: backend/sent-emails/, created when the mailer is
+#               first instantiated)
 #   'smtp'    - real delivery; also requires EMAIL_HOST (and optionally
 #               EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, EMAIL_USE_TLS)
 # With EMAIL_MODE unset or empty, the legacy auto behavior applies:
@@ -411,21 +415,34 @@ if not _email_mode:
     _email_mode = 'smtp' if _email_host else 'console'
 
 if _email_mode == 'console':
-    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+    MAILERS = {
+        'default': {'BACKEND': 'django.core.mail.backends.console.EmailBackend'},
+    }
 elif _email_mode == 'file':
-    EMAIL_BACKEND = 'django.core.mail.backends.filebased.EmailBackend'
-    # The filebased backend creates the directory on first send; empty env
-    # falls back to the default directory.
-    EMAIL_FILE_PATH = os.getenv('EMAIL_FILE_PATH', '') or str(BASE_DIR / 'sent-emails')
+    # The filebased backend creates the directory when the mailer is
+    # instantiated; empty env falls back to the default directory.
+    _email_file_path = os.getenv('EMAIL_FILE_PATH', '') or str(BASE_DIR / 'sent-emails')
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.filebased.EmailBackend',
+            'OPTIONS': {'file_path': _email_file_path},
+        },
+    }
 elif _email_mode == 'smtp':
     if not _email_host:
         raise ImproperlyConfigured('EMAIL_MODE=smtp requires EMAIL_HOST to be set')
-    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-    EMAIL_HOST = _email_host
-    EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
-    EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
-    EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
-    EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').lower() == 'true'
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+            'OPTIONS': {
+                'host': _email_host,
+                'port': int(os.getenv('EMAIL_PORT', '587')),
+                'username': os.getenv('EMAIL_HOST_USER', ''),
+                'password': os.getenv('EMAIL_HOST_PASSWORD', ''),
+                'use_tls': os.getenv('EMAIL_USE_TLS', 'true').lower() == 'true',
+            },
+        },
+    }
 else:
     raise ImproperlyConfigured(
         f'Invalid EMAIL_MODE {_email_mode!r}. Valid values: console, file, smtp, or leave unset.'

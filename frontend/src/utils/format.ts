@@ -543,7 +543,7 @@ export function formatShortDate(isoDate: string): string {
 
 /**
  * A weekday-first date for list rows: "Sun 25 Oct" (en), "niedz. 25 paź"
- * (pl), "нд 25 жовт." (uk) - formatShortDate with the abbreviated weekday
+ * (pl), "нед 25 жовт." (uk) - formatShortDate with the abbreviated weekday
  * in front, so a planned row reads at a glance without opening it. The
  * year rides along only when the date sits outside the current one (the
  * same auto-year shape formatQuickPickDate applies).
@@ -557,7 +557,7 @@ export function formatShortDate(isoDate: string): string {
  * format ever changes):
  *   enUS locale (default, run during 2026): formatWeekdayDate('2026-10-25') === 'Sun 25 Oct'
  *   pl locale:                              formatWeekdayDate('2026-10-25') === 'niedz. 25 paź'
- *   uk locale:                              formatWeekdayDate('2026-10-25') === 'нд 25 жовт.'
+ *   uk locale:                              formatWeekdayDate('2026-10-25') === 'нед 25 жовт.'
  *   other year (enUS):                      formatWeekdayDate('2027-10-25') === 'Mon 25 Oct 2027'
  *
  * parseISO reads date-only strings as local time - no UTC-midnight day
