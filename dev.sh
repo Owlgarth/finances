@@ -76,6 +76,12 @@ load_env() {
     if [ -n "$target" ]; then
         export DEV_TARGET="$target"
     fi
+
+    # PARSER_NETWORK names an EXTERNAL Docker network (the receipt parser's),
+    # so derive the compose flag here - .env carries only the one setting.
+    if [ -n "${PARSER_NETWORK:-}" ]; then
+        export PARSER_NETWORK_EXTERNAL=true
+    fi
 }
 
 # Inside the compose network services reach each other by service name; a
