@@ -1012,8 +1012,9 @@ deleting it is the only way its photo is removed before it is saved.
 - The view switches when the state changes under the user: the receipt's detail query polls
   while the shared list reports a read in progress, so a page left open moves itself to the
   check screen when the read lands.
-- Polling runs every 5 s while any receipt is `queued` or `reading`, then stops; the list also
-  refetches when the window regains focus.
+- Polling runs every 5 s while any receipt is `queued` or `reading`, and every 30 s while any is
+  only `waiting` (the scanner's beat re-queues those, so a ready answer can land at any moment);
+  otherwise it stops. The list also refetches when the window regains focus.
 - An unknown or foreign id shows a not-found state with a link back to the list.
 - A `waiting` receipt is read by itself once the scanner answers again.
 
