@@ -84,10 +84,10 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
 
   // Amount row commit: reject unparseable or non-positive drafts so the
   // row restores and shows its error line without a doomed PUT (the wire
-  // requires gt=0). The thrown message is display-swallowed by the landed
-  // getApiErrorMessage fallback in EditableField (the TransactionRecord
-  // amount editor has the same shape) - the check's value is the early
-  // rejection.
+  // requires gt=0). EditableField's catch prefers a plain Error's own
+  // message, so the thrown translated text is what the row displays (the
+  // TransactionRecord amount editor has the same shape) - the check's
+  // value is the early rejection.
 
   return (
     <div className="space-y-6">

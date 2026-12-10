@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, ReactNode } from 'react'
+import axios from 'axios'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
@@ -50,7 +51,9 @@ export interface EditableFieldProps<T> {
   renderEditor: (bag: EditorBag<T>) => ReactNode
   /** Persists the draft. The row stays in its saving state until this resolves;
    *  whether that includes the refetch is the caller's choice. Rejecting shows
-   *  the server message under the row and restores the previous value. */
+   *  the rejection's message under the row and restores the previous value:
+   *  an API failure shows the server's detail, a plain thrown Error shows its
+   *  own already-translated text. */
   onSave: (value: T) => Promise<unknown>
   /** Read-only row: the display renders but cannot be edited. */
   disabled?: boolean
@@ -137,8 +140,16 @@ export default function EditableField<T>({
     } catch (err) {
       // Failed save: the editor unmounts (the display renders the caller's
       // committed data again, which restores the previous value) and the
-      // server message shows under the row.
-      setError(getApiErrorMessage(err, t('editableField.updateFailed')))
+      // message shows under the row. Records throw plain, already-translated
+      // Errors for local validation (an invalid amount), so prefer a plain
+      // Error's own text; everything else - axios failures even without a
+      // detail body, non-Error throwables, an empty message - keeps the
+      // curated getApiErrorMessage path.
+      setError(
+        err instanceof Error && !axios.isAxiosError(err) && err.message !== ''
+          ? err.message
+          : getApiErrorMessage(err, t('editableField.updateFailed')),
+      )
       setEditing(false)
     } finally {
       setSaving(false)
