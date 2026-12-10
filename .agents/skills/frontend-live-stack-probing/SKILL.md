@@ -72,6 +72,12 @@ This file is the stack discipline every probe needs. Read the reference files (`
   The call requires a `{ password }` body carrying the seeded user's password; an empty
   body 422s (the first teardown attempt fails exactly this way). It returns 200 with an
   `AccountDeleteOut` body, not 204 - do not assert or gate teardown on a no-content status.
+- A run that crashes before that teardown call leaves its user in the shared dev DB -
+  sweep the orphans with `./dev.sh manage cleanup_probe_users` (`--dry-run` lists them
+  first). It deletes every user whose email ends in `@owlgarth.test` through the normal
+  account-deletion path (the QA user is excepted; owners of shared workspaces are skipped
+  with a report line; no deletion email is sent) and refuses to run when DEBUG is False.
+  Seed probe users with an `@owlgarth.test` address so the sweep can find them.
 ## The stack: check ports before you build on it
 
 - Another checkout may already hold the default ports - `docker ps` first, shift

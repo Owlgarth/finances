@@ -486,35 +486,21 @@ class UserService:
         }
 
     @staticmethod
-    def delete_account(user: User, password: str) -> dict:
+    def _delete_account_core(user: User) -> dict:
         """
-        Permanently delete user account and all associated data (GDPR Article 17).
+        Shared deletion core: everything delete_account does after its
+        password check, minus the notification email.
 
-        Process:
-        1. Verify password (security check)
-        2. Check for blocking workspaces (owned with other members) → raise 400
-        3. Delete solo-owned workspaces (CASCADE handles all child data)
-        4. Remove memberships from non-owned workspaces
-        5. Delete user record (CASCADE: preferences; SET_NULL: consents, audit refs)
-
-        Args:
-            user: The user requesting deletion
-            password: User's password for confirmation
+        Raises UserDeletionBlockedError when the user owns a workspace with
+        other members - before any write. Callers that already hold the
+        password (the API endpoint via delete_account) and callers that
+        cannot password-check (the cleanup_probe_users management command,
+        which also skips the email: probe addresses have no inboxes) both
+        route through here so the deletion ordering exists in one place.
 
         Returns:
             dict with 'deleted_workspaces' (list of workspace names deleted)
-
-        Raises:
-            HttpError(401): Invalid password
-            HttpError(400): User owns workspaces with other members
         """
-        if not user.check_password(password):
-            raise UserInvalidPasswordError(_('Invalid password'))
-
-        # Capture user details before deletion
-        user_email = user.email
-        user_name = user.full_name or user.email
-
         owned_workspaces = Workspace.objects.filter(owner=user)
 
         # Check for blocking workspaces
@@ -561,6 +547,40 @@ class UserService:
             # SET_NULL: UserConsent (retained for GDPR audit), created_by/updated_by on financial models
             user.delete()
 
+        return {'deleted_workspaces': deleted_workspace_names}
+
+    @staticmethod
+    def delete_account(user: User, password: str) -> dict:
+        """
+        Permanently delete user account and all associated data (GDPR Article 17).
+
+        Process:
+        1. Verify password (security check)
+        2. Check for blocking workspaces (owned with other members) → raise 400
+        3. Delete solo-owned workspaces (CASCADE handles all child data)
+        4. Remove memberships from non-owned workspaces
+        5. Delete user record (CASCADE: preferences; SET_NULL: consents, audit refs)
+
+        Args:
+            user: The user requesting deletion
+            password: User's password for confirmation
+
+        Returns:
+            dict with 'deleted_workspaces' (list of workspace names deleted)
+
+        Raises:
+            HttpError(401): Invalid password
+            HttpError(400): User owns workspaces with other members
+        """
+        if not user.check_password(password):
+            raise UserInvalidPasswordError(_('Invalid password'))
+
+        # Capture user details before deletion
+        user_email = user.email
+        user_name = user.full_name or user.email
+
+        result = UserService._delete_account_core(user)
+
         EmailService.send_email(
             to=user_email,
             subject='Your Owlgarth Finances account has been deleted - Owlgarth Finances',
@@ -568,7 +588,7 @@ class UserService:
             context={'user_name': user_name},
         )
 
-        return {'deleted_workspaces': deleted_workspace_names}
+        return result
 
     @staticmethod
     def reset_account(
