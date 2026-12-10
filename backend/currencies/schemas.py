@@ -23,7 +23,7 @@ class CurrencyCatalogOut(BaseModel):
 
 
 class PublicCurrencyOut(BaseModel):
-    """Schema for a public catalog currency response (D87).
+    """Schema for a public catalog currency response.
 
     The unauthenticated registration picker consumes this: code, name,
     symbol and decimals only - id and is_custom stay off the public
@@ -46,7 +46,7 @@ class CurrencyUsageBudgetOut(BaseModel):
 
 
 class CurrencyUsageOut(BaseModel):
-    """What references an enabled currency (D65/D66 usage reporting).
+    """What references an enabled currency (usage reporting).
 
     The six counts are exactly _reference_count's keys in its order
     (budget_currencies included - the list summary needs it even though the
@@ -69,7 +69,7 @@ class EnabledCurrencyOut(CurrencyCatalogOut):
     The list endpoint stamps the usage summary as a transient attribute on
     each Currency instance it already returns (from_attributes picks it up),
     so the settings section renders usage lines from one request; the same
-    stamp carries ``is_hidden`` (D67) from the enablement row - the field is
+    stamp carries ``is_hidden`` from the enablement row - the field is
     meaningful only on enabled-currency rows, so it lives here and not on
     CurrencyCatalogOut (the POST/PUT responses keep the catalog shape).
     """
@@ -79,7 +79,7 @@ class EnabledCurrencyOut(CurrencyCatalogOut):
 
 
 class EnabledCurrencyHideIn(BaseModel):
-    """Schema for hiding or un-hiding an enabled currency (D67)."""
+    """Schema for hiding or un-hiding an enabled currency."""
 
     is_hidden: bool
 

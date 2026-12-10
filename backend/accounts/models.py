@@ -1,4 +1,4 @@
-"""Account model — the money-holding entity of a workspace."""
+"""Account model - the money-holding entity of a workspace."""
 
 from django.db import models
 from django.db.models import Q, UniqueConstraint

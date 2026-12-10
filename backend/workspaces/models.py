@@ -72,7 +72,7 @@ class WorkspaceMember(models.Model):
 
 
 class WorkspaceInvitation(models.Model):
-    """A pending email invitation to join a workspace (D22).
+    """A pending email invitation to join a workspace.
 
     Operational, transient record: deliberately NOT a WorkspaceScopedModel
     (no audit fields - invited_by plays the created_by role) and excluded

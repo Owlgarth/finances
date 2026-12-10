@@ -22,9 +22,8 @@ router = Router(tags=['Bookmarks'])
 def list_bookmarks(request: HttpRequest):
     """List all of the current user's bookmarks in the current workspace.
 
-    Includes archived rows (the manage page lists them); ordered by
-    (position, id). Personal resource: every role, including viewers,
-    manages only their own bookmarks - no role gate.
+    Ordered by (position, id). Personal resource: every role, including
+    viewers, manages only their own bookmarks - no role gate.
     """
     workspace_id = request.auth.current_workspace_id
     return BookmarkService.list(request.auth, workspace_id)
@@ -69,7 +68,7 @@ def set_bookmarks_order(request: HttpRequest, data: BookmarkOrderIn):
 @router.put('/{bookmark_id}', response={200: BookmarkOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
 def update_bookmark(request: HttpRequest, bookmark_id: int, data: BookmarkUpdate):
     """Full-replace update of name, icon, color plus the kind's editable
-    target facet (D75).
+    target facet.
 
     The kind and the target entity (budget or account) stay fixed - the
     schema has no members for them; recreate the bookmark to change those.
@@ -89,7 +88,7 @@ def update_bookmark(request: HttpRequest, bookmark_id: int, data: BookmarkUpdate
     auth=WorkspaceJWTAuth(),
 )
 def set_bookmark_visibility(request: HttpRequest, bookmark_id: int, data: BookmarkVisibility):
-    """Partial update of is_pinned - the one visibility setting (D73).
+    """Partial update of is_pinned - the one visibility setting.
 
     The flag is optional; omitted it keeps its stored value
     (exclude_unset semantics - an empty body is a no-op that returns the

@@ -130,7 +130,7 @@ class AttachmentNotFoundError(NotFoundError):
 
 
 class AttachmentTypeError(ValidationError):
-    default_message = gettext_lazy('Unsupported file type — allowed: JPEG, PNG, HEIC, WebP, PDF')
+    default_message = gettext_lazy('Unsupported file type - allowed: JPEG, PNG, HEIC, WebP, PDF')
     default_code = 'unsupported_media_type'
 
 

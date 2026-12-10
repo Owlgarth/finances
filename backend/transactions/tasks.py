@@ -29,7 +29,7 @@ def extract_attachment(self, attachment_id: int) -> None:
     The parser lives on an intermittently-available host, so an unreachable
     service is not a failure: the attachment stays `pending` and the task
     retries with exponential backoff (~12h by default) until the host returns.
-    Only a rejected file — or exhausted retries — records a `failed` state,
+    Only a rejected file - or exhausted retries - records a `failed` state,
     which stays retryable from the UI so manual work is never blocked.
     """
     attachment = TransactionAttachment.objects.filter(id=attachment_id).first()

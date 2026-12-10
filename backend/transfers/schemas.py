@@ -33,7 +33,7 @@ class TransferOut(BaseModel):
     """Schema for transfer response.
 
     rate is the implied exchange rate (to_amount / from_amount), present only
-    for cross-currency transfers — it is computed, never stored.
+    for cross-currency transfers - it is computed, never stored.
     """
 
     model_config = ConfigDict(from_attributes=True)

@@ -63,7 +63,7 @@ class BookmarkUpdate(BaseModel):
 
     name is required; icon/color are direct-assignment fields, so an omitted
     key stores None (clears the field) - full-replace semantics, pinned by
-    test. The target is editable within the kind (D75): params is editable
+    test. The target is editable within the kind: params is editable
     for the list kinds (transactions/planned/transfers; omitted key stores
     {} - a plain page link) and currency_code for budget bookmarks (omitted
     key fails the create validation - a budget bookmark always carries a
@@ -75,7 +75,7 @@ class BookmarkUpdate(BaseModel):
     name: str = Field(..., max_length=100)
     icon: str | None = Field(None, max_length=50, pattern=r'^[a-z0-9-]+$')
     color: str | None = Field(None, max_length=20, pattern=r'^[a-z][a-z0-9-]*$')
-    # Editable target facets (D75); applicability per kind is validated in
+    # Editable target facets; applicability per kind is validated in
     # the service with the create validations.
     currency_code: str | None = Field(None, max_length=3, pattern=r'^[A-Z]{3}$')
     params: dict[str, ParamValue] = Field(default_factory=dict, max_length=PARAMS_MAX_ENTRIES)
@@ -96,7 +96,7 @@ class BookmarkUpdate(BaseModel):
 
 
 class BookmarkVisibility(BaseModel):
-    """Partial pinned update (D73 - pinned is the one visibility setting):
+    """Partial pinned update (pinned is the one visibility setting):
     an omitted toggle is left unchanged."""
 
     is_pinned: bool | None = None

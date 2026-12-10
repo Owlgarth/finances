@@ -1,8 +1,8 @@
-"""Tests for workspace-shared transaction tags (D27).
+"""Tests for workspace-shared transaction tags.
 
 Covers the tag CRUD endpoints, the transaction tag wire (create/update/
 full-replace clear), tag lifecycle (the through table cascades both ways),
-the tag_id OR-filter, group_by=tag totals, and the D27 pin that budgets are
+the tag_id OR-filter, group_by=tag totals, and the pin that budgets are
 unaffected by tagged transactions.
 """
 
@@ -366,7 +366,7 @@ class TestTagTotals(TagTestCase):
 
 class TestTagsLeaveBudgetsUnaffected(TagTestCase):
     def test_tagged_expense_summary_identical_without_tag(self):
-        """D27: no budget aggregate reads tags - the budget summary of a
+        """No budget aggregate reads tags - the budget summary of a
         tagged expense is identical to the same expense without the tag."""
         period = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
         tag = TagFactory(workspace=self.workspace, name='Alpha')

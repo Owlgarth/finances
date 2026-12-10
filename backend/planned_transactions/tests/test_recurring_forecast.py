@@ -1,4 +1,4 @@
-"""Forecast endpoint tests for recurring transaction rules (D101).
+"""Forecast endpoint tests for recurring transaction rules.
 
 The forecast is a read-only projection: no planned rows are created and no
 last_generated_date pointer moves. Factory-created rules carry ZERO

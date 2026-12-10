@@ -42,7 +42,7 @@ class BudgetSummaryTotals(BaseModel):
 
 
 class BudgetSummaryOutside(BaseModel):
-    """Workspace-wide figures outside the budget's categories (D47).
+    """Workspace-wide figures outside the budget's categories.
 
     Uncategorized spending/count aggregate expense items whose effective
     category is NULL (the count is distinct transactions); income sums
@@ -134,7 +134,7 @@ class CashFlowMonthTotals(BaseModel):
 class CashFlowMonth(BaseModel):
     """One calendar month's cash flow, keyed by the transaction's own currency.
 
-    Values are never converted across currencies (D34); `month` is the
+    Values are never converted across currencies; `month` is the
     month's first day.
     """
 
@@ -167,7 +167,7 @@ class PeriodPaceCurrency(BaseModel):
     start through today or the period end (whichever is earlier);
     `compare_cumulative` mirrors the comparison period by day index and is
     null when there is no comparison. Values are never converted across
-    currencies (D34).
+    currencies.
     """
 
     planned: Decimal
@@ -190,7 +190,7 @@ class BalanceHistoryAccount(BaseModel):
     """One account's month-end balance series.
 
     `balances` aligns index-for-index with the response's `months` and
-    stays in the account's own currency, never converted (D34).
+    stays in the account's own currency, never converted.
     """
 
     id: int
@@ -200,7 +200,7 @@ class BalanceHistoryAccount(BaseModel):
 
 
 class BalanceHistoryResponse(BaseModel):
-    """Month-end balances worked back from today's balance (D38).
+    """Month-end balances worked back from today's balance.
 
     `months` holds month-end dates oldest first (the current month's end
     included); each account's `balances` and each currency's totals list
@@ -220,7 +220,7 @@ class HomeAttentionResponse(BaseModel):
     `overdue_planned_count` counts pending planned items dated before
     today; `last_transaction_date` is the newest transaction's date (any
     type, null when the workspace has none); `receipts_to_check` counts
-    open receipts in the `ready` state (13.3).
+    open receipts in the `ready` state.
     """
 
     uncategorized_count: int
@@ -229,7 +229,7 @@ class HomeAttentionResponse(BaseModel):
     receipts_to_check: int
 
 
-# Calendar entry layers (D103). The saved calendar view's layers facet
+# Calendar entry layers. The saved calendar view's layers facet
 # (workspaces/schemas.py CalendarLayerValue) mirrors this vocabulary so
 # the frontend passes stored values straight through as the query param.
 CalendarLayer = Literal['transactions', 'transfers', 'planned', 'forecast']
@@ -237,7 +237,7 @@ CalendarLayer = Literal['transactions', 'transfers', 'planned', 'forecast']
 
 class CalendarCategory(BaseModel):
     """A calendar entry's category: id and name plus the appearance keys
-    (Lucide icon key and palette swatch key, phase 19)."""
+    (Lucide icon key and palette swatch key)."""
 
     id: int
     name: str
@@ -246,15 +246,15 @@ class CalendarCategory(BaseModel):
 
 
 class CalendarEntry(BaseModel):
-    """One calendar day entry (D101/D103).
+    """One calendar day entry.
 
     `start_date`/`end_date` are equal for every kind today (tasks will
     span days later). `status` is a planned-only field (upcoming | overdue);
-    `planned_id` rides transactions booked from a plan (D95/D96 link back);
+    `planned_id` rides transactions booked from a plan (link back);
     `rule_id` rides forecasts, whose `id` is the rule id (a projected
     occurrence has no row of its own, so the actionable id IS the rule's).
     Balance adjustments appear as transaction entries but count in no
-    total (D61); a paid planned item appears only as its transaction.
+    total; a paid planned item appears only as its transaction.
     """
 
     kind: Literal['transaction', 'transfer', 'planned', 'forecast']
@@ -273,11 +273,11 @@ class CalendarEntry(BaseModel):
 
 
 class CalendarDayTotals(BaseModel):
-    """Per-currency day figures (D101): actuals (spent/received), pending
+    """Per-currency day figures: actuals (spent/received), pending
     plans (to_pay/to_receive) and the forecast layer's net expected
     movement (income occurrences minus expense occurrences - the
     cash-flow report's net arithmetic). Values are never converted across
-    currencies (D34); balance adjustments count in no total (D61)."""
+    currencies; balance adjustments count in no total."""
 
     spent: Decimal
     received: Decimal
@@ -299,7 +299,7 @@ class CalendarDay(BaseModel):
 
 
 class CalendarOverdue(BaseModel):
-    """Pending planned items dated before the range (D104), listed when
+    """Pending planned items dated before the range, listed when
     the range contains today: the exact count and the first ten entries."""
 
     count: int
@@ -307,7 +307,7 @@ class CalendarOverdue(BaseModel):
 
 
 class CalendarResponse(BaseModel):
-    """The /reports/calendar response (D100-D104): every day of the range,
+    """The /reports/calendar response: every day of the range,
     the whole-range per-currency summary and the overdue section."""
 
     start_date: date

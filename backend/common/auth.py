@@ -41,7 +41,7 @@ class WorkspaceJWTAuth(JWTAuth):
     """
     Same JWT validation as JWTAuth, but additionally requires the user
     to have an active current_workspace. Use on all workspace-scoped endpoints.
-    Returns 400 (not 401) because the token is valid — the workspace state is missing.
+    Returns 400 (not 401) because the token is valid - the workspace state is missing.
     """
 
     def authenticate(self, request, token: str):
@@ -145,7 +145,7 @@ def consume_temp_token(token: str) -> dict | None:
 
     Decodes the JWT, validates it's a 2FA temp token, then checks the
     Django cache for its JTI. If the JTI is already cached, the token
-    was already used — returns None. Otherwise caches the JTI for the
+    was already used - returns None. Otherwise caches the JTI for the
     token's remaining lifetime (derived from the exp claim) and returns
     the payload.
     """

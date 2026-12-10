@@ -1,4 +1,4 @@
-"""Tests for the uncategorized list/totals filter (D47).
+"""Tests for the uncategorized list/totals filter.
 
 The filter matches transactions with no category of their own and NO item
 carrying one - every item's effective category is NULL, the same rule the

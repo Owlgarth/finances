@@ -77,7 +77,7 @@ class StorageService:
 
         Uses the external URL so generated URLs contain a hostname the browser can resolve.
         This is safe because generate_presigned_url() is a purely local cryptographic
-        operation — no network call is made.
+        operation - no network call is made.
         """
         external_url = getattr(settings, 'S3_EXTERNAL_URL', settings.S3_ENDPOINT_URL)
         return boto3.client(

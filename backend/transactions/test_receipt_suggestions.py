@@ -349,7 +349,7 @@ class TestItemSuggestions(ReceiptSuggestionsTestCase):
 
 
 class TestDuplicates(ReceiptSuggestionsTestCase):
-    """duplicates: same currency, same absolute amount, dated within one day on both sides (D18)."""
+    """duplicates: same currency, same absolute amount, dated within one day on both sides."""
 
     def test_matches_both_signs_including_adjustments(self):
         expense = self._transaction()

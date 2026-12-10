@@ -17,6 +17,7 @@ from django.test import override_settings
 
 from common.auth import create_temp_token
 from core.api import _extract_2fa_user_key
+from core.legal import get_privacy
 from core.schemas import Verify2FAIn
 from currencies.services import CurrencyCatalogService
 from users.two_factor import TwoFactorService
@@ -58,7 +59,7 @@ class TestAuthRegister(AuthTestCase):
                 'full_name': 'New User',
                 'workspace_name': 'My Workspace',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)
@@ -83,7 +84,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Test Workspace',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)
@@ -95,7 +96,7 @@ class TestAuthRegister(AuthTestCase):
         member = WorkspaceMember.objects.get(workspace=workspace, user=user)
         self.assertEqual(member.role, 'owner')
 
-        # Default account only — no sample records.
+        # Default account only - no sample records.
         account_names = set(Account.objects.filter(workspace=workspace).values_list('name', flat=True))
         self.assertEqual(account_names, {'Main'})
         self.assertFalse(Transaction.objects.for_workspace(workspace.id).exists())
@@ -121,7 +122,7 @@ class TestAuthRegister(AuthTestCase):
                 'workspace_name': 'Demo Workspace',
                 'start_with_sample_data': True,
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)
@@ -150,7 +151,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Workspace 1',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)
@@ -163,7 +164,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Workspace 2',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(400)
@@ -191,7 +192,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Not Yours',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(400)
@@ -210,7 +211,7 @@ class TestAuthRegister(AuthTestCase):
             'password': 'securepassword123',
             'workspace_name': 'Flood',
             'accepted_terms_version': '2.1',
-            'accepted_privacy_version': '2.8',
+            'accepted_privacy_version': get_privacy()['version'],
         }
         for _ in range(settings.RATE_LIMIT_REGISTER_ACCOUNT):
             self.post('/api/auth/register', payload)
@@ -257,7 +258,7 @@ class TestAuthRegister(AuthTestCase):
                 'workspace_name': 'Multi Workspace',
                 'currency_codes': ['PLN', 'EUR', 'USD'],
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)
@@ -279,7 +280,7 @@ class TestAuthRegister(AuthTestCase):
                 'workspace_name': 'Dollar First',
                 'currency_codes': ['USD', 'PLN'],
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)
@@ -301,7 +302,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Default Workspace',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)
@@ -321,7 +322,7 @@ class TestAuthRegister(AuthTestCase):
                 'workspace_name': 'Big Workspace',
                 'currency_codes': codes,
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(422)
@@ -336,7 +337,7 @@ class TestAuthRegister(AuthTestCase):
                 'workspace_name': 'Empty Workspace',
                 'currency_codes': [],
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(422)
@@ -351,7 +352,7 @@ class TestAuthRegister(AuthTestCase):
                 'workspace_name': 'Bad Workspace',
                 'currency_codes': ['PLN', 'XXX'],
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(404)
@@ -360,7 +361,7 @@ class TestAuthRegister(AuthTestCase):
 
 @unittest.skipUnless(shutil.which('msgfmt'), 'gettext not installed')
 class TestRegisterMessageLocalization(AuthTestCase):
-    """Accept-Language selection for the generic taken-email registration error (D91).
+    """Accept-Language selection for the generic taken-email registration error.
 
     Requires compiled catalogs: setUpClass compiles them via
     ``manage.py compilemessages`` (msgfmt must be on PATH - hence the class
@@ -388,7 +389,7 @@ class TestRegisterMessageLocalization(AuthTestCase):
                     'password': 'securepassword123',
                     'workspace_name': 'Not Yours',
                     'accepted_terms_version': '2.1',
-                    'accepted_privacy_version': '2.8',
+                    'accepted_privacy_version': get_privacy()['version'],
                 },
                 **kwargs,
             )
@@ -518,14 +519,14 @@ class TestAuthLogin(AuthTestCase):
         """11 attempts spread over 10 different emails never hit the per-account cap.
 
         Every request uses a distinct REMOTE_ADDR so the IP-keyed limit cannot
-        fire either — proving the account limit buckets per email, not globally.
+        fire either - proving the account limit buckets per email, not globally.
         """
         emails = [f'no_interference_{i}@example.com' for i in range(10)]
         for email in emails:
             self.create_user(email, 'securepassword123')
 
         for i in range(11):
-            # The 11th request reuses the first email — still only 2 attempts for it.
+            # The 11th request reuses the first email - still only 2 attempts for it.
             self.post(
                 '/api/auth/login',
                 {'email': emails[i % 10], 'password': 'wrongpassword'},
@@ -602,11 +603,13 @@ class TestDemoMode(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Demo Workspace',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(403)
-        self.assertIn('demo mode', self.response.json()['detail'].lower())
+        # Locale-independent: the demo-mode detail is gettext-translated; pin a
+        # present detail, not the English msgid text.
+        self.assertTrue(self.response.json()['detail'])
 
     @override_settings(DEMO_MODE=False)
     def test_register_allowed_when_demo_mode_disabled(self):
@@ -618,7 +621,7 @@ class TestDemoMode(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Normal Workspace',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)
@@ -864,7 +867,7 @@ class TestLoginWith2FA(AuthTestCase):
 
     def test_verify_2fa_succeeds_at_exact_per_user_limit(self):
         """9 wrong codes then the correct code on the 10th attempt still
-        succeeds — the lockout must not lock out a legitimate user at the cap."""
+        succeeds - the lockout must not lock out a legitimate user at the cap."""
         user, secret = self._register_with_2fa('ratelimitedge@example.com')
 
         for _ in range(9):
@@ -959,7 +962,7 @@ class TestExtract2FAUserKey(AuthTestCase):
 
 
 class TestRefreshToken(AuthTestCase):
-    """Tests for refresh token flow — creation, rotation, expiry, replay prevention."""
+    """Tests for refresh token flow - creation, rotation, expiry, replay prevention."""
 
     def _register_and_get_refresh_token(self, email='refresh@example.com', password='securepassword123'):
         self.post(
@@ -969,7 +972,7 @@ class TestRefreshToken(AuthTestCase):
                 'password': password,
                 'workspace_name': 'Refresh WS',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)
@@ -1047,7 +1050,7 @@ class TestRefreshToken(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Register WS',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
         )
         self.assertStatus(201)

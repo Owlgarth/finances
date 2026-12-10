@@ -72,9 +72,9 @@ class CategoryOut(BaseModel):
 
 
 class CategoryMergeOut(CategoryOut):
-    """The merge response: the surviving target plus the undo record's id (D51).
+    """The merge response: the surviving target plus the undo record's id.
 
-    One response schema (AD-11): merge_id rides alongside the CategoryOut
+    One response schema: merge_id rides alongside the CategoryOut
     fields, and the frontend offers the undo until the record's window
     closes, 24 hours after the merge.
     """
@@ -94,7 +94,7 @@ class CategoryMergeListOut(BaseModel):
 
 
 class MergePreviewPlanLine(BaseModel):
-    """One (period, currency) plan row the merge would sum or move (D49).
+    """One (period, currency) plan row the merge would sum or move.
 
     Amounts are wire money strings - a Decimal quantized to two places and
     serialized - like every amount the budgeting API sends.
@@ -108,12 +108,12 @@ class MergePreviewPlanLine(BaseModel):
 
 
 class MergePreviewOut(BaseModel):
-    """What merging the source into the target would change (D49), read-only.
+    """What merging the source into the target would change, read-only.
 
     The five counts are exactly the rows the merge re-points; plan_lines
     mirrors its sum-or-move logic, one line per (period, currency) planned
-    on either side. Counts only: no bookmark or favorite count - D49's list
-    is the wire contract.
+    on either side. Counts only: no bookmark or favorite count - the previewed
+    list is the wire contract.
     """
 
     transactions_count: int

@@ -8,7 +8,7 @@ TransactionService.create and PlannedTransactionService.create:
   PlannedTransactionIdempotencyKey). The record is a transient key→object map,
   NOT user data; it never appears in GDPR export/import.
 - A replay with the same key (per user, per workspace, within the TTL) returns
-  the originally-created object instead of creating a second one — same key,
+  the originally-created object instead of creating a second one - same key,
   same result, regardless of payload.
 - Callers inject their own `lookup` staticmethod so tests can monkeypatch it
   (see the race-loss test pattern in the backend-testing skill).
@@ -32,7 +32,7 @@ def parse_idempotency_key(request: HttpRequest) -> tuple[str | None, dict | None
 
     Returns `(key, None)` with a stripped, non-empty key (or `(None, None)`
     when the header is absent or blank) or `(None, error_dict)` when the key
-    exceeds IDEMPOTENCY_KEY_MAX_LENGTH — the endpoint returns it as a 400.
+    exceeds IDEMPOTENCY_KEY_MAX_LENGTH - the endpoint returns it as a 400.
     """
     key = request.headers.get('Idempotency-Key')
     if key is None:
@@ -69,7 +69,7 @@ def create_with_idempotency(
 
     Not decorated with @db_transaction.atomic: the inner `with atomic()` below
     is a SAVEPOINT when the caller already holds a transaction and a real
-    transaction when it does not — both correct for the IntegrityError catch.
+    transaction when it does not - both correct for the IntegrityError catch.
     """
     existing = lookup(user, workspace_id, key)
     if existing is not None:
@@ -119,4 +119,4 @@ def create_with_idempotency(
         winner = lookup(user, workspace_id, key)
         if winner is not None and getattr(winner, f'{target_field}_id') is not None:
             return target_model.objects.get(id=getattr(winner, f'{target_field}_id'), workspace_id=workspace_id)
-        raise  # unexpected: IntegrityError with no winner — let it propagate
+        raise  # unexpected: IntegrityError with no winner - let it propagate

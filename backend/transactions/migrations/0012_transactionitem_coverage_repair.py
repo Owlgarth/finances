@@ -30,7 +30,7 @@ def repair_coverage_items(apps, schema_editor):
       unit_price None, category NULL = inherit, is_remainder True,
       position max(existing positions) + 1 - the 0011 row shape);
     - remainder row present and its line_total != gap: resize it to gap -
-      the system owns the remainder's size (D7) - keeping its position;
+      the system owns the remainder's size - keeping its position;
     - gap <= 0 with a remainder row present: delete the row (mirrors
       _normalize_coverage's remainder <= 0 branch).
 

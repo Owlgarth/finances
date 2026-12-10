@@ -1,4 +1,4 @@
-"""Tests for workspace invitation emails (D22).
+"""Tests for workspace invitation emails.
 
 Unknown addresses receive the accept-link invitation (email/workspace_invitation);
 existing addresses still receive the immediate-add email

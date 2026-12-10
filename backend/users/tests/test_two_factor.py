@@ -253,7 +253,7 @@ class TestVerify2FAEndpoint(_Base):
 
 
 class TestTOTPReplayGuard(_Base):
-    """TOTP codes are single-use per timestep — a replayed code is rejected."""
+    """TOTP codes are single-use per timestep - a replayed code is rejected."""
 
     def test_reused_totp_code_rejected(self):
         secret, _ = self._enable_2fa(self.user)

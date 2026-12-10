@@ -45,7 +45,7 @@ _PLANNED_STATUSES = ('pending', 'done', 'cancelled')
 
 
 def _dec(value, warnings: list[str] | None = None, context: str = '') -> Decimal:
-    """Parse an exported amount. Unparseable values become 0 — with a warning
+    """Parse an exported amount. Unparseable values become 0 - with a warning
     when a collector is given, so the report never silently masks corruption
     (the opening-balance solve would otherwise absorb the difference)."""
     if value is None:
@@ -59,7 +59,7 @@ def _dec(value, warnings: list[str] | None = None, context: str = '') -> Decimal
 
 
 def _date(value, context: str = ''):
-    """Parse an exported date, or raise a 400 with context — a missing/garbled
+    """Parse an exported date, or raise a 400 with context - a missing/garbled
     required date would otherwise surface as an opaque 500."""
     if not value:
         return None
@@ -80,7 +80,7 @@ def _required_date(value, context: str):
 
 
 def _required_str(value, context: str) -> str:
-    """Require a non-empty name — a null/blank one would otherwise surface as
+    """Require a non-empty name - a null/blank one would otherwise surface as
     an opaque NOT NULL IntegrityError 500."""
     if value is None or not str(value).strip():
         raise ValidationError(_('%(context)s: name is missing') % {'context': context})
@@ -122,7 +122,7 @@ class LegacyImportService:
         """Map an exported currency symbol to a catalog currency, enabling it.
 
         Matches the global table by ISO code, then by unique currency name,
-        then by unambiguous display symbol — old exports stored display
+        then by unambiguous display symbol - old exports stored display
         symbols (``zł``, ``€``), not necessarily codes, and symbols like
         ``$`` are shared by several ISO currencies. Unmappable symbols become
         workspace-custom rows, with a warning so the report shows the fallback.
@@ -306,7 +306,7 @@ class LegacyImportService:
         for ws_data in export_data.get('workspaces', []):
             original_name = _required_str(ws_data.get('workspace_name'), 'workspace')
 
-            # Conflicts only against workspaces this user can see — a global check
+            # Conflicts only against workspaces this user can see - a global check
             # would leak other tenants' workspace names via the rename report.
             if Workspace.objects.filter(name=original_name, members__user=user).exists():
                 if conflict_strategy == 'skip':

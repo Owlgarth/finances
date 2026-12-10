@@ -42,10 +42,10 @@ def paginate_queryset(
     """Slice a queryset into a single page of results.
 
     This issues exactly two SQL queries:
-      1. SELECT COUNT(*) ...           — for the total row count
-      2. SELECT ... LIMIT N OFFSET M   — for the page items only
+      1. SELECT COUNT(*) ...           - for the total row count
+      2. SELECT ... LIMIT N OFFSET M   - for the page items only
 
-    Django's QuerySet slicing compiles into SQL LIMIT/OFFSET — it does NOT
+    Django's QuerySet slicing compiles into SQL LIMIT/OFFSET - it does NOT
     load all rows into Python and slice them in memory. This is the same
     pattern used by DRF's PageNumberPagination.
 

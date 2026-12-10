@@ -1,4 +1,4 @@
-"""Tests for workspace email invitations (D22): model, service, endpoints, accept flow."""
+"""Tests for workspace email invitations: model, service, endpoints, accept flow."""
 
 import re
 from datetime import timedelta
@@ -36,7 +36,7 @@ INVITE_URL_PATTERN = r'/invite\?token=([^\s]+)'
 
 
 def add_data(email, role='member'):
-    """add_member payload stand-in (only email and role exist post-D22)."""
+    """add_member payload stand-in (only email and role exist on the wire)."""
     return SimpleNamespace(email=email, role=role)
 
 
@@ -50,7 +50,7 @@ class TestInvitationModel(TestCase):
         self.assertEqual(WorkspaceInvitation.hash_token(raw), digest)
 
     def test_deleting_workspace_deletes_invitations(self):
-        """Deleting a workspace deletes its invitations (FK CASCADE, D22 data rule)."""
+        """Deleting a workspace deletes its invitations (FK CASCADE)."""
         workspace = WorkspaceFactory(name='Doomed')
         admin = UserFactory()
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='owner')

@@ -1,4 +1,4 @@
-"""Migration round-trip for the pinned rename (D73).
+"""Migration round-trip for the pinned rename.
 
 The is_pinned derivation runs while is_archived still exists, so proving it
 needs committed DDL: a TransactionTestCase (the receipts exemplar). Unlike
@@ -20,7 +20,7 @@ from common.tests.mixins import AuthMixin
 class TestBookmarkPinnedMigration(AuthMixin, TransactionTestCase):
     """Existing bookmarks keep their sidebar visibility through the migration.
 
-    D73 done criterion: the sidebar showed active, non-archived rows, and
+    The old sidebar showed active, non-archived rows, and
     is_pinned after the migration is exactly that set. The rename carries
     is_active's data into is_pinned; the data pass unpins archived rows.
     """

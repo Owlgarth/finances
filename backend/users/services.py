@@ -194,7 +194,7 @@ class UserService:
         Same link the forgot-password flow sends: the existing
         default_token_generator token, consumed by POST /api/auth/reset-password.
         `requested_by_admin` adds the administrator-requested notice so an
-        admin-triggered send (D23) still notifies the member it targets.
+        admin-triggered send still notifies the member it targets.
         """
         uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
@@ -203,7 +203,7 @@ class UserService:
 
         EmailService.send_email(
             to=user.email,
-            subject='Reset your password — Owlgarth Finances',
+            subject='Reset your password - Owlgarth Finances',
             template_name='email/reset_password',
             context={'user_name': user_name, 'reset_url': reset_url, 'requested_by_admin': requested_by_admin},
         )
@@ -224,7 +224,7 @@ class UserService:
 
     @staticmethod
     def send_admin_password_reset_email(user) -> None:
-        """Send a workspace member the password reset link (D23).
+        """Send a workspace member the password reset link.
 
         The admin-triggered variant of the forgot-password flow: the member
         sets their own password through the emailed link. The reset email
@@ -237,7 +237,7 @@ class UserService:
         user_name = user.full_name or user.email
         EmailService.send_email(
             to=user.email,
-            subject='Your password was changed — Owlgarth Finances',
+            subject='Your password was changed - Owlgarth Finances',
             template_name='email/password_changed',
             context={'user_name': user_name, 'changed_by_admin': changed_by_admin},
         )
@@ -321,7 +321,7 @@ class UserService:
     def _send_email_change_verify_email(user, new_email, confirm_url):
         EmailService.send_email(
             to=new_email,
-            subject='Confirm your new email — Owlgarth Finances',
+            subject='Confirm your new email - Owlgarth Finances',
             template_name='email/email_change_verify',
             context={
                 'user_name': user.full_name or user.email,
@@ -363,7 +363,7 @@ class UserService:
     def _send_email_change_notify_email(user, old_email, new_email):
         EmailService.send_email(
             to=old_email,
-            subject='Your email was changed — Owlgarth Finances',
+            subject='Your email was changed - Owlgarth Finances',
             template_name='email/email_change_notify',
             context={
                 'user_name': user.full_name or new_email,
@@ -456,7 +456,7 @@ class UserService:
         Check what would be affected by account deletion.
 
         Returns a dict with:
-        - can_delete: bool — False if user owns workspaces with other members
+        - can_delete: bool - False if user owns workspaces with other members
         - blocking_workspaces: list of workspaces preventing deletion (name + member count)
         - solo_workspaces: list of workspace names that would be fully deleted
         - shared_workspace_memberships: count of memberships in non-owned workspaces
@@ -563,7 +563,7 @@ class UserService:
 
         EmailService.send_email(
             to=user_email,
-            subject='Your Owlgarth Finances account has been deleted — Owlgarth Finances',
+            subject='Your Owlgarth Finances account has been deleted - Owlgarth Finances',
             template_name='email/account_deleted',
             context={'user_name': user_name},
         )
@@ -581,15 +581,15 @@ class UserService:
         """
         Wipe the user's data back to a fresh post-registration state.
 
-        Deletes every workspace the user OWNS (including shared ones — other
+        Deletes every workspace the user OWNS (including shared ones - other
         member users keep their accounts, only their access to the deleted
         workspaces goes away), then creates a fresh default workspace with the
         standard starter setup (Main account, General budget, current period,
         starter categories). Memberships in workspaces owned by other users are
-        left untouched — that data belongs to its owners.
+        left untouched - that data belongs to its owners.
 
         Deleting owned workspaces that other members share requires
-        confirm_shared — otherwise a single POST would silently destroy data
+        confirm_shared - otherwise a single POST would silently destroy data
         other people are using.
 
         Unlike delete_account, the user row, credentials, preferences, 2FA and
@@ -694,7 +694,7 @@ class UserService:
             'created_at': str(two_factor.created_at) if two_factor else None,
         }
 
-        # 4. Consents (all, including withdrawn — full audit trail)
+        # 4. Consents (all, including withdrawn - full audit trail)
         consents = list(
             UserConsent.objects.filter(user=user)
             .order_by('-granted_at')
@@ -720,7 +720,7 @@ class UserService:
         """Serialize one workspace's full hierarchy for the v3 GDPR export.
 
         Rate-limited (3/hour), so the nested per-budget queries are acceptable.
-        Records reference budgets/categories/accounts by name — names are
+        Records reference budgets/categories/accounts by name - names are
         unique within their scope, so the importer can rebuild every FK.
         """
         from budgeting.models import Budget
@@ -751,7 +751,7 @@ class UserService:
                         'end_date': period.end_date.isoformat(),
                         'is_custom': period.is_custom,
                         # v3 additive key (no version bump - same contract as
-                        # note): the plan's copy provenance (D43) as the source
+                        # note): the plan's copy provenance as the source
                         # period's start_date, resolved against the same
                         # budget's periods on import. Older readers ignore the
                         # key; the importer .get()s it for pre-link exports.
@@ -797,9 +797,9 @@ class UserService:
         # that pair). Account bookmarks export the account FK by
         # account_name, mirroring budget_name. Personal rows only: the
         # section carries the exporting member's own bookmarks, never other
-        # members'. is_pinned is the one visibility flag (D73); the dropped
+        # members'. is_pinned is the one visibility flag; the dropped
         # is_active/is_archived keys are re-derived on import from
-        # pre-phase-26 files (the import-side mapping).
+        # pre-rename files (the import-side mapping).
         account_name_by_id = dict(Account.objects.for_workspace(ws.id).values_list('id', 'name'))
         budget_name_by_id = dict(Budget.objects.for_workspace(ws.id).values_list('id', 'name'))
         category_qualified_by_id = {
@@ -879,7 +879,7 @@ class UserService:
                     'decimals': wc.currency.decimals,
                     'is_custom': wc.currency.is_custom,
                     # v3 additive key (no export_version bump): hidden-state
-                    # rides along (D67); older readers ignore it.
+                    # rides along; older readers ignore it.
                     'is_hidden': wc.is_hidden,
                 }
                 for wc in WorkspaceCurrency.objects.filter(workspace=ws).select_related('currency')
@@ -943,7 +943,7 @@ class UserService:
                             # travels as a name resolved against the
                             # transaction's budget on import (ids are not
                             # portable across instances); the flag preserves
-                            # the user-editable remainder row (D7 name +
+                            # the user-editable remainder row (name +
                             # category). Older readers ignore both keys; the
                             # importer .get()s them for pre-item-category
                             # exports.
@@ -988,7 +988,7 @@ class UserService:
                     'name': pt.name,
                     'amount': pt.amount,
                     # v3 additive key (no export_version bump): income |
-                    # expense (D21). Older readers ignore it; the importer
+                    # expense. Older readers ignore it; the importer
                     # .get()s it with the model default for pre-type exports.
                     'type': pt.type,
                     'planned_date': pt.planned_date.isoformat() if pt.planned_date else None,
@@ -1157,7 +1157,7 @@ class UserService:
             if workspace_filter and original_name not in workspace_filter:
                 continue
 
-            # Conflicts only against workspaces this user can see — a global check
+            # Conflicts only against workspaces this user can see - a global check
             # would leak other tenants' workspace names via the rename report.
             if Workspace.objects.filter(name=original_name, members__user=user).exists():
                 if conflict_strategy == 'skip':
@@ -1413,7 +1413,7 @@ class UserService:
                 if tag_names:
                     trans.tags.set(tag_names)
                 # Item categories resolve by name within the transaction's
-                # resolved budget only (D5: same budget as the tx category; a
+                # resolved budget only (the same budget as the tx category; a
                 # NULL tx category leaves every item NULL-inherit). Resolution
                 # goes through the same category_map the tx row used; the map
                 # key's budget segment comes from the resolved category's own
@@ -1421,7 +1421,7 @@ class UserService:
                 # A non-null name that fails to resolve (hand-edited file,
                 # cross-budget name) self-heals to NULL-inherit with a skip
                 # error - the row still imports, mirroring the unknown-account
-                # branch above. Remainder rows resolve identically (D7:
+                # branch above. Remainder rows resolve identically (they are
                 # recategorizable within the same rule).
                 item_budget_name = category.budget.name if category else None
                 imported_items = []
@@ -1452,7 +1452,7 @@ class UserService:
                 # Coverage invariant (single writer helper from the write-path
                 # task): recreates the top-up remainder for older exports that
                 # predate remainder rows, resizes or drops it around the
-                # imported ones (system owns size - D7), and no-ops
+                # imported ones (the system owns its size), and no-ops
                 # adjustments (they never carry items). JSON-round-tripped
                 # exports carry the amount as a string, and the in-memory
                 # instance keeps the raw value (Django coerces only on the DB
@@ -1744,8 +1744,8 @@ class UserService:
             # with positions pinned to file order: the enumerate index
             # renumbers 0..n-1, and since the export orders by (position,
             # id), relative order round-trips exactly without calling the
-            # service's next-position helper. Pinned (D73): current files
-            # carry is_pinned; pre-phase-26 files carry is_active/is_archived
+            # service's next-position helper. Pinned: current files
+            # carry is_pinned; pre-rename files carry is_active/is_archived
             # and map as the data migration does (pinned = active and not
             # archived).
             bookmark_names: set[str] = set()
@@ -1842,8 +1842,8 @@ class UserService:
                 if name.lower() in bookmark_names:
                     skipped['errors'].append(_('%(name)s: bookmark duplicate name') % {'name': original_name})
                     continue
-                # Pinned mapping (D73): current files carry is_pinned
-                # directly; pre-phase-26 files carry is_active/is_archived
+                # Pinned mapping: current files carry is_pinned
+                # directly; pre-rename files carry is_active/is_archived
                 # and map exactly as the data migration does (pinned =
                 # active and not archived).
                 is_pinned = bm_data.get('is_pinned')

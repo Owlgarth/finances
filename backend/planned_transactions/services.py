@@ -56,7 +56,7 @@ MAX_MATERIALIZE_OCCURRENCES = 500
 # Upper bound on the forecast query range, inclusive of both endpoints -
 # two month views plus margin. RecurringTransactionService.forecast raises
 # CalendarRangeTooLongError past it. The reports calendar endpoint
-# (phase 30.2) enforces its own tighter 42-day grid cap
+# enforces its own tighter 42-day grid cap
 # (MAX_CALENDAR_RANGE_DAYS in reports/services.py) with the same
 # inclusive-days formula and the same error, so a calendar request can
 # never reach this one.
@@ -139,7 +139,7 @@ class PlannedTransactionService:
         (filters are not resource lookups). List and totals both pass it,
         so the aggregation stays in filter parity with the list.
 
-        include_overdue (D97) extends a start_date range back over every
+        include_overdue extends a start_date range back over every
         PENDING item dated before it - rows inside the range keep their own
         filters, before-range rows join only when pending. Without
         start_date it is a no-op (list and totals pass the same flag, so
@@ -179,7 +179,7 @@ class PlannedTransactionService:
     def _lookup_idempotency_key(user, workspace_id: int, key: str) -> PlannedTransactionIdempotencyKey | None:
         """Return the user's unexpired dedup record for `key` in this workspace, or None.
 
-        Mirror of TransactionService._lookup_idempotency_key — "unexpired" = created
+        Mirror of TransactionService._lookup_idempotency_key - "unexpired" = created
         within IDEMPOTENCY_TTL; a record whose planned FK was SET_NULL'd by a delete is
         returned as-is (create_with_idempotency decides what to do with it). Scoped to
         workspace so a replay under workspace B cannot return workspace A's planned row.
@@ -201,11 +201,11 @@ class PlannedTransactionService:
         (create_with_idempotency's SAVEPOINT); standalone otherwise. Do NOT
         add a method-level @db_transaction.atomic: create_with_idempotency
         calls do_create inside its own SAVEPOINT and requires no outer
-        atomic here. The done branch books in-request (D94, like execute):
+        atomic here. The done branch books in-request (like execute):
         the planned row and its executed transaction are created in one
         transaction and the caller's return carries transaction_id -
         nothing is deferred to a worker, so the booking works with the
-        Celery worker stopped (phase 31 retired the last deferred booking).
+        Celery worker stopped (no deferred booking path remains).
         """
         account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
@@ -227,7 +227,7 @@ class PlannedTransactionService:
                     created_by=user,
                     updated_by=user,
                 )
-                # In-request booking (D94): the executed transaction joins
+                # In-request booking: the executed transaction joins
                 # the planned row inside this transaction - no worker and
                 # no dispatch. The row is brand-new here (invisible to
                 # concurrent writers until commit), so unlike execute/update
@@ -268,7 +268,7 @@ class PlannedTransactionService:
 
     @staticmethod
     def _derive_payment_date(planned_date: date, payment_date: date | None) -> date:
-        """Resolve the paid date for an execution (D94).
+        """Resolve the paid date for an execution.
 
         An explicit payment_date is honored as given. The server-side default
         (no payment_date) is the planned date, or today when the planned date
@@ -287,7 +287,7 @@ class PlannedTransactionService:
         account_id: int | None = None,
         category_id: int | None = None,
     ) -> Transaction:
-        """Create the executed transaction for a done planned row (D94, in-request).
+        """Create the executed transaction for a done planned row (in-request).
 
         Runs inside the caller's atomic block. The execute/update callers
         hold the planned row's lock and have re-checked
@@ -297,7 +297,7 @@ class PlannedTransactionService:
         TransactionService.create, so the payload is validated like a
         transaction create (account resolved and not archived, currency
         derived from the account, category checked). Overrides apply to the
-        transaction only (D94): the plan's own values stay untouched. An
+        transaction only: the plan's own values stay untouched. An
         account-less booking carries the plan's stored currency explicitly -
         a transaction without an account has no account to derive it from.
         """
@@ -319,7 +319,7 @@ class PlannedTransactionService:
 
     @staticmethod
     def _raise_if_paid_read_only(planned: PlannedTransaction, data: PlannedTransactionCreate) -> None:
-        """Reject paid-item edits D96 reserves to the transaction (paid is read-only).
+        """Reject paid-item edits the transaction owns (paid is read-only).
 
         A done item's amount, date, account, currency and category come from
         its transaction and change only through it (unpay, edit, pay again);
@@ -343,7 +343,7 @@ class PlannedTransactionService:
         """Get a planned transaction and verify it belongs to the workspace.
 
         The transaction select_related chain feeds the paid_* fields in the
-        detail response (D95/D96).
+        detail response.
         """
         planned = (
             PlannedTransaction.objects.select_related(
@@ -383,10 +383,10 @@ class PlannedTransactionService:
         the other allowlisted fields.
 
         include_overdue extends a start_date range back over every pending
-        item dated before it (D97); under the default planned_date-ascending
+        item dated before it; under the default planned_date-ascending
         ordering those rows land before the range's items. The transaction
-        select_related chain feeds the paid_* read-from-transaction fields
-        (D95/D96) - unpaid items skip it (a null FK never queries).
+        select_related chain feeds the paid_* read-from-transaction fields -
+        unpaid items skip it (a null FK never queries).
         """
         queryset = PlannedTransactionService._build_filtered_queryset(
             workspace_id,
@@ -440,7 +440,7 @@ class PlannedTransactionService:
         per (type, currency), `group` carrying the type. Planned items are
         income | expense only - there is no adjustment branch to exclude.
 
-        Done items sum EFFECTIVE_AMOUNT (D95): what was paid when recorded,
+        Done items sum EFFECTIVE_AMOUNT: what was paid when recorded,
         else the planned amount; pending and cancelled are unchanged (their
         payment_amount is NULL, so the Coalesce falls back to amount). The
         same seam `scheduled_by_category` sums, so the planned strip and the
@@ -593,7 +593,7 @@ class PlannedTransactionService:
 
         If `idempotency_key` is provided, dedup within a 24h window per user per
         workspace: a replay with the same key returns the originally-created
-        planned transaction instead of creating a second one (Stripe-style —
+        planned transaction instead of creating a second one (Stripe-style -
         same key, same result, regardless of payload). Mirrors
         TransactionService.create; the dedup flow itself is shared in
         common.idempotency.create_with_idempotency.
@@ -665,13 +665,13 @@ class PlannedTransactionService:
     def update(user, workspace_id: int, planned_id: int, data: PlannedTransactionCreate) -> PlannedTransaction:
         """Update a planned transaction (full-replace).
 
-        A paid (done) item is read-only (D96): the transaction is the
+        A paid (done) item is read-only: the transaction is the
         truth - its amount, date, account, currency and category change only
         through it, so a PUT that changes any of them raises
         planned_paid_read_only. The name may still change and is copied onto
         the transaction; the type stays the plan's own and is not mirrored.
         Reverting a done item's status still raises - unpay is the way back.
-        A pending item PUT to done books its transaction in-request (D94)
+        A pending item PUT to done books its transaction in-request
         and returns with transaction_id set. A status flip between pending
         and cancelled is a plain field update and books nothing (the Skip
         path).
@@ -712,7 +712,7 @@ class PlannedTransactionService:
 
         if planned.transaction_id:
             mirror = Transaction.objects.filter(id=planned.transaction_id, workspace_id=workspace_id).first()
-            # D96: the name is the only plan field that still mirrors onto
+            # The name is the only plan field that still mirrors onto
             # the executed transaction (a fresh booking already carries it).
             if mirror and mirror.description != planned.name:
                 mirror.description = planned.name
@@ -744,14 +744,14 @@ class PlannedTransactionService:
         account_id: int | None = None,
         category_id: int | None = None,
     ) -> PlannedTransaction:
-        """Execute a planned transaction, booking the transaction in-request (D94).
+        """Execute a planned transaction, booking the transaction in-request.
 
         The transaction is created inside the same database transaction as
         the status change and returned with transaction_id set - no Celery
         worker involved. A queued execute_planned_transaction message from
         before the deploy still lands as a no-op on the task's
         transaction_id guard. Optional overrides apply to the transaction
-        only (D94): account_id and category_id re-target where it books
+        only: account_id and category_id re-target where it books
         (validated like a transaction create), a supplied amount records the
         actual paid (planned.payment_amount stores it; the plan's own amount
         is never rewritten), and an explicit payment_date is honored as
@@ -785,7 +785,7 @@ class PlannedTransactionService:
     @staticmethod
     @db_transaction.atomic
     def unpay(user, workspace_id: int, planned_id: int) -> PlannedTransaction:
-        """Undo a payment (D96): delete the linked transaction, return to pending.
+        """Undo a payment: delete the linked transaction, return to pending.
 
         The transaction goes through TransactionService.delete, which sweeps
         attachment storage for it (and its linked adjustment) alongside the
@@ -808,7 +808,7 @@ class PlannedTransactionService:
     @staticmethod
     @db_transaction.atomic
     def restore(user, workspace_id: int, planned_id: int) -> PlannedTransaction:
-        """Restore a cancelled planned transaction to pending (D96).
+        """Restore a cancelled planned transaction to pending.
 
         The dedicated endpoint replaces the frontend's old full-replace PUT
         for the cancel-undo action; only cancelled items restore (a done
@@ -838,7 +838,7 @@ class PlannedTransactionService:
             {
                 'name': pt.name,
                 'amount': str(pt.amount),
-                # income | expense (D21): carried so an income item round-trips
+                # income | expense: carried so an income item round-trips
                 # as income (parity with the GDPR export's v3 key); a file
                 # without the key imports as expense.
                 'type': pt.type,
@@ -1251,12 +1251,13 @@ class RecurringTransactionService:
             planned.updated_by = user
             planned.save(update_fields=['recurring', 'updated_by', 'updated_at'])
 
-        # Sync-generate (plan decision 8): materialize the first due
-        # occurrence now instead of waiting for the nightly beat, so the row
-        # is visible the moment the create response returns. Runs inline in
-        # the SAME transaction (same DB connection): it reads the rule this
-        # transaction wrote, and nothing here dispatches to Celery (generated
-        # rows are pending, and pending rows never enqueue
+        # Sync-generate: materialize the rule's due window
+        # (the first due occurrence, or the full upfront window for a
+        # future-starting rule) now instead of waiting for the nightly beat,
+        # so the rows are visible the moment the create response returns.
+        # Runs inline in the SAME transaction (same DB connection): it reads
+        # the rule this transaction wrote, and nothing here dispatches to
+        # Celery (generated rows are pending, and pending rows never enqueue
         # execute_planned_transaction) - so no on_commit deferral applies.
         RecurringTransactionService._generate_for_rule(rule, timezone.now().date())
         # Fresh read: `rule` still holds its pre-generation state (the

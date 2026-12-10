@@ -1,4 +1,4 @@
-"""Tests for POST /api/workspaces/{workspace_id}/transfer-ownership (D29)."""
+"""Tests for POST /api/workspaces/{workspace_id}/transfer-ownership."""
 
 from django.core import mail
 from django.test import TestCase
@@ -116,7 +116,7 @@ class TestTransferOwnership(WorkspaceOwnershipTestCase):
 
 
 class TestOwnershipTransferAfterEffects(WorkspaceOwnershipTestCase):
-    """Done criterion: after a transfer the former owner can leave and delete their account."""
+    """After a transfer the former owner can leave and delete their account."""
 
     def test_former_owner_can_leave_after_transfer(self):
         self.transfer(self.member_user.id, **self.auth_headers())

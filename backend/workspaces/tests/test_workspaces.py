@@ -177,7 +177,7 @@ class TestGetCurrentWorkspace(WorkspaceTestCase):
 
 
 class TestGetCurrentWorkspaceSummary(WorkspaceTestCase):
-    """Tests for GET /api/workspaces/current/summary (D81)."""
+    """Tests for GET /api/workspaces/current/summary."""
 
     def test_summary_returns_counts(self):
         """The three counts return in one request; archived/inactive excluded.
@@ -365,7 +365,7 @@ class TestSetDefaultBudget(WorkspaceTestCase):
         self.assertIsNone(self.workspace.default_budget_id)
 
     def test_set_default_budget_works_for_non_current_workspace(self):
-        """Explicit workspace id — must work right after a legacy import creates other workspaces."""
+        """Explicit workspace id - must work right after a legacy import creates other workspaces."""
         other_budget = PlanBudgetFactory(workspace=self.other_workspace, name='Other budget')
         payload = {'budget_id': other_budget.id}
         data = self.put(f'/api/workspaces/{self.other_workspace.id}/default-budget', payload, **self.auth_headers())
@@ -449,7 +449,7 @@ class TestListWorkspaceMembers(WorkspaceTestCase):
 
 
 class TestAddMemberToWorkspace(WorkspaceTestCase):
-    """Tests for POST /api/workspaces/{workspace_id}/members/add (D22 invite flow)."""
+    """Tests for POST /api/workspaces/{workspace_id}/members/add (invite flow)."""
 
     def test_unknown_address_creates_invitation(self):
         """Unknown address: no account, no member row - an invitation is created."""
@@ -859,7 +859,7 @@ class TestLeaveWorkspace(WorkspaceTestCase):
 class TestResetMemberPassword(WorkspaceTestCase):
     """Tests for PUT /backend/workspaces/{workspace_id}/members/{user_id}/reset-password.
 
-    D23: the endpoint sends the member a reset link instead of accepting a
+    The endpoint sends the member a reset link instead of accepting a
     new password; the member sets their own password through the link.
     """
 
@@ -973,7 +973,7 @@ class TestCreateWorkspace(APIClientMixin, TestCase):
         self.assertEqual(self.user.current_workspace.name, 'New Workspace')
 
     def test_create_workspace_with_switch_to_false_keeps_current_workspace(self):
-        """switch_to: false (D83) creates the workspace but keeps the current one.
+        """switch_to: false creates the workspace but keeps the current one.
 
         Everything else about the create is unchanged: the 201 response still
         describes the NEW workspace with the owner role.

@@ -3,6 +3,7 @@
 from django.test import TestCase
 
 from common.tests.mixins import AuthMixin
+from core.legal import get_privacy
 from users.models import ConsentType, UserConsent
 
 
@@ -18,7 +19,7 @@ class ConsentTests(AuthMixin, TestCase):
                 'password': 'testpass123',
                 'workspace_name': 'Test',
                 'accepted_terms_version': '2.1',
-                'accepted_privacy_version': '2.8',
+                'accepted_privacy_version': get_privacy()['version'],
             },
             content_type='application/json',
         )
@@ -142,13 +143,13 @@ class ConsentTests(AuthMixin, TestCase):
         from django.utils import timezone
 
         now = timezone.now()
-        # Older consent — v0.9
+        # Older consent - v0.9
         UserConsent.objects.create(
             user=self.user,
             consent_type='terms_of_service',
             version='0.9',
         )
-        # Newer consent — v2.1 (the current version)
+        # Newer consent - v2.1 (the current version)
         newer = UserConsent.objects.create(
             user=self.user,
             consent_type='terms_of_service',

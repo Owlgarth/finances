@@ -159,7 +159,7 @@ class TestBudgetSummary(ReportsTestCase):
         by_category = {item['category_name']: item for item in data['items']}
         self.assertEqual(by_category['Groceries']['actual'], '100.00')
         # The uncategorized adjustment feeds no outside figure either
-        # (adjustments never count, D47).
+        # (adjustments never count).
         self.assertEqual(data['outside_budget'], {})
 
     def test_budget_summary_actual_outside_period_ignored(self):
@@ -233,7 +233,7 @@ class TestBudgetSummary(ReportsTestCase):
         rent = CategoryFactory(budget=other_budget, workspace=self.workspace, name='Rent')
         other_period = PeriodService.get_or_create_for_date(self.user, other_budget, date(2026, 7, 15))
         # Read-side fixture only: the write paths reject cross-budget item
-        # categories (D5/D6); the aggregation must still attribute by the
+        # categories; the aggregation must still attribute by the
         # item's own category, never the transaction's.
         tx = TransactionFactory(
             account=self.checking,
@@ -301,7 +301,7 @@ class TestBudgetSummary(ReportsTestCase):
         by_category = {item['category_name']: item for item in data['items']}
         self.assertEqual(by_category['Groceries']['actual'], '0.00')
         # Income lands in the workspace-wide outside figure - categorized
-        # or not (D47) - and never in a category row or the totals' actual.
+        # or not - and never in a category row or the totals' actual.
         self.assertEqual(
             data['outside_budget'],
             {'PLN': {'uncategorized_spending': '0.00', 'uncategorized_count': 0, 'income': '500.00'}},
@@ -328,7 +328,7 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
     (payment_amount, else amount) while scheduled_pending stays pending
     only. Next scheduled is the earliest pending item (planned_date, then
     id); last paid is the latest payment_date, else planned_date, among
-    done items. Income items feed only the top-level expected_income (D31).
+    done items. Income items feed only the top-level expected_income.
     """
 
     def setUp(self):
@@ -486,7 +486,7 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
             type='income',
             status='done',
         )
-        # Uncategorized income counts nowhere on a budget (D31).
+        # Uncategorized income counts nowhere on a budget.
         self._planned(
             name='Uncategorized', planned_date=date(2026, 7, 8), amount=Decimal('700.00'), type='income', category=None
         )
@@ -548,8 +548,10 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
     # Regression group: a (category, currency, type) group whose every
     # item is done leaves the grouped query's filtered pending sum empty.
     # The seam must read it as 0 (Coalesce in scheduled_by_category);
-    # before the fix every request below answered 500 and the budget page
-    # rendered placeholders.
+    # before the fix every done-only expense-group summary request below
+    # answered 500 and the budget page rendered placeholders. The income
+    # requests did not: the income branch feeds expected income from the
+    # `scheduled` sum alone and never reads the group's pending sum.
 
     def test_done_only_group_returns_paid_figures(self):
         self._planned(
@@ -620,7 +622,7 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
 
         data = self._get_summary()
         self.assertEqual(data['expected_income'], {'PLN': '5000.00'})
-        # Income items neither create a category row nor inflate one (D31).
+        # Income items neither create a category row nor inflate one.
         self.assertEqual({i['category_name'] for i in data['items']}, {'Groceries'})
 
     def test_done_only_group_in_second_currency(self):
@@ -684,12 +686,12 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
 
         data = self._get_summary()
         self.assertEqual(data['expected_income'], {'PLN': '3000.00'})
-        # Income items neither create a category row nor inflate one (D31).
+        # Income items neither create a category row nor inflate one.
         self.assertEqual({i['category_name'] for i in data['items']}, {'Groceries'})
 
 
 class TestBudgetSummaryOutsideFigures(ReportsTestCase):
-    """Workspace-wide outside figures (D47): uncategorized spending/count and income.
+    """Workspace-wide outside figures: uncategorized spending/count and income.
 
     Uncategorized aggregates expense ITEM rows whose effective category is
     NULL (per-item, never whole-transaction sums); the count is distinct
@@ -714,7 +716,7 @@ class TestBudgetSummaryOutsideFigures(ReportsTestCase):
         # Read-side fixture only: the write paths reject an item category
         # on a category-less transaction (the cross-budget precedent); the
         # aggregation must still attribute per item - only the
-        # uncategorized part counts (done criterion).
+        # uncategorized part counts.
         tx = TransactionFactory(
             account=self.checking,
             workspace=self.workspace,
@@ -1048,7 +1050,7 @@ class TestBudgetHistory(ReportsTestCase):
 
     def test_history_actuals_sum_item_effective_totals_not_amounts(self):
         # Legacy under-summed row (no remainder): item sums diverge from the
-        # stored amount and the difference is accepted (D8 tolerance).
+        # stored amount and the difference is accepted (legacy tolerance).
         legacy = TransactionFactory(
             account=self.checking,
             workspace=self.workspace,
@@ -1430,7 +1432,7 @@ class TestPeriodPace(ReportsTestCase):
             amount=Decimal('40.00'),
             type='expense',
         )
-        # A legacy under-summed row counts by item sum, not amount (D8).
+        # A legacy under-summed row counts by item sum, not amount.
         legacy = TransactionFactory(
             account=self.checking,
             workspace=self.workspace,
@@ -1488,7 +1490,7 @@ class TestPeriodPace(ReportsTestCase):
 
         self.assertEqual(data['budget']['id'], self.budget.id)
         self.assertEqual(data['period']['id'], self.period.id)
-        self.assertEqual(data['compare'], 'previous')  # D36 default
+        self.assertEqual(data['compare'], 'previous')  # default: same day, previous period
         self.assertIsNone(data['comparison_period'])  # no June period in this test
         self.assertEqual(sorted(data['currencies']), ['PLN', 'USD'])
 
@@ -1504,7 +1506,7 @@ class TestPeriodPace(ReportsTestCase):
         self.assertEqual(pln['cumulative'][14], '550.00')  # Jul 15 other-budget category ignored
         self.assertEqual(pln['cumulative'][19], '800.00')  # Jul 20 item sums, not the 400 amount
         self.assertEqual(pln['cumulative'][24], '800.00')  # Jul 25 uncategorized ignored
-        # Done criterion: the last cumulative value equals the summary's
+        # The last cumulative value equals the summary's
         # actual total for the same period and currency.
         self.assertEqual(pln['cumulative'][-1], summary['totals']['PLN']['actual'])
 
@@ -1759,7 +1761,7 @@ class TestPeriodPace(ReportsTestCase):
 
 class TestBalanceHistory(ReportsTestCase):
     """The balance-history report: month-end balances worked back from
-    today's balance (D38).
+    today's balance.
 
     Dates are clock-RELATIVE like the cash-flow suite: every fixture date
     derives from the real timezone.now(), so the window always ends with
@@ -1809,7 +1811,7 @@ class TestBalanceHistory(ReportsTestCase):
             self.assertEqual(len(series), 6)
 
     def test_walks_back_from_today_and_matches_balance(self):
-        """Core D38 math: month-end balance = today's balance minus the
+        """Core month-end math: month-end balance = today's balance minus the
         net effect of records dated after that month end."""
         # Before the window (months=2 covers M-1 and current): still folds
         # into both month-end balances - a month end sums ALL history
@@ -1844,7 +1846,7 @@ class TestBalanceHistory(ReportsTestCase):
             type='adjustment',
         )
         # Dated after the current month end: outside every month-end
-        # balance, so the invariant (done criterion) has something to hold.
+        # balance, so the invariant has something to hold.
         next_month = (self.this_month + timedelta(days=32)).replace(day=1)
         TransactionFactory(
             account=self.checking,
@@ -1861,7 +1863,7 @@ class TestBalanceHistory(ReportsTestCase):
         # adjustment; the next-month income is not in either.
         self.assertEqual(by_name['Checking']['balances'], ['1100.00', '1020.00'])
 
-        # Done criterion, every account: latest month-end balance plus the
+        # For every account: latest month-end balance plus the
         # records dated after it equals AccountService's computed balance.
         instances = {'Checking': self.checking, 'Dollars': self.dollars}
         after_window = {'Checking': Decimal('300.00'), 'Dollars': Decimal('0')}
@@ -1916,7 +1918,7 @@ class TestBalanceHistory(ReportsTestCase):
         )
 
         data = self._get_history('?months=2')
-        # One key per currency, each summing its own accounts only (D34).
+        # One key per currency, each summing its own accounts only.
         self.assertEqual(data['totals']['PLN'], ['1000.00', '1200.00'])
         self.assertEqual(data['totals']['USD'], ['0.00', '50.00'])
 
@@ -1939,7 +1941,7 @@ class TestBalanceHistory(ReportsTestCase):
         self.assertEqual(by_name['Dollars']['balances'], ['0.00', '0.00'])
 
     def test_archived_and_excluded_accounts_left_out(self):
-        """D38: accounts left out of totals are not counted at all."""
+        """Accounts left out of totals are not counted at all."""
         savings = AccountFactory(workspace=self.workspace, name='Savings', opening_balance=Decimal('500.00'))
         savings.is_archived = True
         savings.save()
@@ -2111,7 +2113,7 @@ class TestHomeAttention(ReportsTestCase):
         self.assertEqual(data['uncategorized_count'], 1)
 
     def test_transaction_with_items_all_categorized_not_counted(self):
-        """The done criterion: item-level categories cover the row even with no
+        """Item-level categories cover the row even with no
         transaction-level category, while an all-uncategorized sibling still counts."""
         covered = self._expense(self.this_month.replace(day=2))
         TransactionItemFactory(transaction=covered, position=0, category=self.groceries, line_total=covered.amount)
@@ -2123,7 +2125,7 @@ class TestHomeAttention(ReportsTestCase):
 
     def test_mixed_transaction_counts_as_categorized(self):
         """One categorized item among uncategorized ones already makes the row
-        categorized - narrower than the budget summary's item-side D47 count."""
+        categorized - narrower than the budget summary's item-side count."""
         mixed = self._expense(self.this_month.replace(day=2))
         TransactionItemFactory(transaction=mixed, position=0, category=self.groceries, line_total=Decimal('6.00'))
         TransactionItemFactory(transaction=mixed, position=1, line_total=Decimal('4.00'))
@@ -2151,7 +2153,7 @@ class TestHomeAttention(ReportsTestCase):
         self.assertEqual(data['last_transaction_date'], self.today.isoformat())
 
     def test_receipts_to_check_counts_ready_receipts_only(self):
-        """13.3's entry-point count: ready open receipts, every other state excluded."""
+        """Ready open receipts (the entry-point count), every other state excluded."""
         ReceiptCaptureFactory(workspace=self.workspace, state=ReceiptCapture.READY)
         ReceiptCaptureFactory(workspace=self.workspace, state=ReceiptCapture.READY)
         ReceiptCaptureFactory(workspace=self.workspace, state=ReceiptCapture.QUEUED)
@@ -2300,7 +2302,7 @@ class TestCalendarGrid(CalendarTestCase):
 
 
 class TestCalendarEntries(CalendarTestCase):
-    """Entry shape, the D101 no-twice rule, per-layer status and ordering."""
+    """Entry shape, the no-twice rule, per-layer status and ordering."""
 
     ENTRY_KEYS = {
         'kind',
@@ -2352,7 +2354,7 @@ class TestCalendarEntries(CalendarTestCase):
         self.assertEqual(entries[0]['planned_id'], paid.id)
 
     def test_paid_planned_item_appears_once_as_its_transaction(self):
-        # D101: the paid item itself (done, dated the 10th) never renders;
+        # The paid item itself (done, dated the 10th) never renders;
         # its transaction (booked late, the 12th) is the only trace.
         paid = self._planned(date(2026, 11, 10), name='Car Insurance', status='done')
         transaction = self._expense(date(2026, 11, 12), description='Car Insurance')
@@ -2493,7 +2495,7 @@ class TestCalendarTotals(CalendarTestCase):
         self.assertEqual(totals['PLN']['received'], '200.00')
         self.assertEqual(totals['USD']['spent'], '20.00')
 
-        # Same-day parity with the transactions totals strip (D104): the
+        # Same-day parity with the transactions totals strip: the
         # expense rows must agree per currency; the adjustment counts in
         # neither.
         parity = self.get(
@@ -2557,7 +2559,7 @@ class TestCalendarTotals(CalendarTestCase):
 
 
 class TestCalendarLayers(CalendarTestCase):
-    """`layers` selects entries and the figures the totals fold (D103)."""
+    """`layers` selects entries and the figures the totals fold."""
 
     def _seed_all_layers(self, day):
         self._expense(day, amount=Decimal('10.00'))
@@ -2611,7 +2613,7 @@ class TestCalendarLayers(CalendarTestCase):
 
 
 class TestCalendarPerDay(CalendarTestCase):
-    """The per_day cap and the `more` count (D103)."""
+    """The per_day cap and the `more` count."""
 
     def _seed_six_transactions(self):
         amounts = (
@@ -2655,10 +2657,10 @@ class TestCalendarPerDay(CalendarTestCase):
 
 
 class TestCalendarOverdue(CalendarTestCase):
-    """The overdue section: pending items dated before the range (D104)."""
+    """The overdue section: pending items dated before the range."""
 
     def test_overdue_section_lists_pending_items_before_the_range(self):
-        # The done criterion's scenario, clock-relative: Car Insurance due
+        # The pinned scenario, clock-relative: Car Insurance due
         # long before the grid, today inside it.
         car = self._planned(self.today - timedelta(days=30), name='Car Insurance', amount=Decimal('480.00'))
         inside = self._planned(self.today - timedelta(days=2), name='Inside the range')
@@ -2746,7 +2748,7 @@ class TestCalendarFilters(CalendarTestCase):
 
 
 class TestCalendarQueryCount(CalendarTestCase):
-    """The query count is constant in the range length (D100's grid)."""
+    """The query count is constant in the range length (the calendar grid)."""
 
     def test_query_count_same_for_7_day_and_42_day_range(self):
         from django.db import connection

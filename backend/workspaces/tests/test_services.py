@@ -47,7 +47,7 @@ from workspaces.services import WorkspaceMemberService, WorkspaceService
 
 
 def add_data(email, role='member'):
-    """add_member payload stand-in (only email and role exist post-D22)."""
+    """add_member payload stand-in (only email and role exist on the wire)."""
     return SimpleNamespace(email=email, role=role)
 
 
@@ -373,12 +373,12 @@ class TestWorkspaceMemberService(TestCase):
 
         result = WorkspaceMemberService.add_member(admin, workspace.id, add_data(existing_user.email, 'member'))
 
-        # Locale-independent: one message key, no ids on the wire (D22)
+        # Locale-independent: one message key, no ids on the wire
         self.assertEqual(set(result), {'message'})
         self.assertTrue(WorkspaceMember.objects.filter(workspace=workspace, user=existing_user, role='member').exists())
 
     def test_add_member_unknown_address_creates_invitation(self):
-        """Unknown address: invitation created, no account and no member row (D22)."""
+        """Unknown address: invitation created, no account and no member row."""
         workspace = WorkspaceFactory()
         admin = UserFactory()
         WorkspaceMemberFactory(workspace=workspace, user=admin, role='admin')
@@ -566,7 +566,7 @@ class TestWorkspaceMemberService(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     def test_reset_password_sends_link_email(self):
-        """reset_password emails the member a consumable reset link (D23).
+        """reset_password emails the member a consumable reset link.
 
         The admin never sets a password: the emailed link is the existing
         forgot-password token flow, and the email itself notifies the

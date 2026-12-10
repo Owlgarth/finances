@@ -60,7 +60,7 @@ def normalize_merchant(merchant: str | None) -> str | None:
     return text[:255] or None
 
 
-DUPLICATE_LIMIT = 3  # the newest transactions the duplicates list carries (D18)
+DUPLICATE_LIMIT = 3  # the newest transactions the duplicates list carries
 
 # SQL twin of normalize_item_name(): lower-cased, every whitespace run collapsed
 # to one space, then trimmed. Collapsing comes first on purpose: trim alone
@@ -181,7 +181,7 @@ class ReceiptService:
 
     @staticmethod
     def _suggest_account(workspace_id: int, code: str | None) -> int | None:
-        """The active account flagged default for the currency code, else the only active one (D109).
+        """The active account flagged default for the currency code, else the only active one.
 
         One query serves both rules: the flagged row sorts first, so it is the
         answer when it exists; without one, a single active account is.
@@ -256,7 +256,7 @@ class ReceiptService:
 
     @staticmethod
     def _duplicate_condition(key: tuple[Decimal, str, date]) -> Q:
-        """D18 as a filter: same currency code, same absolute amount, dated within one day on both sides."""
+        """Duplicate rule as a filter: same currency code, same absolute amount, dated within one day on both sides."""
         total, code, day = key
         return Q(
             currency__code=code,
@@ -518,7 +518,7 @@ class ReceiptService:
     def confirm(
         user, workspace_id: int, receipt_id: int, data: ReceiptConfirmIn, idempotency_key: str | None = None
     ) -> Transaction:
-        """Save an open receipt as a transaction, or return the one it already is (D14).
+        """Save an open receipt as a transaction, or return the one it already is.
 
         One database transaction. The receipt row is locked first, so two confirms
         of one receipt serialize and the second finds it `saved`. The stored object
@@ -586,7 +586,7 @@ class ReceiptService:
 
         Computed on every call and never stored. description and category_id
         come from the latest save with the same merchant key, account_id from
-        the account rule (D109), item_category_ids lines up with
+        the account rule, item_category_ids lines up with
         result['items'] by position. A None inside the dict is "no suggestion".
         """
         if not ReceiptService._holds_result(receipt):
@@ -602,11 +602,11 @@ class ReceiptService:
 
     @staticmethod
     def duplicates(workspace_id: int, receipt: ReceiptCapture) -> list[dict]:
-        """Up to DUPLICATE_LIMIT transactions that may already be this purchase (D18), newest first.
+        """Up to DUPLICATE_LIMIT transactions that may already be this purchase, newest first.
 
         Each row is {id, date, description, amount}. Empty unless the receipt is
         ready and holds a result with a total, a currency and a parseable date.
-        No type filter: the decision says "a transaction".
+        No type filter: the rule matches any transaction.
         """
         key = ReceiptService._duplicate_key(receipt)
         if key is None:

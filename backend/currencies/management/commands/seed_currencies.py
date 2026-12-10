@@ -1,6 +1,6 @@
 """Seed the global ISO 4217 currency catalog.
 
-Idempotent — existing rows are updated in place, so it is safe to run on
+Idempotent - existing rows are updated in place, so it is safe to run on
 every deploy and test session.
 """
 

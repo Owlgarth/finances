@@ -195,7 +195,7 @@ class TestCreateTransactionWithItems(TransactionTestCase):
         self.assertStatus(422)  # Pydantic max_length=200
 
     def test_create_with_items_does_not_change_amount_or_balance(self):
-        """Over-sum items are rejected with 400 (D4); amount and balance are the hard gate."""
+        """Over-sum items are rejected with 400; amount and balance are the hard gate."""
         balance_before = AccountService.balance(self.account)
         data = self.post(
             '/api/transactions',
@@ -209,7 +209,7 @@ class TestCreateTransactionWithItems(TransactionTestCase):
 
 
 class TestIdempotencyKey(TransactionTestCase):
-    """Idempotency-Key header on POST /transactions — Stripe-style dedup."""
+    """Idempotency-Key header on POST /transactions - Stripe-style dedup."""
 
     def test_create_with_key_returns_same_transaction_on_replay(self):
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
@@ -225,7 +225,7 @@ class TestIdempotencyKey(TransactionTestCase):
     def test_create_with_key_different_payload_still_returns_original(self):
         """Stripe semantics: same key = same result, regardless of payload.
 
-        The user replayed the request — they don't want a second transaction.
+        The user replayed the request - they don't want a second transaction.
         The new payload is ignored; the original transaction is returned.
         """
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
@@ -263,7 +263,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertNotEqual(second['id'], first['id'])
 
     def test_same_key_different_user_is_independent(self):
-        """Unique constraint is (key, user) — no cross-user collision.
+        """Unique constraint is (key, user) - no cross-user collision.
 
         AuthMixin mints a JWT only for `self.user`. To authenticate a second
         user via the HTTP layer we mint a token directly via the public
@@ -291,12 +291,12 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertNotEqual(second['id'], first['id'])
         self.assertEqual(Transaction.objects.count(), 2)
         self.assertEqual(TransactionIdempotencyKey.objects.count(), 2)
-        # Same key, distinct users — both rows live side by side.
+        # Same key, distinct users - both rows live side by side.
         keys = list(TransactionIdempotencyKey.objects.values_list('user_id', flat=True))
         self.assertEqual(sorted(keys), sorted([self.user.id, other.id]))
 
     def test_same_key_different_workspace_is_independent(self):
-        """Unique constraint is (key, user, workspace) — no cross-workspace collision.
+        """Unique constraint is (key, user, workspace) - no cross-workspace collision.
 
         Same user, same key, two workspaces → two transactions, two dedup
         records. AuthMixin mints a JWT scoped to self.workspace, so the second
@@ -325,7 +325,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertNotEqual(second.id, first['id'])
         self.assertEqual(Transaction.objects.count(), 2)
         self.assertEqual(TransactionIdempotencyKey.objects.count(), 2)
-        # Same key + user, distinct workspaces — both rows live side by side.
+        # Same key + user, distinct workspaces - both rows live side by side.
         ws_ids = list(
             TransactionIdempotencyKey.objects.filter(key='shared-key', user=self.user).values_list(
                 'workspace_id', flat=True
@@ -343,7 +343,7 @@ class TestIdempotencyKey(TransactionTestCase):
         Regression for the cross-workspace leak: before the lookup was
         workspace-scoped, a replay under B returned the transaction created
         under A (even after the user's membership in A was revoked). Now the
-        scoped lookup + per-workspace constraint keep the two isolated — the
+        scoped lookup + per-workspace constraint keep the two isolated - the
         replay creates a fresh transaction in B and A's transaction id is
         never returned.
         """
@@ -361,7 +361,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertStatus(201)
         first_id = first['id']
 
-        # Replay the SAME key against workspace B — must be a fresh create, not
+        # Replay the SAME key against workspace B - must be a fresh create, not
         # a return of A's transaction.
         replay = TransactionService.create(
             self.user,
@@ -379,7 +379,7 @@ class TestIdempotencyKey(TransactionTestCase):
         """After the 24h TTL, the same key creates a new transaction.
 
         The unique constraint is unconditional on (key, user), so the service
-        sweeps expired records before inserting — the old dedup row is
+        sweeps expired records before inserting - the old dedup row is
         replaced (not left as cruft). What matters is that the second request
         produces a NEW transaction; the dedup record count stays at 1.
         """
@@ -398,11 +398,11 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertStatus(201)
         self.assertNotEqual(second['id'], first['id'])
         self.assertEqual(Transaction.objects.count(), 2)
-        # Exactly one dedup record — the expired one was swept before insert.
+        # Exactly one dedup record - the expired one was swept before insert.
         self.assertEqual(TransactionIdempotencyKey.objects.count(), 1)
 
     def test_user_delete_cascades_to_idempotency_key(self):
-        """CASCADE on user FK — UserService.delete_account() needs no code change."""
+        """CASCADE on user FK - UserService.delete_account() needs no code change."""
         from users.models import User
 
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
@@ -410,7 +410,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertStatus(201)
         self.assertEqual(TransactionIdempotencyKey.objects.count(), 1)
 
-        # Direct delete — exercises the FK on_delete behavior at the DB level.
+        # Direct delete - exercises the FK on_delete behavior at the DB level.
         # (UserService.delete_account also CASCADEs through owned_workspaces,
         # but a direct user.delete() is the minimal verification.)
         user_id = self.user.id
@@ -422,7 +422,7 @@ class TestIdempotencyKey(TransactionTestCase):
         """CASCADE on workspace FK.
 
         Direct `workspace.delete()` would fail with ProtectedError because
-        accounts are PROTECT-referenced by transactions — production code
+        accounts are PROTECT-referenced by transactions - production code
         (`UserService.delete_account`, `WorkspaceService.delete_workspace`)
         always calls `delete_workspace_financial_records` first. Mirror that
         here.
@@ -442,7 +442,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertEqual(TransactionIdempotencyKey.objects.filter(workspace_id=ws_id).count(), 0)
 
     def test_transaction_delete_sets_null_not_cascade(self):
-        """SET_NULL on transaction FK — record survives a transaction delete."""
+        """SET_NULL on transaction FK - record survives a transaction delete."""
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
         self.post('/api/transactions', self._payload(), **headers)
         self.assertStatus(201)
@@ -463,7 +463,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertNotEqual(replay['id'], tx_id)
 
     def test_viewer_cannot_use_idempotency_key(self):
-        """require_role runs before the header is read — viewer gets 403.
+        """require_role runs before the header is read - viewer gets 403.
 
         AuthMixin mints a JWT only for `self.user`, so we add a viewer member
         and mint their token via the public `create_access_token` helper.
@@ -517,7 +517,7 @@ class TestIdempotencyKey(TransactionTestCase):
         )
 
         # Mock the lookup: first call (before insert) returns None, simulating
-        # "no record yet" — the wrapper then tries to insert and collides with
+        # "no record yet" - the wrapper then tries to insert and collides with
         # the pre-committed winner above. The second call (after IntegrityError,
         # inside the except branch) delegates to the real lookup, which finds
         # the winner.
@@ -540,7 +540,7 @@ class TestIdempotencyKey(TransactionTestCase):
 
         # The wrapper caught IntegrityError, re-read the winner, returned it.
         self.assertEqual(result.id, winner_tx.id)
-        # Exactly one dedup record survives — the wrapper's own insert was
+        # Exactly one dedup record survives - the wrapper's own insert was
         # rolled back by the savepoint, leaving only the pre-committed winner.
         self.assertEqual(TransactionIdempotencyKey.objects.filter(key='race-key', user=self.user).count(), 1)
 
@@ -1454,7 +1454,7 @@ class TestItemCategoryTotalsAndFilters(TransactionTestCase):
     """Item-based category attribution (post coverage-invariant).
 
     Totals group by effective category over item rows; category_id/budget_id
-    list filters OR-match item categories with distinct pagination (D9).
+    list filters OR-match item categories with distinct pagination.
     """
 
     def setUp(self):
@@ -1608,6 +1608,8 @@ class TestItemCategoryTotalsAndFilters(TransactionTestCase):
             category=self.household,
             amount=Decimal('100.00'),
             type='expense',
+            created_by=self.user,
+            updated_by=self.user,
         )
         TransactionItemFactory(
             transaction=tx2,
@@ -1646,6 +1648,8 @@ class TestItemCategoryTotalsAndFilters(TransactionTestCase):
             category=self.groceries,
             amount=Decimal('70.00'),
             type='expense',
+            created_by=self.user,
+            updated_by=self.user,
         )
 
         data = self.get(f'/api/transactions?category_id={self.household.id}&page_size=10', **self.auth_headers())
@@ -1668,6 +1672,8 @@ class TestItemCategoryTotalsAndFilters(TransactionTestCase):
                 category=self.household,
                 amount=Decimal('10.00'),
                 type='expense',
+                created_by=self.user,
+                updated_by=self.user,
             )
             TransactionItemFactory(
                 transaction=extra,
@@ -1819,7 +1825,7 @@ class TestAccountBalanceWithTransactions(TransactionTestCase):
 
 class TestUpdateDelete(TransactionTestCase):
     def test_update_on_archived_account_allowed(self):
-        """Archiving keeps history editable — only retargeting to archived is blocked."""
+        """Archiving keeps history editable - only retargeting to archived is blocked."""
         created = self.post('/api/transactions', self._payload(account_id=self.account.id), **self.auth_headers())
         self.account.is_archived = True
         self.account.save(update_fields=['is_archived'])
@@ -2477,7 +2483,7 @@ class TestTransactionItems(TransactionTestCase):
         self.assertEqual(remainder['line_total'], '16.16')
 
     def test_items_do_not_change_amount_or_balance(self):
-        """Over-sum replace is the hard 400 gate (D4); amount/balance never follow items."""
+        """Over-sum replace is the hard 400 gate; amount/balance never follow items."""
         balance_before = AccountService.balance(self.account)
         data = self.put(self._items_url(), {'items': [{'name': 'X', 'line_total': '999.99'}]}, **self.auth_headers())
         self.assertStatus(400)
@@ -2920,7 +2926,7 @@ class TestParserReachability(TransactionTestCase):
         get.assert_not_called()
 
     def test_probe_result_is_cached(self):
-        """One probe per TTL — an offline host must not stall every config poll."""
+        """One probe per TTL - an offline host must not stall every config poll."""
         with (
             mock.patch('transactions.parser_client.is_enabled', return_value=True),
             mock.patch('transactions.parser_client.requests.get') as get,
@@ -3023,7 +3029,7 @@ class TestExtractionRetries(TransactionTestCase):
             'transactions.tasks.parse_receipt', side_effect=ParserServiceError('Parser returned 422: unreadable')
         ) as parse:
             extract_attachment.apply(args=[self.attachment.id])
-        parse.assert_called_once()  # retrying sends identical bytes — pointless
+        parse.assert_called_once()  # retrying sends identical bytes - pointless
         self.assertEqual(self._status(), 'failed')
 
     def test_missing_attachment_is_a_no_op(self):
@@ -3042,7 +3048,7 @@ class TestExtractionTaskConfig(TestCase):
 
 
 class TestAutoFillFromExtraction(TransactionTestCase):
-    """auto_fill_from_extraction — server-side auto-fill from a parsed receipt.
+    """auto_fill_from_extraction - server-side auto-fill from a parsed receipt.
 
     Covers: items created when zero, description filled from merchant, no-clobber
     guards, bad-decimal skipping, attachment-result regression, idempotency,
@@ -3166,7 +3172,7 @@ class TestAutoFillFromExtraction(TransactionTestCase):
 
     def test_missing_transaction_does_not_raise(self):
         self.trans.delete()
-        # A deleted transaction should not blow up the task — the method just returns False.
+        # A deleted transaction should not blow up the task - the method just returns False.
         created = TransactionService.auto_fill_from_extraction(self.trans, self._result())
         self.assertFalse(created)
 
@@ -3178,7 +3184,7 @@ class TestAutoFillFromExtraction(TransactionTestCase):
         self.assertEqual(remainder.line_total, Decimal('79.53'))  # 100.00 - 20.47
 
     def test_auto_fill_over_sum_keeps_parsed_rows_and_drops_remainder(self):
-        """D8: parsed rows always survive; no 400 from the task context."""
+        """Parsed rows always survive; no 400 from the task context."""
         self.trans.amount = Decimal('10.00')
         self.trans.save(update_fields=['amount'])
 
@@ -3193,7 +3199,7 @@ class TestAutoFillFromExtraction(TransactionTestCase):
 
 
 class TestItemCategoryValidation(TransactionTestCase):
-    """D5/D6 write-path gates: item categories are same-budget-only, NULL tx category forbids them."""
+    """Write-path gates: item categories are same-budget-only, NULL tx category forbids them."""
 
     def _items(self, **overrides):
         item = {'name': 'Bread', 'quantity': '1', 'unit_price': '4.99', 'line_total': '4.99'}
@@ -3243,7 +3249,7 @@ class TestItemCategoryValidation(TransactionTestCase):
         self.assertEqual(data['code'], 'category_not_found')
 
     def test_update_tx_category_cross_budget_with_explicit_items_returns_400(self):
-        """D6: moving the tx category across budgets is blocked while items carry
+        """Moving the tx category across budgets is blocked while items carry
         explicit categories in the old budget."""
         other_budget = BudgetFactory(workspace=self.workspace)
         other_cat = CategoryFactory(budget=other_budget, workspace=self.workspace, name='Elsewhere')
@@ -3294,13 +3300,13 @@ class TestItemCategoryValidation(TransactionTestCase):
         )
         self.assertStatus(200)
         self.assertEqual(data['category_id'], produce.id)
-        # Explicit item category is untouched (D3: only NULL items follow the tx).
+        # Explicit item category is untouched (only NULL items follow the tx).
         items_data = self.get(f'/api/transactions/{created["id"]}/items', **self.auth_headers())
         self.assertEqual(items_data['items'][0]['category_id'], self.groceries.id)
 
 
 class TestCoverageInvariant(TransactionTestCase):
-    """The materialized remainder: items always sum to the transaction amount (D1-D8)."""
+    """The materialized remainder: items always sum to the transaction amount."""
 
     def test_update_amount_growth_resizes_remainder(self):
         created = self.post('/api/transactions', self._payload(), **self.auth_headers())
@@ -3321,7 +3327,7 @@ class TestCoverageInvariant(TransactionTestCase):
         self.assertEqual(TransactionItem.objects.get(transaction_id=trans_id).line_total, Decimal('30.00'))
 
     def test_update_amount_below_user_items_returns_400(self):
-        """D4 on the update path: stored items over-sum the new amount."""
+        """On the update path: stored items over-sum the new amount."""
         created = self.post(
             '/api/transactions',
             self._payload(category_id=self.groceries.id, items=[{'name': 'Bread', 'line_total': '30.00'}]),
@@ -3357,9 +3363,9 @@ class TestCoverageInvariant(TransactionTestCase):
         self.assertFalse(rows.first().is_remainder)
 
     def test_remainder_recategorization_via_replace(self):
-        """D7: remainder_category_id + remainder_name are the client-controlled remainder fields.
+        """remainder_category_id + remainder_name are the client-controlled remainder fields.
 
-        The transaction carries a category: D5 limits remainder recategorization
+        The transaction carries a category: the same-budget rule limits remainder recategorization
         to the transaction category's budget, so the positive case needs one
         (an uncategorized tx is pinned to 400 by the sibling test below).
         """
@@ -3524,7 +3530,7 @@ class TestCoverageRepairMigration(TransactionTestCase):
             account=self.account, workspace=self.workspace, amount=Decimal('30.00'), type='expense'
         )
         TransactionItemFactory(transaction=exact, position=0, name='All', line_total=Decimal('30.00'))
-        # (d) over-sum expense without a remainder: deliberately untouched (D4).
+        # (d) over-sum expense without a remainder: deliberately untouched.
         over = TransactionFactory(
             account=self.account, workspace=self.workspace, amount=Decimal('20.00'), type='expense'
         )
@@ -3636,7 +3642,7 @@ class TestCoverageRepairMigration(TransactionTestCase):
 
 
 class TestTransactionPlannedLink(TransactionTestCase):
-    """D95/D96 link back: a transaction carries planned_id/planned_name for
+    """Link back: a transaction carries planned_id/planned_name for
     the planned item it was booked from, and deleting it un-pays that plan
     (back to pending, payment fields cleared) in the same atomic block."""
 

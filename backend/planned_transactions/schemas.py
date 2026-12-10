@@ -29,7 +29,7 @@ class PlannedTransactionCreate(BaseModel):
 
     currency_code is optional when account_id is set (auto-derived from the
     account in the service) and required when the plan has no account.
-    type is income | expense (D21): what execution books as. It rides the
+    type is income | expense: what execution books as. It rides the
     full-replace PUT payload like status - the frontend always sends it;
     an omitted field stores the default expense (matching the model
     default, so pre-change clients keep creating expenses).
@@ -56,10 +56,10 @@ class PlannedTransactionExecute(BaseModel):
     """Schema for executing a planned transaction.
 
     All fields optional: an omitted payment_date books on the plan's own
-    planned_date (or today when that is still ahead - D94), an omitted
+    planned_date (or today when that is still ahead), an omitted
     amount books the planned amount with payment_amount left NULL ("as
     planned"), and omitted account_id/category_id book on the plan's own
-    account/category. The overrides apply to the transaction only (D94) -
+    account/category. The overrides apply to the transaction only -
     the plan's own values are never rewritten - and are validated like a
     transaction create in the service.
     """
@@ -73,7 +73,7 @@ class PlannedTransactionExecute(BaseModel):
 class PlannedTransactionImport(BaseModel):
     """Schema for importing a planned transaction.
 
-    type is income | expense (D21): it rides the export payload and
+    type is income | expense: it rides the export payload and
     restores verbatim; an old file without the key imports as expense
     (the model default, same tolerance as the GDPR importer).
     """
@@ -109,9 +109,9 @@ class PlannedTransactionOut(BaseModel):
     recurring rule - the frontend recurring badge keys on it.
 
     paid_amount/paid_date/paid_account_name/paid_category describe what
-    actually booked (D96): read from the linked transaction, null when the
+    actually booked: read from the linked transaction, null when the
     item is unpaid or its transaction is gone. is_overdue is a pending item
-    whose planned_date is before today (D97).
+    whose planned_date is before today.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -162,7 +162,7 @@ class RecurringTransactionCreate(BaseModel):
 
     currency_code follows the planned-transaction contract: optional when
     account_id is set (derived from the account in the service), required
-    when the rule has no account. type is income | expense (D21) and is
+    when the rule has no account. type is income | expense and is
     copied onto every materialized planned row; it rides the full-replace
     PUT payload like is_active - the frontend always sends it; an omitted
     field stores the default expense (matching the model default).

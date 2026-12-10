@@ -88,7 +88,7 @@ class AccountService:
         # Enforce the one-default-per-(workspace, currency) rule at the service
         # level so a well-behaved client never hits the partial unique
         # constraint (one_default_account_per_currency). No id yet → clear all.
-        # Automatic default (D57): the FIRST account in a currency becomes its
+        # Automatic default: the FIRST account in a currency becomes its
         # default even when the client did not ask; with an existing default
         # holder, only an explicit ask takes the flag over.
         currency_has_default = (

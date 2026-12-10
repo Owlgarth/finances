@@ -58,12 +58,12 @@ class CurrencyCatalogService:
 
     @staticmethod
     def _refill_empty_budget_sets(workspace_id: int, disabled: WorkspaceCurrency) -> None:
-        """One-row fill for budgets the remove flag emptied (D68).
+        """One-row fill for budgets the remove flag emptied.
 
         Runs inside disable()'s atomic block, right after the flag's
         BudgetCurrency deletes: the removed currency may have been a
-        budget's only member, and an empty set is the state D68 declares
-        impossible (create-fill, update-422 and migration 0007 prevent it
+        budget's only member, and an empty set is the impossible state
+        (create-fill, update-422 and migration 0007 prevent it
         on every other path). The fill row is the post-removal main
         currency - the lowest-position enablement MINUS the row being
         disabled, whose currency is the one being removed and must never
@@ -100,7 +100,7 @@ class CurrencyCatalogService:
 
     @staticmethod
     def list_public_catalog() -> QuerySet[Currency]:
-        """Global ISO catalog only (D87), ordered by code.
+        """Global ISO catalog only, ordered by code.
 
         The unauthenticated public endpoint's read: never custom
         currencies - a custom row is workspace-owned, and no workspace
@@ -139,7 +139,7 @@ class CurrencyCatalogService:
 
     @staticmethod
     def usage(workspace_id: int, code: str) -> dict:
-        """Usage summary for one enabled currency (D65).
+        """Usage summary for one enabled currency.
 
         Counts mirror _reference_count plus the budgets whose currency set
         holds the code (with their names and ids - the remove sheet names
@@ -150,7 +150,7 @@ class CurrencyCatalogService:
 
     @staticmethod
     def usage_by_currency(workspace_id: int, currencies: list[Currency]) -> dict[int, dict]:
-        """Usage summaries keyed by currency id, batched (D65/D66).
+        """Usage summaries keyed by currency id, batched.
 
         One aggregate query per reference kind plus one budget join for the
         whole workspace - never per-currency queries, so the settings list
@@ -289,7 +289,7 @@ class CurrencyCatalogService:
         delete empties are refilled in the same block with one row - the
         post-removal main currency at position 0 (migration 0007's fill
         rule) - so the flag can never leave a budget with an empty
-        currency set (D68); budgets keeping other rows are untouched. The
+        currency set; budgets keeping other rows are untouched. The
         flag never bypasses accounts, transactions, planned transactions,
         recurring rules, category budgets or the last-currency guard; a
         failed disable rolls the deletion and the refill back with the
@@ -363,7 +363,7 @@ class CurrencyCatalogService:
         for position, code in enumerate(codes):
             row_by_code[code].position = position
         if codes:
-            # Making a hidden currency main shows it first (D67): whichever
+            # Making a hidden currency main shows it first: whichever
             # row lands at position 0 loses the hidden flag.
             row_by_code[codes[0]].is_hidden = False
         WorkspaceCurrency.objects.bulk_update(rows, ['position', 'is_hidden'])
@@ -372,7 +372,7 @@ class CurrencyCatalogService:
     @staticmethod
     @db_transaction.atomic
     def set_hidden(user, workspace_id: int, code: str, is_hidden: bool) -> Currency:
-        """Hide or un-hide an enabled currency (D67).
+        """Hide or un-hide an enabled currency.
 
         Hiding changes NOTHING in the write paths: enablement membership
         (not visibility) is what validates record currencies, so a hidden

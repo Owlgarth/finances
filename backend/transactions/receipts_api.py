@@ -58,7 +58,7 @@ def get_receipt(request: HttpRequest, receipt_id: int):
 
     A ready receipt that holds a result also carries `suggestions` (what the
     workspace's history suggests) and `duplicates` (the transactions it may
-    already be, D18); every other receipt answers null suggestions and an
+    already be); every other receipt answers null suggestions and an
     empty duplicates list.
     """
     user = request.auth
