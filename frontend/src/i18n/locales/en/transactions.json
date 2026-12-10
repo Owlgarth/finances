@@ -140,7 +140,6 @@
     "amountRequired": "Amount is required",
     "adjustmentNeedsAccount": "Adjustments require an account",
     "chooseCurrency": "Choose a currency",
-    "updated": "Transaction updated",
     "added": "Transaction added",
     "saveFailed": "Failed to save transaction",
     "saveAndAddAnother": "Save and add another",
