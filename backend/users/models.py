@@ -168,7 +168,7 @@ class UserConsent(models.Model):
     Each record represents a single consent grant. When a user withdraws
     consent, withdrawn_at is set rather than deleting the record, preserving
     the audit trail. When legal documents are updated (new version), users
-    must re-consent — creating a new record with the new version.
+    must re-consent - creating a new record with the new version.
     """
 
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='consents')

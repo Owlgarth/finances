@@ -8,7 +8,7 @@ def backfill_password_changed_at(apps, schema_editor):
     """Backfill with created_at, NOT now().
 
     now() would invalidate every outstanding refresh token in production on
-    deploy (iat < stamp). created_at keeps all existing tokens valid — they
+    deploy (iat < stamp). created_at keeps all existing tokens valid - they
     were necessarily issued after account creation. Rows created via
     create_user between migration generation and deploy already carry the
     stamp from the set_password override; the filter only touches nulls.

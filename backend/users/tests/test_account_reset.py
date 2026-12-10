@@ -92,7 +92,7 @@ class AccountResetTests(AuthMixin, TestCase):
         self.assertTrue(Workspace.objects.filter(id=self.workspace.id).exists())
 
     def test_reset_deletes_shared_owned_workspace_but_keeps_member_users(self):
-        """Unlike delete_account, shared owned workspaces don't block — but member users survive."""
+        """Unlike delete_account, shared owned workspaces don't block - but member users survive."""
         member = UserFactory(email='member@test.com', current_workspace=self.workspace)
         WorkspaceMemberFactory(workspace=self.workspace, user=member, role='member')
 

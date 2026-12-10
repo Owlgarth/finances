@@ -9,11 +9,11 @@ def get_client_ip(request) -> str | None:
 
     Each trusted reverse proxy APPENDS the IP it received the connection from
     to X-Forwarded-For, so the real client is TRUSTED_PROXY_COUNT entries from
-    the RIGHT of the list — never the first entry, which is client-controlled
+    the RIGHT of the list - never the first entry, which is client-controlled
     and trivially spoofed. Do not "simplify" this back to first-hop parsing.
 
     TRUSTED_PROXY_COUNT <= 0 (default): X-Forwarded-For is ignored entirely and
-    REMOTE_ADDR is returned — spoof-proof when the API is exposed directly
+    REMOTE_ADDR is returned - spoof-proof when the API is exposed directly
     (uvicorn on API_PORT, no proxy in front).
     """
     count = settings.TRUSTED_PROXY_COUNT

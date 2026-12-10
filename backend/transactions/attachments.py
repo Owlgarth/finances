@@ -241,7 +241,7 @@ class AttachmentService:
     def export_for_transaction(trans: Transaction) -> list[dict]:
         """Attachment metadata + base64 content for the GDPR export.
 
-        With storage disabled (or an object missing) `content_b64` is None —
+        With storage disabled (or an object missing) `content_b64` is None -
         the metadata still documents that the attachment existed.
         """
         import base64
@@ -271,7 +271,7 @@ class AttachmentService:
         """Recreate attachments from a GDPR export.
 
         Skips entries without content, over the upload size cap, with malformed
-        base64, or when storage is off — the same limits `upload` enforces.
+        base64, or when storage is off - the same limits `upload` enforces.
         A hand-edited entry whose `content_b64` is not a string, or whose
         filename is not a string or exceeds MAX_FILENAME_LENGTH, cannot be
         stored at all: it skips with a report line appended to `skipped_errors`

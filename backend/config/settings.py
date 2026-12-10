@@ -381,7 +381,7 @@ EXTRACTION_ENABLED = bool(PARSER_URL)
 
 # The parser lives on a host that is only intermittently powered on, so
 # "configured but unreachable" is a normal state the UI must be able to show.
-# Reachability is probed live and cached briefly — the timeout is short because
+# Reachability is probed live and cached briefly - the timeout is short because
 # an unreachable host must not stall the config request behind it.
 PARSER_HEALTH_TIMEOUT_SECONDS = float(os.getenv('PARSER_HEALTH_TIMEOUT_SECONDS', '3'))
 PARSER_HEALTH_CACHE_SECONDS = int(os.getenv('PARSER_HEALTH_CACHE_SECONDS', '30'))

@@ -179,7 +179,7 @@ class PlannedTransactionService:
     def _lookup_idempotency_key(user, workspace_id: int, key: str) -> PlannedTransactionIdempotencyKey | None:
         """Return the user's unexpired dedup record for `key` in this workspace, or None.
 
-        Mirror of TransactionService._lookup_idempotency_key — "unexpired" = created
+        Mirror of TransactionService._lookup_idempotency_key - "unexpired" = created
         within IDEMPOTENCY_TTL; a record whose planned FK was SET_NULL'd by a delete is
         returned as-is (create_with_idempotency decides what to do with it). Scoped to
         workspace so a replay under workspace B cannot return workspace A's planned row.
@@ -593,7 +593,7 @@ class PlannedTransactionService:
 
         If `idempotency_key` is provided, dedup within a 24h window per user per
         workspace: a replay with the same key returns the originally-created
-        planned transaction instead of creating a second one (Stripe-style —
+        planned transaction instead of creating a second one (Stripe-style -
         same key, same result, regardless of payload). Mirrors
         TransactionService.create; the dedup flow itself is shared in
         common.idempotency.create_with_idempotency.

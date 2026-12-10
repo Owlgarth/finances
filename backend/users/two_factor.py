@@ -148,8 +148,8 @@ class TwoFactorService:
         secret = decrypt_secret(twofa.encrypted_secret)
         totp = pyotp.TOTP(secret)
 
-        # Equivalent of totp.verify(code, valid_window=1) — match the code
-        # against the current timestep and its immediate neighbours — plus a
+        # Equivalent of totp.verify(code, valid_window=1) - match the code
+        # against the current timestep and its immediate neighbours - plus a
         # replay guard: a timestep at or before the last consumed one is
         # rejected, making each 30s code single-use.
         matched_ts = None

@@ -160,7 +160,7 @@ class TestRateLimitAccount(SimpleTestCase):
 
     @patch('common.throttle.cache')
     def test_cache_key_excludes_ip(self, mock_cache):
-        """Cache key must contain prefix and key part only — no client IP."""
+        """Cache key must contain prefix and key part only - no client IP."""
         mock_cache.add.return_value = True
 
         @rate_limit_account('login_account', lambda request: 'user@example.com', limit=5, period=60)
@@ -254,7 +254,7 @@ class TestAuthenticatedWriteThrottle(SimpleTestCase):
 
     @patch('common.throttle.cache')
     def test_cache_key_is_user_id_only(self, mock_cache):
-        """Cache key must contain prefix and user id — no client IP component."""
+        """Cache key must contain prefix and user id - no client IP component."""
         mock_cache.add.return_value = True
 
         request = self._request()

@@ -365,7 +365,7 @@ class TestSetDefaultBudget(WorkspaceTestCase):
         self.assertIsNone(self.workspace.default_budget_id)
 
     def test_set_default_budget_works_for_non_current_workspace(self):
-        """Explicit workspace id — must work right after a legacy import creates other workspaces."""
+        """Explicit workspace id - must work right after a legacy import creates other workspaces."""
         other_budget = PlanBudgetFactory(workspace=self.other_workspace, name='Other budget')
         payload = {'budget_id': other_budget.id}
         data = self.put(f'/api/workspaces/{self.other_workspace.id}/default-budget', payload, **self.auth_headers())

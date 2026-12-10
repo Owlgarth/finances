@@ -1576,7 +1576,7 @@ class TestPlannedPagination(PlannedTransactionTestCase):
 
 
 class TestPlannedIdempotencyKey(PlannedTransactionTestCase):
-    """Idempotency-Key header on POST /planned-transactions — Stripe-style dedup.
+    """Idempotency-Key header on POST /planned-transactions - Stripe-style dedup.
 
     Mirrors transactions.tests.TestIdempotencyKey (shared flow lives in
     common.idempotency); these pin the planned-specific wiring: model, lookup
@@ -1628,7 +1628,7 @@ class TestPlannedIdempotencyKey(PlannedTransactionTestCase):
         self.assertNotEqual(second['id'], first['id'])
 
     def test_same_key_different_user_is_independent(self):
-        """Unique constraint is (key, user, workspace) — no cross-user collision."""
+        """Unique constraint is (key, user, workspace) - no cross-user collision."""
         other = UserFactory(email='other@example.com', current_workspace=self.workspace)
         WorkspaceMemberFactory(workspace=self.workspace, user=other, role='member')
         other_headers = {'HTTP_AUTHORIZATION': f'Bearer {create_access_token(other)}'}
@@ -1676,7 +1676,7 @@ class TestPlannedIdempotencyKey(PlannedTransactionTestCase):
         self.assertEqual(PlannedTransactionIdempotencyKey.objects.count(), 2)
 
     def test_key_after_24h_treated_as_new(self):
-        """Expired keys don't block — swept before insert; count stays 1."""
+        """Expired keys don't block - swept before insert; count stays 1."""
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
         first = self.post('/api/planned-transactions', self._payload(), **headers)
         self.assertStatus(201)
@@ -1700,7 +1700,7 @@ class TestPlannedIdempotencyKey(PlannedTransactionTestCase):
         self.assertEqual(PlannedTransactionIdempotencyKey.objects.count(), 0)
 
     def test_viewer_cannot_use_idempotency_key(self):
-        """require_role runs before the header is read — viewer gets 403 first."""
+        """require_role runs before the header is read - viewer gets 403 first."""
         viewer = UserFactory(email='viewer@example.com', current_workspace=self.workspace)
         WorkspaceMemberFactory(workspace=self.workspace, user=viewer, role='viewer')
         viewer_headers = {'HTTP_AUTHORIZATION': f'Bearer {create_access_token(viewer)}'}
@@ -1791,7 +1791,7 @@ class TestPlannedIdempotencyKey(PlannedTransactionTestCase):
     def test_race_condition_two_concurrent_inserts_returns_one_planned(self):
         """Force the IntegrityError branch: pre-commit a winner, mock the first
         lookup to None, let the second run for real (mirrors the transactions
-        race test — see backend-testing skill §Testing Race-Loss Branches).
+        race test - see backend-testing skill §Testing Race-Loss Branches).
         """
         winner_planned = PlannedTransactionFactory(workspace=self.workspace, account=self.account)
         PlannedTransactionIdempotencyKey.objects.create(

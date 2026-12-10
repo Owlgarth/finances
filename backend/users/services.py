@@ -203,7 +203,7 @@ class UserService:
 
         EmailService.send_email(
             to=user.email,
-            subject='Reset your password — Owlgarth Finances',
+            subject='Reset your password - Owlgarth Finances',
             template_name='email/reset_password',
             context={'user_name': user_name, 'reset_url': reset_url, 'requested_by_admin': requested_by_admin},
         )
@@ -237,7 +237,7 @@ class UserService:
         user_name = user.full_name or user.email
         EmailService.send_email(
             to=user.email,
-            subject='Your password was changed — Owlgarth Finances',
+            subject='Your password was changed - Owlgarth Finances',
             template_name='email/password_changed',
             context={'user_name': user_name, 'changed_by_admin': changed_by_admin},
         )
@@ -321,7 +321,7 @@ class UserService:
     def _send_email_change_verify_email(user, new_email, confirm_url):
         EmailService.send_email(
             to=new_email,
-            subject='Confirm your new email — Owlgarth Finances',
+            subject='Confirm your new email - Owlgarth Finances',
             template_name='email/email_change_verify',
             context={
                 'user_name': user.full_name or user.email,
@@ -363,7 +363,7 @@ class UserService:
     def _send_email_change_notify_email(user, old_email, new_email):
         EmailService.send_email(
             to=old_email,
-            subject='Your email was changed — Owlgarth Finances',
+            subject='Your email was changed - Owlgarth Finances',
             template_name='email/email_change_notify',
             context={
                 'user_name': user.full_name or new_email,
@@ -456,7 +456,7 @@ class UserService:
         Check what would be affected by account deletion.
 
         Returns a dict with:
-        - can_delete: bool — False if user owns workspaces with other members
+        - can_delete: bool - False if user owns workspaces with other members
         - blocking_workspaces: list of workspaces preventing deletion (name + member count)
         - solo_workspaces: list of workspace names that would be fully deleted
         - shared_workspace_memberships: count of memberships in non-owned workspaces
@@ -563,7 +563,7 @@ class UserService:
 
         EmailService.send_email(
             to=user_email,
-            subject='Your Owlgarth Finances account has been deleted — Owlgarth Finances',
+            subject='Your Owlgarth Finances account has been deleted - Owlgarth Finances',
             template_name='email/account_deleted',
             context={'user_name': user_name},
         )
@@ -581,15 +581,15 @@ class UserService:
         """
         Wipe the user's data back to a fresh post-registration state.
 
-        Deletes every workspace the user OWNS (including shared ones — other
+        Deletes every workspace the user OWNS (including shared ones - other
         member users keep their accounts, only their access to the deleted
         workspaces goes away), then creates a fresh default workspace with the
         standard starter setup (Main account, General budget, current period,
         starter categories). Memberships in workspaces owned by other users are
-        left untouched — that data belongs to its owners.
+        left untouched - that data belongs to its owners.
 
         Deleting owned workspaces that other members share requires
-        confirm_shared — otherwise a single POST would silently destroy data
+        confirm_shared - otherwise a single POST would silently destroy data
         other people are using.
 
         Unlike delete_account, the user row, credentials, preferences, 2FA and
@@ -694,7 +694,7 @@ class UserService:
             'created_at': str(two_factor.created_at) if two_factor else None,
         }
 
-        # 4. Consents (all, including withdrawn — full audit trail)
+        # 4. Consents (all, including withdrawn - full audit trail)
         consents = list(
             UserConsent.objects.filter(user=user)
             .order_by('-granted_at')
@@ -720,7 +720,7 @@ class UserService:
         """Serialize one workspace's full hierarchy for the v3 GDPR export.
 
         Rate-limited (3/hour), so the nested per-budget queries are acceptable.
-        Records reference budgets/categories/accounts by name — names are
+        Records reference budgets/categories/accounts by name - names are
         unique within their scope, so the importer can rebuild every FK.
         """
         from budgeting.models import Budget
@@ -1157,7 +1157,7 @@ class UserService:
             if workspace_filter and original_name not in workspace_filter:
                 continue
 
-            # Conflicts only against workspaces this user can see — a global check
+            # Conflicts only against workspaces this user can see - a global check
             # would leak other tenants' workspace names via the rename report.
             if Workspace.objects.filter(name=original_name, members__user=user).exists():
                 if conflict_strategy == 'skip':

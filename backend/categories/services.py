@@ -88,7 +88,7 @@ class CategoryService:
 
     @staticmethod
     def list_workspace(workspace_id: int, include_archived: bool = False) -> 'list[Category]':
-        # NOTE: the annotation is quoted — `list` is shadowed by the staticmethod above
+        # NOTE: the annotation is quoted - `list` is shadowed by the staticmethod above
         # inside this class body.
         """List categories across all budgets of a workspace (for cross-budget filters)."""
         queryset = Category.objects.for_workspace(workspace_id).order_by('budget_id', 'display_order', 'name')
@@ -273,7 +273,7 @@ class CategoryService:
 
         # Serialize concurrent merges touching either category: lock both rows in a
         # deterministic order (by id) to avoid deadlock, and re-verify both still
-        # exist — a concurrent merge may have deleted the source while we waited.
+        # exist - a concurrent merge may have deleted the source while we waited.
         # Must materialize via list(): .count() compiles to an aggregate query,
         # from which Django silently strips FOR UPDATE (Postgres forbids it),
         # acquiring no locks at all.

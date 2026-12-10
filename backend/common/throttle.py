@@ -106,7 +106,7 @@ def rate_limit_account(key_prefix: str, key_extractor, limit: int = 10, period: 
     Tradeoff: because the key excludes the client IP, a third party who knows a
     victim's account identifier can intentionally exhaust the victim's
     allowance (login lockout DoS). Accepted because the window is short
-    (seconds-to-minutes) and the alternative — IP-only keys — is bypassable via
+    (seconds-to-minutes) and the alternative - IP-only keys - is bypassable via
     X-Forwarded-For spoofing or IP rotation. Combine with an IP-keyed limit
     where both dimensions matter.
 

@@ -67,7 +67,7 @@ def _legacy_v2_export():
                                         'category_name': 'Food',
                                         'currency_symbol': 'PLN',
                                     },
-                                    # Linked exchange pair (auto-created by old FE) — must be deduped
+                                    # Linked exchange pair (auto-created by old FE) - must be deduped
                                     {
                                         'date': '2025-01-15',
                                         'description': 'Currency exchange: PLN → USD',
@@ -297,7 +297,7 @@ class TestLegacyImportService(AuthMixin, TestCase):
 
     def test_reimport_does_not_duplicate_accounts(self):
         LegacyImportService.import_legacy(self.user, _legacy_v2_export())
-        # Re-import with skip: workspace exists, so it's skipped — accounts unchanged.
+        # Re-import with skip: workspace exists, so it's skipped - accounts unchanged.
         LegacyImportService.import_legacy(self.user, _legacy_v2_export(), conflict_strategy='skip')
 
         ws = Workspace.objects.filter(owner=self.user, name='Legacy Workspace')
@@ -322,7 +322,7 @@ class TestLegacyImportService(AuthMixin, TestCase):
         self.assertTrue(Workspace.objects.filter(owner=self.user, name='Legacy Workspace').exists())
 
     def test_unparseable_amount_warns_instead_of_masking(self):
-        """Garbled amounts become 0 with a warning — the opening-balance solve must not hide them."""
+        """Garbled amounts become 0 with a warning - the opening-balance solve must not hide them."""
         export = _legacy_v2_export()
         export['workspaces'][0]['budget_accounts'][0]['periods'][0]['transactions'][1]['amount'] = 'garbage'
 
@@ -408,7 +408,7 @@ class TestLegacyImportService(AuthMixin, TestCase):
 
     def test_multi_budget_account_closings_summed(self):
         """§6.1 rule 7: the expected balance per currency sums each legacy
-        budget account's latest closing — not the single latest across them."""
+        budget account's latest closing - not the single latest across them."""
         export = _legacy_v2_export()
         export['workspaces'][0]['budget_accounts'].append(
             {
@@ -496,7 +496,7 @@ class TestLegacyImportService(AuthMixin, TestCase):
 
     def test_balance_only_currency_gets_account_and_opening_balance(self):
         """A currency appearing only in period balances still needs an account
-        to carry the opening-balance solve — it must not vanish silently."""
+        to carry the opening-balance solve - it must not vanish silently."""
         export = _minimal_export(
             period_balances=[{'currency_symbol': 'USD', 'closing_balance': '250.00'}],
         )
@@ -582,7 +582,7 @@ class TestLegacyImportService(AuthMixin, TestCase):
         self.assertTrue(any('truncated' in w for w in warnings), warnings)
 
     def test_missing_transaction_currency_warns(self):
-        """A skipped record must never vanish silently — the opening-balance
+        """A skipped record must never vanish silently - the opening-balance
         solve would absorb the missing amount and mask the loss."""
         export = _legacy_v2_export()
         export['workspaces'][0]['budget_accounts'][0]['periods'][0]['transactions'][1]['currency_symbol'] = None

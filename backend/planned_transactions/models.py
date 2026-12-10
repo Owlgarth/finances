@@ -330,7 +330,7 @@ class RecurringTransaction(WorkspaceScopedModel):
 class PlannedTransactionIdempotencyKey(models.Model):
     """Transient dedup record mapping (key, user, workspace) → planned transaction
     for POST /planned-transactions. Field-for-field mirror of
-    TransactionIdempotencyKey (transactions app) — see that model's docstring for
+    TransactionIdempotencyKey (transactions app) - see that model's docstring for
     the full rationale (24h TTL, SET_NULL target link, CASCADE user/workspace,
     never in GDPR export/import). The dedup flow itself is shared:
     common.idempotency.create_with_idempotency.

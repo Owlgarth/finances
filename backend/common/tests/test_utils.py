@@ -47,7 +47,7 @@ class GetClientIPTests(SimpleTestCase):
 
     @override_settings(TRUSTED_PROXY_COUNT=1)
     def test_fewer_entries_than_proxy_count_takes_first(self):
-        """A single entry was appended by our own trusted proxy — it is the client."""
+        """A single entry was appended by our own trusted proxy - it is the client."""
         request = self.factory.get('/')
         request.META['REMOTE_ADDR'] = '127.0.0.1'
         request.META['HTTP_X_FORWARDED_FOR'] = '10.0.0.1'

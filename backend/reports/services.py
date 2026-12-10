@@ -176,7 +176,7 @@ class ReportService:
     def get_budget_history(workspace_id: int, budget_id: int, limit: int = 6) -> dict:
         """Planned vs actual totals per currency for the budget's most recent periods.
 
-        Returns up to `limit` existing periods, oldest first — never materializes
+        Returns up to `limit` existing periods, oldest first - never materializes
         new ones. Same actual semantics as the summary: expense items of the
         budget's effective categories within each period's date range, grouped
         by the transaction's own currency (account-less transactions count).

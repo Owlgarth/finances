@@ -26,7 +26,7 @@ from workspaces.services import WorkspaceService
 User = get_user_model()
 
 # Pre-computed hash so the user-not-found path runs the same expensive password
-# check as the wrong-password path — removes the login timing oracle that
+# check as the wrong-password path - removes the login timing oracle that
 # distinguished registered from unregistered emails.
 _DUMMY_PASSWORD_HASH = hashers.make_password('denarly-timing-normalization')
 
@@ -43,7 +43,7 @@ class AuthService:
     def _send_registration_attempt_email(existing_user) -> None:
         """Notify the owner of an existing account that someone tried to register with their email.
 
-        Goes to the address OWNER, not the requester — sending it does not leak
+        Goes to the address OWNER, not the requester - sending it does not leak
         registration status to the person who made the attempt.
         """
         EmailService.send_email(
@@ -60,7 +60,7 @@ class AuthService:
         Returns:
             (403, {'detail': ...}) when DEMO_MODE is enabled.
             (400, {'error': "We can't create an account with this email."}) when registration
-                cannot complete (e.g. the email is already registered — the message never reveals which).
+                cannot complete (e.g. the email is already registered - the message never reveals which).
             (201, {'access_token', 'refresh_token', 'token_type'}) on success.
         """
         if settings.DEMO_MODE:

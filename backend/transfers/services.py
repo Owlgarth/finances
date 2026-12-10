@@ -24,7 +24,7 @@ class TransferService:
 
         Returns (from_account, to_account). Mutates data.to_amount when it can
         be defaulted. allow_archived permits editing a transfer whose accounts
-        were archived after the fact — retargeting to an archived account is
+        were archived after the fact - retargeting to an archived account is
         rejected by the caller comparing account ids.
         """
         if data.from_account_id == data.to_account_id:

@@ -209,7 +209,7 @@ class TestCreateTransactionWithItems(TransactionTestCase):
 
 
 class TestIdempotencyKey(TransactionTestCase):
-    """Idempotency-Key header on POST /transactions — Stripe-style dedup."""
+    """Idempotency-Key header on POST /transactions - Stripe-style dedup."""
 
     def test_create_with_key_returns_same_transaction_on_replay(self):
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
@@ -225,7 +225,7 @@ class TestIdempotencyKey(TransactionTestCase):
     def test_create_with_key_different_payload_still_returns_original(self):
         """Stripe semantics: same key = same result, regardless of payload.
 
-        The user replayed the request — they don't want a second transaction.
+        The user replayed the request - they don't want a second transaction.
         The new payload is ignored; the original transaction is returned.
         """
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
@@ -263,7 +263,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertNotEqual(second['id'], first['id'])
 
     def test_same_key_different_user_is_independent(self):
-        """Unique constraint is (key, user) — no cross-user collision.
+        """Unique constraint is (key, user) - no cross-user collision.
 
         AuthMixin mints a JWT only for `self.user`. To authenticate a second
         user via the HTTP layer we mint a token directly via the public
@@ -291,12 +291,12 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertNotEqual(second['id'], first['id'])
         self.assertEqual(Transaction.objects.count(), 2)
         self.assertEqual(TransactionIdempotencyKey.objects.count(), 2)
-        # Same key, distinct users — both rows live side by side.
+        # Same key, distinct users - both rows live side by side.
         keys = list(TransactionIdempotencyKey.objects.values_list('user_id', flat=True))
         self.assertEqual(sorted(keys), sorted([self.user.id, other.id]))
 
     def test_same_key_different_workspace_is_independent(self):
-        """Unique constraint is (key, user, workspace) — no cross-workspace collision.
+        """Unique constraint is (key, user, workspace) - no cross-workspace collision.
 
         Same user, same key, two workspaces → two transactions, two dedup
         records. AuthMixin mints a JWT scoped to self.workspace, so the second
@@ -325,7 +325,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertNotEqual(second.id, first['id'])
         self.assertEqual(Transaction.objects.count(), 2)
         self.assertEqual(TransactionIdempotencyKey.objects.count(), 2)
-        # Same key + user, distinct workspaces — both rows live side by side.
+        # Same key + user, distinct workspaces - both rows live side by side.
         ws_ids = list(
             TransactionIdempotencyKey.objects.filter(key='shared-key', user=self.user).values_list(
                 'workspace_id', flat=True
@@ -343,7 +343,7 @@ class TestIdempotencyKey(TransactionTestCase):
         Regression for the cross-workspace leak: before the lookup was
         workspace-scoped, a replay under B returned the transaction created
         under A (even after the user's membership in A was revoked). Now the
-        scoped lookup + per-workspace constraint keep the two isolated — the
+        scoped lookup + per-workspace constraint keep the two isolated - the
         replay creates a fresh transaction in B and A's transaction id is
         never returned.
         """
@@ -361,7 +361,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertStatus(201)
         first_id = first['id']
 
-        # Replay the SAME key against workspace B — must be a fresh create, not
+        # Replay the SAME key against workspace B - must be a fresh create, not
         # a return of A's transaction.
         replay = TransactionService.create(
             self.user,
@@ -379,7 +379,7 @@ class TestIdempotencyKey(TransactionTestCase):
         """After the 24h TTL, the same key creates a new transaction.
 
         The unique constraint is unconditional on (key, user), so the service
-        sweeps expired records before inserting — the old dedup row is
+        sweeps expired records before inserting - the old dedup row is
         replaced (not left as cruft). What matters is that the second request
         produces a NEW transaction; the dedup record count stays at 1.
         """
@@ -398,11 +398,11 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertStatus(201)
         self.assertNotEqual(second['id'], first['id'])
         self.assertEqual(Transaction.objects.count(), 2)
-        # Exactly one dedup record — the expired one was swept before insert.
+        # Exactly one dedup record - the expired one was swept before insert.
         self.assertEqual(TransactionIdempotencyKey.objects.count(), 1)
 
     def test_user_delete_cascades_to_idempotency_key(self):
-        """CASCADE on user FK — UserService.delete_account() needs no code change."""
+        """CASCADE on user FK - UserService.delete_account() needs no code change."""
         from users.models import User
 
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
@@ -410,7 +410,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertStatus(201)
         self.assertEqual(TransactionIdempotencyKey.objects.count(), 1)
 
-        # Direct delete — exercises the FK on_delete behavior at the DB level.
+        # Direct delete - exercises the FK on_delete behavior at the DB level.
         # (UserService.delete_account also CASCADEs through owned_workspaces,
         # but a direct user.delete() is the minimal verification.)
         user_id = self.user.id
@@ -422,7 +422,7 @@ class TestIdempotencyKey(TransactionTestCase):
         """CASCADE on workspace FK.
 
         Direct `workspace.delete()` would fail with ProtectedError because
-        accounts are PROTECT-referenced by transactions — production code
+        accounts are PROTECT-referenced by transactions - production code
         (`UserService.delete_account`, `WorkspaceService.delete_workspace`)
         always calls `delete_workspace_financial_records` first. Mirror that
         here.
@@ -442,7 +442,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertEqual(TransactionIdempotencyKey.objects.filter(workspace_id=ws_id).count(), 0)
 
     def test_transaction_delete_sets_null_not_cascade(self):
-        """SET_NULL on transaction FK — record survives a transaction delete."""
+        """SET_NULL on transaction FK - record survives a transaction delete."""
         headers = {**self.auth_headers(), 'HTTP_IDEMPOTENCY_KEY': 'abc-123'}
         self.post('/api/transactions', self._payload(), **headers)
         self.assertStatus(201)
@@ -463,7 +463,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertNotEqual(replay['id'], tx_id)
 
     def test_viewer_cannot_use_idempotency_key(self):
-        """require_role runs before the header is read — viewer gets 403.
+        """require_role runs before the header is read - viewer gets 403.
 
         AuthMixin mints a JWT only for `self.user`, so we add a viewer member
         and mint their token via the public `create_access_token` helper.
@@ -517,7 +517,7 @@ class TestIdempotencyKey(TransactionTestCase):
         )
 
         # Mock the lookup: first call (before insert) returns None, simulating
-        # "no record yet" — the wrapper then tries to insert and collides with
+        # "no record yet" - the wrapper then tries to insert and collides with
         # the pre-committed winner above. The second call (after IntegrityError,
         # inside the except branch) delegates to the real lookup, which finds
         # the winner.
@@ -540,7 +540,7 @@ class TestIdempotencyKey(TransactionTestCase):
 
         # The wrapper caught IntegrityError, re-read the winner, returned it.
         self.assertEqual(result.id, winner_tx.id)
-        # Exactly one dedup record survives — the wrapper's own insert was
+        # Exactly one dedup record survives - the wrapper's own insert was
         # rolled back by the savepoint, leaving only the pre-committed winner.
         self.assertEqual(TransactionIdempotencyKey.objects.filter(key='race-key', user=self.user).count(), 1)
 
@@ -1825,7 +1825,7 @@ class TestAccountBalanceWithTransactions(TransactionTestCase):
 
 class TestUpdateDelete(TransactionTestCase):
     def test_update_on_archived_account_allowed(self):
-        """Archiving keeps history editable — only retargeting to archived is blocked."""
+        """Archiving keeps history editable - only retargeting to archived is blocked."""
         created = self.post('/api/transactions', self._payload(account_id=self.account.id), **self.auth_headers())
         self.account.is_archived = True
         self.account.save(update_fields=['is_archived'])
@@ -2926,7 +2926,7 @@ class TestParserReachability(TransactionTestCase):
         get.assert_not_called()
 
     def test_probe_result_is_cached(self):
-        """One probe per TTL — an offline host must not stall every config poll."""
+        """One probe per TTL - an offline host must not stall every config poll."""
         with (
             mock.patch('transactions.parser_client.is_enabled', return_value=True),
             mock.patch('transactions.parser_client.requests.get') as get,
@@ -3029,7 +3029,7 @@ class TestExtractionRetries(TransactionTestCase):
             'transactions.tasks.parse_receipt', side_effect=ParserServiceError('Parser returned 422: unreadable')
         ) as parse:
             extract_attachment.apply(args=[self.attachment.id])
-        parse.assert_called_once()  # retrying sends identical bytes — pointless
+        parse.assert_called_once()  # retrying sends identical bytes - pointless
         self.assertEqual(self._status(), 'failed')
 
     def test_missing_attachment_is_a_no_op(self):
@@ -3048,7 +3048,7 @@ class TestExtractionTaskConfig(TestCase):
 
 
 class TestAutoFillFromExtraction(TransactionTestCase):
-    """auto_fill_from_extraction — server-side auto-fill from a parsed receipt.
+    """auto_fill_from_extraction - server-side auto-fill from a parsed receipt.
 
     Covers: items created when zero, description filled from merchant, no-clobber
     guards, bad-decimal skipping, attachment-result regression, idempotency,
@@ -3172,7 +3172,7 @@ class TestAutoFillFromExtraction(TransactionTestCase):
 
     def test_missing_transaction_does_not_raise(self):
         self.trans.delete()
-        # A deleted transaction should not blow up the task — the method just returns False.
+        # A deleted transaction should not blow up the task - the method just returns False.
         created = TransactionService.auto_fill_from_extraction(self.trans, self._result())
         self.assertFalse(created)
 

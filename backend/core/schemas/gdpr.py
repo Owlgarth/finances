@@ -8,16 +8,16 @@ from currencies.schemas import CurrencyCode
 
 
 class AccountDeleteIn(BaseModel):
-    """Input for account deletion — requires password confirmation."""
+    """Input for account deletion - requires password confirmation."""
 
     password: str
 
 
 class AccountResetIn(BaseModel):
-    """Input for account reset — requires password confirmation.
+    """Input for account reset - requires password confirmation.
 
     workspace_name/currency_codes shape the fresh workspace created after the wipe.
-    confirm_shared must be true when any owned workspace has other members —
+    confirm_shared must be true when any owned workspace has other members -
     the reset deletes those workspaces out from under them.
     """
 

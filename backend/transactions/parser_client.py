@@ -17,7 +17,7 @@ REACHABLE_CACHE_KEY = 'parser:reachable'
 
 
 class ParserServiceError(Exception):
-    """The parser rejected the request. Permanent — retrying sends the same bytes."""
+    """The parser rejected the request. Permanent - retrying sends the same bytes."""
 
 
 class ParserUnavailableError(ParserServiceError):
@@ -38,7 +38,7 @@ def is_reachable() -> bool:
     """Whether the parser answers right now, cached for PARSER_HEALTH_CACHE_SECONDS.
 
     The parser's /health also probes the model endpoint, so this is false both
-    when the host is off and when the LLM behind it is down — either way
+    when the host is off and when the LLM behind it is down - either way
     extraction cannot run and the UI should say so.
     """
     if not is_enabled():
@@ -79,7 +79,7 @@ def parse_receipt(content: bytes, filename: str, content_type: str) -> dict:
             timeout=settings.PARSER_TIMEOUT_SECONDS,
         )
     except requests.RequestException as exc:
-        # Connection refused / DNS / timeout — the host is very likely powered off.
+        # Connection refused / DNS / timeout - the host is very likely powered off.
         raise ParserUnavailableError(f'Parser service unreachable: {exc}') from exc
 
     if response.status_code != 200:

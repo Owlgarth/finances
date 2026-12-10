@@ -96,7 +96,7 @@ class TestAuthRegister(AuthTestCase):
         member = WorkspaceMember.objects.get(workspace=workspace, user=user)
         self.assertEqual(member.role, 'owner')
 
-        # Default account only — no sample records.
+        # Default account only - no sample records.
         account_names = set(Account.objects.filter(workspace=workspace).values_list('name', flat=True))
         self.assertEqual(account_names, {'Main'})
         self.assertFalse(Transaction.objects.for_workspace(workspace.id).exists())
@@ -519,14 +519,14 @@ class TestAuthLogin(AuthTestCase):
         """11 attempts spread over 10 different emails never hit the per-account cap.
 
         Every request uses a distinct REMOTE_ADDR so the IP-keyed limit cannot
-        fire either — proving the account limit buckets per email, not globally.
+        fire either - proving the account limit buckets per email, not globally.
         """
         emails = [f'no_interference_{i}@example.com' for i in range(10)]
         for email in emails:
             self.create_user(email, 'securepassword123')
 
         for i in range(11):
-            # The 11th request reuses the first email — still only 2 attempts for it.
+            # The 11th request reuses the first email - still only 2 attempts for it.
             self.post(
                 '/api/auth/login',
                 {'email': emails[i % 10], 'password': 'wrongpassword'},
@@ -867,7 +867,7 @@ class TestLoginWith2FA(AuthTestCase):
 
     def test_verify_2fa_succeeds_at_exact_per_user_limit(self):
         """9 wrong codes then the correct code on the 10th attempt still
-        succeeds — the lockout must not lock out a legitimate user at the cap."""
+        succeeds - the lockout must not lock out a legitimate user at the cap."""
         user, secret = self._register_with_2fa('ratelimitedge@example.com')
 
         for _ in range(9):
@@ -962,7 +962,7 @@ class TestExtract2FAUserKey(AuthTestCase):
 
 
 class TestRefreshToken(AuthTestCase):
-    """Tests for refresh token flow — creation, rotation, expiry, replay prevention."""
+    """Tests for refresh token flow - creation, rotation, expiry, replay prevention."""
 
     def _register_and_get_refresh_token(self, email='refresh@example.com', password='securepassword123'):
         self.post(

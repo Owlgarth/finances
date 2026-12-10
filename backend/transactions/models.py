@@ -406,7 +406,7 @@ class TransactionIdempotencyKey(models.Model):
     Purpose: survive network-blip double-clicks. When the frontend sends an
     `Idempotency-Key` header, the service looks up (key, user, workspace)
     within a 24h window; on a hit it returns the stored transaction instead of
-    creating a second one. The record is NOT user data — it MUST NOT appear in
+    creating a second one. The record is NOT user data - it MUST NOT appear in
     GDPR export or import. It CASCADE-deletes with the user and the workspace;
     the transaction link is SET_NULL so a deleted transaction's record can still
     serve replays of its own original response until the 24h TTL expires.

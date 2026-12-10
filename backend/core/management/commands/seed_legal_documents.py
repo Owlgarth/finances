@@ -1,6 +1,6 @@
 """Seed legal documents from templates into the database.
 
-Safe to run multiple times — skips if an active version with the same
+Safe to run multiple times - skips if an active version with the same
 version string already exists. Use --force to overwrite.
 """
 

@@ -614,8 +614,8 @@ class TestCategoryMergeAPI(AuthMixin, APIClientMixin, TestCase):
         june = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 6, 15))
         july = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
 
-        # June: both categories plan PLN — amounts must be summed on the target.
-        # July: only the source plans — the row must move to the target as-is.
+        # June: both categories plan PLN - amounts must be summed on the target.
+        # July: only the source plans - the row must move to the target as-is.
         for period, category, amount in (
             (june, self.target, '100.00'),
             (june, self.source, '40.00'),

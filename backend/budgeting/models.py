@@ -1,4 +1,4 @@
-"""Budget and Period models — spending plans with per-budget cadence."""
+"""Budget and Period models - spending plans with per-budget cadence."""
 
 from django.db import models
 from django.db.models import F, Q

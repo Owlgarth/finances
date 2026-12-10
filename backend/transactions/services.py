@@ -427,7 +427,7 @@ class TransactionService:
         """Aggregated totals grouped by (type, currency), (category, currency)
         or (tag, currency).
 
-        Adjustments are excluded — they affect balances, never income/expense reporting.
+        Adjustments are excluded - they affect balances, never income/expense reporting.
         The category branch aggregates the transactions' ITEM rows by
         effective category (Coalesce(item.category, transaction.category))
         and effective total (Coalesce(line_total, quantity * unit_price, 0))
@@ -776,7 +776,7 @@ class TransactionService:
         """Return the user's unexpired dedup record for `key` in this workspace, or None.
 
         "Unexpired" = created within the last 24h. A record whose `transaction`
-        FK has been SET_NULL'd by a transaction delete is returned as-is — the
+        FK has been SET_NULL'd by a transaction delete is returned as-is - the
         caller decides what to do with it (currently: delete + create fresh).
 
         Scoped to workspace so a replay under workspace B cannot return a
@@ -873,11 +873,11 @@ class TransactionService:
 
     @staticmethod
     def _do_create(user, workspace_id: int, data: TransactionCreate) -> Transaction:
-        """Build and persist the Transaction (and inline items) — no idempotency logic.
+        """Build and persist the Transaction (and inline items) - no idempotency logic.
 
         Runs inside the caller's atomic block (either the savepoint in `create`
         when a key is given, or the outer `create`'s @db_transaction.atomic
-        when no key is given). Do NOT add @db_transaction.atomic here — it
+        when no key is given). Do NOT add @db_transaction.atomic here - it
         would open a redundant nested savepoint on every call.
         """
         account = TransactionService._resolve_account(workspace_id, data.account_id)
@@ -930,12 +930,12 @@ class TransactionService:
         If `idempotency_key` is provided, dedup within a 24h window per user
         per workspace: a replay with the same key returns the
         originally-created Transaction instead of creating a second one
-        (Stripe-style idempotency — same key, same result, regardless of
+        (Stripe-style idempotency - same key, same result, regardless of
         payload). The dedup record is a transient key→transaction map, NOT
         user data; it never appears in export/import.
         """
         if not idempotency_key:
-            # No idempotency key — original code path. _do_create runs inside the
+            # No idempotency key - original code path. _do_create runs inside the
             # @db_transaction.atomic on this method (no extra savepoint overhead).
             return TransactionService._do_create(user, workspace_id, data)
         return create_with_idempotency(
@@ -1246,7 +1246,7 @@ class TransactionService:
         """Auto-fill a transaction's line items and description from a parsed receipt.
 
         Called from `extract_attachment` after `AttachmentService.mark_extraction_done`
-        so the parser result is already durable on the attachment row — a failure
+        so the parser result is already durable on the attachment row - a failure
         here can never lose the parsed data.
 
         This is the server-side twin of the "if blank or 'Receipt', fill from
@@ -1255,7 +1255,7 @@ class TransactionService:
         description or the old 'Receipt' placeholder is filled from the
         parsed merchant, and an intentional description is never overwritten.
 
-        Rules (idempotent — a second call is a no-op):
+        Rules (idempotent - a second call is a no-op):
         - Items are created only when the transaction currently has zero USER
           (non-remainder) items. Never clobbers user-entered rows.
         - Decimal strings from the parser are converted defensively; malformed rows are skipped, never raised on.

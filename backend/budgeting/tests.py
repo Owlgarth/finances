@@ -805,7 +805,7 @@ class TestGetOrCreateForDate(TestCase):
         self.assertEqual(Period.objects.filter(budget=self.budget).count(), 1)
 
     def test_covering_period_from_old_cadence_wins(self):
-        """After a cadence change, dates inside a leftover period resolve to it — never a new overlap."""
+        """After a cadence change, dates inside a leftover period resolve to it - never a new overlap."""
         leftover = PeriodFactory(
             budget=self.budget,
             name='22 Jun – 5 Jul',

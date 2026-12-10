@@ -33,7 +33,7 @@ def execute_planned_transaction(self, planned_id: int) -> None:
         logger.warning('PlannedTransaction %s not found, skipping.', planned_id)
         return
 
-    # Idempotency guard — skip if already processed
+    # Idempotency guard - skip if already processed
     if planned.transaction_id:
         logger.info(
             'PlannedTransaction %s already has transaction_id=%s, skipping.',
@@ -50,7 +50,7 @@ def execute_planned_transaction(self, planned_id: int) -> None:
     with db_transaction.atomic():
         # Re-fetch with lock to prevent race conditions on retry.
         # Note: select_for_update() cannot be combined with select_related()
-        # on nullable FKs (category) — PostgreSQL raises
+        # on nullable FKs (category) - PostgreSQL raises
         # "FOR UPDATE cannot be applied to the nullable side of an outer join".
         planned = PlannedTransaction.objects.select_for_update().get(id=planned_id)
 

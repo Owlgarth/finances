@@ -355,7 +355,7 @@ class PeriodService:
     def compute_range(budget: Budget, target_date: date) -> tuple[date, date, str]:
         """Compute the (start, end, name) of the period covering target_date per the budget cadence.
 
-        Raises NoPeriodForDateError for CUSTOM cadence — custom ranges are never derived.
+        Raises NoPeriodForDateError for CUSTOM cadence - custom ranges are never derived.
         """
         if budget.cadence == Cadence.MONTHLY:
             start_day = budget.month_start_day

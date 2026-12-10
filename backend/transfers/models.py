@@ -1,4 +1,4 @@
-"""Transfer model — money movement between two accounts of a workspace."""
+"""Transfer model - money movement between two accounts of a workspace."""
 
 from django.db import models
 from django.db.models import F, Q
