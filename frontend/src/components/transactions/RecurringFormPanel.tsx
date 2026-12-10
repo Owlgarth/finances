@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -71,6 +71,10 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteRulePending, setDeleteRulePending] = useState(false)
+  // The form's id: the footer's submit button associates with the form
+  // through it, because the DetailPanel footer slot renders outside the
+  // form element that wraps the fields.
+  const formId = useId()
 
   // The request, the refetches and the toasts are the shared hook's; the
   // per-call callbacks say what this host does next.
@@ -124,11 +128,9 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
         onClose={handleClose}
         footer={
           // The actions ride the pinned footer slot - the same placement as
-          // every create panel; Delete (edit only) sits left. The primary
-          // calls handleSave directly and is type="button": it sits outside
-          // the form element, so a click must not rely on submission. Enter
-          // in a text field still submits through the form's implicit
-          // submission.
+          // every create panel; Delete (edit only) sits left. Enter in any
+          // text field submits the form; the footer primary is its submit
+          // button, associated through the form id.
           <div className="flex flex-wrap justify-end gap-2">
             {storedRule && (
               <button
@@ -143,16 +145,16 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
             <button type="button" onClick={handleClose} className={secondaryButtonClass}>
               {t('form.cancel')}
             </button>
-            <button type="button" onClick={handleSave} disabled={form.isSaving} className={primaryButtonClass}>
+            <button type="submit" form={formId} disabled={form.isSaving} className={primaryButtonClass}>
               {submitLabel}
             </button>
           </div>
         }
       >
-        {/* Enter in any text field submits the form (implicit submission -
-            the form holds no submit button of its own); the fields stay in
-            the scrolling body. */}
-        <form onSubmit={(e) => { e.preventDefault(); handleSave() }}>
+        {/* Enter in any text field submits the form; the footer primary is
+            its submit button, associated through the form id. The fields
+            stay in the scrolling body. */}
+        <form id={formId} onSubmit={(e) => { e.preventDefault(); handleSave() }}>
           <RecurringFormFields form={form} />
         </form>
       </DetailPanel>

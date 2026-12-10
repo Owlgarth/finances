@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { useSearchParams } from 'react-router-dom'
 
@@ -62,6 +62,10 @@ export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCre
   const form = usePlannedForm({ open: copyKnown, copyFrom: copyQuery.data ?? null, initialAccountId, initialDate })
 
   const [confirmOpen, setConfirmOpen] = useState(false)
+  // The form's id: the footer's submit button associates with the form
+  // through it, because the DetailPanel footer slot renders outside the
+  // form element that wraps the fields.
+  const formId = useId()
   // Escape, X and Cancel over typed text must not lose data the create page
   // protects - the same unsaved-changes guard.
   const dirtyClose = () => (form.isDirty ? setConfirmOpen(true) : onClose())
@@ -93,17 +97,15 @@ export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCre
           // shows no actions at all (the transactions create panel's
           // loading window is the same shape). The footer slot pins the
           // actions below the scrolling body - the same placement as every
-          // create panel. The primary calls handleAdd directly and is
-          // type="button": it sits outside the form element, so a click
-          // must not rely on submission, and it can never submit some
-          // ancestor form either. Enter in a text field still submits
-          // through the form's implicit submission.
+          // create panel. Enter in any text field submits the form; the
+          // footer primary is its submit button, associated through the
+          // form id.
           copyKnown ? (
             <div className="flex justify-end gap-2">
               <button type="button" onClick={dirtyClose} disabled={form.isSaving} className={secondaryButtonClass}>
                 {cancelLabel}
               </button>
-              <button type="button" onClick={handleAdd} disabled={form.isSaving} className={primaryButtonClass}>
+              <button type="submit" form={formId} disabled={form.isSaving} className={primaryButtonClass}>
                 {addLabel}
               </button>
             </div>
@@ -111,12 +113,12 @@ export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCre
         }
       >
         {copyKnown ? (
-          // The form stays so Enter in any text field submits (implicit
-          // submission - the form holds no submit button of its own). Keyed
-          // on the hook's session key: a new session (a copy re-target)
-          // remounts the fields, resetting their local error latches and
-          // re-firing the name autofocus.
-          <form onSubmit={(e) => { e.preventDefault(); handleAdd() }}>
+          // Enter in any text field submits the form; the footer primary is
+          // its submit button, associated through the form id. Keyed on the
+          // hook's session key: a new session (a copy re-target) remounts
+          // the fields, resetting their local error latches and re-firing
+          // the name autofocus.
+          <form id={formId} onSubmit={(e) => { e.preventDefault(); handleAdd() }}>
             <PlannedFormFields key={form.sessionKey} form={form} />
           </form>
         ) : (
