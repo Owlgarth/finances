@@ -251,6 +251,9 @@ When grouping text values that vary in casing (e.g., "Amazon"/"amazon"), group b
 ## Code Cleanup When Refactoring
 
 When removing code that uses specific imports, also remove the now-unused imports - especially `logging`/`logger` when removing the only logging call, `send_mail`/`EmailMessage` when migrating to `EmailService`, and `db_transaction` when removing the only atomic block.
+## Comments and Docstrings
+
+Comments and docstrings state the code's own rationale, never planning artifacts: no D-/R-/AD-numbers, SESSION_CONTEXT decisions, phase or plan-section numbers, or done-criterion phrasing. The plan's decision file is pruned post-merge, so every citation rots into a dangling pointer a repo reader cannot resolve; write the one-line reason the code needs instead, and where the tag carried the information itself (a version-compat note), state the fact. The frontend carries the equivalent rule in `frontend-react` (Comments).
 ## Workspace Management
 
 ```python

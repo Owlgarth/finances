@@ -121,7 +121,7 @@ budget bookmark opens that budget with a chosen currency preselected (no period
 is captured - it opens on the current period); an account bookmark opens that
 account's page; transactions, planned and transfers bookmarks store the page's
 URL filter params verbatim, and empty params is a plain page link. Pinned is
-the one visibility setting (D73): pinned bookmarks render in the desktop sidebar
+the one visibility setting: pinned bookmarks render in the desktop sidebar
 and the mobile account menu sheet; the others stay on the manage page at
 `/bookmarks`, which reorders them (a full-list order request), pins or unpins,
 edits in place (name, icon and color, plus within-kind facets - params for the
@@ -214,7 +214,7 @@ parsers that delegate to services. Apps with async work have a `tasks.py`.
 
 ### Async Task Flows
 
-**Planned transaction execution** - paying books in-request (D94): the execute endpoint,
+**Planned transaction execution** - paying books in-request: the execute endpoint,
 a pending PUT to `status: 'done'`, and a create with `status: 'done'` (idempotency-key
 path included) create the `Transaction` and set `status='done'` + `payment_date` in one
 database transaction, and the response itself carries `transaction_id` - the booking is
@@ -225,8 +225,8 @@ and the plan's own `amount` is never rewritten; optional `account_id`/`category_
 overrides re-target where the transaction books (validated like a transaction create).
 The booking builds on `TransactionService.create`, so the transaction carries the picked
 account's derived currency (the plan's own stored currency when account-less) and the
-plan's own `type` (an income plan books income). Undoing a payment (`POST .../unpay`,
-D96) deletes the linked transaction - attachment storage swept with it - and returns
+plan's own `type` (an income plan books income). Undoing a payment (`POST .../unpay`)
+deletes the linked transaction - attachment storage swept with it - and returns
 the item to pending with `payment_date`/`payment_amount` cleared; a done item is
 read-only over PUT (`planned_paid_read_only`) and reverting its status raises, so
 unpay is the way back. `POST .../restore` returns a cancelled item to pending. What
