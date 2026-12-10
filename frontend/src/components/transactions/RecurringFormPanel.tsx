@@ -119,18 +119,17 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
 
   return (
     <>
-      <DetailPanel title={title} onClose={handleClose}>
-        {/* Enter in any text field submits the form; the primary is its
-            submit button, while Delete and Cancel stay type="button". */}
-        <form onSubmit={(e) => { e.preventDefault(); handleSave() }}>
-          <RecurringFormFields form={form} />
-          {/* The actions close the body instead of riding the pinned footer:
-              the panel is as tall as the list, so a footer row lands at the
-              list's bottom, far below the fields on a long list. The negative
-              margins undo the body's padding, so the row spans the panel from
-              edge to edge; Delete (edit only) sits left, Cancel and the
-              primary right. */}
-          <div className="-mx-4 -mb-4 mt-4 flex flex-wrap justify-end gap-2 border-t border-border p-4">
+      <DetailPanel
+        title={title}
+        onClose={handleClose}
+        footer={
+          // The actions ride the pinned footer slot - the same placement as
+          // every create panel; Delete (edit only) sits left. The primary
+          // calls handleSave directly and is type="button": it sits outside
+          // the form element, so a click must not rely on submission. Enter
+          // in a text field still submits through the form's implicit
+          // submission.
+          <div className="flex flex-wrap justify-end gap-2">
             {storedRule && (
               <button
                 type="button"
@@ -144,10 +143,17 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
             <button type="button" onClick={handleClose} className={secondaryButtonClass}>
               {t('form.cancel')}
             </button>
-            <button type="submit" disabled={form.isSaving} className={primaryButtonClass}>
+            <button type="button" onClick={handleSave} disabled={form.isSaving} className={primaryButtonClass}>
               {submitLabel}
             </button>
           </div>
+        }
+      >
+        {/* Enter in any text field submits the form (implicit submission -
+            the form holds no submit button of its own); the fields stay in
+            the scrolling body. */}
+        <form onSubmit={(e) => { e.preventDefault(); handleSave() }}>
+          <RecurringFormFields form={form} />
         </form>
       </DetailPanel>
       <ConfirmDialog

@@ -521,9 +521,15 @@ export default function TransactionRecord({ transaction, canWrite, detailFetchin
       )}
 
       {/* 6. Footer - writers only. Duplicate/Delete are host hooks; the
-          hosts own the confirm chrome and the navigation. */}
+          hosts own the confirm chrome and the navigation. On phones the row
+          pins above the bottom nav (MainLayout's phone clearance) so the
+          actions stay reachable without scrolling on a tall record - the
+          negative margin bleeds over main's phone padding, so the pinned
+          band spans the viewport edge to edge. At tablet and in the desktop
+          side panel the row stays in flow: the panel body scrolls to it,
+          and the page header carries the same actions. */}
       {canWrite && !isAuto && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:bg-surface max-sm:border-t max-sm:border-border">
           <span className="mr-auto text-xs text-text-muted">{t('record.savesHint')}</span>
           <button type="button" onClick={() => onDuplicate(transaction)} className={secondaryButtonClass}>
             <Copy size={13} className="mr-1 inline" aria-hidden="true" /> {t('record.duplicate')}
