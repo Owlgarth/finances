@@ -60,3 +60,14 @@ force-single-line = false
 DJANGO_SETTINGS_MODULE = 'config.test_settings'
 addopts = '--reuse-db'
 python_files = ['test_*.py', '*_test.py', 'tests.py']
+filterwarnings = [
+    # Django 6.1 deprecates the EMAIL_* settings in favor of MAILERS (removal
+    # in Django 2028). Failing the suite on this category keeps the email
+    # stack migrated: a reintroduced EMAIL_* setting or a legacy
+    # get_connection()/default-mailer use errors the test that triggers it.
+    # Settings-load warnings are not covered here (pytest's filters are not
+    # active while Django sets up at session start); the subprocess probe in
+    # core/tests/test_settings_email.py runs the settings module with
+    # RemovedInDjango2028Warning promoted to an error instead.
+    'error::django.utils.deprecation.RemovedInDjango2028Warning',
+]
