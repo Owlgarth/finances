@@ -134,7 +134,9 @@ export type TransactionFormField = 'description' | 'amount' | 'originalAmount' |
 export type TransactionFormErrors = Partial<Record<TransactionFormField, string>>
 
 /** Value snapshot of the user-editable fields, taken at each seeding session
- *  boundary (and after resetForAnother) for the isDirty compare. */
+ *  boundary (and after resetForAnother) for the isDirty compare; fields
+ *  seeding machinery writes after the snapshot are re-baselined at their
+ *  write sites. */
 interface SeedSnapshot {
   date: string
   description: string
@@ -289,13 +291,22 @@ export function useTransactionForm({
   // and resetForAnother bump, so the count is scoped to one session.
   const [submitCount, setSubmitCount] = useState(0)
   // Seed snapshot for isDirty. State, not a ref: isDirty reads it during
-  // render, and render-time ref reads are forbidden. Written only by the
-  // snapshot render-adjust below - one pass AFTER a seeding boundary, when
-  // the committed values ARE the seeded values.
+  // render, and render-time ref reads are forbidden. Written by the
+  // snapshot render-adjust below - one pass AFTER a seeding boundary,
+  // when the committed values ARE the seeded values - and re-baselined
+  // per field by rebaselineSeed when machinery writes after it.
   const [seedSnapshot, setSeedSnapshot] = useState<SeedSnapshot | null>(null)
   // Latch naming the session/reset the snapshot was taken at.
   const [snapshottedFor, setSnapshottedFor] = useState<{ session: object; resetCount: number } | null>(null)
   const [resetCount, setResetCount] = useState(0)
+  // Re-baseline specific fields of the isDirty snapshot after a
+  // seeding-machinery write (the arrival adjust's account/currency/budget
+  // fills, draft-value drops, the category guard): the written fields
+  // return to clean while every other field keeps its baseline, so a
+  // typed edit elsewhere still counts. Never called from user seams.
+  const rebaselineSeed = (patch: Partial<SeedSnapshot>) => {
+    setSeedSnapshot((prev) => (prev === null ? prev : { ...prev, ...patch }))
+  }
 
   // Merged setters: internal writes report upward through the override so
   // the lifted value never goes stale (create seeding, reset). Without an
@@ -487,6 +498,9 @@ export function useTransactionForm({
         setAccountId(next)
         const account = next != null ? accounts.find((a) => a.id === next) : undefined
         setCurrencyCode(account ? account.currency_code : currency)
+        // Machinery filled these after the snapshot - they are seed
+        // values, not user work.
+        rebaselineSeed({ accountId: next, currencyCode: account ? account.currency_code : currency })
       } else if (currencyCode == null) {
         // A cold mount with an explicit initial account seeds the account
         // before the accounts list arrives, so its currency could not be
@@ -494,7 +508,10 @@ export function useTransactionForm({
         // its placeholder forever (submit then refuses on Choose currency).
         // Heal it here, once the list lands.
         const account = accounts.find((a) => a.id === accountId)
-        if (account) setCurrencyCode(account.currency_code)
+        if (account) {
+          setCurrencyCode(account.currency_code)
+          rebaselineSeed({ currencyCode: account.currency_code })
+        }
       }
       // Draft-restored reference values that no longer exist in the loaded
       // options restore as absent (dropped, never re-derived). Current-value
@@ -503,15 +520,21 @@ export function useTransactionForm({
       if (dv !== null) {
         if (explicitAccount && accountId !== null && !accounts.some((a) => a.id === accountId)) {
           setAccountId(null)
+          rebaselineSeed({ accountId: null })
         }
         if (currencyCode !== null && !currencies.some((c) => c.code === currencyCode)) {
           setCurrencyCode(currencies[0]?.code ?? null)
+          rebaselineSeed({ currencyCode: currencies[0]?.code ?? null })
         }
         if (budgetId !== null && !budgets.some((b) => b.id === budgetId)) {
           setBudgetId(defaultBudgetId)
+          rebaselineSeed({ budgetId: defaultBudgetId })
         }
       }
-      if (budgetId === null) setBudgetId(defaultBudgetId)
+      if (budgetId === null) {
+        setBudgetId(defaultBudgetId)
+        rebaselineSeed({ budgetId: defaultBudgetId })
+      }
     }
   }
 
@@ -574,10 +597,10 @@ export function useTransactionForm({
   }
 
   // True when any user-editable value differs from the session-boundary
-  // snapshot, item rows included. Known conservative edge:
-  // a mid-session arrival adjust that fills a still-null field counts as
-  // dirty; hosts that need to exempt it can compare against validate() or
-  // their own touched latches instead.
+  // snapshot, item rows included. Fields that seeding machinery fills or
+  // drops after the snapshot (the arrival adjust, the draft-value drops,
+  // the category guard) are re-baselined at their write sites, so they
+  // never read as edits; everything the user types or picks does.
   const isDirty = open && seedSnapshot !== null && !sameSeedSnapshot(currentValues(), seedSnapshot)
 
   const { data: categories = [] } = useQuery({
@@ -598,8 +621,10 @@ export function useTransactionForm({
       const picked = allCategories.find((c) => c.id === categoryId)
       if (picked === undefined) {
         setCategoryId(null)
+        rebaselineSeed({ categoryId: null })
       } else if (picked.budget_id !== budgetId) {
         setBudgetId(picked.budget_id)
+        rebaselineSeed({ budgetId: picked.budget_id })
       }
     }
   }
