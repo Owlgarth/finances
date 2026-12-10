@@ -58,7 +58,7 @@ interface Props {
   onBlur?: (e: FocusEvent<HTMLInputElement>) => void
   /** Ids of elements that describe the input, read after its label. */
   'aria-describedby'?: string
-  /** Optional hint row under the error line, inside the amount column
+  /** Optional hint row under the input, inside the amount column
    *  (e.g. the suggestion Last-amount button). Rendered as-is - the
    *  caller owns content, translation, and any styling. */
   hint?: ReactNode
@@ -87,70 +87,86 @@ export default function AmountField({
   hint,
 }: Props) {
   return (
-    <div className="flex items-end gap-2">
-      <div className="flex-1 min-w-0">
-        <label htmlFor={id} className={labelClass}>
-          {label} {required && <span className="text-negative">*</span>}
-        </label>
-        <div className="relative">
-          {signPrefix && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-xs text-text-muted"
-            >
-              {signPrefix}
-            </span>
-          )}
-          {/* text (not number): comma-decimal typing must arrive as text and
-              parse at submit (normalizeAmountInput, hook-side). */}
-          <input
-            id={id}
-            ref={inputRef}
-            type="text"
-            inputMode="decimal"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            onBlur={onBlur}
-            autoFocus={autoFocus}
-            aria-describedby={ariaDescribedBy}
-            className={`${inputClass} ${signPrefix ? 'pl-6 ' : ''}${error ? 'bg-negative-bg border-negative ring-1 ring-negative ' : ''}`}
-          />
+    <>
+      <div className="flex items-end gap-2">
+        <div className="flex-1 min-w-0">
+          <label htmlFor={id} className={labelClass}>
+            {label} {required && <span className="text-negative">*</span>}
+          </label>
+          <div className="relative">
+            {signPrefix && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-mono text-xs text-text-muted"
+              >
+                {signPrefix}
+              </span>
+            )}
+            {/* text (not number): comma-decimal typing must arrive as text and
+                parse at submit (normalizeAmountInput, hook-side). */}
+            <input
+              id={id}
+              ref={inputRef}
+              type="text"
+              inputMode="decimal"
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              onBlur={onBlur}
+              autoFocus={autoFocus}
+              aria-describedby={ariaDescribedBy}
+              className={`${inputClass} ${signPrefix ? 'pl-6 ' : ''}${error ? 'bg-negative-bg border-negative ring-1 ring-negative ' : ''}`}
+            />
+          </div>
+          {hint}
         </div>
-        {error && (
-          <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
-            <AlertCircle size={12} className="shrink-0" />
-            <span>{error}</span>
+        {currency && (
+          <div className="w-24 shrink-0">
+            <label htmlFor={currency.staticCode ? undefined : `${id}-currency`} className={labelClass}>{currency.label}</label>
+            {/* The compact code button is the shared currency picker (one
+                pinned width). Locked while an account is set: disabled, still
+                showing the code. Static in a one-shown-currency form: the
+                code as plain text, no control. aria-label gives the
+                accessible name beyond the visible code. */}
+            {currency.staticCode ? (
+              <p className="py-1.5 text-sm font-mono text-text">{currency.code ?? ''}</p>
+            ) : (
+              <CurrencyPicker
+                id={`${id}-currency`}
+                mode="single"
+                value={currency.code}
+                onChange={currency.onChange}
+                currencies={currency.currencies}
+                placeholder={currency.placeholder}
+                aria-label={currency.ariaLabel}
+                aria-describedby={currency['aria-describedby']}
+                disabled={currency.locked}
+                error={currency.error}
+                className="w-full"
+              />
+            )}
           </div>
         )}
-        {hint}
       </div>
-      {currency && (
-        <div className="w-24 shrink-0">
-          <label htmlFor={currency.staticCode ? undefined : `${id}-currency`} className={labelClass}>{currency.label}</label>
-          {/* The compact code button is the shared currency picker (one
-              pinned width). Locked while an account is set: disabled, still
-              showing the code. Static in a one-shown-currency form: the
-              code as plain text, no control. aria-label gives the
-              accessible name beyond the visible code. */}
-          {currency.staticCode ? (
-            <p className="py-1.5 text-sm font-mono text-text">{currency.code ?? ''}</p>
-          ) : (
-            <CurrencyPicker
-              id={`${id}-currency`}
-              mode="single"
-              value={currency.code}
-              onChange={currency.onChange}
-              currencies={currency.currencies}
-              placeholder={currency.placeholder}
-              aria-label={currency.ariaLabel}
-              aria-describedby={currency['aria-describedby']}
-              disabled={currency.locked}
-              error={currency.error}
-              className="w-full"
-            />
+      {/* The error row lives OUTSIDE the items-end row: reserving space
+          inside the amount column would sink the currency column's bottom
+          alignment below the input. The slot reserves the error row's
+          height even while empty, so an error appearing after a blur or a
+          failed submit never moves the controls below it - a row inserted
+          between a button's press and its release lands the release off
+          the button and eats the click. Only error-capable callers
+          reserve the space (they pass an onBlur for the display gate, or
+          an error); display-only editors render no slot. One line of 11px
+          text at the app's 1.5 leading fills the slot. */}
+      {(onBlur !== undefined || error !== undefined) && (
+        <div className="mt-1 min-h-[17px]">
+          {error && (
+            <div role="alert" className="flex items-center gap-1 text-[11px] text-negative font-medium">
+              <AlertCircle size={12} className="shrink-0" />
+              <span>{error}</span>
+            </div>
           )}
         </div>
       )}
-    </div>
+    </>
   )
 }

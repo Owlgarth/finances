@@ -224,13 +224,20 @@ export default function TransactionFormFields({
     (touched[key] || showAll) && form.errors[key] ? form.errors[key] : undefined
   const errorInput = (key: FieldKey): string =>
     showError(key) ? 'bg-negative-bg border-negative ring-1 ring-negative ' : ''
+  // Reserved-slot error row: the space exists before any error can, so a
+  // late error (first invalid blur, failed submit) never moves the
+  // controls below it. Always returns the slot; the message renders
+  // inside it only when shown.
   const fieldError = (key: FieldKey) => {
     const message = showError(key)
-    if (!message) return null
     return (
-      <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
-        <AlertCircle size={12} className="shrink-0" />
-        <span>{message}</span>
+      <div className="mt-1 min-h-[17px]">
+        {message && (
+          <div role="alert" className="flex items-center gap-1 text-[11px] text-negative font-medium">
+            <AlertCircle size={12} className="shrink-0" />
+            <span>{message}</span>
+          </div>
+        )}
       </div>
     )
   }
@@ -597,40 +604,45 @@ export default function TransactionFormFields({
                 {t('form.otherCurrency')}
               </label>
               {form.otherCurrency && (
-                <div className="mt-2 grid grid-cols-2 gap-3">
-                  <input
-                    id="tx-original-amount"
-                    type="text"
-                    inputMode="decimal"
-                    value={form.originalAmount}
-                    onChange={(e) => form.setOriginalAmount(e.target.value)}
-                    onBlur={() => markTouched('originalAmount')}
-                    placeholder={t('form.originalAmountPlaceholder')}
-                    className={`${inputClass} ${errorInput('originalAmount')}`}
-                  />
-                  <CurrencyPicker
-                    mode="single"
-                    value={form.originalCurrencyCode}
-                    onChange={form.handleOriginalCurrencyChange}
-                    currencies={otherCurrencies}
-                    primaryCode={form.currencies[0]?.code}
-                    placeholder={t('form.currencyPlaceholder')}
-                    aria-label={t('form.originalCurrencyAria')}
-                    className="w-full"
-                  />
-                  {originalAmountError}
-                  <div className="col-span-2">
-                    <label className={labelClass}>{t('form.adjustmentAccountLabel')}</label>
-                    <Select
-                      value={form.originalAccountId ?? NO_ADJUSTMENT}
-                      onChange={form.handleAdjustmentAccountChange}
-                      options={form.adjustmentAccountOptions}
-                      placeholder={t('form.selectAccount')}
-                      aria-label={t('form.adjustmentAccountAria')}
+                <>
+                  <div className="mt-2 grid grid-cols-2 gap-3">
+                    <input
+                      id="tx-original-amount"
+                      type="text"
+                      inputMode="decimal"
+                      value={form.originalAmount}
+                      onChange={(e) => form.setOriginalAmount(e.target.value)}
+                      onBlur={() => markTouched('originalAmount')}
+                      placeholder={t('form.originalAmountPlaceholder')}
+                      className={`${inputClass} ${errorInput('originalAmount')}`}
+                    />
+                    <CurrencyPicker
+                      mode="single"
+                      value={form.originalCurrencyCode}
+                      onChange={form.handleOriginalCurrencyChange}
+                      currencies={otherCurrencies}
+                      primaryCode={form.currencies[0]?.code}
+                      placeholder={t('form.currencyPlaceholder')}
+                      aria-label={t('form.originalCurrencyAria')}
                       className="w-full"
                     />
+                    <div className="col-span-2">
+                      <label className={labelClass}>{t('form.adjustmentAccountLabel')}</label>
+                      <Select
+                        value={form.originalAccountId ?? NO_ADJUSTMENT}
+                        onChange={form.handleAdjustmentAccountChange}
+                        options={form.adjustmentAccountOptions}
+                        placeholder={t('form.selectAccount')}
+                        aria-label={t('form.adjustmentAccountAria')}
+                        className="w-full"
+                      />
+                    </div>
                   </div>
-                </div>
+                  {/* Below the grid, not inside it: a grid cell here would
+                      push the account block down a whole row the moment the
+                      slot reserves its height. */}
+                  {originalAmountError}
+                </>
               )}
             </div>
           )}

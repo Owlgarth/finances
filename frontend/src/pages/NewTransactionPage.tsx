@@ -186,6 +186,11 @@ export default function NewTransactionPage() {
   const [showAllErrors, setShowAllErrors] = useState(false)
   const [focusTick, setFocusTick] = useState(0)
   const amountRef = useRef<HTMLInputElement | null>(null)
+  // One-way arm for the amount's touched latch: a blur counts only after
+  // the user typed in the field or a submit ran. Pristine blurs (the first
+  // click elsewhere, a window switch, the scan focus steal) never latch,
+  // so an untouched form stays error-free.
+  const amountInteractedRef = useRef(false)
   const shared = {
     amount: sharedAmount,
     onAmountChange: setSharedAmount,
@@ -383,6 +388,7 @@ export default function NewTransactionPage() {
     // Fresh form, fresh error timing (mirrors save-and-add-another).
     setShowAllErrors(false)
     setAmountTouched(false)
+    amountInteractedRef.current = false
   }
 
   // After a failed submit, show every error and focus the first invalid
@@ -407,6 +413,9 @@ export default function NewTransactionPage() {
   }
 
   const handleSave = async () => {
+    // After a submit attempt every later blur counts; the error display
+    // itself rides showAllErrors until the next reset.
+    amountInteractedRef.current = true
     setSavingAction('save')
     const { ok } = await activeForm.submit()
     setSavingAction(null)
@@ -418,6 +427,7 @@ export default function NewTransactionPage() {
   }
 
   const handleSaveAndAddAnother = async () => {
+    amountInteractedRef.current = true
     setSavingAction('another')
     const { ok } = await activeForm.submit()
     setSavingAction(null)
@@ -433,6 +443,7 @@ export default function NewTransactionPage() {
       // for their own blur or submit.
       setShowAllErrors(false)
       setAmountTouched(false)
+      amountInteractedRef.current = false
       // The fields stay mounted across saves, so no mount-time autofocus
       // refires - refocus the shared amount input by ref.
       amountRef.current?.focus()
@@ -667,6 +678,10 @@ export default function NewTransactionPage() {
             label={amountLabel}
             value={sharedAmount}
             onChange={(v) => {
+              // User typing arm for the touched latch: only real input
+              // events reach this prop - machinery seeds, favorite fills
+              // and hint taps report upward to the raw state setter.
+              amountInteractedRef.current = true
               setSharedAmount(v)
               draftController?.update({ amount: v })
             }}
@@ -676,12 +691,18 @@ export default function NewTransactionPage() {
             inputRef={amountRef}
             autoFocus={!isTouch}
             onBlur={() => {
-              // Swallow exactly the blur the scan focus steal fires; every
-              // other blur is a user blur.
+              // Swallow exactly the blur the scan focus steal fires.
               if (scanStealRef.current) {
                 scanStealRef.current = false
                 return
               }
+              // A window or browser-chrome switch blurs the input without
+              // the user doing anything here: hasFocus is false exactly
+              // while focus sits outside the document.
+              if (!document.hasFocus()) return
+              // An untouched field has no invalid blur to latch - the
+              // error waits for typing or a submit.
+              if (!amountInteractedRef.current) return
               setAmountTouched(true)
             }}
           />
