@@ -1,11 +1,17 @@
 ---
 name: i18n-tooling
-description: i18n toolchain for Owlgarth Finances - the frontend/scripts/ tools (i18n:check, lang:add/lang:rm, key:find/key:rm, i18n:extract), frontend/i18next.config.ts, the language registry, catalog \uXXXX escapes, key removal gates, and the i18next ESLint rule config. Use when adding or removing languages or catalog keys, adjudicating extractor output, editing the i18n scripts or config, or fixing a no-literal-string warning.
+description: i18n toolchain for Owlgarth Finances - the frontend i18n scripts and config, the language registry, catalog escapes, key removal gates, the i18next ESLint rule config, and backend gettext catalogs (makemessages, .po, msgfmt). Use when adding or removing languages or catalog keys, adjudicating extractor output, editing the i18n scripts or config, fixing a no-literal-string warning, or editing backend translations.
 ---
 
 # i18n Tooling
 
 The user-facing procedures (language lifecycle walkthroughs, the command table, each script's output) live in `docs/i18n.md` (Language lifecycle, Tooling reference sections) - this skill carries the engineering rules for the tools themselves and the machine-written files. All scripts are zero-dependency Node ESM under `frontend/scripts/`, sharing `i18n-lib.mjs`. They sit outside ESLint (`files: ['**/*.{ts,tsx}']` in `frontend/eslint.config.js`), so `npm run lint` never sees a scripts change - the syntax gate is `node --check` on each changed script, and behavioral verification is the Round-Trip Gate below.
+
+## Read Before You Edit
+
+| Change area | Read first |
+|-------------|------------|
+| Backend gettext catalogs (`backend/locale/**`, makemessages, translation passes, msgfmt) | [references/backend-gettext.md](references/backend-gettext.md) |
 
 ## Single Registry
 
