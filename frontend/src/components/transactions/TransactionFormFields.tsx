@@ -605,11 +605,11 @@ export default function TransactionFormFields({
             </button>
           )}
 
-          {/* Line items - create/copy mode only (edit has its own tab).
+          {/* Line items - create/copy mode only.
               Hidden for adjustments; rows stay in state, the payload gate is
               hook-side. A hideItems host renders its own editor from the
               same rows. */}
-          {!hideItems && form.mode !== 'edit' && !adjustmentOn && (
+          {!hideItems && !adjustmentOn && (
             wrap(
               FORM_KEYS.items,
               <TransactionItemsList
