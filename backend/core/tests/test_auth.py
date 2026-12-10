@@ -109,6 +109,8 @@ class TestAuthRegister(AuthTestCase):
     def test_register_with_sample_data_flag_adds_records(self):
         """start_with_sample_data=True populates the workspace with example records."""
         from accounts.models import Account
+        from budgeting.models import Budget as PlanBudget
+        from budgeting.models import BudgetCurrency, Period
         from planned_transactions.models import PlannedTransaction
         from transactions.models import Transaction
         from transfers.models import Transfer
@@ -140,6 +142,15 @@ class TestAuthRegister(AuthTestCase):
 
         self.assertGreaterEqual(PlannedTransaction.objects.for_workspace(ws_id).count(), 3)
         self.assertTrue(Transfer.objects.for_workspace(ws_id).exists())
+
+        # The default skeleton underlies the demo data too: General budget with
+        # exactly the primary currency (PLN) in its set, and the current period.
+        general_budget = PlanBudget.objects.get(workspace_id=ws_id, name='General')
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=general_budget).values_list('currency__code', flat=True)),
+            ['PLN'],
+        )
+        self.assertTrue(Period.objects.filter(budget=general_budget).exists())
 
     @patch('core.services.time.sleep')
     def test_register_duplicate_email(self, mock_sleep):
