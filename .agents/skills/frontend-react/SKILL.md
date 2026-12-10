@@ -68,7 +68,8 @@ Rules cited elsewhere as "§Section Name" keep their original headings inside th
 - Plurals use i18next `count`. Month and date names come from the date-fns locale, never from catalogs.
 
 ### Verification
-- Run `npm run lint` and `npm run build`; add `npm run i18n:check` when catalogs change. There is no frontend test suite.
+- Run `npm run lint`, `npm test` and `npm run build`; add `npm run i18n:check` when catalogs change. The Vitest suite (Node environment, no DOM) pins the "Worked examples" docblocks of `utils/format.ts` and `utils/budgetPace.ts` - change a docblock and its test together.
+- A test exercising code that branches on the current year pins the clock: `vi.useFakeTimers()` + `vi.setSystemTime(...)` in `beforeEach`, `vi.useRealTimers()` in `afterEach` - an unpinned clock passes at authoring time and fails every January 1st (the `format.ts` formatters branch on `new Date().getFullYear()` for their auto-year date shapes).
 
 ## File Structure
 

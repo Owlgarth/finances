@@ -422,7 +422,7 @@ The command then:
 **CI.** Pull requests and pushes to `main` run `ci.yml`, which calls the
 reusable `ci-test.yml` workflow: backend `ruff check`, `ruff format --check`,
 and `pytest` against a Postgres 17 service; frontend `npm ci`, a production
-`npm audit --omit=dev --audit-level=high` gate, `i18n:check`, `lint`,
+`npm audit --omit=dev --audit-level=high` gate, `i18n:check`, `lint`, `test`,
 `build`. Pushing a `v*` tag (or dispatching `release.yml` manually)
 re-runs the same `ci-test.yml` as a gate, then builds
 `ghcr.io/owlgarth/finances-backend` and `ghcr.io/owlgarth/finances-ui`

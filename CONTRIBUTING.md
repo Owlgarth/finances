@@ -110,7 +110,7 @@ pytest -k "test_name"    # Run tests matching pattern
 
 ### Frontend
 
-Frontend testing with Vitest is planned for a future release.
+The frontend ships a Vitest test suite (`npm test`) pinning the worked-example docblocks of the money/date utils.
 
 ## Pull Request Process
 

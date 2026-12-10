@@ -5,7 +5,7 @@ description: Verifying frontend or backend-stack behavior against a live dev sta
 
 # Frontend Live-Stack Probing
 
-The frontend has no test runner - lint and build are the only automated gates - so interactive verification is a first-class activity, not a fallback. Build the probe harness once and reuse it for both diagnosis and acceptance in the same session.
+The frontend's automated gates - lint, build, and a Node-environment Vitest suite with no DOM - cannot exercise rendered UI, so interactive verification of anything visual or in-browser is a first-class activity, not a fallback. Build the probe harness once and reuse it for both diagnosis and acceptance in the same session.
 
 This file is the stack discipline every probe needs. Read the reference files (`.agents/skills/frontend-live-stack-probing/references/`) as the task calls for them:
 
