@@ -325,14 +325,12 @@ See [Backend README](backend/README.md) and [Frontend README](frontend/README.md
 cd backend
 pytest
 
-# Frontend - no test suite yet; lint and build are the checks
+# Frontend
 cd frontend
 npm run lint
+npm test         # Vitest: worked examples of the money/date utils
 npm run build
 ```
-
-Frontend testing with Vitest is planned for a future release (see
-[CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Contributing
 
