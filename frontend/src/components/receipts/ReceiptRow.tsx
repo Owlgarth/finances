@@ -9,6 +9,7 @@ import { getDateLocale } from '../../i18n/dateLocales'
 import type { Receipt } from '../../types'
 import { formatAmount, getNumberStyle } from '../../utils/format'
 import { countValuesToCheck } from '../../utils/receiptMapping'
+import { useCheckedRowCount } from '../../hooks/useReceiptCheckedRows'
 
 // Every row reserves the 2px left border, transparent when unselected, so selection
 // never shifts the content. The two class sets swap whole, as the transaction table's
@@ -51,6 +52,11 @@ export default function ReceiptRow({ receipt, selected = false, onOpen, menuitem
   const { language } = useLanguage()
   const locale = getDateLocale(language)
   const { result } = receipt
+  // Rows the check screen retired lower the count here too: the queue and the
+  // check screen read the same store, so the two numbers agree while a receipt
+  // is being checked. The floor keeps a receipt left unsaved from reading a
+  // negative count on its way out.
+  const checkedRowCount = useCheckedRowCount(receipt.id)
 
   // A plain click on a queue row goes through the host. A click with a modifier key is the
   // browser's own (a new tab, a new window) and is left alone.
@@ -62,7 +68,7 @@ export default function ReceiptRow({ receipt, selected = false, onOpen, menuitem
 
   let headline: string
   if (receipt.state === 'ready' || receipt.state === 'saved') {
-    const toCheck = countValuesToCheck(result)
+    const toCheck = Math.max(0, countValuesToCheck(result) - checkedRowCount)
     headline = toCheck > 0 ? t('receipts.row.toCheck', { count: toCheck }) : t('receipts.row.ready')
   } else if (receipt.state === 'waiting') {
     headline = t('receipts.row.waiting')
