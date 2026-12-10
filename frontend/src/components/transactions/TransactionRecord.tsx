@@ -26,6 +26,7 @@ import { balanceSecondary } from '../../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { normalizeAmountInput, parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
+import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { currencyLabel } from '../../utils/currencies'
 import { recordGlyph } from '../common/IconColorPicker'
 import { getApiErrorMessage } from '../../utils/errors'
@@ -573,6 +574,13 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
     queryFn: () => budgetsApi.listCategories(sessionBudgetId!),
     enabled: sessionBudgetId != null,
   })
+  // Sentinel FIRST, so a categorized transaction can be set back to
+  // Uncategorized from its record; resolveCategoryId maps that pick to the
+  // null the wire stores.
+  const categorySelectOptions = [
+    { value: NO_CATEGORY, label: t('form.uncategorized') },
+    ...categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) })),
+  ]
   return (
     <FieldEditorShell bag={bag} escapeOnly>
       <div className="space-y-2">
@@ -592,9 +600,9 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
           />
         )}
         <Select
-          value={bag.value}
-          onChange={bag.onChange}
-          options={categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
+          value={bag.value ?? NO_CATEGORY}
+          onChange={(v) => bag.onChange(resolveCategoryId(v))}
+          options={categorySelectOptions}
           placeholder={t('form.uncategorized')}
           aria-label={t('form.categoryAria')}
           disabled={sessionBudgetId == null}
