@@ -63,32 +63,32 @@ msgstr "Назва не може бути порожньою"
 
 #: bookmarks/exceptions.py:9
 msgid "Bookmark not found"
-msgstr ""
+msgstr "Закладку не знайдено"
 
 
 #: bookmarks/exceptions.py:14
 msgid "A bookmark with this name already exists"
-msgstr ""
+msgstr "Закладка з такою назвою вже існує"
 
 
 #: bookmarks/exceptions.py:25
 msgid "Bookmark target is invalid for its kind"
-msgstr ""
+msgstr "Ціль закладки недійсна для її типу"
 
 
 #: bookmarks/exceptions.py:30
 msgid "Budget bookmarks require a budget and a currency"
-msgstr ""
+msgstr "Закладки бюджетів потребують бюджет і валюту"
 
 
 #: bookmarks/exceptions.py:35
 msgid "Account bookmarks require an account"
-msgstr ""
+msgstr "Закладки рахунків потребують рахунок"
 
 
 #: bookmarks/exceptions.py:40
 msgid "Only budget bookmarks can reference a budget or currency"
-msgstr ""
+msgstr "Лише закладки бюджетів можуть посилатися на бюджет або валюту"
 
 
 #: bookmarks/exceptions.py:48 workspaces/services.py:509
@@ -98,40 +98,40 @@ msgstr "Бюджет не знайдено в цьому робочому про
 
 #: bookmarks/exceptions.py:56 favorites/exceptions.py:23
 msgid "Account not found in this workspace"
-msgstr ""
+msgstr "Рахунок не знайдено в цьому робочому просторі"
 
 
 #: bookmarks/exceptions.py:64
 msgid "Currency is not enabled in this workspace"
-msgstr ""
+msgstr "Валюту не увімкнено для цього робочого простору"
 
 
 #: bookmarks/exceptions.py:73
 msgid ""
 "The bookmark order must list exactly your bookmarks in this workspace (same "
 "set, no duplicates, none missing, none extra)"
-msgstr ""
+msgstr "Порядок закладок має точно відтворювати ваші закладки в цьому робочому просторі (той самий набір, без дублікатів, без пропущених і зайвих)"
 
 
 #: bookmarks/schemas.py:57 bookmarks/schemas.py:94
 msgid "params total length must not exceed 4000 characters"
-msgstr ""
+msgstr "Загальна довжина params не може перевищувати 4000 символів"
 
 
 #: bookmarks/services.py:67 bookmarks/services.py:116
 msgid "Budget bookmarks cannot carry filter params"
-msgstr ""
+msgstr "Закладки бюджетів не можуть містити параметри фільтрів"
 
 
 #: bookmarks/services.py:80 bookmarks/services.py:125
 msgid "Account bookmarks cannot carry filter params"
-msgstr ""
+msgstr "Закладки рахунків не можуть містити параметри фільтрів"
 
 
 #: bookmarks/services.py:254 categories/services.py:631
 #: favorites/services.py:162
 msgid "direction must be one of: up, down"
-msgstr ""
+msgstr "direction має бути одним із: up, down"
 
 
 #: budgeting/exceptions.py:9
@@ -154,7 +154,7 @@ msgstr ""
 
 #: budgeting/exceptions.py:24
 msgid "Month start day must be between 1 and 28"
-msgstr ""
+msgstr "День початку місяця має бути в межах від 1 до 28"
 
 
 #: budgeting/exceptions.py:29
@@ -178,7 +178,7 @@ msgstr "Період перекриває наявний період цього
 msgid ""
 "Auto-created periods cannot be edited, and past or current ones cannot be "
 "deleted"
-msgstr ""
+msgstr "Автоматично створені періоди не можна редагувати, а минулі або поточні не можна видаляти"
 
 
 #: budgeting/exceptions.py:49
@@ -193,22 +193,22 @@ msgstr "Категорія не належить цьому бюджету"
 
 #: budgeting/exceptions.py:59
 msgid "The source period must be a period of the same budget"
-msgstr ""
+msgstr "Вихідний період має бути періодом того самого бюджету"
 
 
 #: budgeting/schemas.py:50
 msgid "Category name cannot be empty"
-msgstr ""
+msgstr "Назва категорії не може бути порожньою"
 
 
 #: budgeting/schemas.py:52
 msgid "Category name cannot exceed 100 characters"
-msgstr ""
+msgstr "Назва категорії не може перевищувати 100 символів"
 
 
 #: budgeting/schemas.py:82
 msgid "A budget must plan in at least one currency"
-msgstr ""
+msgstr "Бюджет має планувати щонайменше в одній валюті"
 
 
 #: budgeting/schemas.py:160 budgeting/services.py:596
@@ -228,12 +228,12 @@ msgstr "Категорію не можна об’єднати з самою с�
 
 #: categories/exceptions.py:31
 msgid "Merge record not found"
-msgstr ""
+msgstr "Запис про об’єднання не знайдено"
 
 
 #: categories/exceptions.py:36
 msgid "This merge can no longer be undone: the 24-hour undo window has passed."
-msgstr ""
+msgstr "Це об’єднання вже не можна скасувати: 24-годинне вікно скасування минуло."
 
 
 #: categories/services.py:61
@@ -365,7 +365,7 @@ msgstr "Електронну пошту успішно змінено"
 msgid ""
 "Legal documents are not configured. Run: python manage.py "
 "seed_legal_documents"
-msgstr ""
+msgstr "Правові документи не налаштовано. Виконайте: python manage.py seed_legal_documents"
 
 
 #: core/schemas/auth.py:19
@@ -389,13 +389,13 @@ msgstr ""
 #: core/schemas/common.py:31
 #, python-format
 msgid "icon must be one of: %(keys)s"
-msgstr ""
+msgstr "icon має бути одним із: %(keys)s"
 
 
 #: core/schemas/common.py:37
 #, python-format
 msgid "color must be one of: %(keys)s"
-msgstr ""
+msgstr "color має бути одним із: %(keys)s"
 
 
 #: core/schemas/consent.py:20
@@ -407,7 +407,7 @@ msgstr "consent_type має бути одним із: %(types)s"
 #: core/schemas/pagination.py:18
 #, python-format
 msgid "page_size must be one of: %(sizes)s"
-msgstr ""
+msgstr "page_size має бути одним із: %(sizes)s"
 
 
 #: core/services.py:67
@@ -480,7 +480,7 @@ msgstr ""
 
 #: currencies/exceptions.py:43
 msgid "The workspace main currency cannot be hidden"
-msgstr ""
+msgstr "Основну валюту робочого простору не можна приховати"
 
 
 #: currencies/exceptions.py:59
@@ -551,17 +551,17 @@ msgstr "name і symbol є обов’язковими під час створе
 
 #: favorites/exceptions.py:9
 msgid "Favorite not found"
-msgstr ""
+msgstr "Обране не знайдено"
 
 
 #: favorites/exceptions.py:14
 msgid "A favorite with this name already exists"
-msgstr ""
+msgstr "Обране з такою назвою вже існує"
 
 
 #: favorites/exceptions.py:31
 msgid "Category not found in this workspace"
-msgstr ""
+msgstr "Категорію не знайдено в цьому робочому просторі"
 
 
 #: favorites/schemas.py:39 transactions/schemas.py:107
@@ -636,44 +636,44 @@ msgstr "Відновити можна лише скасовану заплано
 
 #: planned_transactions/exceptions.py:59
 msgid "Recurring transaction not found"
-msgstr ""
+msgstr "Правило повторення не знайдено"
 
 
 #: planned_transactions/exceptions.py:64
 msgid "End date must be on or after the start date"
-msgstr ""
+msgstr "Кінцева дата має бути не раніше за початкову"
 
 
 #: planned_transactions/exceptions.py:69
 msgid ""
 "A planned transaction can only be adopted when creating a recurring rule"
-msgstr ""
+msgstr "Заплановану транзакцію можна використати як перше повторення лише під час створення правила повторення"
 
 
 #: planned_transactions/exceptions.py:74
 msgid "Only a pending planned transaction can be converted to recurring"
-msgstr ""
+msgstr "Лише заплановану транзакцію зі статусом «До сплати» можна зробити регулярною"
 
 
 #: planned_transactions/exceptions.py:79
 msgid "Planned transaction is already linked to a recurring rule"
-msgstr ""
+msgstr "Заплановану транзакцію вже пов’язано з правилом повторення"
 
 
 #: planned_transactions/exceptions.py:84
 msgid "Materializing all occurrences requires an end date"
-msgstr ""
+msgstr "Створення всіх входжень вимагає кінцевої дати"
 
 
 #: planned_transactions/exceptions.py:89
 msgid "Materializing all occurrences would exceed the allowed limit"
-msgstr ""
+msgstr "Створення всіх входжень перевищило б дозволений ліміт"
 
 
 #: planned_transactions/exceptions.py:99
 #, python-format
 msgid "The date range cannot exceed %(days)s days"
-msgstr ""
+msgstr "Діапазон дат не може перевищувати %(days)s днів"
 
 
 #: transactions/api.py:212
@@ -695,13 +695,13 @@ msgstr "Розпізнавання позицій чека не налаштов
 #: transactions/attachments.py:297
 #, python-format
 msgid "%(name)s: attachment has invalid content_b64"
-msgstr ""
+msgstr "%(name)s: вкладення містить недійсний content_b64"
 
 
 #: transactions/attachments.py:313
 #, python-format
 msgid "%(name)s: attachment has invalid filename"
-msgstr ""
+msgstr "%(name)s: вкладення містить недійсне ім’я файлу"
 
 
 #: transactions/exceptions.py:9
@@ -711,17 +711,17 @@ msgstr "Транзакцію не знайдено"
 
 #: transactions/exceptions.py:19
 msgid "Tag not found in this workspace"
-msgstr ""
+msgstr "Тег не знайдено в цьому робочому просторі"
 
 
 #: transactions/exceptions.py:24
 msgid "Tag not found"
-msgstr ""
+msgstr "Тег не знайдено"
 
 
 #: transactions/exceptions.py:29
 msgid "A tag with this name already exists"
-msgstr ""
+msgstr "Тег з такою назвою вже існує"
 
 
 #: transactions/exceptions.py:34
@@ -782,18 +782,18 @@ msgstr "Початкова валюта невідома або збігаєть
 
 #: transactions/exceptions.py:91
 msgid "Original-currency account not found, archived, or not in this workspace"
-msgstr ""
+msgstr "Рахунок у початковій валюті не знайдено, архівовано або його немає в цьому робочому просторі"
 
 
 #: transactions/exceptions.py:96
 msgid "Original-currency account must hold the facet currency"
-msgstr ""
+msgstr "Рахунок у початковій валюті має відповідати валюті грані"
 
 
 #: transactions/exceptions.py:101
 msgid ""
 "This adjustment is managed by its transaction; edit the transaction instead"
-msgstr ""
+msgstr "Цим коригуванням керує його транзакція; редагуйте натомість саму транзакцію"
 
 
 #: transactions/exceptions.py:106
@@ -813,7 +813,7 @@ msgstr ""
 msgid ""
 "Selected transactions include auto-generated adjustments; move the source "
 "transaction instead"
-msgstr ""
+msgstr "Вибрані транзакції містять автоматично створені коригування; перемістіть натомість початкову транзакцію"
 
 
 #: transactions/exceptions.py:128
@@ -823,7 +823,7 @@ msgstr "Вкладення не знайдено"
 
 #: transactions/exceptions.py:133
 msgid "Unsupported file type - allowed: JPEG, PNG, HEIC, WebP, PDF"
-msgstr ""
+msgstr "Непідтримуваний тип файлу - дозволені: JPEG, PNG, HEIC, WebP, PDF"
 
 
 #: transactions/exceptions.py:139
@@ -844,19 +844,19 @@ msgstr "Чек не знайдено"
 #: transactions/receipts.py:728
 #, python-format
 msgid "%(name)s: receipt has invalid content_b64"
-msgstr ""
+msgstr "%(name)s: чек містить недійсний content_b64"
 
 
 #: transactions/receipts.py:744
 #, python-format
 msgid "%(name)s: receipt has invalid filename"
-msgstr ""
+msgstr "%(name)s: чек містить недійсне ім’я файлу"
 
 
 #: transactions/receipts.py:775
 #, python-format
 msgid "%(name)s: receipt result has invalid merchant"
-msgstr ""
+msgstr "%(name)s: результат розпізнавання чека містить недійсного продавця"
 
 
 #: transactions/schemas.py:113
@@ -870,12 +870,12 @@ msgstr ""
 
 #: transactions/schemas.py:115
 msgid "original_account_id requires original_amount and original_currency_code"
-msgstr ""
+msgstr "original_account_id вимагає original_amount і original_currency_code"
 
 
 #: transactions/schemas.py:117
 msgid "Adjustments cannot carry an original-currency facet"
-msgstr ""
+msgstr "Коригування не можуть мати грань початкової валюти"
 
 
 #: transactions/schemas.py:255
@@ -899,7 +899,7 @@ msgstr "Початкова валюта має відрізнятися від �
 msgid ""
 "Adjustment for \"%(description)s\" (paid in %(original)s, recorded in "
 "%(recorded)s)"
-msgstr ""
+msgstr "Коригування для «%(description)s» (сплачено в %(original)s, записано в %(recorded)s)"
 
 
 #: transactions/services.py:1379
@@ -1054,7 +1054,7 @@ msgstr "number_format має бути одним із: %(codes)s"
 #: users/services.py:116
 #, python-format
 msgid "bookmark_visible_limit must be one of: %(limits)s"
-msgstr ""
+msgstr "bookmark_visible_limit має бути одним із: %(limits)s"
 
 
 #: users/services.py:120
@@ -1113,37 +1113,37 @@ msgstr "невідома"
 #: users/services.py:1185
 #, python-format
 msgid "%(name)s: enabled currency missing code"
-msgstr ""
+msgstr "%(name)s: увімкнена валюта не містить коду"
 
 
 #: users/services.py:1202
 #, python-format
 msgid "%(name)s: account missing currency_code"
-msgstr ""
+msgstr "%(name)s: рахунок не містить currency_code"
 
 
 #: users/services.py:1256
 #, python-format
 msgid "%(name)s: budget currency missing code"
-msgstr ""
+msgstr "%(name)s: валюта бюджету не містить коду"
 
 
 #: users/services.py:1301
 #, python-format
 msgid "%(name)s: category budget missing currency_code"
-msgstr ""
+msgstr "%(name)s: бюджет категорії не містить currency_code"
 
 
 #: users/services.py:1342
 #, python-format
 msgid "%(name)s: tag missing name"
-msgstr ""
+msgstr "%(name)s: тег не містить назви"
 
 
 #: users/services.py:1349
 #, python-format
 msgid "%(name)s: tag duplicate name"
-msgstr ""
+msgstr "%(name)s: назва тега повторюється"
 
 
 #: users/services.py:1370
@@ -1167,13 +1167,13 @@ msgstr "%(name)s: позиція транзакції посилається н�
 #: users/services.py:1488
 #, python-format
 msgid "%(name)s: transaction facet account currency mismatch"
-msgstr ""
+msgstr "%(name)s: валюта рахунку грані транзакції не збігається"
 
 
 #: users/services.py:1494
 #, python-format
 msgid "%(name)s: transaction facet references unknown account"
-msgstr ""
+msgstr "%(name)s: грань транзакції посилається на невідомий рахунок"
 
 
 #: users/services.py:1519
@@ -1185,13 +1185,13 @@ msgstr "%(name)s: переказ посилається на невідомий 
 #: users/services.py:1545
 #, python-format
 msgid "%(name)s: planned transaction has invalid type"
-msgstr ""
+msgstr "%(name)s: запланована транзакція має недійсний тип"
 
 
 #: users/services.py:1550
 #, python-format
 msgid "%(name)s: planned transaction has invalid status"
-msgstr ""
+msgstr "%(name)s: запланована транзакція має недійсний статус"
 
 
 #: users/services.py:1557
@@ -1209,125 +1209,125 @@ msgstr "%(name)s: запланована транзакція без рахун�
 #: users/services.py:1603
 #, python-format
 msgid "%(name)s: recurring transaction missing start_date"
-msgstr ""
+msgstr "%(name)s: правило повторення не містить start_date"
 
 
 #: users/services.py:1608
 #, python-format
 msgid "%(name)s: recurring transaction has invalid interval_kind"
-msgstr ""
+msgstr "%(name)s: правило повторення має недійсний interval_kind"
 
 
 #: users/services.py:1613
 #, python-format
 msgid "%(name)s: recurring transaction has invalid type"
-msgstr ""
+msgstr "%(name)s: правило повторення має недійсний тип"
 
 
 #: users/services.py:1631
 #, python-format
 msgid "%(name)s: recurring transaction has invalid interval_count"
-msgstr ""
+msgstr "%(name)s: правило повторення має недійсний interval_count"
 
 
 #: users/services.py:1642
 #, python-format
 msgid "%(name)s: recurring transaction references unknown account"
-msgstr ""
+msgstr "%(name)s: правило повторення посилається на невідомий рахунок"
 
 
 #: users/services.py:1648
 #, python-format
 msgid "%(name)s: account-less recurring transaction missing currency_code"
-msgstr ""
+msgstr "%(name)s: правило повторення без рахунку не містить currency_code"
 
 
 #: users/services.py:1690
 #, python-format
 msgid ""
 "%(name)s: recurring transaction materialize_all exceeds the occurrence cap"
-msgstr ""
+msgstr "%(name)s: materialize_all правила повторення перевищує ліміт входжень"
 
 
 #: users/services.py:1759
 #, python-format
 msgid "%(name)s: bookmark missing name or kind"
-msgstr ""
+msgstr "%(name)s: закладка не містить назви або типу"
 
 
 #: users/services.py:1765
 #, python-format
 msgid "%(name)s: bookmark has invalid kind"
-msgstr ""
+msgstr "%(name)s: закладка має недійсний тип"
 
 
 #: users/services.py:1774
 #, python-format
 msgid "%(name)s: bookmark references unknown budget"
-msgstr ""
+msgstr "%(name)s: закладка посилається на невідомий бюджет"
 
 
 #: users/services.py:1782
 #, python-format
 msgid "%(name)s: budget bookmark missing currency_code"
-msgstr ""
+msgstr "%(name)s: закладка бюджету не містить currency_code"
 
 
 #: users/services.py:1793
 #, python-format
 msgid "%(name)s: bookmark references unknown account"
-msgstr ""
+msgstr "%(name)s: закладка посилається на невідомий рахунок"
 
 
 #: users/services.py:1805
 #, python-format
 msgid "%(name)s: bookmark has invalid params"
-msgstr ""
+msgstr "%(name)s: закладка має недійсні параметри"
 
 
 #: users/services.py:1829
 msgid "bookmark references unknown account"
-msgstr ""
+msgstr "Закладка посилається на невідомий рахунок"
 
 
 #: users/services.py:1830
 msgid "bookmark references unknown budget"
-msgstr ""
+msgstr "Закладка посилається на невідомий бюджет"
 
 
 #: users/services.py:1831
 msgid "bookmark references unknown category"
-msgstr ""
+msgstr "Закладка посилається на невідому категорію"
 
 
 #: users/services.py:1833
 #, python-format
 msgid "%(name)s: "
-msgstr ""
+msgstr "%(name)s: "
 
 
 #: users/services.py:1843
 #, python-format
 msgid "%(name)s: bookmark duplicate name"
-msgstr ""
+msgstr "%(name)s: назва закладки повторюється"
 
 
 #: users/services.py:1889
 #, python-format
 msgid "%(name)s: favorite missing name, type or description"
-msgstr ""
+msgstr "%(name)s: обране не містить назви, типу або опису"
 
 
 #: users/services.py:1896
 #, python-format
 msgid "%(name)s: favorite has invalid type"
-msgstr ""
+msgstr "%(name)s: обране має недійсний тип"
 
 
 #: users/services.py:1924
 #, python-format
 msgid "%(name)s: favorite duplicate name"
-msgstr ""
+msgstr "%(name)s: назва обраного повторюється"
 
 
 #: users/services.py:2034
@@ -1348,12 +1348,12 @@ msgstr "Двофакторну автентифікацію скинуто"
 
 #: workspaces/api.py:328
 msgid "Invitation accepted"
-msgstr ""
+msgstr "Запрошення прийнято"
 
 
 #: workspaces/api.py:561
 msgid "Invitation sent"
-msgstr ""
+msgstr "Запрошення надіслано"
 
 
 #: workspaces/exceptions.py:10
@@ -1426,7 +1426,7 @@ msgstr "Не можна скинути пароль власника"
 
 #: workspaces/exceptions.py:69
 msgid "Cannot transfer ownership to the current workspace owner"
-msgstr ""
+msgstr "Не можна передати право власності поточному власнику робочого простору"
 
 
 #: workspaces/exceptions.py:74
@@ -1443,24 +1443,24 @@ msgstr ""
 
 #: workspaces/exceptions.py:86
 msgid "Invitation not found in this workspace"
-msgstr ""
+msgstr "Запрошення не знайдено в цьому робочому просторі"
 
 
 #: workspaces/exceptions.py:91
 msgid "This invitation is no longer pending"
-msgstr ""
+msgstr "Це запрошення вже не очікує прийняття"
 
 
 #: workspaces/exceptions.py:101
 msgid "This invitation link is invalid or has expired"
-msgstr ""
+msgstr "Це посилання запрошення недійсне або його строк дії минув"
 
 
 #: workspaces/exceptions.py:107
 msgid ""
 "An account with this email already exists. Sign in and open this invitation "
 "link again to join."
-msgstr ""
+msgstr "Обліковий запис із цією адресою електронної пошти вже існує. Увійдіть і відкрийте це посилання запрошення ще раз, щоб приєднатися."
 
 
 #: workspaces/exceptions.py:117
@@ -1468,18 +1468,18 @@ msgstr ""
 msgid ""
 "This invitation was sent to %(email)s. Sign in with that address to accept "
 "it."
-msgstr ""
+msgstr "Це запрошення надіслано на адресу %(email)s. Увійдіть із цією адресою, щоб прийняти його."
 
 
 #: workspaces/exceptions.py:123
 msgid "Password is required to accept this invitation"
-msgstr ""
+msgstr "Щоб прийняти це запрошення, потрібен пароль"
 
 
 #: workspaces/exceptions.py:137
 msgid ""
 "You must accept the Terms of Service and Privacy Policy to create an account"
-msgstr ""
+msgstr "Щоб створити обліковий запис, потрібно прийняти Умови обслуговування та Політику конфіденційності"
 
 
 #: workspaces/services.py:528
@@ -1490,7 +1490,7 @@ msgstr "Робочий простір успішно змінено"
 #: workspaces/services.py:704
 #, python-format
 msgid "Invitation sent to %(email)s"
-msgstr ""
+msgstr "Запрошення надіслано на адресу %(email)s"
 
 
 #: workspaces/services.py:749
@@ -1532,4 +1532,4 @@ msgstr "Посилання для скидання пароля надіслан
 
 #: workspaces/services.py:972
 msgid "Ownership transferred successfully"
-msgstr ""
+msgstr "Право власності успішно передано"
