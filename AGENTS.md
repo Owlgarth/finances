@@ -137,7 +137,7 @@ Detailed conventions live in skills under `.agents/skills/`. Load every skill th
 | `data-deletion-gdpr` | Adding or removing models, FK/on_delete changes, delete_account, export/import, legal documents |
 | `frontend-react` | Any frontend code |
 | `frontend-live-stack-probing` | Verifying behavior against a live dev stack (browser probes, container probes), or budgeting a static fallback when no stack is available |
-| `i18n-tooling` | Languages, catalog keys, the i18n scripts and extractor config, no-literal-string lint config |
+| `i18n-tooling` | Languages, catalog keys, the i18n scripts and extractor config, no-literal-string lint config, backend gettext catalogs |
 | `npm-dependency-refresh` | Frontend dependency bumps, npm audit triage, `package-lock.json` regeneration |
 | `docker-infra` | Compose files, Dockerfiles, entrypoints, nginx, S3 storage, `dev.sh`, backend dependency and Python-version upgrades |
 | `ci-releases` | GitHub Actions workflows, Dependabot config, release tooling (VERSION, cliff.toml, GHCR publishing) |
