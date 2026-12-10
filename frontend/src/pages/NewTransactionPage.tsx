@@ -116,6 +116,11 @@ export default function NewTransactionPage() {
   // ?copy= and the user can retry by reloading).
   const copyKnown = copyId === null || copyQuery.isSuccess || copyQuery.isError
   const copySource = copyQuery.data ?? null
+  // The form hooks' shared open flag (the tx hook's open below; the
+  // transfer hook mirrors it with its own copy_transfer gate). False while
+  // the workspace query is still resolving - the copy-seed re-assert below
+  // keys on this flag settling true.
+  const txHooksOpen = copyKnown && workspace !== null
 
   // Transfer repeat seed, transfer flavor (the record page's Repeat
   // action navigates here with ?copy_transfer=). Keyed INSIDE the
@@ -179,6 +184,10 @@ export default function NewTransactionPage() {
   // yet). Deliberately NOT initialized to copySource: on a warm mount the
   // first render must still run the seeding assert below.
   const [seededCopy, setSeededCopy] = useState<Transaction | null>(null)
+  // Prev-latch on the hooks' open flag for the re-assert below, initialized
+  // to the flag's first value: a mount that is already open is settled, and
+  // the assert below owns that pass.
+  const [seededOnOpen, setSeededOnOpen] = useState(txHooksOpen)
   const [amountTouched, setAmountTouched] = useState(false)
   // Set after a failed submit: every field error shows until the next
   // successful save-and-add-another (first-blur-then-keystroke timing
@@ -211,7 +220,7 @@ export default function NewTransactionPage() {
     // workspace: the draft key needs it, and the first seeding pass must run
     // with the draft in hand (cold mounts - the hooks would otherwise seed
     // before the draft key exists and the restore would never land).
-    open: copyKnown && workspace !== null,
+    open: txHooksOpen,
     copyFrom: copySource,
     validationToasts: false, // the page shows field errors inline; save toasts stay
     initialAccountId,
@@ -505,6 +514,31 @@ export default function NewTransactionPage() {
   // '' after it. The transfer repeat seeding itself CLEARS amounts and
   // re-dates (both hooks queue '' and today's date - identical values,
   // order irrelevant), so there is nothing to re-assert.
+
+  // Open-settle re-assert of the copy seed. On a cold direct load the
+  // workspace query can resolve AFTER the copy fetch: the assert above
+  // then runs while both form hooks are still closed, and when the
+  // workspace lands both hooks flip open in one render and re-seed - the
+  // transaction hook reports the copied amount upward, then the
+  // always-mounted transfer hook's create seeding reports '' after it,
+  // and the last queued write wins, emptying the copied amount. The
+  // transaction hook's downward compare then drags its own seeded amount
+  // down to '' as well, which its snapshot reads as user work - a
+  // missing amount and a false dirty from one ordering hole. This adjust
+  // runs in that same render body, after both hooks, so its write queues
+  // last and owns the queue (the same argument the assert above makes
+  // for the same-render case). Latched on the open flag itself, it fires
+  // once per false-to-true settle: refetches and the save-and-add-another
+  // reset never flip the flag, and with no copy source the guard fails,
+  // leaving the shared row to the hooks' create seeding and the draft
+  // restore.
+  if (seededOnOpen !== txHooksOpen) {
+    setSeededOnOpen(txHooksOpen)
+    if (txHooksOpen && copySource !== null) {
+      setSharedAmount(copySource.amount)
+      transferForm.seedAmount(copySource.amount)
+    }
+  }
 
   // Draft-restore assert for the lifted rows: re-assert the draft's
   // amount/date/type after both hooks have seeded, so this write owns the
