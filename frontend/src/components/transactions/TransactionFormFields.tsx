@@ -48,6 +48,15 @@ const FIELD_IDS: Record<FieldKey, string> = {
   originalAmount: 'tx-original-amount',
 }
 
+/** The control a field's focus lands on, per render state. The currency
+ *  field is the one state-dependent entry: with its picker rendered, focus
+ *  takes the picker trigger's id; rendered as text (the currency follows
+ *  the account, or a single enabled currency) it has no control at all,
+ *  and the pick that actually sets the currency is the account select -
+ *  focus lands there instead of no-oping on a missing id. */
+const fieldFocusId = (key: FieldKey, currencyAsText: boolean): string =>
+  key === 'currencyCode' && currencyAsText ? FIELD_IDS.accountId : FIELD_IDS[key]
+
 /** The review seam's field keys, hoisted: the i18n lint flags literal
  *  arguments of calls inside JSX expression containers (the same reason
  *  the error rows resolve in the body), so the wrap sites pass members. */
@@ -193,6 +202,20 @@ export default function TransactionFormFields({
   // The submit toasts remain the gate; these are display-only.
   const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({})
 
+  // Save-and-add-another clears the form without a remount (the /new page
+  // keys this component on sessionKey, which a reset does not change), so
+  // the touched map follows the hook's reset tick: the fresh form's errors
+  // wait for their own blurs, exactly like the host's showAllErrors reset.
+  // Render-adjust (setState during render, the sanctioned shape for resets
+  // no single event handler observes): the write lands on the consumed
+  // tick, so it disproves its own guard on the re-render and StrictMode is
+  // idempotent for free; a sessionKey remount re-initializes both states.
+  const [consumedResetCount, setConsumedResetCount] = useState(form.resetCount)
+  if (consumedResetCount !== form.resetCount) {
+    setConsumedResetCount(form.resetCount)
+    setTouched({})
+  }
+
   // Only USER-initiated blurs mark a field touched. On a pristine desktop
   // open the amount input's autoFocus focus is immediately stolen by the
   // modal panel's focus capture (useOverlay focuses the panel wrapper
@@ -262,6 +285,12 @@ export default function TransactionFormFields({
       ? t('form.currencyFromAccount', { code: form.currencyCode ?? '', account: pickedAccountName })
       : (form.currencyCode ?? '')
     : ''
+  // The currency field reads as text with no control when the currency is
+  // locked to the account, or exactly one currency is enabled (nothing to
+  // pick at). One condition drives both the row branch below and the
+  // focus resolution, so focus can never chase a control that is not
+  // rendered.
+  const currencyAsText = currencyLocked || form.currencies.length === 1
   // The other-currency facet's pickable rows: every enabled currency except
   // the record's own - the facet exists to name a DIFFERENT currency.
   const otherCurrencies = form.currencies.filter((c) => c.code !== form.currencyCode)
@@ -290,7 +319,7 @@ export default function TransactionFormFields({
   useEffect(() => {
     if (sharedFields || form.submitCount === 0) return
     const firstInvalid = FIELD_ORDER.find((key) => !!form.errors[key])
-    if (firstInvalid) document.getElementById(FIELD_IDS[firstInvalid])?.focus()
+    if (firstInvalid) document.getElementById(fieldFocusId(firstInvalid, currencyAsText))?.focus()
     // Errors are read as of the post-submit render; re-running on their
     // identity would refocus on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -304,8 +333,8 @@ export default function TransactionFormFields({
     if (focusInvalidTick === lastFocusTick.current) return
     lastFocusTick.current = focusInvalidTick
     const firstInvalid = SHARED_FIELD_ORDER.find((key) => !!form.errors[key])
-    if (firstInvalid) document.getElementById(FIELD_IDS[firstInvalid])?.focus()
-  }, [focusInvalidTick, form.errors])
+    if (firstInvalid) document.getElementById(fieldFocusId(firstInvalid, currencyAsText))?.focus()
+  }, [focusInvalidTick, form.errors, currencyAsText])
 
   // Balance-adjustment toggle: ON switches the type to adjustment (delta
   // label + required account); OFF restores the previous expense/income
@@ -441,7 +470,7 @@ export default function TransactionFormFields({
           add-currency action) stays out of the form. */}
       <div>
         <label htmlFor="tx-amount-currency" className={labelClass}>{t('form.currencyLabel')}</label>
-        {currencyLocked || form.currencies.length === 1 ? (
+        {currencyAsText ? (
           <p className="py-1.5 text-sm font-mono text-text">
             {currencyLocked ? currencyText : form.currencies[0].code}
           </p>

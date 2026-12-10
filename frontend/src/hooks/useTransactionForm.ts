@@ -1083,8 +1083,11 @@ export function useTransactionForm({
     // Submit path
     submit, isSaving: mutation.isPending,
     errors, validate,
-    // Session lifecycle
-    sessionKey, submitCount, isDirty, resetForAnother,
+    // Session lifecycle. resetCount: the save-and-add-another reset tick.
+    // A reset does not change sessionKey, so hosts that keep the fields
+    // mounted across one (the /new page) key per-session display state on
+    // this tick instead - read during render, never cached outside it.
+    sessionKey, submitCount, isDirty, resetCount, resetForAnother,
   }
 }
 
