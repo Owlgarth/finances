@@ -235,6 +235,7 @@ Start (one terminal each)
   up [svc...]           Services in Docker (default: db redis storage)
   up --full             Everything in Docker, app included
   backend               API + Celery worker, after migrate/seed
+                        (host mode also starts beat)
   frontend              Vite dev server
 ```
 
@@ -261,6 +262,7 @@ hanging on a connection timeout.
 ./dev.sh test -k budgets # pytest
 ./dev.sh lint            # ruff check --fix + ruff format + eslint
 ./dev.sh psql            # psql on the dev database
+./dev.sh sync            # migrate + recreate the stack, clear the Vite cache
 ./dev.sh down            # stop (./dev.sh reset also drops the volumes)
 ```
 

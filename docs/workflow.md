@@ -376,6 +376,25 @@ unlocking leave and account deletion.
 - **Legacy import** (`POST /users/import-legacy`): converts a pre-redesign export to
   the account-based model and returns a per-account balance verification report.
 
+## Development
+
+The dev stack is driven by `./dev.sh` (run it bare for the command list;
+conventions in `.agents/skills/docker-infra/SKILL.md`). `./dev.sh backend`
+starts the API server and the Celery worker; on the host (`DEV_TARGET=host`) it
+also starts **beat**, the periodic-task scheduler, mirroring the compose `beat`
+service - `--schedule=/tmp/celerybeat-schedule` keeps beat's state file out of
+the source tree. `CELERY_TASK_ALWAYS_EAGER=true` still skips it alongside the
+worker; in Docker mode beat is a compose service started by
+`./dev.sh up --full` (or `./dev.sh up beat`).
+
+`./dev.sh sync` reconciles a long-lived stack with a moved checkout (a rebase
+or a branch switch): it applies migrations, rebuilds and recreates `api` and
+`worker` (and a running `beat`), and clears the Vite transform cache
+(`frontend/node_modules/.vite`) that a long-lived dev server can keep serving.
+In Docker mode the migrations and seeds re-run through the recreated api's
+image entrypoint; on the host the migrations run directly - restart
+`./dev.sh backend` afterwards so the worker and beat load the new code.
+
 ## Releasing
 
 Releases are cut from `main` with `./dev.sh release 0.1.0` (a bare version - the
