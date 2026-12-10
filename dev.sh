@@ -22,12 +22,14 @@ Start (one terminal each)
   up [svc...]           Services in Docker (default: db redis storage)
   up --full             Everything in Docker, app included
   backend               API + Celery worker, after migrate/seed
+                        (host mode also starts beat)
   frontend              Vite dev server
 
 Services (docker compose)
   down                  Stop and remove containers
   stop [svc...]         Stop without removing
   restart [svc...]      Restart services
+  sync                  Migrate + recreate api/worker/beat, clear the Vite cache
   build [svc...]        Rebuild images
   ps                    Service status
   logs [svc...]         Follow logs
@@ -42,7 +44,7 @@ Backend
   manage seed_qa_user   Create/reset the QA demo user (idempotent, demo data)
   shell                 Django shell
   psql                  psql session on the dev database
-  test [args]           pytest
+  test [args]           pytest (each run gets its own test DB)
   lint                  ruff check --fix + ruff format + eslint
 
 Frontend
@@ -73,6 +75,12 @@ load_env() {
     # A DEV_TARGET given on the command line wins over the one in .env.
     if [ -n "$target" ]; then
         export DEV_TARGET="$target"
+    fi
+
+    # PARSER_NETWORK names an EXTERNAL Docker network (the receipt parser's),
+    # so derive the compose flag here - .env carries only the one setting.
+    if [ -n "${PARSER_NETWORK:-}" ]; then
+        export PARSER_NETWORK_EXTERNAL=true
     fi
 }
 
@@ -174,7 +182,7 @@ wait_for_db() {
 }
 
 # Migrations and seeds run first — in Docker that is the image entrypoint's job.
-# On the host, Ctrl-C stops both the server and the worker.
+# On the host, Ctrl-C stops the server, the worker and beat.
 start_backend() {
     if ! on_host; then
         docker compose up -d --build api worker
@@ -195,18 +203,20 @@ start_backend() {
         backend_run python manage.py init_storage_buckets
     fi
 
-    # Stop the worker when the server stops.
+    # Stop the worker and beat when the server stops.
     trap 'kill 0' EXIT
 
     if [ "${CELERY_TASK_ALWAYS_EAGER:-false}" = "true" ]; then
-        echo "CELERY_TASK_ALWAYS_EAGER=true — tasks run inline, no worker started."
+        echo "CELERY_TASK_ALWAYS_EAGER=true - tasks run inline, no worker or beat started."
     else
         backend_run celery -A config worker --loglevel=info &
+        # Mirrors the compose beat service; CELERY_BEAT_SCHEDULE (settings.py)
+        # defines the periodic tasks it dispatches, and --schedule keeps beat's
+        # state file out of the bind-mounted source tree.
+        backend_run celery -A config beat --loglevel=info --schedule=/tmp/celerybeat-schedule &
     fi
 
-    # No periodic tasks are defined yet, so beat is not started; if that changes,
-    # run it in the stack with: ./dev.sh up beat
-    # No exec: the trap above has to survive to clean up the worker.
+    # No exec: the trap above has to survive to clean up the worker and beat.
     backend_run uvicorn config.asgi:application --host 0.0.0.0 --port "$API_PORT" --reload
 }
 
@@ -223,6 +233,35 @@ start_frontend() {
     cd frontend
     [ -x node_modules/.bin/vite ] || npm ci
     exec npm run dev -- --host --port "$UI_PORT"
+}
+
+# Reconcile a long-lived stack with a moved checkout (a rebase, a branch
+# switch): the api self-reloads Python but never re-runs migrations, the worker
+# reloads nothing at all, and the Vite dev server can serve a stale transform
+# cache. In Docker mode the recreated api re-runs the image entrypoint
+# (migrate, seeds, storage init); beat joins the recreate only while it is
+# running, so a stack started without it stays without it.
+sync_stack() {
+    if ! on_host; then
+        local recreate=(api worker)
+        if [ -n "$(docker compose ps -q --status running beat 2>/dev/null)" ]; then
+            recreate+=(beat)
+        fi
+        # The worker reloads nothing on its own: recreation is how it picks up
+        # new task names.
+        docker compose up -d --build --force-recreate "${recreate[@]}"
+        docker compose ps
+        echo "Recreated. Migrations and seeds run in api at boot: ./dev.sh logs api worker"
+    else
+        require_service db
+        backend_run python manage.py migrate
+        echo "Migrations applied. Restart ./dev.sh backend so the worker and beat load new code."
+    fi
+    # node_modules is bind-mounted and the node service is a one-off, so a host
+    # rm clears the transform cache for the container and host dev servers
+    # alike; the next ./dev.sh frontend starts clean.
+    rm -rf frontend/node_modules/.vite
+    echo "Vite transform cache cleared."
 }
 
 # Fallback changelog section when git-cliff is not installed: prepend a
@@ -435,6 +474,7 @@ reset)
     [ "$answer" = y ] || [ "$answer" = Y ] || die "Aborted."
     docker compose down -v
     ;;
+sync) sync_stack ;;
 sh)
     [ $# -eq 1 ] || die "usage: ./dev.sh sh <service>"
     require_service "$1"
@@ -455,7 +495,20 @@ psql)
     ;;
 test)
     require_service db
-    backend_run pytest "$@"
+    # Each run gets its own test database: concurrent pytest --create-db runs
+    # share one Postgres and would otherwise drop/recreate the same
+    # test_<NAME>, reading as false regressions in each other. $$ is this
+    # script's PID, unique per invocation; config/test_settings.py names the
+    # run's database from TEST_DB_SUFFIX. docker compose exec/run does not
+    # pass host shell env into the container, so in Docker the assignment
+    # rides the command line via env instead of an export.
+    suffix="run$$"
+    if on_host; then
+        export TEST_DB_SUFFIX="$suffix"
+        backend_run pytest "$@"
+    else
+        in_service api env TEST_DB_SUFFIX="$suffix" /venv/bin/pytest "$@"
+    fi
     ;;
 lint)
     backend_run ruff check --fix .

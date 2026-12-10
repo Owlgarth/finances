@@ -157,6 +157,17 @@ as disabled: the create page's scan action and attachment extraction are hidden,
 while receipts already stored stay reachable through the Receipts entry points,
 to be checked, filled in by hand and saved, or deleted.
 
+When the parser runs in its own compose project, it sits on a Docker
+network the backend containers do not share. In the dev stack, set
+`PARSER_NETWORK` in the root `.env` (next to `PARSER_URL`; documented in
+`example.env`) and the dev compose attaches `api`, `worker` and `beat`
+to that external network at their next recreate - no manual `docker
+network connect`, and the join survives later recreates. The prod compose
+declares no parser network: there, connect the running backend container
+by hand (`docker network connect <network> <container>`) or through a
+compose override file - a manual connect survives restarts but is lost
+when the container is recreated.
+
 Receipt photos are stored before they are read, so uploading one and saving
 it as a transaction by hand work whether or not a parser is configured: with
 `PARSER_URL` empty, or while your parser is off, an uploaded receipt waits

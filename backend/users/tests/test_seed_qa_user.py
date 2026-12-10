@@ -24,7 +24,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from accounts.models import Account
-from budgeting.models import Budget, CategoryBudget, Period
+from budgeting.models import Budget, BudgetCurrency, CategoryBudget, Period
 from categories.models import Category
 from common.tests.factories import UserFactory
 from core.factories import LegalDocumentFactory
@@ -116,6 +116,10 @@ class QACommandTestCase(TestCase):
         self.assertEqual(Category.objects.filter(workspace_id=workspace.id).count(), 7)
 
         general = Budget.objects.get(workspace_id=workspace.id, name='General')
+        self.assertEqual(
+            list(BudgetCurrency.objects.filter(budget=general).values_list('currency__code', flat=True)),
+            ['PLN'],
+        )
         self.assertEqual(Period.objects.filter(budget=general).count(), 2)
         self.assertEqual(CategoryBudget.objects.filter(workspace_id=workspace.id).count(), 14)
 

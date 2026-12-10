@@ -11,6 +11,9 @@
 //   6. i18n.d.ts lists every namespace present in locales/en
 //   7. NAMESPACES in src/i18n/index.ts matches the locales/en listing
 //      (both directions)
+//   8. double-escaped unicode values: a value parsed out of a \\uXXXX escape
+//      in the JSON carries a literal \uXXXX that renders raw to users
+//      (checked for every language, en included)
 // Exit 0 = clean; exit 1 = problems (all of them printed, never only the
 // first - CI gates on the exit code).
 import { readdirSync, readFileSync } from 'node:fs'
@@ -59,6 +62,21 @@ function readJson(filePath, label) {
   } catch (err) {
     fail(`${label}: unreadable or invalid JSON (${err.message})`)
     return null
+  }
+}
+
+// Check 8: a double-escaped unicode escape (\\uXXXX stored in the JSON
+// source) parses to a literal \uXXXX in the value and renders raw to users,
+// while key parity and the escape-inventory greps stay green.
+const DOUBLE_ESCAPE_RE = /\\u[0-9a-fA-F]{4}/
+
+function checkDoubleEscape(catalog, key, value) {
+  if (typeof value === 'string' && DOUBLE_ESCAPE_RE.test(value)) {
+    fail(
+      `${catalog}: double-escaped unicode value for key '${key}' ` +
+        `(parses to a literal \\uXXXX that renders raw; store the escape ` +
+        `single-escaped or use the literal character)`
+    )
   }
 }
 
@@ -125,11 +143,14 @@ if (indexNamespaces) {
 const allowlist = readJson(ALLOWLIST_PATH, 'scripts/i18n-allowlist.json') ?? {}
 
 // Check 3 (en side): "" is never a valid value in any catalog, including en.
+// Check 8 (en side): en keeps its values ASCII-clean via escapes, so a
+// double escape is most likely to land there.
 for (const ns of enNamespaces) {
   const enJson = readJson(path.join(LOCALES_DIR, 'en', `${ns}.json`), rel('en', ns))
   if (enJson === null) continue
   for (const [key, value] of Object.entries(flatten(enJson))) {
     if (value === '') fail(`${rel('en', ns)}: empty value for key '${key}' ("" is never a valid value)`)
+    checkDoubleEscape(rel('en', ns), key, value)
   }
 }
 
@@ -186,9 +207,10 @@ for (const lang of langs) {
       if (!(key in enFlat)) fail(`${rel(lang, ns)}: extra key '${key}' (not present in en)`)
     }
 
-    // Check 3 (lang side).
+    // Check 3 (lang side) + check 8.
     for (const [key, value] of Object.entries(langFlat)) {
       if (value === '') fail(`${rel(lang, ns)}: empty value for key '${key}' ("" is never a valid value)`)
+      checkDoubleEscape(rel(lang, ns), key, value)
     }
 
     // Check 4: untranslated copies of en. Plural-suffixed keys are skipped -

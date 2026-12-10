@@ -1,10 +1,12 @@
 # Release pipeline: test gate, dual-arch image builds pushed to GHCR, merged
-# manifests, and a GitHub Release with git-cliff notes. Nothing deploys.
+# manifests, a GitHub Release with git-cliff notes, and the latest manifest
+# tag moved only after that Release succeeded. Nothing deploys.
 #
 # Two entry paths:
 #   - push of a v* tag (normal path; ./dev.sh release produces these tags)
 #   - workflow_dispatch with a ref input (rebuild a released version on
-#     demand; rebuilds images and manifests but skips the GitHub Release job)
+#     demand; rebuilds images, manifests and latest but skips the GitHub
+#     Release job)
 #
 # One-time manual steps (cannot be automated from inside the workflow):
 #   1. After the first successful push, flip both GHCR packages to public:
@@ -163,17 +165,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # imagetools create is a registry-side operation (no builder needed):
-      # it merges the two per-arch tags into the final vX.Y.Z tag and moves
-      # latest. Note: a dispatch rebuild of an OLDER tag re-points latest to
-      # that older version - accepted for this single-maintainer flow.
-      - name: Create vX.Y.Z and latest manifests
+      # it merges the two per-arch tags into the final vX.Y.Z tag. It does
+      # not touch latest: the floating tag is moved by the latest job, only
+      # after the Release step has succeeded.
+      - name: Create vX.Y.Z manifests
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           for image in finances-backend finances-ui; do
             docker buildx imagetools create \
               -t "ghcr.io/owlgarth/${image}:v${VERSION}" \
-              -t "ghcr.io/owlgarth/${image}:latest" \
               "ghcr.io/owlgarth/${image}:v${VERSION}-amd64" \
               "ghcr.io/owlgarth/${image}:v${VERSION}-arm64"
           done
@@ -213,7 +214,53 @@ jobs:
 
       # gh is preinstalled on GitHub-hosted runners. The tag already exists
       # (this job runs only on its push), so no --target is needed.
-      - name: Create GitHub Release
+      # Idempotent: a re-run for a tag whose Release already exists (e.g. an
+      # earlier run that died after the images were pushed) edits the release
+      # in place instead of dying on gh's 422 already_exists error.
+      - name: Create or edit the GitHub Release
         env:
           TAG: v${{ needs.version.outputs.version }}
-        run: gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
+          fi
+
+  # Moves the floating latest tag, and always last: on a tag push, latest only
+  # points at a version whose images are pushed AND whose GitHub Release step
+  # succeeded, so a failed Release leaves latest untouched instead of
+  # stranding it on a version with no release. The release job is skipped on
+  # workflow_dispatch rebuilds, so its result is accepted as 'skipped' there:
+  # a dispatch rebuild of an OLDER tag re-points latest to that older version
+  # - inherent to the tag scheme, accepted for this single-maintainer flow.
+  latest:
+    name: Move latest manifests
+    # List version and manifest explicitly: the needs context only carries
+    # DIRECT dependencies, so their results are unreachable through release.
+    needs: [version, manifest, release]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success'
+      && needs.manifest.result == 'success'
+      && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Same registry-side merge as before, minus the vX.Y.Z tag that the
+      # manifest job already created: latest ends up an exact copy of it.
+      - name: Point latest at v${{ needs.version.outputs.version }}
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          for image in finances-backend finances-ui; do
+            docker buildx imagetools create \
+              -t "ghcr.io/owlgarth/${image}:latest" \
+              "ghcr.io/owlgarth/${image}:v${VERSION}-amd64" \
+              "ghcr.io/owlgarth/${image}:v${VERSION}-arm64"
+          done
