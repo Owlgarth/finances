@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -133,10 +134,10 @@ function sameTypes(next: TransactionType[], value: TransactionType[]): boolean {
 /** The Lists section body: the personal per-workspace page defaults, one
  *  autosaving row per facet. Each save PATCHes the full blob shape (all
  *  three page sub-objects) with only its own facet replaced; the other
- *  facets read from the current server data, so two rows never overwrite
- *  each other's last save with a stale local draft. Renders for every role -
- *  these defaults are personal, not administrative, so there is no
- *  permission gate and no note. */
+ *  facets compose from the cache entry read at save time, and saves run
+ *  one at a time, so two rows never overwrite each other's change.
+ *  Renders for every role - these defaults are personal, not
+ *  administrative, so there is no permission gate and no note. */
 export default function WorkspaceDefaultsSection() {
   const { t } = useTranslation('settings')
   const { t: tPlanned } = useTranslation('planned')
@@ -148,11 +149,35 @@ export default function WorkspaceDefaultsSection() {
   const queryClient = useQueryClient()
 
   // A row resolves only after the ['workspace-settings'] refetch has run to
-  // completion, so every observer (the pages reading their defaults) sees
-  // the new blob before the row's save settles.
-  const saveSettings = async (patch: WorkspaceSettingsPatch) => {
-    await updateSettings.mutateAsync(patch)
-    await queryClient.invalidateQueries({ queryKey: workspaceSettingsKey })
+  // completion: the hook's onSuccess returns the invalidation promise, so
+  // awaiting mutateAsync covers PATCH + (single) refetch and this function
+  // adds no invalidation of its own. Saves also run one at a time - a row's
+  // blob is composed only after the previous save's refetch has landed, so
+  // its PATCH echoes that save instead of reverting it. The chain matters
+  // for an editor that was already open when another row's save started
+  // (rows are disabled while a save is pending, but an open editor still
+  // commits through here).
+  const saveChain = useRef<Promise<void>>(Promise.resolve())
+  const saveSettings = (compose: (latest: WorkspaceSettingsPatch) => WorkspaceSettingsPatch) => {
+    const run = saveChain.current.then(async () => {
+      // The blob is composed from the cache entry at request time, never
+      // the render closure: two saves landing in one render gap must not
+      // echo each other's stale facets.
+      const stored = queryClient.getQueryData<UserWorkspaceSettings>(workspaceSettingsKey)
+      if (stored == null) {
+        // The cache entry is gone (a workspace switch purged it): refuse
+        // the write rather than PATCH normalized nulls over facets that
+        // were never loaded. EditableField shows the generic failure
+        // message for the rejection.
+        throw new Error('workspace settings blob unavailable')
+      }
+      return updateSettings.mutateAsync(compose(settingsToPatch(stored)))
+    })
+    saveChain.current = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
   }
 
   // The "Default (...)" option label: one key per label shape, the built-in
@@ -201,8 +226,11 @@ export default function WorkspaceDefaultsSection() {
 
   // Rows stay disabled until the blob has arrived: every save reads the
   // other facets from it, so a cold-cache save must not write nulls over
-  // facets whose values were never loaded.
+  // facets whose values were never loaded. They stay disabled while a
+  // save (PATCH + its refetch) is in flight too, so a fresh edit cannot
+  // open against a blob that save is about to replace.
   const loaded = data !== undefined
+  const saving = updateSettings.isPending
 
   const current = settingsToPatch(data)
   const txTypeValue = current.transactions!.type ?? []
@@ -233,12 +261,12 @@ export default function WorkspaceDefaultsSection() {
             display={<span className="truncate">{optionLabel(plannedStatusOptions, current.planned!.status ?? NO_DEFAULT)}</span>}
             renderEditor={choiceEditor(plannedStatusOptions, t('workspaceSettings.defaults.plannedStatus'))}
             onSave={(status) =>
-              saveSettings({
-                ...current,
-                planned: { ...current.planned!, status: status === NO_DEFAULT ? null : status },
-              })
+              saveSettings((latest) => ({
+                ...latest,
+                planned: { ...latest.planned!, status: status === NO_DEFAULT ? null : status },
+              }))
             }
-            disabled={!loaded}
+            disabled={!loaded || saving}
           />
           <PreferenceRow<RangePreset | typeof NO_DEFAULT>
             value={current.planned!.range ?? NO_DEFAULT}
@@ -246,12 +274,12 @@ export default function WorkspaceDefaultsSection() {
             display={<span className="truncate">{optionLabel(plannedRangeOptions, current.planned!.range ?? NO_DEFAULT)}</span>}
             renderEditor={choiceEditor(plannedRangeOptions, t('workspaceSettings.defaults.plannedRange'))}
             onSave={(range) =>
-              saveSettings({
-                ...current,
-                planned: { ...current.planned!, range: range === NO_DEFAULT ? null : range },
-              })
+              saveSettings((latest) => ({
+                ...latest,
+                planned: { ...latest.planned!, range: range === NO_DEFAULT ? null : range },
+              }))
             }
-            disabled={!loaded}
+            disabled={!loaded || saving}
           />
           <PreferenceRow<PlannedViewValue | typeof NO_DEFAULT>
             value={current.planned!.view ?? NO_DEFAULT}
@@ -259,12 +287,12 @@ export default function WorkspaceDefaultsSection() {
             display={<span className="truncate">{optionLabel(plannedViewOptions, current.planned!.view ?? NO_DEFAULT)}</span>}
             renderEditor={choiceEditor(plannedViewOptions, t('workspaceSettings.defaults.plannedView'))}
             onSave={(view) =>
-              saveSettings({
-                ...current,
-                planned: { ...current.planned!, view: view === NO_DEFAULT ? null : view },
-              })
+              saveSettings((latest) => ({
+                ...latest,
+                planned: { ...latest.planned!, view: view === NO_DEFAULT ? null : view },
+              }))
             }
-            disabled={!loaded}
+            disabled={!loaded || saving}
           />
           <PreferenceRow<PlannedOrderingValue | typeof NO_DEFAULT>
             value={current.planned!.ordering ?? NO_DEFAULT}
@@ -272,12 +300,12 @@ export default function WorkspaceDefaultsSection() {
             display={<span className="truncate">{optionLabel(plannedOrderingOptions, current.planned!.ordering ?? NO_DEFAULT)}</span>}
             renderEditor={choiceEditor(plannedOrderingOptions, t('workspaceSettings.defaults.plannedOrdering'))}
             onSave={(ordering) =>
-              saveSettings({
-                ...current,
-                planned: { ...current.planned!, ordering: ordering === NO_DEFAULT ? null : ordering },
-              })
+              saveSettings((latest) => ({
+                ...latest,
+                planned: { ...latest.planned!, ordering: ordering === NO_DEFAULT ? null : ordering },
+              }))
             }
-            disabled={!loaded}
+            disabled={!loaded || saving}
           />
         </div>
       </div>
@@ -291,12 +319,12 @@ export default function WorkspaceDefaultsSection() {
             display={<span className="truncate">{optionLabel(txRangeOptions, current.transactions!.range ?? NO_DEFAULT)}</span>}
             renderEditor={choiceEditor(txRangeOptions, t('workspaceSettings.defaults.txRange'))}
             onSave={(range) =>
-              saveSettings({
-                ...current,
-                transactions: { ...current.transactions!, range: range === NO_DEFAULT ? null : range },
-              })
+              saveSettings((latest) => ({
+                ...latest,
+                transactions: { ...latest.transactions!, range: range === NO_DEFAULT ? null : range },
+              }))
             }
-            disabled={!loaded}
+            disabled={!loaded || saving}
           />
           {/* The type facet commits when its editor closes (a fine-pointer
               blur, the sheet's Save button on phones): a multi-select's
@@ -320,12 +348,12 @@ export default function WorkspaceDefaultsSection() {
               </FieldEditorShell>
             )}
             onSave={(types) =>
-              saveSettings({
-                ...current,
-                transactions: { ...current.transactions!, type: types.length === 0 ? null : types },
-              })
+              saveSettings((latest) => ({
+                ...latest,
+                transactions: { ...latest.transactions!, type: types.length === 0 ? null : types },
+              }))
             }
-            disabled={!loaded}
+            disabled={!loaded || saving}
             isUnchanged={sameTypes}
           />
           <PreferenceRow<TransactionsOrderingValue | typeof NO_DEFAULT>
@@ -334,12 +362,12 @@ export default function WorkspaceDefaultsSection() {
             display={<span className="truncate">{optionLabel(txOrderingOptions, current.transactions!.ordering ?? NO_DEFAULT)}</span>}
             renderEditor={choiceEditor(txOrderingOptions, t('workspaceSettings.defaults.txOrdering'))}
             onSave={(ordering) =>
-              saveSettings({
-                ...current,
-                transactions: { ...current.transactions!, ordering: ordering === NO_DEFAULT ? null : ordering },
-              })
+              saveSettings((latest) => ({
+                ...latest,
+                transactions: { ...latest.transactions!, ordering: ordering === NO_DEFAULT ? null : ordering },
+              }))
             }
-            disabled={!loaded}
+            disabled={!loaded || saving}
           />
         </div>
       </div>
@@ -353,12 +381,12 @@ export default function WorkspaceDefaultsSection() {
             display={<span className="truncate">{optionLabel(transfersRangeOptions, current.transfers!.range ?? NO_DEFAULT)}</span>}
             renderEditor={choiceEditor(transfersRangeOptions, t('workspaceSettings.defaults.transfersRange'))}
             onSave={(range) =>
-              saveSettings({
-                ...current,
-                transfers: { ...current.transfers!, range: range === NO_DEFAULT ? null : range },
-              })
+              saveSettings((latest) => ({
+                ...latest,
+                transfers: { ...latest.transfers!, range: range === NO_DEFAULT ? null : range },
+              }))
             }
-            disabled={!loaded}
+            disabled={!loaded || saving}
           />
         </div>
       </div>

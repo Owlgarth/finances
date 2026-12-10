@@ -14,6 +14,8 @@ import {
   secondaryButtonClass,
 } from '../components/common/formStyles';
 import { useAuth } from '../contexts/AuthContext';
+import { useUserPreferences } from '../contexts/UserPreferencesContext';
+import { START_PAGE_PATHS } from '../utils/startPage';
 import { getApiErrorMessage } from '../utils/errors';
 import { getRuntimeDemoMode } from '../runtimeConfig';
 
@@ -58,6 +60,7 @@ interface SignInError {
 export default function Login() {
   const { t } = useTranslation('auth');
   const { login, verify2FA, isAuthenticated, isLoading } = useAuth();
+  const { preferences, isLoading: isLoadingPreferences } = useUserPreferences();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -76,8 +79,12 @@ export default function Login() {
   const passwordChanged = passwordChangedFromState(location.state);
   const invitationAccepted = invitationAcceptedFromState(location.state);
 
-  if (!isLoading && isAuthenticated) {
-    return <Navigate to={from ?? '/'} replace />;
+  // The landing waits for the preferences query: the stored start page
+  // decides where a sign-in with no return target lands, and navigating
+  // before the query resolves would send a non-Home user to Home first.
+  // A protected-route return target keeps winning over the start page.
+  if (!isLoading && isAuthenticated && !isLoadingPreferences) {
+    return <Navigate to={from ?? START_PAGE_PATHS[preferences?.start_page ?? 'home']} replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {

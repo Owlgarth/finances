@@ -394,17 +394,18 @@ export default function Register() {
         </>
       ) : (
         <>
-          <div className="mb-2">
+          {/* The back button rides beside the centered heading instead of its
+              own row: step 2 must fit one phone screen (375x667) without
+              scrolling, and a dedicated button row costs its full height. */}
+          <div className="relative text-center mb-4">
             <button
               type="button"
               onClick={handleBack}
               aria-label={t('registerForm.back')}
-              className={iconButtonClass}
+              className={`${iconButtonClass} absolute left-0 top-0`}
             >
               <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
             </button>
-          </div>
-          <div className="text-center mb-8">
             <p className="text-xs text-text-muted">{t('registerForm.stepIndicator', { step: 2 })}</p>
             <h1
               ref={stepHeadingRef}
@@ -415,7 +416,7 @@ export default function Register() {
             </h1>
           </div>
 
-          <form className="space-y-6" onSubmit={handleSubmit}>
+          <form className="space-y-4" onSubmit={handleSubmit}>
             <MainCurrencyField
               value={currencyChoice}
               onChange={setCurrencyChoice}

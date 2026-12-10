@@ -1,9 +1,9 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { LanguageProvider } from './i18n/LanguageContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { WorkspaceProvider } from './contexts/WorkspaceContext'
-import { UserPreferencesProvider } from './contexts/UserPreferencesContext'
+import { UserPreferencesProvider, useUserPreferences } from './contexts/UserPreferencesContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import MainLayout from './components/layout/MainLayout'
 import Dashboard from './pages/Dashboard'
@@ -42,6 +42,7 @@ import VerifyEmailPage from './pages/VerifyEmailPage'
 import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage'
 import NotFoundPage from './pages/NotFoundPage'
 import { useBreakpoint } from './hooks/useBreakpoint'
+import { START_PAGE_PATHS } from './utils/startPage'
 
 /** The record route's host follows the tier: at 1024+ the list page hosts
  *  the record in its side panel (it reads :id itself, so both routes
@@ -100,11 +101,27 @@ function ReceiptRecordRoute() {
   return isDesktop ? <ReceiptsPage /> : <ReceiptPage />
 }
 
+/** The Start page preference decides where the app lands when it opens at
+ *  `/` - but only on the session's initial history entry (location.key
+ *  'default'): the Home link and `/` reached by later navigation must show
+ *  Home. Nothing renders while the preferences query loads - painting Home
+ *  first would flash the wrong landing before the replace. */
+function StartPageRoute() {
+  const location = useLocation()
+  const { preferences, isLoading } = useUserPreferences()
+  if (location.key !== 'default') return <Dashboard />
+  if (isLoading || !preferences) return null
+  if (preferences.start_page !== 'home') {
+    return <Navigate to={START_PAGE_PATHS[preferences.start_page]} replace />
+  }
+  return <Dashboard />
+}
+
 function AppContent() {
   return (
     <MainLayout>
       <Routes>
-        <Route path="/" element={<Dashboard />} />
+        <Route path="/" element={<StartPageRoute />} />
         <Route path="/accounts" element={<AccountsPage />} />
         <Route path="/accounts/:id" element={<AccountPage />} />
         <Route path="/budgets" element={<BudgetsPage />} />
@@ -143,9 +160,7 @@ function ProtectedApp() {
   return (
     <ProtectedRoute>
       <WorkspaceProvider>
-        <UserPreferencesProvider>
-          <AppContent />
-        </UserPreferencesProvider>
+        <AppContent />
       </WorkspaceProvider>
     </ProtectedRoute>
   )
@@ -157,7 +172,13 @@ function App() {
       <AuthProvider>
         <LanguageProvider>
           <ThemeProvider>
-            <Routes>
+            {/* Above the route split, beside the other account-wide
+                providers: the sign-in page's landing guard reads the stored
+                start page from here. Signed-out the query stays disabled and
+                the effects apply only the defaults, which match the
+                stylesheet's. */}
+            <UserPreferencesProvider>
+              <Routes>
             {/* Public routes */}
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
@@ -178,6 +199,7 @@ function App() {
             {/* Protected routes */}
             <Route path="/*" element={<ProtectedApp />} />
             </Routes>
+            </UserPreferencesProvider>
           </ThemeProvider>
         </LanguageProvider>
       </AuthProvider>

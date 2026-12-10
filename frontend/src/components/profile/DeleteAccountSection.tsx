@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { authApi, clearAuthToken } from '../../api/client';
 import { getApiErrorMessage } from '../../utils/errors';
+import { inputClass } from '../common/formStyles';
 
 export default function DeleteAccountSection() {
   const { t } = useTranslation('settings');
@@ -107,7 +108,7 @@ export default function DeleteAccountSection() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-all"
+            className={inputClass}
             placeholder={t('deleteAccount.passwordPlaceholder')}
           />
         </div>
