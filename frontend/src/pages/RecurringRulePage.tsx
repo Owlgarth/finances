@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
@@ -84,6 +84,11 @@ export default function RecurringRulePage() {
   // The request, the refetches and the toasts are the shared hook's; the
   // per-call callbacks say where this page goes next.
   const deleteMutation = useRecurringRuleDelete()
+
+  // The form's id: the footer's submit button associates with the form
+  // through it, because the FormPage footer slot renders outside the form
+  // element that wraps the fields.
+  const formId = useId()
 
   // Viewers (and, defense-in-depth, workspace-less mounts - MainLayout already
   // swaps children for its no-workspace message) never see this form. Held
@@ -198,8 +203,8 @@ export default function RecurringRulePage() {
                 {t('form.cancel')}
               </button>
               <button
-                type="button"
-                onClick={handleSave}
+                type="submit"
+                form={formId}
                 disabled={form.isSaving}
                 className={`${primaryButtonClass} max-sm:w-full`}
               >
@@ -208,19 +213,25 @@ export default function RecurringRulePage() {
             </div>
           }
         >
-          {storedRule && (
-            <div className="flex justify-end mb-4 sm:hidden">
-              <button
-                type="button"
-                onClick={handleDelete}
-                className={deleteButtonClass}
-              >
-                <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t('form.delete')}
-              </button>
-            </div>
-          )}
-          <RecurringFormFields form={form} />
+          {/* Enter in any text field submits the form; the footer primary is
+              its submit button, associated through the form id. The phone
+              Delete row below stays type="button", so Enter on it never
+              submits. */}
+          <form id={formId} onSubmit={(e) => { e.preventDefault(); handleSave() }}>
+            {storedRule && (
+              <div className="flex justify-end mb-4 sm:hidden">
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className={deleteButtonClass}
+                >
+                  <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
+                  {t('form.delete')}
+                </button>
+              </div>
+            )}
+            <RecurringFormFields form={form} />
+          </form>
         </FormPage>
       </div>
       <ConfirmDialog

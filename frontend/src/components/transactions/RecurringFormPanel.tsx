@@ -120,31 +120,35 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
   return (
     <>
       <DetailPanel title={title} onClose={handleClose}>
-        <RecurringFormFields form={form} />
-        {/* The actions close the body instead of riding the pinned footer:
-            the panel is as tall as the list, so a footer row lands at the
-            list's bottom, far below the fields on a long list. The negative
-            margins undo the body's padding, so the row spans the panel from
-            edge to edge; Delete (edit only) sits left, Cancel and the
-            primary right. */}
-        <div className="-mx-4 -mb-4 mt-4 flex flex-wrap justify-end gap-2 border-t border-border p-4">
-          {storedRule && (
-            <button
-              type="button"
-              onClick={() => { setDeleteRulePending(false); setDeleteDialogOpen(true) }}
-              className={`${destructiveButtonClass} mr-auto inline-flex items-center gap-1.5`}
-            >
-              <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t('form.delete')}
+        {/* Enter in any text field submits the form; the primary is its
+            submit button, while Delete and Cancel stay type="button". */}
+        <form onSubmit={(e) => { e.preventDefault(); handleSave() }}>
+          <RecurringFormFields form={form} />
+          {/* The actions close the body instead of riding the pinned footer:
+              the panel is as tall as the list, so a footer row lands at the
+              list's bottom, far below the fields on a long list. The negative
+              margins undo the body's padding, so the row spans the panel from
+              edge to edge; Delete (edit only) sits left, Cancel and the
+              primary right. */}
+          <div className="-mx-4 -mb-4 mt-4 flex flex-wrap justify-end gap-2 border-t border-border p-4">
+            {storedRule && (
+              <button
+                type="button"
+                onClick={() => { setDeleteRulePending(false); setDeleteDialogOpen(true) }}
+                className={`${destructiveButtonClass} mr-auto inline-flex items-center gap-1.5`}
+              >
+                <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
+                {t('form.delete')}
+              </button>
+            )}
+            <button type="button" onClick={handleClose} className={secondaryButtonClass}>
+              {t('form.cancel')}
             </button>
-          )}
-          <button type="button" onClick={handleClose} className={secondaryButtonClass}>
-            {t('form.cancel')}
-          </button>
-          <button type="button" onClick={handleSave} disabled={form.isSaving} className={primaryButtonClass}>
-            {submitLabel}
-          </button>
-        </div>
+            <button type="submit" disabled={form.isSaving} className={primaryButtonClass}>
+              {submitLabel}
+            </button>
+          </div>
+        </form>
       </DetailPanel>
       <ConfirmDialog
         isOpen={confirmOpen}

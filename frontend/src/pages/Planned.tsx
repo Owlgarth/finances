@@ -1838,16 +1838,19 @@ function PlannedPayBody({ planned, onClose }: PlannedPayBodyProps) {
   }
 
   return (
-    <>
+    <form onSubmit={(e) => { e.preventDefault(); handleSubmit() }}>
       <PayPlannedForm form={form} planned={planned} />
+      {/* Action row at the end of the scrolling body, in the footer's own
+          classes with negative margins (see the panel create form). The
+          primary is the form's submit button, so Enter in a text field
+          submits too. */}
       <div className="-mx-4 -mb-4 mt-4 border-t border-border p-4">
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
             {t('form.cancel')}
           </button>
           <button
-            type="button"
-            onClick={handleSubmit}
+            type="submit"
             disabled={form.isSaving}
             className={`${primaryButtonClass} inline-flex items-center justify-center gap-1.5`}
           >
@@ -1862,6 +1865,6 @@ function PlannedPayBody({ planned, onClose }: PlannedPayBodyProps) {
           </button>
         </div>
       </div>
-    </>
+    </form>
   )
 }

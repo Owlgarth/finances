@@ -90,7 +90,7 @@ export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCre
         onClose={copyKnown ? dirtyClose : onClose}
       >
         {copyKnown ? (
-          <>
+          <form onSubmit={(e) => { e.preventDefault(); handleAdd() }}>
             {/* Keyed on the hook's session key: a new session (a copy
                 re-target) remounts the fields, resetting their local error
                 latches and re-firing the name autofocus. */}
@@ -98,18 +98,20 @@ export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCre
             {/* Action row at the end of the scrolling body, in the footer's
                 own classes with negative margins: the panel stretches to
                 the list's height, so a row pinned below the body would land
-                at the list's bottom, below the fold on a long list. */}
+                at the list's bottom, below the fold on a long list. The
+                primary is the form's submit button, so Enter in a text
+                field submits too. */}
             <div className="-mx-4 -mb-4 mt-4 border-t border-border p-4">
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={dirtyClose} disabled={form.isSaving} className={secondaryButtonClass}>
                   {cancelLabel}
                 </button>
-                <button type="button" onClick={handleAdd} disabled={form.isSaving} className={primaryButtonClass}>
+                <button type="submit" disabled={form.isSaving} className={primaryButtonClass}>
                   {addLabel}
                 </button>
               </div>
             </div>
-          </>
+          </form>
         ) : (
           // Copy-seed arrival hold, the create page's skeleton idiom.
           <div className="space-y-3 pt-2" aria-hidden="true">
