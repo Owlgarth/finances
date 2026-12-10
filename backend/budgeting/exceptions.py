@@ -41,7 +41,7 @@ class PeriodOverlapError(ValidationError):
 
 
 class PeriodNotEditableError(ValidationError):
-    default_message = gettext_lazy('Auto-created periods cannot be edited or deleted; only custom periods can')
+    default_message = gettext_lazy('Auto-created periods cannot be edited, and past or current ones cannot be deleted')
     default_code = 'period_not_editable'
 
 
