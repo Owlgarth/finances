@@ -211,6 +211,25 @@ class TestReceiptQueries(ReceiptTestCase):
             uploaders = [receipt.created_by for receipt in ReceiptService.list_open(self.workspace.id)]
         self.assertEqual(uploaders, [self.user, self.user])
 
+    def test_detail_read_serves_the_uploader_from_the_same_query(self):
+        receipt = self._receipt()
+        with self.assertNumQueries(1):
+            serialized = ReceiptService.serialize(ReceiptService.get(receipt.id, self.workspace.id))
+        self.assertEqual(serialized['uploader_name'], 'Test User')
+
+    def test_retry_response_serves_the_uploader_without_a_second_lookup(self):
+        receipt = self._receipt(state=ReceiptCapture.FAILED, error='Parser returned 422: unreadable_input')
+        with (
+            mock.patch('transactions.parser_client.is_enabled', return_value=False),
+            # savepoint, the joined locked re-read, the state flip, release: the savepoint
+            # pair is the TestCase wrapper around retry's atomic, and outside it the
+            # response runs in two queries (the joined re-read and the flip).
+            self.assertNumQueries(4),
+        ):
+            serialized = ReceiptService.serialize(ReceiptService.retry(self.user, self.workspace.id, receipt.id))
+        self.assertEqual(serialized['state'], ReceiptCapture.WAITING)
+        self.assertEqual(serialized['uploader_name'], 'Test User')
+
 
 class TestReceiptBytesAndDelete(ReceiptTestCase):
     def _receipt(self, **overrides):
@@ -304,6 +323,10 @@ class TestReceiptCaptureMigrationRoundTrip(TransactionTestCase):
     session-scoped conftest fixtures seed once, so tearDownClass re-seeds
     them after the final flush. Keep this class at one test, and never rely
     in it on rows another test created.
+
+    A run killed between the down and the up migration leaves a persisted
+    (--reuse-db) test database without `receipt_captures`; the next run
+    needs --create-db to rebuild it.
     """
 
     UNAPPLY_TO = '0012_transactionitem_coverage_repair'

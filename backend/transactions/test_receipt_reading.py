@@ -328,8 +328,14 @@ class TestResumeWaiting(ReceiptReadingTestCase):
         newest = self._receipt(state=ReceiptCapture.WAITING)
         oldest = self._receipt(state=ReceiptCapture.WAITING, error='scanning service offline')
         middle = self._receipt(state=ReceiptCapture.WAITING)
-        ReceiptCapture.objects.filter(id=oldest.id).update(created_at=timezone.now() - timedelta(days=3))
-        ReceiptCapture.objects.filter(id=middle.id).update(created_at=timezone.now() - timedelta(days=2))
+        ReceiptCapture.objects.filter(id=oldest.id).update(
+            created_at=timezone.now() - timedelta(days=3), updated_at=timezone.now() - timedelta(days=3)
+        )
+        ReceiptCapture.objects.filter(id=middle.id).update(
+            created_at=timezone.now() - timedelta(days=2), updated_at=timezone.now() - timedelta(days=2)
+        )
+        # newest qualifies by age too: the batch cut, not the recency skip, is what leaves it.
+        ReceiptCapture.objects.filter(id=newest.id).update(updated_at=timezone.now() - timedelta(days=1))
         before = ReceiptCapture.objects.count()
         with override_settings(RECEIPT_RESUME_BATCH_SIZE=2):
             dispatched, callbacks, read = self._resume()
@@ -344,9 +350,31 @@ class TestResumeWaiting(ReceiptReadingTestCase):
         self.assertEqual(ReceiptCapture.objects.count(), before)
         self.storage.delete_file.assert_not_called()
 
+    def test_a_waiting_receipt_updated_a_minute_ago_is_not_re_queued(self):
+        """A fresh `waiting` row stays with its retry chain; only a parked one goes out.
+
+        A read that fails with the parser unavailable marks the row `waiting` and
+        hands it to a retry chain, so the beat job re-queues a `waiting` row only
+        once nothing has touched it for a beat interval. The stale half of this
+        pair (just past the interval) shows the skip is what held the fresh one.
+        """
+        fresh = self._receipt(state=ReceiptCapture.WAITING)
+        parked = self._receipt(state=ReceiptCapture.WAITING)
+        ReceiptCapture.objects.filter(id=fresh.id).update(updated_at=timezone.now() - timedelta(minutes=1))
+        ReceiptCapture.objects.filter(id=parked.id).update(
+            updated_at=timezone.now() - timedelta(seconds=RESUME_INTERVAL_SECONDS, minutes=1)
+        )
+        dispatched, callbacks, read = self._resume()
+        self.assertEqual(dispatched, 1)
+        self.assertEqual(len(callbacks), 1)
+        read.delay.assert_called_once_with(parked.id)
+        self.assertEqual(self._state(fresh), ReceiptCapture.WAITING)
+        self.assertEqual(self._state(parked), ReceiptCapture.QUEUED)
+
     def test_failed_receipts_are_never_resumed(self):
         failed = self._receipt(state=ReceiptCapture.FAILED, error=REJECTED)
         waiting = self._receipt(state=ReceiptCapture.WAITING)
+        ReceiptCapture.objects.filter(id=waiting.id).update(updated_at=timezone.now() - STALE)
         dispatched, _, read = self._resume()
         self.assertEqual(dispatched, 1)
         read.delay.assert_called_once_with(waiting.id)
@@ -356,6 +384,7 @@ class TestResumeWaiting(ReceiptReadingTestCase):
     def test_resume_covers_every_workspace(self):
         mine = self._receipt(state=ReceiptCapture.WAITING)
         theirs = ReceiptCaptureFactory(state=ReceiptCapture.WAITING)
+        ReceiptCapture.objects.filter(id__in=[mine.id, theirs.id]).update(updated_at=timezone.now() - STALE)
         dispatched, _, read = self._resume()
         self.assertEqual(dispatched, 2)
         self.assertCountEqual(read.delay.call_args_list, [mock.call(mine.id), mock.call(theirs.id)])
@@ -386,6 +415,7 @@ class TestResumeWaiting(ReceiptReadingTestCase):
 
     def test_a_receipt_that_moved_on_between_pick_and_flip_is_not_dispatched(self):
         receipt = self._receipt(state=ReceiptCapture.WAITING)
+        ReceiptCapture.objects.filter(id=receipt.id).update(updated_at=timezone.now() - STALE)
         real_filter = ReceiptCapture.objects.filter
 
         def filter_with_a_race(*args, **kwargs):

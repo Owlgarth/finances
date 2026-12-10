@@ -116,6 +116,17 @@ class ReceiptService:
         )
 
     @staticmethod
+    def _waiting_resume_before():
+        """Before this instant, a `waiting` row is parked rather than mid-retry.
+
+        A read that fails with the parser unavailable marks the row `waiting` and hands
+        it to a retry chain, so a fresh `waiting` state says the chain may still be
+        live. Queueing such a row stacks a second chain on the first; one beat interval
+        without an update bounds that to one re-queue per interval per receipt.
+        """
+        return timezone.now() - timedelta(seconds=RESUME_INTERVAL_SECONDS)
+
+    @staticmethod
     def _holds_result(receipt: ReceiptCapture) -> bool:
         """True for a ready receipt whose result is the parser document.
 
@@ -298,8 +309,17 @@ class ReceiptService:
 
     @staticmethod
     def get(receipt_id: int, workspace_id: int) -> ReceiptCapture:
-        """The receipt of this workspace; a foreign id reads as missing (ReceiptNotFoundError)."""
-        receipt = ReceiptCapture.objects.for_workspace(workspace_id).filter(id=receipt_id).first()
+        """The receipt of this workspace; a foreign id reads as missing (ReceiptNotFoundError).
+
+        The uploader rides along (select_related) because `serialize` reads it, so the
+        detail and retry responses answer in one query.
+        """
+        receipt = (
+            ReceiptCapture.objects.for_workspace(workspace_id)
+            .select_related('created_by')
+            .filter(id=receipt_id)
+            .first()
+        )
         if not receipt:
             raise ReceiptNotFoundError()
         return receipt
@@ -464,10 +484,17 @@ class ReceiptService:
         """Queue a fresh read. Works from every open state; a `saved` receipt is returned as it is.
 
         A saved receipt no longer owns a file, so nothing is read and nothing is dispatched.
-        Without a configured parser the receipt waits instead of queueing.
+        Without a configured parser the receipt waits instead of queueing. The uploader rides
+        along (select_related) because `serialize` reads it; OF self keeps the row lock on
+        the receipt alone, which is what lets a nullable join travel with a locked read.
         """
         try:
-            receipt = ReceiptCapture.objects.select_for_update().for_workspace(workspace_id).get(id=receipt_id)
+            receipt = (
+                ReceiptCapture.objects.select_for_update(of=('self',))
+                .select_related('created_by')
+                .for_workspace(workspace_id)
+                .get(id=receipt_id)
+            )
         except ReceiptCapture.DoesNotExist:
             raise ReceiptNotFoundError()
         if receipt.state == ReceiptCapture.SAVED:
@@ -486,15 +513,18 @@ class ReceiptService:
 
     @staticmethod
     def resume_waiting() -> int:
-        """Queue reads for every receipt that waits, oldest first. Returns how many were queued.
+        """Queue reads for receipts that have waited out a beat interval, oldest first.
 
-        Run by beat once the parser answers again. Also picks up reads lost in flight. A
-        `failed` receipt is never picked: the same bytes would be rejected again. Nothing is deleted.
+        Returns how many were queued. Run by beat once the parser answers again; also
+        picks up reads lost in flight. A `waiting` row updated inside the last beat
+        interval stays with its retry chain (_waiting_resume_before). A `failed`
+        receipt is never picked: the same bytes would be rejected again. Nothing is deleted.
         """
+        waiting_before = ReceiptService._waiting_resume_before()
         stuck_before = ReceiptService._inflight_stuck_before()
         picked = list(
             ReceiptCapture.objects.filter(
-                Q(state=ReceiptCapture.WAITING)
+                Q(state=ReceiptCapture.WAITING, updated_at__lt=waiting_before)
                 | Q(state__in=(ReceiptCapture.QUEUED, ReceiptCapture.READING), updated_at__lt=stuck_before)
             )
             .order_by('created_at', 'id')
@@ -637,6 +667,11 @@ class ReceiptService:
         condition = Q()
         for receipt_id, key in keys:
             condition = condition | ReceiptService._duplicate_condition(key)
+        # This is where the receipts list stops scaling: every ready receipt with a usable
+        # result adds one OR group (five bound parameters) to the one query below, over a
+        # queue that is fetched unpaginated with full results. Fine for small queues;
+        # paginate or batch before thousands of open receipts pile up (PostgreSQL caps
+        # one statement at 65535 parameters).
         rows = (
             Transaction.objects.for_workspace(workspace_id).filter(condition).values('date', 'amount', 'currency__code')
         )
