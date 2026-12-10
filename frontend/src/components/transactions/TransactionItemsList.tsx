@@ -77,7 +77,7 @@ const cardShell = (isOpen: boolean): string =>
 // Action icon buttons: real 44×44 boxes on mobile (NOT .touch-hit — adjacent expanded
 // hit areas of neighboring buttons would overlap).
 const actionBtn =
-  'inline-flex items-center justify-center p-1.5 text-text-muted max-sm:min-h-[44px] max-sm:min-w-[44px]'
+  'inline-flex items-center justify-center p-1.5 text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus max-sm:min-h-[44px] max-sm:min-w-[44px]'
 
 /** DOM ids wiring one item row's expandable region and inputs together
  *  (the aria-controls / htmlFor / id triplets). Internal identifiers,
@@ -245,6 +245,7 @@ export default function TransactionItemsList({
                 <span className="font-mono whitespace-nowrap text-text">{rightValue}</span>
                 <ChevronDown
                   size={14}
+                  strokeWidth={1.5}
                   aria-hidden="true"
                   className={`text-text-muted transition-transform ${isOpen ? 'rotate-180' : ''}`}
                 />
@@ -325,7 +326,7 @@ export default function TransactionItemsList({
                     onClick={() => move(index, -1)}
                     className={`${actionBtn} hover:text-text disabled:opacity-30 disabled:cursor-not-allowed`}
                   >
-                    <ArrowUp size={14} aria-hidden="true" />
+                    <ArrowUp size={14} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -334,7 +335,7 @@ export default function TransactionItemsList({
                     onClick={() => move(index, 1)}
                     className={`${actionBtn} hover:text-text disabled:opacity-30 disabled:cursor-not-allowed`}
                   >
-                    <ArrowDown size={14} aria-hidden="true" />
+                    <ArrowDown size={14} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -342,7 +343,7 @@ export default function TransactionItemsList({
                     onClick={() => removeRow(index)}
                     className={`${actionBtn} hover:text-negative`}
                   >
-                    <Trash2 size={14} aria-hidden="true" />
+                    <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -414,7 +415,7 @@ export default function TransactionItemsList({
           onClick={handleAdd}
           className="text-xs text-primary hover:text-primary-hover inline-flex items-center gap-1"
         >
-          <Plus size={12} /> {t('items.addItem')}
+          <Plus size={14} strokeWidth={1.5} /> {t('items.addItem')}
         </button>
         {rows.some((r) => r.name.trim()) && (
           <span className="text-xs font-mono text-text-muted">
@@ -427,7 +428,7 @@ export default function TransactionItemsList({
 
       {mismatch && (
         <p className="text-xs text-warning-text inline-flex items-center gap-1">
-          <AlertTriangle size={12} /> {t('items.mismatch', { items: formatAmount(itemsTotal), amount: formatAmount(absAmount) })}
+          <AlertTriangle size={14} strokeWidth={1.5} /> {t('items.mismatch', { items: formatAmount(itemsTotal), amount: formatAmount(absAmount) })}
         </p>
       )}
     </div>

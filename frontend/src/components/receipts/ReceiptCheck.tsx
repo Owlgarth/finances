@@ -703,7 +703,7 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
         )}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button type="button" onClick={handleDelete} disabled={form.isSaving} className={destructiveButtonClass}>
-            <Trash2 size={13} className="mr-1 inline" aria-hidden="true" /> {t('receipts.check.delete')}
+            <Trash2 size={14} strokeWidth={1.5} className="mr-1 inline" aria-hidden="true" /> {t('receipts.check.delete')}
           </button>
         </div>
       </div>

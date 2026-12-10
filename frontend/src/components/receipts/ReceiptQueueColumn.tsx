@@ -221,7 +221,8 @@ export function ReceiptQueueMenu({ groups, placeholder, selectedId, onOpen }: Co
       >
         {count > 0 ? t('receipts.queue.trigger', { count }) : t('receipts.queue.label')}{' '}
         <ChevronDown
-          size={12}
+          size={14}
+          strokeWidth={1.5}
           className={`inline ml-1 transition-transform ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />

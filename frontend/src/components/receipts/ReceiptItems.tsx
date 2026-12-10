@@ -62,8 +62,8 @@ const CHECK_CHIP =
 const CHIP_LABEL_KEY = 'receipts.check.checkThis'
 const ITS_CORRECT_KEY = 'receipts.check.correct'
 // Text actions (Add item, It is correct, Save the total only, Include the
-// items). touch-hit is an 8px halo, not a floor: the shared control height
-// brings the 44px coarse-pointer target.
+// items). touch-hit carries the 44px coarse tap floor; the shared control
+// height aligns the actions with the form controls at every pointer.
 const textActionClass =
   `${controlHeightClass} inline-flex items-center gap-1 rounded-sm text-xs text-primary hover:text-primary-hover touch-hit ` +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
@@ -82,7 +82,7 @@ const INHERIT_CATEGORY = 0
 // Action icon buttons: real 44x44 boxes on mobile (NOT .touch-hit - adjacent
 // expanded hit areas of neighboring buttons would overlap).
 const actionBtn =
-  'inline-flex items-center justify-center p-1.5 text-text-muted max-sm:min-h-[44px] max-sm:min-w-[44px]'
+  'inline-flex items-center justify-center p-1.5 text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus max-sm:min-h-[44px] max-sm:min-w-[44px]'
 
 /** DOM ids wiring one item row's expandable region and inputs together
  *  (the aria-controls / htmlFor / id pairs), keyed by row id so an id never
@@ -243,6 +243,7 @@ export default function ReceiptItems({
                     </span>
                     <ChevronDown
                       size={14}
+                      strokeWidth={1.5}
                       aria-hidden="true"
                       className={`text-text-muted transition-transform ${isOpen ? 'rotate-180' : ''}`}
                     />
@@ -334,7 +335,7 @@ export default function ReceiptItems({
                         onClick={() => removeRow(row.id)}
                         className={`${actionBtn} hover:text-negative`}
                       >
-                        <Trash2 size={14} aria-hidden="true" />
+                        <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -344,7 +345,7 @@ export default function ReceiptItems({
           })}
 
           <button type="button" onClick={handleAdd} className={textActionClass}>
-            <Plus size={12} /> {t('items.addItem')}
+            <Plus size={14} strokeWidth={1.5} /> {t('items.addItem')}
           </button>
 
           {totals !== null && (
@@ -371,7 +372,7 @@ export default function ReceiptItems({
                 <p className="text-xs text-text-muted">{t('receipts.items.addedUp')}</p>
               ) : (
                 <p className="text-xs text-warning-text inline-flex items-center gap-1">
-                  <AlertTriangle size={12} />
+                  <AlertTriangle size={14} strokeWidth={1.5} />
                   {difference !== null && difference.startsWith('-')
                     ? t('receipts.items.over', { amount: formatAmount(difference.slice(1), currency) })
                     : t('receipts.items.short', { amount: formatAmount(difference ?? '', currency) })}
@@ -441,7 +442,7 @@ export function ItemsCategoryButton({ count, onClick }: { count: number; onClick
       className={`${controlHeightClass} inline-flex max-w-full items-center gap-1 rounded-sm text-left text-xs text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus`}
     >
       <span className="truncate">{t('receipts.items.fromItems', { count })}</span>
-      <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
+      <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
     </button>
   )
 }

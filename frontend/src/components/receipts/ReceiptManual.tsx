@@ -290,7 +290,7 @@ function ManualForm({ receipt, onShowCheck, onSaved, footerHost }: FormProps) {
       )}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <button type="button" onClick={handleDelete} disabled={savePending} className={destructiveButtonClass}>
-          <Trash2 size={13} className="mr-1 inline" aria-hidden="true" /> {t('receipts.check.delete')}
+          <Trash2 size={14} strokeWidth={1.5} className="mr-1 inline" aria-hidden="true" /> {t('receipts.check.delete')}
         </button>
       </div>
       {/* Always mounted: the Retake button opens it. No `capture` attribute, so a
