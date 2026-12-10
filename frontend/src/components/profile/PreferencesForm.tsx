@@ -39,6 +39,12 @@ const DENSITY_KEYS = [
   { value: 'compact', labelKey: 'preferences.densityCompact' },
 ] as const
 
+const START_PAGE_KEYS = [
+  { value: 'home', labelKey: 'preferences.startPageHome' },
+  { value: 'activity', labelKey: 'preferences.startPageActivity' },
+  { value: 'budget', labelKey: 'preferences.startPageBudget' },
+] as const
+
 // Catalog key of one option value, looked up in the same key array that
 // feeds the row's options. Keep in sync with labelKeyFor in
 // components/settings/WorkspaceDefaultsSection.tsx (byte-equivalent copy;
@@ -55,7 +61,7 @@ type PreferencesPatch = Parameters<typeof authApi.updatePreferences>[0]
 
 /** The Preferences section body: one autosaving row per account preference,
  *  with the browser-local settings mounted below them under their own
- *  heading. No Start page row: nothing in this phase consumes it. */
+ *  heading. */
 export default function PreferencesForm() {
   const { t } = useTranslation('settings')
   const { language, setLanguage } = useLanguage()
@@ -85,6 +91,7 @@ export default function PreferencesForm() {
 
   const themeOptions = THEME_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   const densityOptions = DENSITY_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
+  const startPageOptions = START_PAGE_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   // Widened to plain number: the row's generic works over the wire type
   // (calendar_start_day is a number), not the option-array literal union.
   const weekdayOptions: SelectOption<number>[] = WEEKDAY_KEYS.map((d) => ({
@@ -166,6 +173,14 @@ export default function PreferencesForm() {
           display={<span className="truncate">{t(labelKeyFor(DENSITY_KEYS, preferences.density))}</span>}
           renderEditor={choiceEditor(densityOptions, t('preferences.densityAria'))}
           onSave={(density) => savePreference({ density })}
+        />
+
+        <PreferenceRow<UserPreferences['start_page']>
+          value={preferences.start_page}
+          label={t('preferences.startPageLabel')}
+          display={<span className="truncate">{t(labelKeyFor(START_PAGE_KEYS, preferences.start_page))}</span>}
+          renderEditor={choiceEditor(startPageOptions, t('preferences.startPageAria'))}
+          onSave={(startPage) => savePreference({ start_page: startPage })}
         />
       </div>
 
