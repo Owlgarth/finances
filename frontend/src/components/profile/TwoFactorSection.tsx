@@ -6,6 +6,7 @@ import { authApi } from '../../api/client'
 import type { TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse } from '../../types'
 import { getApiErrorMessage } from '../../utils/errors'
 import RecoveryCodesDisplay from './RecoveryCodesDisplay'
+import { inputClass } from '../common/formStyles'
 
 type SectionState = 'idle' | 'setup' | 'showing_codes' | 'disabling' | 'regenerating'
 
@@ -169,7 +170,7 @@ export default function TwoFactorSection() {
               type="text"
               value={verifyCode}
               onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="w-full max-w-xs bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:bg-surface focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-colors tracking-widest text-center"
+              className={`${inputClass} max-w-xs tracking-widest text-center`}
               placeholder="000000"
               maxLength={6}
               required
@@ -219,7 +220,7 @@ export default function TwoFactorSection() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full max-w-xs bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:bg-surface focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-colors"
+              className={`${inputClass} max-w-xs`}
               placeholder={t('twoFactor.passwordPlaceholder')}
             />
           </div>
@@ -266,7 +267,7 @@ export default function TwoFactorSection() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full max-w-xs bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:bg-surface focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-colors"
+              className={`${inputClass} max-w-xs`}
               placeholder={t('twoFactor.passwordPlaceholder')}
             />
           </div>
