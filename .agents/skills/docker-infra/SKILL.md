@@ -53,7 +53,7 @@ Every site that installs frontend dependencies runs `npm ci` - the `frontend/Doc
 `./dev.sh` at the repo root is the only one - bash, not POSIX `sh` (`pipefail`, `read -rp`, `local`). Keep new commands in it rather than adding scripts, and keep its `usage()` heredoc in sync.
 
 - `up` - `db redis storage`; `up --full` adds `api ui worker beat`; `up <svc...>` passes through
-- `backend` / `frontend` - start the app; `logs`, `manage`, `migrate`, `seed`, `psql`, `test`, `lint`, `npm`
+- `backend` / `frontend` - start the app; `logs`, `manage`, `migrate`, `seed`, `psql`, `sync`, `test`, `lint`, `npm`
 - `release <version>` - fail-closed release pipeline (see below)
 - helpers: `load_env`, `use_local_hosts`, `require_service`, `on_host`, `in_service`
 
@@ -74,6 +74,8 @@ It `source`s `.env`, so **values containing spaces must be quoted there** - comp
 `DEV_TARGET=docker` (the default, from `.env`) runs backend/frontend commands in the `api` and `node` containers, so no Python/uv/Node is needed on the machine - the case a PyCharm remote interpreter targets. `DEV_TARGET=host` runs them through `uv`/`npm` locally and is the only path that needs `use_local_hosts`.
 
 `in_service` execs into the service when it is up and uses `docker compose run --rm --entrypoint ''` otherwise (the image entrypoint would migrate and collectstatic). Both pass `--user "$(id -u):$(id -g)" -e HOME=/tmp`: **without the uid mapping every file the command writes into the bind mount - new migrations, `.pytest_cache`, `.ruff_cache` - lands root-owned in the checkout**, and without `HOME` uv/npm fail trying to write `/.cache`.
+
+**Env vars destined for an in-container command ride the command line, never a host export.** compose exec/run passes no host env into the container, so a feature that exports `VAR=...` before `backend_run`/`in_service` works under `DEV_TARGET=host` and silently runs unset in Docker - the `test` arm's per-run database suffix is the exemplar: `in_service api env TEST_DB_SUFFIX="$suffix" /venv/bin/pytest`. The assignment cannot go through `backend_run` itself: its docker arm prefixes `/venv/bin/` to the first argument, so `backend_run env ...` dies loudly with `/venv/bin/env: not found` while the silent-unset variant fails nothing at all.
 
 Backend commands resolve through `/venv/bin/<tool>` (`UV_PROJECT_ENVIRONMENT`), not `uv run`, which would try to sync the environment it cannot write.
 

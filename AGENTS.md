@@ -72,15 +72,15 @@ Default workflow (`DEV_TARGET=docker`): everything runs in containers, driven th
 ```bash
 cp example.env .env    # every setting, including published ports
 ./dev.sh up            # db, redis, storage
-./dev.sh backend       # api + Celery worker (host mode: migrate, seed, uvicorn --reload, worker)
+./dev.sh backend       # api + Celery worker (host mode: migrate, seed, uvicorn --reload, worker, beat)
 ./dev.sh frontend      # Vite dev server
 ./dev.sh up --full     # everything in Docker instead (adds api, ui, worker, beat)
 ./dev.sh release 0.1.0 # cut a release: checks, changelog, commit, tag, push
 ```
 
 `./dev.sh` is the single entry point and covers everything else too -
-`down`/`logs`/`ps`, plus `manage`, `migrate`, `seed`, `shell`, `psql`, `test`,
-`lint`, `npm`; run it with no arguments for the list.
+`down`/`logs`/`ps`, plus `manage`, `migrate`, `seed`, `shell`, `psql`, `sync`,
+`test`, `lint`, `npm`; run it with no arguments for the list.
 
 Backend and frontend commands run **inside the `api` and `node` containers** by
 default (`DEV_TARGET=docker` in `.env`), as the invoking user so nothing lands in

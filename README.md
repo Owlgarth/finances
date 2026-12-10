@@ -71,6 +71,7 @@ Owlgarth Finances is a comprehensive financial management tool designed for indi
    ```bash
    ./dev.sh up           # day to day: db, redis, storage in Docker
    ./dev.sh backend      # migrate + seed, then uvicorn --reload and a Celery worker
+                         # (host mode also starts beat)
    ./dev.sh frontend     # Vite dev server (one terminal each, hot reload)
    ```
 

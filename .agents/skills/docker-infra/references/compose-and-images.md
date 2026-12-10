@@ -1,6 +1,6 @@
 # Compose Files and Image Builds
 
-Part of the `docker-infra` skill. Read before editing compose env blocks or anchors, refreshing pinned image digests, adding cross-tree imports to an image build, or proving an image build.
+Part of the `docker-infra` skill. Read before editing compose env blocks or anchors, joining a service to an extra compose network, refreshing pinned image digests, adding cross-tree imports to an image build, or proving an image build.
 
 ## Env De-duplication: Map-Form `x-*` Anchors
 
@@ -23,6 +23,12 @@ services:
 - Map-form quoting: quote `true`/`false`/numbers to document intent, and `*`-valued keys MUST be quoted (`ALLOWED_HOSTS: '*'` - a bare `*` is the YAML alias indicator). Rule of thumb: quote any value that is a bool/null/number or starts with `*`/`&`/`!`/`|`/`>`/`{`/`[`.
 
 **Verification gate - `docker compose config` rendered diff, never `up`:** capture `docker compose config` before and after the edit and diff the two. `config` normalizes list- and map-form `environment:` into the same sorted-map rendering, so a correct de-dup shows exactly one hunk - the rendered `x-*` block itself - and zero service-level changes; any moved env line means a corrupted value. (`up` is never a verification tool in this stack: services bind shared host ports and images do slow boot work.) Two more edges for any count-based gate over rendered output: top-level `x-*` extension fields render verbatim in addition to every service that merges them, so anchor-block copies inflate counts (this is why `restart: unless-stopped` sits on `api`/`worker`/`beat` individually in `prod/` rather than the shared anchor - inside the anchor it renders an extra time and a 7-policy gate counts 8); and `config` renders interpolated secrets in cleartext, so before/after captures stay under /tmp/opencode, never in the repo. A third edge: profile-gated services (the `node` service sits behind profile `tools`) render ONLY when `--profile <name>` precedes the `config` subcommand - a default render silently omits them and the before/after diff gate goes blind to exactly those services (re-derive a lost baseline from git rather than re-capturing blind). Render baselines with every profile the diff is supposed to cover: `docker compose --profile tools config`. A fourth edge, when the render targets `prod/` compose: `env_file:` paths are existence-checked against the project directory, and `--env-file` feeds interpolation only - so the `x-backend` anchor's `env_file: .env` exits 1 wherever `prod/.env` is absent (it is never created); the scratch-project-dir workaround is the fence in the Compose-Digest Refresh Procedure below.
+
+## Networks: Attachment Lists Are Exclusive, Named Networks Are Literal
+
+Declaring ANY `networks:` on a service removes its implicit default-network attachment, so a service joining an extra network must list `default` explicitly - the dev compose's `x-backend` anchor lists `default` and `parser` for exactly this reason. A bare `networks: [parser]` silently detaches the service from the compose DNS network, making db/redis/storage unreachable, and nothing errors at `config` or `up` - the breakage only shows at first query.
+
+A network given an explicit `name:` (non-external) is created under that literal name and shared by label across sibling compose projects rather than project-prefixed - assume other checkouts of this repo on the same Docker host when picking it. Pair the name with an env-driven `external:` flag (the `PARSER_NETWORK` / `PARSER_NETWORK_EXTERNAL` pair: `dev.sh` derives the external flag from the name's presence) so an unset knob leaves the stack exactly as before instead of creating a local network nothing uses.
 
 ## Compose-Digest Refresh Procedure
 
