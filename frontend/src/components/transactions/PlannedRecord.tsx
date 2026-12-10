@@ -418,6 +418,9 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
                   onChange: (code) => bag.onChange({ ...bag.value, code }),
                   placeholder: t('form.selectCurrency'),
                   locked: values.accountId != null,
+                  // One shown currency and no account: the code as static
+                  // text, nothing to pick at - the create form's pairing.
+                  staticCode: currencies.length === 1 && values.accountId == null,
                   ariaLabel: t('form.currencyAria'),
                 }}
               />
