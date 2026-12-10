@@ -192,7 +192,9 @@ def update_custom_period(request: HttpRequest, budget_id: int, period_id: int, d
     auth=WorkspaceJWTAuth(),
 )
 def delete_custom_period(request: HttpRequest, budget_id: int, period_id: int):
-    """Delete a custom period (auto-created periods cannot be deleted)."""
+    """Delete a custom period, or an automatic period that has not started
+    yet (once it has started it holds live plan and actuals and can no
+    longer be deleted)."""
     workspace_id = request.auth.current_workspace_id
     require_role(request.auth, workspace_id, ADMIN_ROLES)
     PeriodService.delete(workspace_id, budget_id, period_id)

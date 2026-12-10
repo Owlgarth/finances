@@ -22,9 +22,8 @@ router = Router(tags=['Bookmarks'])
 def list_bookmarks(request: HttpRequest):
     """List all of the current user's bookmarks in the current workspace.
 
-    Includes archived rows (the manage page lists them); ordered by
-    (position, id). Personal resource: every role, including viewers,
-    manages only their own bookmarks - no role gate.
+    Ordered by (position, id). Personal resource: every role, including
+    viewers, manages only their own bookmarks - no role gate.
     """
     workspace_id = request.auth.current_workspace_id
     return BookmarkService.list(request.auth, workspace_id)

@@ -143,7 +143,7 @@ class BookmarkService:
     def list(user, workspace_id: int) -> 'list[Bookmark]':
         # NOTE: the annotation is quoted - `list` is shadowed by the staticmethod
         # above inside this class body (categories/services.py precedent).
-        """List the user's own bookmarks (archived included), in (position, id) order."""
+        """List the user's own bookmarks, in (position, id) order."""
         return list(
             Bookmark.objects.for_workspace(workspace_id)
             .filter(user=user)
@@ -239,11 +239,11 @@ class BookmarkService:
     def move(user, workspace_id: int, bookmark_id: int, direction: str) -> Bookmark:
         """Swap the bookmark with its adjacent neighbor in the (position, id) ordering.
 
-        That ordering is the FULL own-bookmark list (archived rows included) -
-        the same ordering list() returns - so archived rows keep their
-        relative place while rows reorder around them. Moving past either end
-        is a documented no-op returning the bookmark unchanged (the manage
-        page disables the boundary chevron; the server degrades gracefully).
+        That ordering is the FULL own-bookmark list - the same ordering
+        list() returns - spanning pinned and unpinned rows alike (is_pinned
+        does not partition it). Moving past either end is a documented
+        no-op returning the bookmark unchanged (the manage page disables
+        the boundary chevron; the server degrades gracefully).
 
         Both rows are locked in ascending id order (categories merge
         precedent) so concurrent moves over the same pair can never deadlock,

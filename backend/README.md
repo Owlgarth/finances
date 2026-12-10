@@ -302,6 +302,7 @@ Budget + period CRUD is admin+; categories and category-budget amounts are write
 | PATCH | `/api/budgets/{id}/archive` | Activate / deactivate budget |
 | GET/POST | `/api/budgets/{id}/periods` | List / create period |
 | GET | `/api/budgets/{id}/periods/current` | Current period (`date`) - materialized on demand |
+| GET | `/api/budgets/{id}/periods/next` | Next period preview (newest end + 1, same clamp) - not materialized |
 | PUT/DELETE | `/api/budgets/{id}/periods/{pid}` | Update / delete period |
 | GET/POST | `/api/budgets/{id}/categories` | List (`include_archived`) / create category |
 | PUT/PATCH/DELETE | `/api/budgets/{id}/categories/{cid}` | Update / archive / delete category |

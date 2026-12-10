@@ -1251,12 +1251,13 @@ class RecurringTransactionService:
             planned.updated_by = user
             planned.save(update_fields=['recurring', 'updated_by', 'updated_at'])
 
-        # Sync-generate (plan decision 8): materialize the first due
-        # occurrence now instead of waiting for the nightly beat, so the row
-        # is visible the moment the create response returns. Runs inline in
-        # the SAME transaction (same DB connection): it reads the rule this
-        # transaction wrote, and nothing here dispatches to Celery (generated
-        # rows are pending, and pending rows never enqueue
+        # Sync-generate (plan decision 8): materialize the rule's due window
+        # (the first due occurrence, or the full upfront window for a
+        # future-starting rule) now instead of waiting for the nightly beat,
+        # so the rows are visible the moment the create response returns.
+        # Runs inline in the SAME transaction (same DB connection): it reads
+        # the rule this transaction wrote, and nothing here dispatches to
+        # Celery (generated rows are pending, and pending rows never enqueue
         # execute_planned_transaction) - so no on_commit deferral applies.
         RecurringTransactionService._generate_for_rule(rule, timezone.now().date())
         # Fresh read: `rule` still holds its pre-generation state (the
