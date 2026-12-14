@@ -1,13 +1,11 @@
 import { useId, useState } from 'react'
 import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { plannedTransactionsApi } from '../api/client'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { usePermissions } from '../hooks/usePermissions'
-import { useRecurringTransaction } from '../hooks/useDomain'
+import { usePlannedTransaction, useRecurringTransaction } from '../hooks/useDomain'
 import { useRecurringForm } from '../hooks/useRecurringForm'
 import { useRecurringRuleDelete } from '../hooks/useRecurringRuleDelete'
 import { intParam } from '../utils/params'
@@ -50,14 +48,11 @@ export default function RecurringRulePage() {
   const validRuleId = Number.isInteger(ruleId) && ruleId > 0 ? ruleId : null
   const rule = useRecurringTransaction(validRuleId)
 
-  // Make-recurring seed, keyed inside the ['planned'] family so the family's
-  // invalidations refetch it. Terminal error counts as known: a failed fetch
-  // degrades to plain create (silent, like /new's ?copy= seed).
-  const adoptQuery = useQuery({
-    queryKey: ['planned', 'detail', adoptId],
-    queryFn: () => plannedTransactionsApi.get(adoptId!),
-    enabled: adoptId !== null,
-  })
+  // Make-recurring seed through the domain hook: the same
+  // ['planned', 'detail', id] cache entry the record and pay pages read, so
+  // the family's invalidations refetch it. Terminal error counts as known: a
+  // failed fetch degrades to plain create (silent, like /new's ?copy= seed).
+  const adoptQuery = usePlannedTransaction(adoptId)
   const adoptSource = adoptQuery.data ?? null
 
   const formMode: 'create' | 'edit' | 'from-planned' =

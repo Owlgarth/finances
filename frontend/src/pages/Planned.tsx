@@ -622,14 +622,20 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // item path (the route element renders the page there instead).
   const selectedId = isDesktop ? panelId : null
 
-  // Opening a record swaps the matched route element, which remounts this
-  // page and drops focus to <body>: a keyboard user would have to Tab back
-  // in before the walk continues. Refocus the SELECTED row once per mount.
-  // A bare list mount finds no selected row, so nothing is focused. DOM-only,
-  // and programmatic focus after a mouse interaction shows no focus ring.
+  // Opening a record or a rule panel swaps the matched route element, which
+  // remounts this page and drops focus to <body>: a keyboard user would have
+  // to Tab back in before the walk continues. Refocus the SELECTED row once
+  // per mount. Each view keeps its own list container ref, so a rule panel
+  // restores its rule row and a record panel its planned row. A bare list
+  // mount finds no selected row, so nothing is focused. DOM-only, and
+  // programmatic focus after a mouse interaction shows no focus ring.
   const listRef = useRef<HTMLDivElement>(null)
+  const rulesListRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus()
+    const row =
+      listRef.current?.querySelector<HTMLElement>('[aria-current="true"]') ??
+      rulesListRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
+    row?.focus()
   }, [])
 
   // "Paid differently" opens the pay form. The tier fork lives INSIDE the
@@ -1569,7 +1575,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           ) : recurringRules.length === 0 ? (
             <p className="text-sm text-text-muted">{t('recurring.empty')}</p>
           ) : (
-            <div className="border border-border rounded-sm bg-surface divide-y divide-border">
+            <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
               {recurringRules.map((r) => (
                 <div
                   key={r.id}

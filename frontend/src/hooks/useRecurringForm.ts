@@ -109,16 +109,26 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   )
 
   // Session tracker for the render-adjust below: the open flip or a
-  // mid-open mode swap starts a new seeding session. The sentinel
-  // initializer (closed, no mode, no source) can never match a real
-  // session, so the first open always seeds. List lengths are deliberately
-  // not session inputs - no re-seed on refetch length changes;
-  // late-arriving reference data gets its own guarded adjust below.
+  // mid-open mode swap starts a new seeding session. The source is tracked
+  // by ID, never by object identity: the open rule's row refetches while
+  // the panel is open (a pause or resume on its row invalidates the
+  // family), and a new object for the SAME rule must not re-seed over the
+  // user's unsaved edits - only a different rule (or no rule) starts a
+  // session. The sentinel initializer (closed, no mode, no source) can
+  // never match a real session, so the first open always seeds. List
+  // lengths are deliberately not session inputs - no re-seed on refetch
+  // length changes; late-arriving reference data gets its own guarded
+  // adjust below.
   const [session, setSession] = useState<{
     open: boolean
     mode: 'edit' | 'from-planned' | 'create' | 'none'
-    source: RecurringTransaction | PlannedTransaction | null
-  }>({ open: false, mode: 'none', source: null })
+    sourceId: number | null
+  }>({ open: false, mode: 'none', sourceId: null })
+  // The open rule's is_active as the draft last received it: from the
+  // seeding pass itself, or from the echo adjust below when the row was
+  // toggled under the panel. Null means nothing applied yet. Declared here,
+  // above the seeding block that re-points it.
+  const [echoedActive, setEchoedActive] = useState<boolean | null>(null)
   // Reference-list lengths the create-mode seeding last saw.
   const [seededLens, setSeededLens] = useState({ a: accounts.length, c: enabledCurrencies.length })
   // Seed snapshot for isDirty: captured on the kept render after every
@@ -150,8 +160,14 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const [submitCount, setSubmitCount] = useState(0)
 
   const source = rule ?? fromPlanned ?? null
-  const seeding = open !== session.open || session.mode !== mode || session.source !== source
-  if (seeding) setSession({ open, mode, source })
+  const sourceId = source?.id ?? null
+  const seeding = open !== session.open || session.mode !== mode || session.sourceId !== sourceId
+  if (seeding) {
+    setSession({ open, mode, sourceId })
+    // The echo tracks the row's stored state per session; the seeding pass
+    // below writes that same value, so the echo must not replay it.
+    setEchoedActive(rule?.is_active ?? null)
+  }
   if (seeding && open) {
     // Each mode seeds from its own row, so a stale seed of another mode
     // can never prefill the form.
@@ -259,6 +275,24 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       adopt,
     })
     setSubmitCount(0)
+  }
+
+  // Active-switch echo: the open rule's row is the truth for is_active.
+  // Pausing or resuming the rule from its row refetches the family and
+  // lands a new rule object here; the session keys on the rule id, so the
+  // new object no longer re-seeds the form (that re-seed is what used to
+  // wipe the panel's unsaved edits). The one field the row toggle changed
+  // is echoed into the draft instead - a later save must send the row's
+  // new active state, not silently undo the toggle. The clean baseline
+  // moves with the echo while the field still sits at it: a toggle the row
+  // applied is not user work and must not read the form dirty on its own,
+  // while a value the user chose stays user work. Loop-safe: the latch
+  // lands on the value it compares.
+  if (open && isEdit && rule !== null && rule.is_active !== echoedActive) {
+    setEchoedActive(rule.is_active)
+    setIsActive(rule.is_active)
+    if (seedSnapshot !== null && isActive === seedSnapshot.isActive)
+      setSeedSnapshot({ ...seedSnapshot, isActive: rule.is_active })
   }
   const isDirty =
     open &&
@@ -406,7 +440,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
 
   // Stable discriminator for the current seeding session: the fields
   // component re-arms its per-session display state when it changes.
-  const sessionKey = `${session.open ? 'o' : 'c'}-${session.mode}-${session.source?.id ?? 'new'}`
+  const sessionKey = `${session.open ? 'o' : 'c'}-${session.mode}-${session.sourceId ?? 'new'}`
 
   return {
     mode,

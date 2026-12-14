@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Ban, CheckCircle, ChevronRight, Copy, Repeat, RotateCcw, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Trans, useTranslation } from 'react-i18next'
@@ -96,6 +96,28 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   const { accountOptions, currencies, categoryOptions } = usePlannedFieldOptions(planned)
   const multiCurrency = useMultiCurrency()
   const queryClient = useQueryClient()
+
+  // The "Open recurring rule" link carries the list's facets (minus the
+  // make-recurring seed, like every rule opener), so the rules list beside
+  // the panel keeps filtering and the close lands on the filtered list.
+  // Source: the host URL's live params first - the 1024+ panel host keeps
+  // them current while the panel is open - falling back to the row-tap's
+  // carried search when the record's own URL is bare (a below-1024 row tap
+  // keeps the facets in router state; the record page's own backTo
+  // derivation reads the same pair).
+  const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const ruleLinkSearch = (() => {
+    const carried = new URLSearchParams(
+      [...searchParams.keys()].length > 0
+        ? searchParams.toString()
+        : typeof location.state?.search === 'string'
+          ? location.state.search
+          : '',
+    )
+    carried.delete('adopt')
+    return carried.toString()
+  })()
 
   // An open item (upcoming or overdue) edits in place. A skipped item is
   // read-only. A paid item owns its name only: its amount, date, account
@@ -510,7 +532,10 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
       {(planned.recurring_id != null || planned.transaction_id != null) && (
         <div className="divide-y divide-border">
           {planned.recurring_id != null && (
-            <Link to={`/planned/rules/${planned.recurring_id}`} className={LINK_ROW_CLASS}>
+            <Link
+              to={{ pathname: `/planned/rules/${planned.recurring_id}`, search: ruleLinkSearch }}
+              className={LINK_ROW_CLASS}
+            >
               <span>{t('record.openRule')}</span>
               <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" className="text-text-muted shrink-0" />
             </Link>
