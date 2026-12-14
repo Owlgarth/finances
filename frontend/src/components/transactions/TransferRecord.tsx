@@ -84,10 +84,10 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
 
   // Amount row commit: reject unparseable or non-positive drafts so the
   // row restores and shows its error line without a doomed PUT (the wire
-  // requires gt=0). The thrown message is display-swallowed by the landed
-  // getApiErrorMessage fallback in EditableField (the TransactionRecord
-  // amount editor has the same shape) - the check's value is the early
-  // rejection.
+  // requires gt=0). EditableField's catch prefers a plain Error's own
+  // message, so the thrown translated text is what the row displays (the
+  // TransactionRecord amount editor has the same shape) - the check's
+  // value is the early rejection.
 
   return (
     <div className="space-y-6">
@@ -270,9 +270,15 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
       </Section>
 
       {/* 4. Footer - writers only. Repeat/Delete are host hooks; the host
-           owns the navigation and the confirm chrome. */}
+           owns the navigation and the confirm chrome. On phones the row
+           pins above the bottom nav (MainLayout's phone clearance) so the
+           actions stay reachable without scrolling - the negative margin
+           bleeds over main's phone padding, so the pinned band spans the
+           viewport edge to edge. At tablet and in the desktop side panel
+           the row stays in flow, and the page header carries the same
+           actions. */}
       {canWrite && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:bg-surface max-sm:border-t max-sm:border-border">
           <span className="mr-auto text-xs text-text-muted">{t('record.savesHint')}</span>
           <button type="button" onClick={() => onRepeat(transfer)} className={secondaryButtonClass}>
             <Repeat size={13} className="mr-1 inline" aria-hidden="true" /> {t('row.repeat')}

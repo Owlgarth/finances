@@ -26,6 +26,7 @@ import { balanceSecondary } from '../../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { normalizeAmountInput, parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
+import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { currencyLabel } from '../../utils/currencies'
 import { recordGlyph } from '../common/IconColorPicker'
 import { getApiErrorMessage } from '../../utils/errors'
@@ -92,6 +93,13 @@ export interface TransactionRecordProps {
    *  False renders every row read-only and hides the Items and Receipt
    *  sections and the footer actions. */
   canWrite: boolean
+  /** True while the host's detail query is fetching. Saves flow through
+   *  useTransactionFieldSave, whose invalidations refetch this record's own
+   *  detail entry; that refetch briefly outlives `isSaving`, and until it
+   *  lands the `transaction` prop is the stale base row a full-replace PUT
+   *  would be assembled from. Folded into the row gate so no editor opens
+   *  in that window. Both hosts derive it from useTransaction's isFetching. */
+  detailFetching?: boolean
   /** Host-neutral duplicate hook. The host owns navigation (the create flow
    *  with this row as the copy source). */
   onDuplicate: (transaction: Transaction) => void
@@ -100,7 +108,7 @@ export interface TransactionRecordProps {
   onDelete: (transaction: Transaction) => void
 }
 
-export default function TransactionRecord({ transaction, canWrite, onDuplicate, onDelete }: TransactionRecordProps) {
+export default function TransactionRecord({ transaction, canWrite, detailFetching = false, onDuplicate, onDelete }: TransactionRecordProps) {
   const { t } = useTranslation('transactions')
   const { save, isSaving } = useTransactionFieldSave(transaction)
   const { data: accounts = [] } = useAccounts(false)
@@ -112,12 +120,16 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
   const isAdjustment = transaction.type === 'adjustment'
   // Auto-created facet adjustments reject updates (they are managed by their
   // source transaction), and read-only roles never edit: both render the
-  // same disabled rows. A pending field save closes the remaining rows too:
-  // each save is a full-replace PUT assembled from the loaded row, so a
-  // second edit committed before the refetch lands would revert the first.
-  // The gate only blocks opening an editor - one already in progress keeps
-  // its draft and settles on its own.
-  const rowsDisabled = !canWrite || isAuto || isSaving
+  // same disabled rows. A pending field save closes the remaining rows too,
+  // and they stay closed until the host's detail refetch lands: each save
+  // is a full-replace PUT assembled from the loaded row, so an edit made
+  // after the PUT settled but before its refetch re-rendered the record
+  // would build its PUT from the stale row and silently revert the field
+  // just saved. `isSaving` covers the PUT itself, `detailFetching` the
+  // refetch that follows it. The gate only blocks opening an editor - one
+  // already in progress keeps its draft and settles on its own.
+  const editsGated = isSaving || detailFetching
+  const rowsDisabled = !canWrite || isAuto || editsGated
   const budgetId = transaction.category_budget_id
   const budget = budgets.find((b) => b.id === budgetId) ?? null
   const [facetOpen, setFacetOpen] = useState(false)
@@ -473,9 +485,11 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
               {canWrite && !isAuto && !isAdjustment && otherCurrencyOptions.length > 0 && (
                 <button
                   type="button"
-                  // Same pending-save gate as the rows: the modal seeds from
-                  // the loaded row and its save is another full-replace PUT.
-                  disabled={isSaving}
+                  // Same pending-save gate as the rows (editsGated): the
+                  // modal seeds from the loaded row and its save is another
+                  // full-replace PUT, so opening it on the stale base row
+                  // would let its save revert the field just written.
+                  disabled={editsGated}
                   onClick={() => setFacetOpen(true)}
                   className={
                     (facetSet
@@ -501,15 +515,21 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
       )}
       {showReceipts && (
         <Section title={t('record.receiptTitle')}>
-          {/* The attachment read result saves through the record's one-field save, under the same pending gate as the rows. */}
-          <TransactionAttachments transaction={transaction} save={save} isSaving={isSaving} />
+          {/* The attachment read result saves through the record's one-field save, under the same pending gate as the rows (editsGated - the "Use" commit is another full-replace PUT built from the loaded row). */}
+          <TransactionAttachments transaction={transaction} save={save} isSaving={editsGated} />
         </Section>
       )}
 
       {/* 6. Footer - writers only. Duplicate/Delete are host hooks; the
-          hosts own the confirm chrome and the navigation. */}
+          hosts own the confirm chrome and the navigation. On phones the row
+          pins above the bottom nav (MainLayout's phone clearance) so the
+          actions stay reachable without scrolling on a tall record - the
+          negative margin bleeds over main's phone padding, so the pinned
+          band spans the viewport edge to edge. At tablet and in the desktop
+          side panel the row stays in flow: the panel body scrolls to it,
+          and the page header carries the same actions. */}
       {canWrite && !isAuto && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:bg-surface max-sm:border-t max-sm:border-border">
           <span className="mr-auto text-xs text-text-muted">{t('record.savesHint')}</span>
           <button type="button" onClick={() => onDuplicate(transaction)} className={secondaryButtonClass}>
             <Copy size={13} className="mr-1 inline" aria-hidden="true" /> {t('record.duplicate')}
@@ -560,6 +580,13 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
     queryFn: () => budgetsApi.listCategories(sessionBudgetId!),
     enabled: sessionBudgetId != null,
   })
+  // Sentinel FIRST, so a categorized transaction can be set back to
+  // Uncategorized from its record; resolveCategoryId maps that pick to the
+  // null the wire stores.
+  const categorySelectOptions = [
+    { value: NO_CATEGORY, label: t('form.uncategorized') },
+    ...categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) })),
+  ]
   return (
     <FieldEditorShell bag={bag} escapeOnly>
       <div className="space-y-2">
@@ -579,9 +606,9 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
           />
         )}
         <Select
-          value={bag.value}
-          onChange={bag.onChange}
-          options={categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
+          value={bag.value ?? NO_CATEGORY}
+          onChange={(v) => bag.onChange(resolveCategoryId(v))}
+          options={categorySelectOptions}
           placeholder={t('form.uncategorized')}
           aria-label={t('form.categoryAria')}
           disabled={sessionBudgetId == null}

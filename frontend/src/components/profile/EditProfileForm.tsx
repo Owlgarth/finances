@@ -72,6 +72,9 @@ export default function EditProfileForm({ user }: Props) {
             value={bag.value}
             onChange={(e) => bag.onChange(e.target.value)}
             {...bag.inputProps} /* Enter=commit, Escape=cancel, blur=commit */
+            /* The row's visible label renders outside the editor slot, so the
+               input names itself with the same string. */
+            aria-label={t('editProfile.fullNameLabel')}
             className={inputClass}
           />
         )}

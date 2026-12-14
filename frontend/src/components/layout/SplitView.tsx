@@ -20,6 +20,12 @@ interface SplitViewProps {
  * utility of its own (one-width-class rule: no two width rules can fight
  * on the same element; the block-level panel fills the slot naturally).
  *
+ * The slot itself stretches to the list's height (flex default), so the
+ * panel caps itself to the viewport - sticky top + max-height on
+ * DetailPanel's section - instead of filling the slot: an uncapped panel
+ * would pin its footer at the list's bottom, below the fold on a long
+ * list.
+ *
  * With panel === null the single list child gets the row to itself: flex
  * gap applies BETWEEN children only, and these wrappers add no
  * padding/border, so the rendered list is pixel-identical to the bare one

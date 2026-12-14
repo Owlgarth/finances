@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -71,6 +71,10 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteRulePending, setDeleteRulePending] = useState(false)
+  // The form's id: the footer's submit button associates with the form
+  // through it, because the DetailPanel footer slot renders outside the
+  // form element that wraps the fields.
+  const formId = useId()
 
   // The request, the refetches and the toasts are the shared hook's; the
   // per-call callbacks say what this host does next.
@@ -119,18 +123,15 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
 
   return (
     <>
-      <DetailPanel title={title} onClose={handleClose}>
-        {/* Enter in any text field submits the form; the primary is its
-            submit button, while Delete and Cancel stay type="button". */}
-        <form onSubmit={(e) => { e.preventDefault(); handleSave() }}>
-          <RecurringFormFields form={form} />
-          {/* The actions close the body instead of riding the pinned footer:
-              the panel is as tall as the list, so a footer row lands at the
-              list's bottom, far below the fields on a long list. The negative
-              margins undo the body's padding, so the row spans the panel from
-              edge to edge; Delete (edit only) sits left, Cancel and the
-              primary right. */}
-          <div className="-mx-4 -mb-4 mt-4 flex flex-wrap justify-end gap-2 border-t border-border p-4">
+      <DetailPanel
+        title={title}
+        onClose={handleClose}
+        footer={
+          // The actions ride the pinned footer slot - the same placement as
+          // every create panel; Delete (edit only) sits left. Enter in any
+          // text field submits the form; the footer primary is its submit
+          // button, associated through the form id.
+          <div className="flex flex-wrap justify-end gap-2">
             {storedRule && (
               <button
                 type="button"
@@ -144,10 +145,17 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
             <button type="button" onClick={handleClose} className={secondaryButtonClass}>
               {t('form.cancel')}
             </button>
-            <button type="submit" disabled={form.isSaving} className={primaryButtonClass}>
+            <button type="submit" form={formId} disabled={form.isSaving} className={primaryButtonClass}>
               {submitLabel}
             </button>
           </div>
+        }
+      >
+        {/* Enter in any text field submits the form; the footer primary is
+            its submit button, associated through the form id. The fields
+            stay in the scrolling body. */}
+        <form id={formId} onSubmit={(e) => { e.preventDefault(); handleSave() }}>
+          <RecurringFormFields form={form} />
         </form>
       </DetailPanel>
       <ConfirmDialog

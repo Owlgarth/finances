@@ -407,7 +407,12 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // Shares the ['transactions','detail',id] cache entry with the record page
   // and the /new copy query - one entry per id, refreshed by every
   // family-wide invalidation.
-  const { data: record, isLoading: recordLoading, isError: recordError } = useTransaction(recordId)
+  const {
+    data: record,
+    isLoading: recordLoading,
+    isError: recordError,
+    isFetching: recordFetching,
+  } = useTransaction(recordId)
   // Remembered search: when the URL carries no ?search= param (fresh visit),
   // the last committed term fills the box. Seeded once at mount (the lazy
   // useState initializer reads storage exactly once); after that the URL
@@ -1233,6 +1238,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                 <TransactionRecord
                   transaction={record}
                   canWrite={canWrite}
+                  detailFetching={recordFetching}
                   onDuplicate={openCopy}
                   onDelete={(tx) => {
                     // The panel closes at once (the row is already hidden);
