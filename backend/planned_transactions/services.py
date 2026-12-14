@@ -1114,7 +1114,14 @@ class RecurringTransactionService:
         return list(queryset)
 
     @staticmethod
-    def forecast(workspace_id: int, start_date: date, end_date: date) -> list[dict]:
+    def forecast(
+        workspace_id: int,
+        start_date: date,
+        end_date: date,
+        account_id: list | None = None,
+        category_id: list | None = None,
+        currency_code: list | None = None,
+    ) -> list[dict]:
         """Forecast upcoming occurrences of the workspace's active recurring rules.
 
         Read-only projection of the rules' schedules over [start_date,
@@ -1129,20 +1136,28 @@ class RecurringTransactionService:
         planned item from that rule already exists on it in ANY status, so
         a skipped occurrence never comes back as a forecast.
 
+        The optional account_id, category_id and currency_code filters
+        narrow the rules with the planned list's filter semantics
+        (list-form __in matches; a rule with a NULL account or category
+        never matches a set filter; currency matches on its code).
+
         Two queries total, constant in the number of rules: one for the
         rules (select_related feeds the account/category/currency fields)
         and one for the (rule, planned_date) pairs those rules already have
-        in the range. Entries are ordered by date, tiebreak rule_id.
+        in the range - scoped to the filtered rules, so the filters add no
+        query. Entries are ordered by date, tiebreak rule_id.
         """
         if (end_date - start_date).days + 1 > MAX_FORECAST_RANGE_DAYS:
             raise CalendarRangeTooLongError(MAX_FORECAST_RANGE_DAYS)
 
-        rules = list(
-            RecurringTransaction.objects.for_workspace(workspace_id)
-            .filter(is_active=True)
-            .select_related('account', 'category', 'currency')
-            .order_by('id')
-        )
+        rules_queryset = RecurringTransaction.objects.for_workspace(workspace_id).filter(is_active=True)
+        if account_id:
+            rules_queryset = rules_queryset.filter(account_id__in=account_id)
+        if category_id:
+            rules_queryset = rules_queryset.filter(category_id__in=category_id)
+        if currency_code:
+            rules_queryset = rules_queryset.filter(currency__code__in=currency_code)
+        rules = list(rules_queryset.select_related('account', 'category', 'currency').order_by('id'))
         taken: set[tuple[int, date]] = set(
             PlannedTransaction.objects.for_workspace(workspace_id)
             .filter(

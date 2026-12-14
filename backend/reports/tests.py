@@ -2707,6 +2707,18 @@ class TestCalendarOverdue(CalendarTestCase):
         self.assertEqual(data['overdue']['count'], 12)
         self.assertEqual(len(data['overdue']['items']), 10)
 
+    def test_overdue_section_independent_of_layers(self):
+        # overdue is a response section, not a layer: it survives a
+        # layers selection that hides every entry layer.
+        car = self._planned(self.today - timedelta(days=30), name='Car Insurance')
+
+        start = self.today - timedelta(days=7)
+        end = self.today + timedelta(days=7)
+        data = self._get(f'start_date={start.isoformat()}&end_date={end.isoformat()}&layers=transactions')
+        self.assertEqual(data['overdue']['count'], 1)
+        self.assertEqual(data['overdue']['items'][0]['name'], 'Car Insurance')
+        self.assertEqual(data['overdue']['items'][0]['id'], car.id)
+
 
 class TestCalendarFilters(CalendarTestCase):
     """The account/category/currency filters mirror the list endpoints."""
@@ -2745,6 +2757,81 @@ class TestCalendarFilters(CalendarTestCase):
         rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
         self.assertEqual([entry['id'] for entry in rendered], [item_categorized.id])
         self.assertNotIn(own.id, [entry['id'] for entry in rendered])
+
+    def test_forecast_follows_the_currency_filter(self):
+        self._rule(name='PLN rent', start_date=date(2026, 11, 3), amount=Decimal('900.00'))
+        self._rule(
+            name='USD salary',
+            account=self.dollars,
+            type='income',
+            start_date=date(2026, 11, 3),
+            amount=Decimal('500.00'),
+        )
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&currency_code=USD')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual([entry['name'] for entry in rendered], ['USD salary'])
+        self.assertEqual(
+            self._day(data, date(2026, 11, 3))['totals'],
+            {
+                'USD': {
+                    'spent': '0.00',
+                    'received': '0.00',
+                    'to_pay': '0.00',
+                    'to_receive': '0.00',
+                    'forecast': '500.00',
+                }
+            },
+        )
+        self.assertEqual(
+            data['summary'],
+            {
+                'USD': {
+                    'spent': '0.00',
+                    'received': '0.00',
+                    'to_pay': '0.00',
+                    'to_receive': '0.00',
+                    'forecast': '500.00',
+                }
+            },
+        )
+
+    def test_forecast_follows_the_account_filter(self):
+        self._rule(name='Checking rent', start_date=date(2026, 11, 3), amount=Decimal('900.00'))
+        dollars_rent = self._rule(
+            name='Dollars rent', account=self.dollars, start_date=date(2026, 11, 3), amount=Decimal('500.00')
+        )
+
+        data = self._get(f'start_date=2026-11-01&end_date=2026-11-30&account_id={self.dollars.id}')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual([entry['rule_id'] for entry in rendered], [dollars_rent.id])
+        self.assertEqual(
+            data['summary'],
+            {
+                'USD': {
+                    'spent': '0.00',
+                    'received': '0.00',
+                    'to_pay': '0.00',
+                    'to_receive': '0.00',
+                    'forecast': '-500.00',
+                }
+            },
+        )
+
+    def test_forecast_follows_the_category_filter(self):
+        categorized = self._rule(
+            name='Categorized rent', category=self.groceries, start_date=date(2026, 11, 3), amount=Decimal('900.00')
+        )
+        self._rule(name='Uncategorized rent', start_date=date(2026, 11, 4), amount=Decimal('100.00'))
+
+        # A rule with a NULL category never matches a set filter.
+        data = self._get(f'start_date=2026-11-01&end_date=2026-11-30&category_id={self.transport.id}')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual(rendered, [])
+
+        data = self._get(f'start_date=2026-11-01&end_date=2026-11-30&category_id={self.groceries.id}')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual([entry['rule_id'] for entry in rendered], [categorized.id])
 
 
 class TestCalendarQueryCount(CalendarTestCase):
