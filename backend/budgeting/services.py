@@ -35,6 +35,7 @@ from budgeting.schemas import (
 from currencies.services import CurrencyCatalogService
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from transactions.models import Transaction, TransactionItem
+from workspaces.models import Workspace
 
 
 class BudgetService:
@@ -304,6 +305,11 @@ class BudgetService:
         budget.is_active = data.is_active
         budget.updated_by = user
         budget.save()
+        if not data.is_active:
+            # An archived budget cannot stay the workspace's default (the
+            # setter only accepts active budgets); unarchive does not restore
+            # the pointer - the workspace falls back to its first active one.
+            Workspace.objects.filter(id=workspace_id, default_budget_id=budget_id).update(default_budget=None)
         return budget
 
     @staticmethod

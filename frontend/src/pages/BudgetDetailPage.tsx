@@ -1793,12 +1793,16 @@ export default function BudgetDetailPage() {
         </div>
       )}
       {/* Copied-plan provenance line: shown while the period's plan is still
-          a pristine copy (plan_copied_from set - any edit breaks the link
-          server-side and the line goes with it). The two gestures reset the
-          plan from scratch or from another period; hidden during a plan edit
-          (mutating behind open drafts would race the save) and on past
-          periods (immutable history, like edit-plan). */}
-      {!nextPreview && selectedPeriod?.plan_copied_from_name != null && (
+          a pristine copy - plan_copied_from set and plan_edited_at null.
+          Any plan edit breaks the link server-side, and an explicit
+          copy-from-another-period stamps plan_edited_at, so either condition
+          hides the line (the same rule both budget surfaces apply). The two
+          gestures reset the plan from scratch or from another period; hidden
+          during a plan edit (mutating behind open drafts would race the save)
+          and on past periods (immutable history, like edit-plan). */}
+      {!nextPreview &&
+        selectedPeriod?.plan_copied_from_name != null &&
+        selectedPeriod?.plan_edited_at == null && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
           <span className="text-xs text-text-muted">
             {t('detail.planCopiedFrom', { name: selectedPeriod.plan_copied_from_name })}
