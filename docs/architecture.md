@@ -438,8 +438,10 @@ frontend/src/
 │                           #   currencies, recurrenceSummary (the
 │                           #   rule schedule sentence), tappable, zoomLock,
 │                           #   amountInput (both decimal separators, normalized
-│                           #   per the active number style at submit), dates
-│                           #   (local-date period math), pageDefaults
+│                           #   per the active number style at submit),
+│                           #   amountStyle (signed-amount colors and sign
+│                           #   prefixes per type), dates (local-date period
+│                           #   math), pageDefaults
 │                           #   (member-settings blob to fresh-visit URL params),
 │                           #   formDraft (/new draft persistence: localStorage
 │                           #   per user + workspace, 24h expiry, debounced
