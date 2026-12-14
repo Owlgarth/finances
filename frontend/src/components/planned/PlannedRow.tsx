@@ -71,6 +71,7 @@ export default function PlannedRow({
   const displayCategory = planned.paid_category ?? planned.category
   const displayAccountName = planned.paid_account_name ?? planned.account_name
   const displayAmount = planned.paid_amount ?? planned.amount
+  const displayCurrency = planned.paid_currency_code ?? planned.currency_code
   const paidDiffers = planned.paid_amount != null && planned.paid_amount !== planned.amount
   const markPaidLabel = t(planned.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')
 
@@ -146,7 +147,7 @@ export default function PlannedRow({
             <span className={`font-mono whitespace-nowrap ${signedAmountClass(planned.type)}`}>
               {planned.type === 'expense' ? '−' : '+'}
               {formatAmount(displayAmount)}
-              {multiCurrency ? ' ' + planned.currency_code : ''}
+              {multiCurrency ? ' ' + displayCurrency : ''}
             </span>
             {paidDiffers && (
               <div className="text-[10px] font-mono text-text-muted whitespace-nowrap density-compact:hidden">

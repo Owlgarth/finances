@@ -11,6 +11,7 @@ import { useBookmarks } from '../hooks/useBookmarks'
 import { usePermissions } from '../hooks/usePermissions'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
+import { SIGN_PREFIX, signedAmountClass } from '../utils/amountStyle'
 import { formatAmount } from '../utils/format'
 import { getApiErrorMessage } from '../utils/errors'
 import { monthRange, toIsoDate } from '../utils/dates'
@@ -400,8 +401,8 @@ export default function AccountPage() {
                   <div className="text-text truncate">{item.name}</div>
                   <div className="text-[10px] font-mono text-text-muted">{item.planned_date}</div>
                 </div>
-                <span className="font-mono text-text whitespace-nowrap">
-                  {formatAmount(item.amount)} {multiCurrency ? item.currency_code : ''}
+                <span className={`font-mono whitespace-nowrap ${signedAmountClass(item.type)}`}>
+                  {SIGN_PREFIX[item.type]}{formatAmount(item.amount)} {multiCurrency ? item.currency_code : ''}
                 </span>
               </div>
             ))}

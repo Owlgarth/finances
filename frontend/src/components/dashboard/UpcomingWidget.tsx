@@ -5,6 +5,7 @@ import { CalendarClock, CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../../api/client'
 import { useMultiCurrency } from '../../hooks/useDomain'
+import { SIGN_PREFIX, signedAmountClass } from '../../utils/amountStyle'
 import { formatAmount, formatQuickPickDate } from '../../utils/format'
 import { toIsoDate } from '../../utils/dates'
 import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
@@ -67,7 +68,9 @@ export default function UpcomingWidget() {
               <span className="text-text truncate">{p.name}</span>
               <span className="flex items-baseline gap-2 whitespace-nowrap">
                 <span className="text-xs text-text-muted">{formatQuickPickDate(p.planned_date, SHORT_DATE_VARIANT)}</span>
-                <span className="font-mono text-text">{formatAmount(p.amount)} {multiCurrency ? p.currency_code : ''}</span>
+                <span className={`font-mono ${signedAmountClass(p.type)}`}>
+                  {SIGN_PREFIX[p.type]}{formatAmount(p.amount)} {multiCurrency ? p.currency_code : ''}
+                </span>
               </span>
             </Link>
           ))}
