@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
+import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Copy, Merge, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../api/client'
 import type { Category, CategoryMergeRecord, CategoryMergeResult, Period, PeriodRange } from '../types'
@@ -831,6 +831,12 @@ export default function BudgetDetailPage() {
   // selectedIdx 0 and no real previous period) to close it.
   const hasPrev = nextPreview != null || selectedIdx > 0
   const hasNext = selectedIdx >= 0 && (selectedIdx < ascPeriods.length - 1 || canPlanAhead)
+  // Copy-from-another-period affordance (the header's period tool row):
+  // admins only, hidden while plan edits are open (a copy would race the
+  // open drafts), on past periods (immutable history, like edit-plan) and
+  // while the next-period preview is open (a copy would target the viewed
+  // period, not the previewed one the user is looking at).
+  const canCopyPlan = canManageAccounts && !editOpen && !isPast && !nextPreview
 
   // The periods AFTER the viewed one, in chronological order. Drives the
   // apply-forward prompt (same later-period definition as the backend's
@@ -1682,11 +1688,35 @@ export default function BudgetDetailPage() {
                 >
                   <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
+                {canCopyPlan && (
+                  <>
+                    {/* Copy the viewed period's plan from another one: the
+                        always-reachable home of the gesture. The copied-plan
+                        provenance line disappears once the plan is edited or
+                        re-copied, and the entry point must survive that - so
+                        it lives here beside the stepper on every cadence,
+                        not on the line. Icon-button idiom of the period
+                        tools beside it; disabled with them while the
+                        selection is still settling. */}
+                    <span className="w-px h-4 bg-border mx-1" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => { setCopyPlanSourceId(null); setCopyPlanOpen(true) }}
+                      disabled={!selectedPeriod}
+                      title={t('detail.copyFromAnotherPeriod')}
+                      aria-label={t('detail.copyFromAnotherPeriod')}
+                      className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                    >
+                      <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
                 {budget?.cadence === 'custom' && canManageAccounts && (
                   <>
-                    {/* Divider between period navigation and period management
-                        (patterns.md §5 group divider, vertical form). Also keeps
-                        the chevrons' touch-hit areas clear of these buttons'. */}
+                    {/* Divider between the copy-plan tool and period management
+                        (patterns.md §5 group divider, vertical form). Each icon
+                        cluster is divider-separated, so the padded hit areas
+                        stay clear of the neighbours'. */}
                     <span className="w-px h-4 bg-border mx-1" aria-hidden="true" />
                     {/* Adjacent icon buttons (BudgetsPage pattern): real padded hit
                         areas instead of .touch-hit (expanded areas would overlap -
@@ -1796,10 +1826,12 @@ export default function BudgetDetailPage() {
           a pristine copy - plan_copied_from set and plan_edited_at null.
           Any plan edit breaks the link server-side, and an explicit
           copy-from-another-period stamps plan_edited_at, so either condition
-          hides the line (the same rule both budget surfaces apply). The two
-          gestures reset the plan from scratch or from another period; hidden
-          during a plan edit (mutating behind open drafts would race the save)
-          and on past periods (immutable history, like edit-plan). */}
+          hides the line (the same rule both budget surfaces apply). The
+          line's one gesture resets the plan from scratch; "Copy from another
+          period" lives in the header's period tools on every cadence, so
+          the gesture survives the line disappearing. The gesture is hidden
+          during a plan edit (mutating behind open drafts would race the
+          save) and on past periods (immutable history, like edit-plan). */}
       {!nextPreview &&
         selectedPeriod?.plan_copied_from_name != null &&
         selectedPeriod?.plan_edited_at == null && (
@@ -1808,18 +1840,9 @@ export default function BudgetDetailPage() {
             {t('detail.planCopiedFrom', { name: selectedPeriod.plan_copied_from_name })}
           </span>
           {canManageAccounts && !editOpen && !isPast && (
-            <>
-              <button type="button" onClick={() => setClearPlanConfirmOpen(true)} className={provenanceActionClass()}>
-                {t('detail.startFromZero')}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setCopyPlanSourceId(null); setCopyPlanOpen(true) }}
-                className={provenanceActionClass()}
-              >
-                {t('detail.copyFromAnotherPeriod')}
-              </button>
-            </>
+            <button type="button" onClick={() => setClearPlanConfirmOpen(true)} className={provenanceActionClass()}>
+              {t('detail.startFromZero')}
+            </button>
           )}
         </div>
       )}
