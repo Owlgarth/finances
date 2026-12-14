@@ -4,6 +4,7 @@ import type { PlannedTransaction } from '../../types'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useMultiCurrency } from '../../hooks/useDomain'
 import { usePermissions } from '../../hooks/usePermissions'
+import { signedAmountClass } from '../../utils/amountStyle'
 import { formatAmount, formatWeekdayDate } from '../../utils/format'
 import { stopActivationKeys, tappableProps } from '../../utils/tappable'
 import type { ActionSheetAction } from '../common/ActionSheet'
@@ -11,15 +12,6 @@ import OverflowMenu from '../common/OverflowMenu'
 import SwipeRow from '../common/SwipeRow'
 import { controlHeightClass, secondaryButtonClass } from '../common/formStyles'
 import PlannedStatusChip from '../transactions/PlannedStatusChip'
-
-// Signed-amount color per item type - the same semantic mapping the Activity
-// surfaces use (TYPE_STYLE in components/transactions/TransactionsTable.tsx
-// and pages/Transactions.tsx; keep in sync). Planned items and rules are
-// only income or expense.
-export const TYPE_STYLE: Record<string, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-}
 
 // The row's one-tap check: the shared control height constant interpolated
 // whole (the fine-pointer base plus the coarse floor), a coarse WIDTH floor
@@ -151,7 +143,7 @@ export default function PlannedRow({
         </div>
         <div className="flex items-center gap-3 shrink-0 pl-3">
           <div className="text-right">
-            <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[planned.type]}`}>
+            <span className={`font-mono whitespace-nowrap ${signedAmountClass(planned.type)}`}>
               {planned.type === 'expense' ? '−' : '+'}
               {formatAmount(displayAmount)}
               {multiCurrency ? ' ' + planned.currency_code : ''}

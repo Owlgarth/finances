@@ -21,10 +21,11 @@ import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useM
 import { NO_ADJUSTMENT } from '../../hooks/useTransactionForm'
 import { useTransactionFieldSave, type TransactionFieldPatch } from '../../hooks/useTransactionFieldSave'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
-import type { Account, Budget, BudgetSummaryItem, Period, Transaction, TransactionType } from '../../types'
+import type { Account, Budget, BudgetSummaryItem, Period, Transaction } from '../../types'
 import { balanceSecondary } from '../../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { normalizeAmountInput, parseAmountNumber } from '../../utils/amountInput'
+import { SIGN_PREFIX, signedAmountClass } from '../../utils/amountStyle'
 import { elapsedShare } from '../../utils/budgetPace'
 import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { currencyLabel } from '../../utils/currencies'
@@ -32,20 +33,6 @@ import { recordGlyph } from '../common/IconColorPicker'
 import { getApiErrorMessage } from '../../utils/errors'
 import { displayPeriodName, formatAmount } from '../../utils/format'
 import { controlHeightClass, destructiveButtonClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
-
-// Same semantic color mapping as TYPE_STYLE in pages/Transactions.tsx (second
-// consumer; extract at the third). Small-size semantic text color follows the
-// shipped ledger idiom here.
-const TYPE_STYLE: Record<TransactionType, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-  adjustment: 'text-warning-text',
-}
-
-// Sign prefix idiom - copy of SIGN_PREFIX in transactions/TransactionFormFields
-// (second consumer; keep in sync). ASCII sign, matching the amount input's
-// prefix; the summary's rendered sign below uses the ledger's minus glyph.
-const SIGN_PREFIX: Partial<Record<'expense' | 'income', string>> = { expense: '-', income: '+' }
 
 // Key lookup (not a JSX literal) keeps i18next/no-literal-string quiet - same
 // shape as TYPE_OPTIONS' labelKey in pages/Transactions.tsx (as const so the
@@ -209,7 +196,7 @@ export default function TransactionRecord({ transaction, canWrite, detailFetchin
               {t('autoBadge')}
             </span>
           )}
-          <span className={`font-mono text-base whitespace-nowrap ${TYPE_STYLE[transaction.type]}`}>
+          <span className={`font-mono text-base whitespace-nowrap ${signedAmountClass(transaction.type)}`}>
             {transaction.type === 'expense' ? '−' : transaction.type === 'income' ? '+' : ''}
             {formatAmount(transaction.amount)} {multiCurrency ? transaction.currency_code : ''}
           </span>

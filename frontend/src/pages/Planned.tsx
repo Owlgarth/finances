@@ -15,6 +15,7 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
+import { signedAmountClass } from '../utils/amountStyle'
 import { formatAmount, formatFullDate, formatMonthYear } from '../utils/format'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
@@ -44,7 +45,7 @@ import PayPlannedForm from '../components/transactions/PayPlannedForm'
 import { type AppliedFilterChip } from '../components/common/AppliedFilters'
 import MonthStepper, { stepperRangeLabel } from '../components/common/MonthStepper'
 import PaidFold from '../components/planned/PaidFold'
-import PlannedRow, { TYPE_STYLE } from '../components/planned/PlannedRow'
+import PlannedRow from '../components/planned/PlannedRow'
 import { FiltersTrigger } from '../components/filters/FiltersTrigger'
 import FilterSheet from '../components/filters/FilterSheet'
 import FilterChipsBar from '../components/filters/FilterChipsBar'
@@ -1590,7 +1591,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 pl-3">
-                    <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[r.type]}`}>
+                    <span className={`font-mono whitespace-nowrap ${signedAmountClass(r.type)}`}>
                       {r.type === 'expense' ? '−' : '+'}
                       {formatAmount(r.amount)}{multiCurrency ? ' ' + r.currency_code : ''}
                     </span>

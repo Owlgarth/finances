@@ -17,15 +17,10 @@ import { controlHeightClass, inputClass, labelClass, secondaryButtonClass } from
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { usePermissions } from '../../hooks/usePermissions'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
+import { SIGN_PREFIX } from '../../utils/amountStyle'
 import { NO_ADJUSTMENT, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import { formatAmount } from '../../utils/format'
 import CategoryPicker from '../categories/CategoryPicker'
-
-/** Sign prefix shown inside the amount input, keyed by type. A record
- *  lookup, not a JSX literal, keeps i18next/no-literal-string quiet.
- *  Decorative (aria-hidden): the segmented control carries the type. No
- *  prefix for adjustments - the delta carries its own sign. */
-const SIGN_PREFIX: Partial<Record<'expense' | 'income', string>> = { expense: '-', income: '+' }
 
 /** Visual order of the invalidatable fields (amount, account, currency,
  *  description, original amount) - after a submit attempt the first invalid
