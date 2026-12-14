@@ -347,7 +347,13 @@ class PlannedTransactionService:
         """
         planned = (
             PlannedTransaction.objects.select_related(
-                'account', 'category', 'currency', 'transaction', 'transaction__account', 'transaction__category'
+                'account',
+                'category',
+                'currency',
+                'transaction',
+                'transaction__account',
+                'transaction__currency',
+                'transaction__category',
             )
             .for_workspace(workspace_id)
             .filter(id=planned_id)
@@ -405,7 +411,13 @@ class PlannedTransactionService:
         )
         sort_order = ordering or 'planned_date'
         queryset = queryset.select_related(
-            'account', 'category', 'currency', 'transaction', 'transaction__account', 'transaction__category'
+            'account',
+            'category',
+            'currency',
+            'transaction',
+            'transaction__account',
+            'transaction__currency',
+            'transaction__category',
         ).order_by(sort_order, '-id')
 
         items, total, page, page_size, total_pages = paginate_queryset(queryset, page, page_size)

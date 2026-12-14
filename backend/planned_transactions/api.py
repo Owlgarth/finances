@@ -70,7 +70,7 @@ def list_planned(
     the default planned_date ordering those rows land first. Without
     start_date it is a no-op; totals accepts the same flag (filter parity).
 
-    Each row carries paid_amount/paid_date/paid_account_name/paid_category
+    Each row carries paid_amount/paid_currency_code/paid_date/paid_account_name/paid_category
     read from its linked transaction (null when unpaid or gone)
     and is_overdue (pending with planned_date before today).
     """

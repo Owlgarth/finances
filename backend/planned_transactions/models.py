@@ -125,7 +125,8 @@ class PlannedTransaction(WorkspaceScopedModel):
     # paid item. They all null out when the item is unpaid or its
     # transaction is gone (FK SET_NULL); serialize read paths with
     # select_related('transaction', 'transaction__account',
-    # 'transaction__category') so the four share one fetched row.
+    # 'transaction__currency', 'transaction__category') so the five share
+    # one fetched row.
 
     @property
     def paid_amount(self) -> Decimal | None:
@@ -135,6 +136,13 @@ class PlannedTransaction(WorkspaceScopedModel):
         recorded payment_amount stays the at-pay-time actual.
         """
         return self.transaction.amount if self.transaction else None
+
+    @property
+    def paid_currency_code(self) -> str | None:
+        """Currency the linked transaction booked in - an execute account
+        override may sit in another currency than the plan's own. None
+        when unpaid or the transaction is gone."""
+        return self.transaction.currency.code if self.transaction else None
 
     @property
     def paid_date(self) -> date | None:
