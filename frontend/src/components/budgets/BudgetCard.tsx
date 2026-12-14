@@ -130,6 +130,12 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
     mutationFn: () => budgetsApi.setArchive(budget.id, false),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      // Archiving the main budget clears the workspace's default_budget
+      // server-side - refetch it so this card's Main chip and the list's
+      // first-active auto-save drop the stale pointer instead of waiting
+      // out the cache. Unarchive never restores the pointer, so it needs
+      // no workspace refetch.
+      queryClient.invalidateQueries({ queryKey: ['workspace-current'] })
       const toastId = `budget-archived-${budget.id}`
       toast.success(
         <UndoToast
