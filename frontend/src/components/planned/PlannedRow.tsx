@@ -80,7 +80,7 @@ export default function PlannedRow({
   // pointers (and the check button on coarse ones).
   const menuActions: ActionSheetAction[] = [
     ...(pending
-      ? [{ label: t('rowActions.paidDifferently'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) }]
+      ? [{ label: t(planned.type === 'income' ? 'rowActions.paidDifferentlyIncome' : 'rowActions.paidDifferently'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) }]
       : []),
     { label: t('rowActions.edit'), icon: Pencil, onSelect: () => onOpen(planned) },
     { label: t('rowActions.copy'), icon: Copy, onSelect: () => onCopy(planned) },
@@ -95,7 +95,7 @@ export default function PlannedRow({
     <SwipeRow
       enabled={isTouch && canWrite && pending}
       actions={[
-        { key: 'paidDifferently', label: t('rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) },
+        { key: 'paidDifferently', label: t(planned.type === 'income' ? 'rowActions.paidDifferentlyShortIncome' : 'rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) },
         { key: 'delete', label: t('rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => onDelete(planned) },
       ]}
     >

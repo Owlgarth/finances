@@ -310,7 +310,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
                 className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}
               >
                 <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t('rowActions.paidDifferently')}
+                {t(planned.type === 'income' ? 'rowActions.paidDifferentlyIncome' : 'rowActions.paidDifferently')}
               </button>
             </>
           )}

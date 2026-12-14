@@ -16,7 +16,7 @@ import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
 import { signedAmountClass } from '../utils/amountStyle'
-import { formatAmount, formatFullDate, formatMonthYear } from '../utils/format'
+import { formatAmount, formatFullDate, formatMonthYear, formatWeekdayDate } from '../utils/format'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
@@ -1587,7 +1587,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                       </span>
                     </div>
                     <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">
-                      {scheduleSummary(r)}{r.next_occurrence_date ? ` · ${r.next_occurrence_date}` : ''}{r.category?.name ? ` · ${r.category.name}` : ''} · {r.account_name ?? t('noAccount')}
+                      {scheduleSummary(r)}{r.next_occurrence_date ? ` · ${formatWeekdayDate(r.next_occurrence_date)}` : ''}{r.category?.name ? ` · ${r.category.name}` : ''} · {r.account_name ?? t('noAccount')}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 pl-3">
@@ -1646,7 +1646,9 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               // Hold, never flash: the form needs an item it can pay, and
               // anything else swaps to the record or closes through the
               // reconcile above.
-              <DetailPanel title={t('pay.title')} onClose={handleClosePanel}>
+              // The title follows the item's type once it is loaded ("Received
+              // differently" on income); the hold window has no item to name.
+              <DetailPanel title={t(payable?.type === 'income' ? 'pay.titleIncome' : 'pay.title')} onClose={handleClosePanel}>
                 {payable ? (
                   <PlannedPayBody planned={payable} onClose={handleClosePanel} />
                 ) : (
