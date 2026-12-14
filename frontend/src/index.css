@@ -1029,11 +1029,21 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Hit-area expansion for small icon buttons (responsive.md recipe):
-   visual size unchanged, tappable area grows 8px per side. */
+/* Hit-area expansion for small actions (responsive.md recipe): visual size
+   unchanged, tappable area grows 8px per side. On a coarse pointer the tap
+   area never drops under the 44px touch-target floor: the halo centers on
+   the action and grows to 44x44 when the action plus its halo is smaller. */
 @layer utilities {
   .touch-hit { position: relative; }
   .touch-hit::after { content: ''; position: absolute; inset: -8px; }
+  @media (pointer: coarse) {
+    .touch-hit::after {
+      inset: 50% auto auto 50%;
+      translate: -50% -50%;
+      width: max(calc(100% + 16px), 44px);
+      height: max(calc(100% + 16px), 44px);
+    }
+  }
 }
 
 /* Hover-revealed elements that must stay visible on touch devices

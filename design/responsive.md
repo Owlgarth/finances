@@ -181,12 +181,21 @@ No shadows on any breakpoint. The `border border-border` provides visual separat
 All interactive elements on mobile must meet a minimum touch target of **44×44px**, even if the visual element is smaller.
 
 ```css
-/* Expand tap area without changing visual size */
-.touch-target { position: relative; }
-.touch-target::after {
-  content: '';
-  position: absolute;
-  inset: -8px; /* expands hit area by 8px on all sides */
+/* Hit-area expansion for small actions (responsive.md recipe): visual size
+   unchanged, tappable area grows 8px per side. On a coarse pointer the tap
+   area never drops under the 44px touch-target floor: the halo centers on
+   the action and grows to 44x44 when the action plus its halo is smaller. */
+@layer utilities {
+  .touch-hit { position: relative; }
+  .touch-hit::after { content: ''; position: absolute; inset: -8px; }
+  @media (pointer: coarse) {
+    .touch-hit::after {
+      inset: 50% auto auto 50%;
+      translate: -50% -50%;
+      width: max(calc(100% + 16px), 44px);
+      height: max(calc(100% + 16px), 44px);
+    }
+  }
 }
 ```
 
@@ -198,8 +207,9 @@ All interactive elements on mobile must meet a minimum touch target of **44×44p
 | Form inputs | `44px` min height |
 | Chips / tags | `44px` min height when interactive |
 
-The hit-area expansion above ships as the `.touch-hit` utility (`index.css`); shared button
-classes (`formStyles.ts`) and `SegmentedControl` carry `max-sm:min-h-[44px]`.
+The expansion above ships as the `.touch-hit` utility (`index.css`), which on a coarse pointer
+never lets the tap area fall under the 44×44px floor; shared button classes (`formStyles.ts`)
+carry `pointer-coarse:min-h-[44px]` and `SegmentedControl` carries `max-sm:min-h-[44px]`.
 
 ### Mobile input font-size exception
 

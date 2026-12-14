@@ -270,10 +270,11 @@ registers `read_receipt.delay(id)` on commit. The worker marks the row
 `failed`, and the task re-raises only to drive its own retry backoff. The beat entry
 `resume-waiting-receipts` (crontab `minute='*/15'`) runs
 `resume_waiting_receipts` every 15 minutes: when the parser is reachable,
-it re-queues `waiting` receipts - and in-flight rows (`queued`, `reading`)
-stuck longer than batch size times the parse timeout plus one beat interval
-- oldest first, at most `RECEIPT_RESUME_BATCH_SIZE` per run, and deletes
-nothing. `POST /api/receipts/{id}/confirm` then creates the transaction and
+it re-queues `waiting` receipts that nothing has updated inside the last
+beat interval (a fresher `waiting` row may still have a retry chain running)
+- and in-flight rows (`queued`, `reading`) stuck longer than batch size
+times the parse timeout plus one beat interval - oldest first, at most
+`RECEIPT_RESUME_BATCH_SIZE` per run, and deletes nothing. `POST /api/receipts/{id}/confirm` then creates the transaction and
 hands the stored object over: the transaction's new attachment takes the
 receipt's `file_key`, the receipt's own key is blanked and its state becomes
 `saved`.

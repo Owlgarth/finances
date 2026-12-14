@@ -55,7 +55,7 @@ frontend/
 │   │   ├── useDomain.ts             # useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, useExtractionConfig, useTransaction (single-transaction detail query on the shared `['transactions','detail',id]` entry), useRecurringTransaction / usePlannedTransaction (the rule and planned-item detail queries on `['recurring','detail',id]` / `['planned','detail',id]`; the planned one polls while a paid item still waits for its transaction link)
 │   │   ├── useAttachments.ts        # Attachment list/upload/delete + cached-blob view/download (per transaction)
 │   │   ├── useExtractionPolling.ts  # Receipt-extraction polling for one transaction's attachments: pending id, poll query, done/failed side effects, review payload
-│   │   ├── useReceipts.ts           # Receipt queries over `receiptsApi` - `useReceiptsList` (polls every 5 s while any receipt is `queued` or `reading`, and refetches when the window regains focus), `useReceipt(id | null)`, `useReceiptFile` (the photo's bytes as a Blob; the object URL belongs to `ReceiptImage`), `useUploadReceipts` (one upload after another, per-file progress), `useRetryReceipt`, `useReceiptEntryPoints` (when the Receipts entry points show) - and the exported keys `receiptsListKey`, `receiptDetailKey`, `receiptFileKey`, plus `invalidateReceipts`
+│   │   ├── useReceipts.ts           # Receipt queries over `receiptsApi` - `useReceiptsList` (polls every 5 s while any receipt is `queued` or `reading` and every 30 s while any is only `waiting`, and refetches when the window regains focus), `useReceipt(id | null)`, `useReceiptFile` (the photo's bytes as a Blob; the object URL belongs to `ReceiptImage`), `useUploadReceipts` (one upload after another, per-file progress), `useRetryReceipt`, `useReceiptEntryPoints` (when the Receipts entry points show) - and the exported keys `receiptsListKey`, `receiptDetailKey`, `receiptFileKey`, plus `invalidateReceipts`
 │   │   ├── useBookmarks.ts          # Bookmark list + mutations + useVisibleBookmarks (shared sidebar/account-menu-sheet/chips rows)
 │   │   ├── useBookmarkSummaries.ts  # useBookmarkSummaryLookups - the workspace facet lists + denormalized names the plain-view summaries read (utils/bookmarkSummary consumes them)
 │   │   ├── useOpenedFromBookmark.ts # The bookmark the current view was opened from, latched at arrival (a REPLACE URL write keeps the latch, a fresh history entry re-reads its state) so the pages' update-in-place offer survives their own URL writes
@@ -1054,7 +1054,7 @@ user looks at the tab again.
 ['transactions', page, filters]
 ['transaction-attachments', transactionId]
 ['attachment-blob', transactionId, attachmentId]  // immutable files: staleTime/gcTime Infinity; the cache owns the object URL
-['receipts', 'list' | 'detail' | 'file', ...]  // built by the key builders in hooks/useReceipts.ts; marked stale only through invalidateReceipts (the photo bytes never go stale)
+['receipts', 'list' | 'detail' | 'file', ...]  // built by the key builders in hooks/useReceipts.ts; marked stale through invalidateReceipts, plus one direct detail invalidation from the ready notice's Check button (the photo bytes never go stale)
 ['current-balances', includeArchived]
 ['workspace-members', workspaceId]
 ['workspace-settings']  // personal page-defaults blob - workspace-scoped (purged on switch), never in the user keep-set
