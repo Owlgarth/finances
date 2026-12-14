@@ -481,6 +481,7 @@ export interface PlannedTransaction {
       unpaid or once that transaction is gone. Optional so an older
       backend's absent field stays representable; read with `!= null`. */
   paid_amount?: string | null;
+  paid_currency_code?: string | null;
   paid_date?: string | null;
   paid_account_name?: string | null;
   paid_category?: { id: number; budget_id: number; name: string } | null;

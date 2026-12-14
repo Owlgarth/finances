@@ -1944,9 +1944,9 @@ class TestPaymentAmountGdprRoundTrip(PlannedTransactionTestCase):
 
 
 class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
-    """The paid_amount/paid_date/paid_account_name/paid_category fields are
-    read from the linked transaction - the truth for a paid item - and are
-    null when the item is unpaid or its transaction is gone."""
+    """The paid_amount/paid_currency_code/paid_date/paid_account_name/paid_category
+    fields are read from the linked transaction - the truth for a paid
+    item - and are null when the item is unpaid or its transaction is gone."""
 
     def _pay_planned1(self, body=None) -> int:
         data = self.post(
@@ -1967,6 +1967,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
         self.assertEqual(len(data['items']), 1)
         paid = data['items'][0]
         self.assertEqual(paid['paid_amount'], '95.50')
+        self.assertEqual(paid['paid_currency_code'], 'PLN')
         self.assertEqual(paid['paid_date'], '2025-01-05')
         self.assertEqual(paid['paid_account_name'], 'Main')
         self.assertEqual(paid['paid_category']['id'], self.rent.id)
@@ -1981,6 +1982,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
         data = self.get(f'/api/planned-transactions/{self.planned1.id}', **self.auth_headers())
         self.assertStatus(200)
         self.assertEqual(data['paid_amount'], '95.50')
+        self.assertEqual(data['paid_currency_code'], 'PLN')
         self.assertEqual(data['paid_date'], '2025-01-05')
         self.assertEqual(data['paid_account_name'], 'Main')
         self.assertEqual(data['paid_category']['name'], 'Rent')
@@ -1990,6 +1992,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
         data = self.get('/api/planned-transactions', **self.auth_headers())
         pending = next(item for item in data['items'] if item['id'] == self.planned2.id)
         self.assertIsNone(pending['paid_amount'])
+        self.assertIsNone(pending['paid_currency_code'])
         self.assertIsNone(pending['paid_date'])
         self.assertIsNone(pending['paid_account_name'])
         self.assertIsNone(pending['paid_category'])
@@ -2004,6 +2007,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
         data = self.get(f'/api/planned-transactions/{self.planned1.id}', **self.auth_headers())
         self.assertStatus(200)
         self.assertIsNone(data['paid_amount'])
+        self.assertIsNone(data['paid_currency_code'])
         self.assertIsNone(data['paid_date'])
         self.assertIsNone(data['paid_account_name'])
         self.assertIsNone(data['paid_category'])
@@ -2017,10 +2021,62 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
         data = self.get(f'/api/planned-transactions/{self.planned1.id}', **self.auth_headers())
         self.assertStatus(200)
         self.assertEqual(data['paid_account_name'], 'Dollars')
+        self.assertEqual(data['paid_currency_code'], 'USD')
         self.assertEqual(data['paid_category']['name'], 'Groceries')
         # The plan's own values are untouched.
         self.assertEqual(data['account_name'], 'Main')
+        self.assertEqual(data['currency_code'], 'PLN')
         self.assertEqual(data['category']['name'], 'Rent')
+
+    def test_pln_plan_paid_from_a_eur_account_lists_paid_currency_code(self):
+        """A plan in PLN paid from an account in another currency books the
+        transaction in that account's currency: the list reports
+        paid_currency_code EUR while the plan's own currency_code stays PLN
+        ("paid differently" is visible on the wire)."""
+        eur = CurrencyCatalogService.enable(self.user, self.workspace.id, 'EUR')
+        eur_account = AccountFactory(workspace=self.workspace, name='Euros', currency=eur)
+        plan = PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=self.account,
+            name='Cross Currency Rent',
+            amount=Decimal('100.00'),
+            planned_date=date(2025, 1, 20),
+            created_by=self.user,
+            updated_by=self.user,
+        )
+        self.post(
+            f'/api/planned-transactions/{plan.id}/execute',
+            {'account_id': eur_account.id},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+
+        data = self.get('/api/planned-transactions?status=done', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(len(data['items']), 1)
+        paid = data['items'][0]
+        self.assertEqual(paid['name'], 'Cross Currency Rent')
+        self.assertEqual(paid['paid_amount'], '100.00')
+        self.assertEqual(paid['paid_currency_code'], 'EUR')
+        self.assertEqual(paid['currency_code'], 'PLN')
+
+    def test_paid_rows_cost_the_same_queries_as_unpaid_rows(self):
+        """The paid_* fields (paid_currency_code included) ride the joined
+        row: listing the same three items before and after paying one of
+        them costs the same query count, so serializing the paid values
+        never fires per-row queries (invariance, not a fixed count - auth
+        and middleware queries change independently)."""
+        with CaptureQueriesContext(connection) as unpaid_ctx:
+            unpaid_data = self.get('/api/planned-transactions', **self.auth_headers())
+            self.assertStatus(200)
+        self._pay_planned1()
+        with CaptureQueriesContext(connection) as paid_ctx:
+            paid_data = self.get('/api/planned-transactions', **self.auth_headers())
+            self.assertStatus(200)
+
+        self.assertEqual(len(unpaid_data['items']), 3)
+        self.assertEqual(len(paid_data['items']), 3)
+        self.assertEqual(len(paid_ctx.captured_queries), len(unpaid_ctx.captured_queries))
 
 
 class TestIsOverdueFlag(PlannedTransactionTestCase):

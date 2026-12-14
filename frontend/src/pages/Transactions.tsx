@@ -14,6 +14,7 @@ import { usePermissions } from '../hooks/usePermissions'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
+import { signedAmountClass } from '../utils/amountStyle'
 import { formatAmount } from '../utils/format'
 import { isCalendarMonth, shiftMonth } from '../utils/dates'
 import { runBlobExport } from '../utils/blobExport'
@@ -56,15 +57,6 @@ import TransactionFormFields from '../components/transactions/TransactionFormFie
 import TransactionRecord from '../components/transactions/TransactionRecord'
 import TransactionsTable from '../components/transactions/TransactionsTable'
 import { primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
-
-// Same semantic color mapping as TYPE_STYLE in transactions/TransactionRecord.tsx
-// and transactions/TransactionsTable.tsx (keep in sync; with a third consumer
-// the copy belongs in a shared module at the next touch of all three).
-const TYPE_STYLE: Record<string, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-  adjustment: 'text-warning-text',
-}
 
 const TYPE_OPTIONS = [
   { value: 'income', labelKey: 'type.income' },
@@ -1161,7 +1153,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                   </div>
                   <div className="flex items-center gap-3 shrink-0 pl-3">
                     <div className="text-right">
-                      <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[tx.type]}`}>
+                      <span className={`font-mono whitespace-nowrap ${signedAmountClass(tx.type)}`}>
                         {tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''}
                         {formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
                       </span>

@@ -52,15 +52,17 @@ function PayPlannedBody({ planned, stateSearch, onLeave }: PayPlannedBodyProps) 
     navigate(itemHandoverTarget(planned.id, stateSearch), { replace: true, state: { search: stateSearch } })
   }
 
-  // An income item's submit reads "Mark as received": its payment books a
-  // receipt, the same action word its record and list row use.
+  // An income item's wording follows its type: the title reads "Received
+  // differently" and the submit "Mark as received" - its payment books a
+  // receipt, the same action words its record and list row use.
+  const titleKey = planned.type === 'income' ? 'pay.titleIncome' : 'pay.title'
   const submitKey = planned.type === 'income' ? 'pay.submitIncome' : 'pay.submit'
   const submittingKey = planned.type === 'income' ? 'pay.submittingIncome' : 'pay.submitting'
 
   return (
     <div className={PAGE_CLASS}>
       <FormPage
-        title={t('pay.title')}
+        title={t(titleKey)}
         onClose={onLeave}
         footer={
           // Phones: the back arrow is the leave path, so the primary alone,

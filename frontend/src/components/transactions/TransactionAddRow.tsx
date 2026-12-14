@@ -6,14 +6,8 @@ import { inputClass, primaryButtonClass } from '../common/formStyles'
 import { useTransactionForm } from '../../hooks/useTransactionForm'
 import { hasActiveOverlay } from '../../hooks/useOverlay'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
+import { SIGN_PREFIX } from '../../utils/amountStyle'
 import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
-
-/** Sign prefix shown at the amount input's left edge, keyed by type. A
- *  record lookup, not a JSX literal, keeps the literal-string lint quiet
- *  (TransactionFormFields carries the same map). Decorative
- *  (aria-hidden): the typed sign carries the state; the prefix mirrors
- *  it. */
-const SIGN_PREFIX: Partial<Record<'expense' | 'income', string>> = { expense: '-', income: '+' }
 
 interface TransactionAddRowProps {
   /** Create seed: the active account filter when it resolves to exactly

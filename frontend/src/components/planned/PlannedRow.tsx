@@ -4,6 +4,7 @@ import type { PlannedTransaction } from '../../types'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useMultiCurrency } from '../../hooks/useDomain'
 import { usePermissions } from '../../hooks/usePermissions'
+import { signedAmountClass } from '../../utils/amountStyle'
 import { formatAmount, formatWeekdayDate } from '../../utils/format'
 import { stopActivationKeys, tappableProps } from '../../utils/tappable'
 import type { ActionSheetAction } from '../common/ActionSheet'
@@ -11,15 +12,6 @@ import OverflowMenu from '../common/OverflowMenu'
 import SwipeRow from '../common/SwipeRow'
 import { controlHeightClass, secondaryButtonClass } from '../common/formStyles'
 import PlannedStatusChip from '../transactions/PlannedStatusChip'
-
-// Signed-amount color per item type - the same semantic mapping the Activity
-// surfaces use (TYPE_STYLE in components/transactions/TransactionsTable.tsx
-// and pages/Transactions.tsx; keep in sync). Planned items and rules are
-// only income or expense.
-export const TYPE_STYLE: Record<string, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-}
 
 // The row's one-tap check: the shared control height constant interpolated
 // whole (the fine-pointer base plus the coarse floor), a coarse WIDTH floor
@@ -79,6 +71,7 @@ export default function PlannedRow({
   const displayCategory = planned.paid_category ?? planned.category
   const displayAccountName = planned.paid_account_name ?? planned.account_name
   const displayAmount = planned.paid_amount ?? planned.amount
+  const displayCurrency = planned.paid_currency_code ?? planned.currency_code
   const paidDiffers = planned.paid_amount != null && planned.paid_amount !== planned.amount
   const markPaidLabel = t(planned.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')
 
@@ -87,7 +80,7 @@ export default function PlannedRow({
   // pointers (and the check button on coarse ones).
   const menuActions: ActionSheetAction[] = [
     ...(pending
-      ? [{ label: t('rowActions.paidDifferently'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) }]
+      ? [{ label: t(planned.type === 'income' ? 'rowActions.paidDifferentlyIncome' : 'rowActions.paidDifferently'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) }]
       : []),
     { label: t('rowActions.edit'), icon: Pencil, onSelect: () => onOpen(planned) },
     { label: t('rowActions.copy'), icon: Copy, onSelect: () => onCopy(planned) },
@@ -102,7 +95,7 @@ export default function PlannedRow({
     <SwipeRow
       enabled={isTouch && canWrite && pending}
       actions={[
-        { key: 'paidDifferently', label: t('rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) },
+        { key: 'paidDifferently', label: t(planned.type === 'income' ? 'rowActions.paidDifferentlyShortIncome' : 'rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) },
         { key: 'delete', label: t('rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => onDelete(planned) },
       ]}
     >
@@ -151,10 +144,10 @@ export default function PlannedRow({
         </div>
         <div className="flex items-center gap-3 shrink-0 pl-3">
           <div className="text-right">
-            <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[planned.type]}`}>
+            <span className={`font-mono whitespace-nowrap ${signedAmountClass(planned.type)}`}>
               {planned.type === 'expense' ? '−' : '+'}
               {formatAmount(displayAmount)}
-              {multiCurrency ? ' ' + planned.currency_code : ''}
+              {multiCurrency ? ' ' + displayCurrency : ''}
             </span>
             {paidDiffers && (
               <div className="text-[10px] font-mono text-text-muted whitespace-nowrap density-compact:hidden">

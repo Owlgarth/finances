@@ -15,7 +15,8 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
-import { formatAmount, formatFullDate, formatMonthYear } from '../utils/format'
+import { signedAmountClass } from '../utils/amountStyle'
+import { formatAmount, formatFullDate, formatMonthYear, formatWeekdayDate } from '../utils/format'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
 import { getApiErrorMessage } from '../utils/errors'
@@ -44,7 +45,7 @@ import PayPlannedForm from '../components/transactions/PayPlannedForm'
 import { type AppliedFilterChip } from '../components/common/AppliedFilters'
 import MonthStepper, { stepperRangeLabel } from '../components/common/MonthStepper'
 import PaidFold from '../components/planned/PaidFold'
-import PlannedRow, { TYPE_STYLE } from '../components/planned/PlannedRow'
+import PlannedRow from '../components/planned/PlannedRow'
 import { FiltersTrigger } from '../components/filters/FiltersTrigger'
 import FilterSheet from '../components/filters/FilterSheet'
 import FilterChipsBar from '../components/filters/FilterChipsBar'
@@ -621,14 +622,20 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // item path (the route element renders the page there instead).
   const selectedId = isDesktop ? panelId : null
 
-  // Opening a record swaps the matched route element, which remounts this
-  // page and drops focus to <body>: a keyboard user would have to Tab back
-  // in before the walk continues. Refocus the SELECTED row once per mount.
-  // A bare list mount finds no selected row, so nothing is focused. DOM-only,
-  // and programmatic focus after a mouse interaction shows no focus ring.
+  // Opening a record or a rule panel swaps the matched route element, which
+  // remounts this page and drops focus to <body>: a keyboard user would have
+  // to Tab back in before the walk continues. Refocus the SELECTED row once
+  // per mount. Each view keeps its own list container ref, so a rule panel
+  // restores its rule row and a record panel its planned row. A bare list
+  // mount finds no selected row, so nothing is focused. DOM-only, and
+  // programmatic focus after a mouse interaction shows no focus ring.
   const listRef = useRef<HTMLDivElement>(null)
+  const rulesListRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus()
+    const row =
+      listRef.current?.querySelector<HTMLElement>('[aria-current="true"]') ??
+      rulesListRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
+    row?.focus()
   }, [])
 
   // "Paid differently" opens the pay form. The tier fork lives INSIDE the
@@ -1568,7 +1575,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           ) : recurringRules.length === 0 ? (
             <p className="text-sm text-text-muted">{t('recurring.empty')}</p>
           ) : (
-            <div className="border border-border rounded-sm bg-surface divide-y divide-border">
+            <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
               {recurringRules.map((r) => (
                 <div
                   key={r.id}
@@ -1586,11 +1593,11 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                       </span>
                     </div>
                     <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">
-                      {scheduleSummary(r)}{r.next_occurrence_date ? ` · ${r.next_occurrence_date}` : ''}{r.category?.name ? ` · ${r.category.name}` : ''} · {r.account_name ?? t('noAccount')}
+                      {scheduleSummary(r)}{r.next_occurrence_date ? ` · ${formatWeekdayDate(r.next_occurrence_date)}` : ''}{r.category?.name ? ` · ${r.category.name}` : ''} · {r.account_name ?? t('noAccount')}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 pl-3">
-                    <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[r.type]}`}>
+                    <span className={`font-mono whitespace-nowrap ${signedAmountClass(r.type)}`}>
                       {r.type === 'expense' ? '−' : '+'}
                       {formatAmount(r.amount)}{multiCurrency ? ' ' + r.currency_code : ''}
                     </span>
@@ -1645,7 +1652,9 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               // Hold, never flash: the form needs an item it can pay, and
               // anything else swaps to the record or closes through the
               // reconcile above.
-              <DetailPanel title={t('pay.title')} onClose={handleClosePanel}>
+              // The title follows the item's type once it is loaded ("Received
+              // differently" on income); the hold window has no item to name.
+              <DetailPanel title={t(payable?.type === 'income' ? 'pay.titleIncome' : 'pay.title')} onClose={handleClosePanel}>
                 {payable ? (
                   <PlannedPayBody planned={payable} onClose={handleClosePanel} />
                 ) : (

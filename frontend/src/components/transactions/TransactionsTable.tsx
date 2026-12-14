@@ -1,16 +1,8 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { signedAmountClass } from '../../utils/amountStyle'
 import { formatAmount, formatQuickPickDate } from '../../utils/format'
 import type { Transaction } from '../../types'
-
-// Same semantic color mapping as TYPE_STYLE in pages/Transactions.tsx and
-// transactions/TransactionRecord.tsx (keep in sync; with a third consumer
-// the copy belongs in a shared module at the next touch of all three).
-const TYPE_STYLE: Record<string, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-  adjustment: 'text-warning-text',
-}
 
 // The short-date variant label, hoisted so the literal-string lint sees a
 // binding, not a rendered string (the variant itself is never UI text).
@@ -230,7 +222,7 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                   {tx.category_name ?? ''}
                 </td>
                 <td className="px-3 py-1 text-right">
-                  <span className={`font-mono text-xs tabular-nums whitespace-nowrap ${TYPE_STYLE[tx.type]}`}>
+                  <span className={`font-mono text-xs tabular-nums whitespace-nowrap ${signedAmountClass(tx.type)}`}>
                     {tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''}
                     {formatAmount(tx.amount)}{multiCurrency ? ' ' + tx.currency_code : ''}
                   </span>

@@ -103,7 +103,10 @@ function usePaidEffects() {
       toast.success(t(updated.type === 'income' ? 'markedPaidToastIncome' : 'markedPaidToast'))
     }
   }
-  const onPayFailed = (error: unknown) => toast.error(getApiErrorMessage(error, t('payFailed')))
+  // The failure fallback names the action the way the row's own button
+  // does: "mark as received" on an income item, "mark as paid" otherwise.
+  const onPayFailed = (error: unknown, type: PlannedTransaction['type']) =>
+    toast.error(getApiErrorMessage(error, t(type === 'income' ? 'payFailedIncome' : 'payFailed')))
   // The mutation's own onError already toasted; the null only tells the
   // host that nothing changed - the same contract as the status changes.
   const unpay = async (p: PlannedTransaction): Promise<PlannedTransaction | null> => {
@@ -130,7 +133,7 @@ export function usePlannedPayment() {
     // server-side default, so no client-side date computation runs here.
     mutationFn: (p: PlannedTransaction) => plannedTransactionsApi.execute(p.id),
     onSuccess: onPaid,
-    onError: onPayFailed,
+    onError: (error, p) => onPayFailed(error, p.type),
   })
 
   // Skip is a full-replace update: the server rewrites the whole row from
@@ -264,7 +267,7 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
     // sent; an omitted key would mean "as planned" server-side.
     mutationFn: (input: PlannedExecuteInput) => plannedTransactionsApi.execute(planned.id, input),
     onSuccess: onPaid,
-    onError: onPayFailed,
+    onError: (error) => onPayFailed(error, planned.type),
   })
 
   const submit = async (): Promise<boolean> => {
