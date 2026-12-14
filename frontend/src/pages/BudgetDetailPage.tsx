@@ -1357,16 +1357,25 @@ export default function BudgetDetailPage() {
   // Bulk fill from the scheduled totals: every row of the viewed currency
   // whose LOADED planned value is empty (canonical '0') and whose
   // scheduled total is above zero takes that total as its draft - exactly
-  // those rows, nothing else. One toast reports the outcome; nothing
-  // saves until Save plan.
+  // those rows, nothing else. A row whose draft already holds that total
+  // (the row's own Use button filled it) is a no-op: it is neither
+  // rewritten nor counted, so the toast reports only rows this gesture
+  // actually changes. Nothing saves until Save plan.
   const fillEmptyFromScheduled = () => {
     if (isSavingPlan) return
     const fillable = rows.filter(({ category, planned, scheduled }) => {
-      if (planDrafts[planKey(category.id, activeCurrency)] === undefined) return false
+      const draft = planDrafts[planKey(category.id, activeCurrency)]
+      if (draft === undefined) return false
       if (!isAboveZero(scheduled)) return false
       // Wire amounts always canonicalize, so the loaded plan reads '0'
       // for both the no-item default and a stored 0.00.
-      return canonicalAmount(planned) === '0'
+      if (canonicalAmount(planned) !== '0') return false
+      // Same canonical-compare shape as changedRows and scheduledOffers:
+      // a draft already at the scheduled total stays out of the count
+      // (and out of the rewrite, which would be a no-op).
+      const a = canonicalAmount(draft)
+      const b = canonicalAmount(scheduled)
+      return a === null || b === null ? draft !== scheduled : a !== b
     })
     if (fillable.length === 0) {
       toast(t('detail.fillFromScheduledNone'))
@@ -1954,6 +1963,7 @@ export default function BudgetDetailPage() {
                             type="text"
                             inputMode="decimal"
                             value={draft}
+                            aria-label={t('detail.plannedFor', { name: category.name })}
                             onChange={(e) => onDraftChange(cellKey, e.target.value)}
                             onKeyDown={(e) => {
                               // Enter saves through savePlan's own guards
@@ -1976,7 +1986,7 @@ export default function BudgetDetailPage() {
                                 cancelEdit()
                               }
                             }}
-                            className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                            className="w-24 pointer-coarse:min-h-[44px] bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                           />
                           {scheduledOffers[cellKey] && (
                             /* Offer the row's scheduled total: one click fills

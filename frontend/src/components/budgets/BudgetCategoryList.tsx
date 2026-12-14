@@ -280,6 +280,7 @@ export default function BudgetCategoryList({
                               type="text"
                               inputMode="decimal"
                               value={draft}
+                              aria-label={t('detail.plannedFor', { name: category.name })}
                               onChange={(e) => onDraftChange(cellKey, e.target.value)}
                               onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
                                 // Enter saves, Escape cancels - the same
@@ -300,7 +301,7 @@ export default function BudgetCategoryList({
                                   onCancelEdit()
                                 }
                               }}
-                              className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                              className="w-24 pointer-coarse:min-h-[44px] bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                             />
                             {scheduledOffers[cellKey] && (
                               /* Offer the row's scheduled total: one tap

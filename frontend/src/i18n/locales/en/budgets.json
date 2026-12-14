@@ -182,6 +182,7 @@
     "amountLeft": "{{amount}} left",
     "ofAmount": "of {{amount}}",
     "viewCategoryActivity": "View activity for {{name}}",
+    "plannedFor": "Planned amount for {{name}}",
     "sortAriaLabel": "Sort categories",
     "sortOptionAttention": "Needs attention first",
     "sortOptionNatural": "Category order",
