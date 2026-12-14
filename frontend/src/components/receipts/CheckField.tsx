@@ -50,7 +50,7 @@ export default function CheckField({ flag, message, onCorrect, correctDisabled =
       {flag && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
           <p id={hintId} className="text-xs text-warning-text inline-flex items-center gap-1">
-            <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+            <AlertTriangle size={14} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
             <span>{message}</span>
           </p>
           <button

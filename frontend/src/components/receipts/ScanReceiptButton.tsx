@@ -8,6 +8,7 @@ import type { Receipt } from '../../types'
 import { useExtractionConfig } from '../../hooks/useDomain'
 import { useUploadReceipts } from '../../hooks/useReceipts'
 import { RECEIPT_FILE_ACCEPT } from '../../utils/attachments'
+import { leaveThroughPaneGuard, useReceiptPaneGuard } from './ReceiptPaneGuardContext'
 import { primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 
 interface Props {
@@ -48,6 +49,9 @@ export default function ScanReceiptButton({
   const navigate = useNavigate()
   const { reachable } = useExtractionConfig()
   const { items, isUploading, upload } = useUploadReceipts()
+  // The three-pane host's guard, when the button sits in its tree (the receipts page's
+  // header, a reading view beside the queue). Null on the full page and elsewhere.
+  const paneGuard = useReceiptPaneGuard()
   const inputRef = useRef<HTMLInputElement>(null)
 
   // An upload outlives this button: the user may leave while it runs. The
@@ -70,7 +74,12 @@ export default function ScanReceiptButton({
     if (!mountedRef.current) return
     onUploaded?.(stored)
     if (!shouldNavigate || stored.length === 0) return
-    navigate(stored.length === 1 ? `/receipts/${stored[0].id}` : '/receipts')
+    // Opening what was stored swaps the receipt shown in the three-pane host, so it
+    // asks first while that host's form holds unsaved edits; everywhere else it
+    // navigates at once.
+    leaveThroughPaneGuard(paneGuard, () =>
+      navigate(stored.length === 1 ? `/receipts/${stored[0].id}` : '/receipts'),
+    )
   }
 
   // The scanner being off is said in the label, never only in a tooltip: the
