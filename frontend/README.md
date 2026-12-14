@@ -344,9 +344,14 @@ region stays mounted and hides via the class, never the HTML attribute, so
 prefilled content survives toggling), `EditableField` (click-to-edit row field:
 the idle row renders `display`, clicking swaps in the caller-rendered editor -
 `renderEditor` receives the draft, commit/cancel, and `inputProps` with
-Enter=commit / Escape=cancel / blur=commit on single-line inputs; `onSave`
-drives the saving state and a rejection shows the server message under the
-row; mobile renders the editor in a one-field `BottomSheet`, and the editing
+Enter=commit / Escape=cancel / blur=commit on single-line inputs; opening an
+edit session focuses the editor's first control (text inputs get their content
+selected) and closing returns focus to the display button unless the user
+already moved it (a blur-commit click); `onSave` drives the saving state and a
+rejection shows its message under the row - the server's detail for an API
+failure, a plain thrown Error's own already-translated text for a local
+validation rejection (the records' amount checks); mobile renders the editor
+in a one-field `BottomSheet`, and the editing
 state lives above the mobile/desktop branches so a mid-edit resize keeps the
 draft), `LinkedRow` (`EditableField` plus a trailing chevron `Link` cell - a
 real cell with its own 44px coarse-pointer floor, deliberately not the
