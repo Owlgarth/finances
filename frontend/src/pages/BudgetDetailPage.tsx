@@ -139,9 +139,11 @@ const ATTENTION_RANK: Record<RowStatus, number> = { over: 0, near: 1, ok: 2 }
 /** Status chips in the sticky category cell: status never relies on color
  *  alone - the word carries it. Bordered rectangular shape per the page's
  *  own currency chip, never a pill. Over = text-negative; Near limit wears
- *  the warning text token. */
+ *  the warning text token. whitespace-nowrap keeps the chip's sentence on
+ *  one line inside its border - the ledger scrolls horizontally instead of
+ *  wrapping mid-phrase. */
 const statusChipBase =
-  'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none shrink-0'
+  'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none whitespace-nowrap shrink-0'
 const statusOverChipClass = `${statusChipBase} text-negative border-negative/20 bg-negative-bg`
 const statusNearChipClass = `${statusChipBase} text-warning-text bg-surface border-border`
 
@@ -2017,7 +2019,7 @@ export default function BudgetDetailPage() {
                         >
                           <span>{formatAmount(scheduled)}</span>
                           {isAboveZero(scheduled_pending) && (
-                            <span className="text-xs text-text-muted">
+                            <span className="text-xs text-text-muted whitespace-nowrap">
                               {t('detail.toPay', { amount: formatAmount(scheduled_pending) })}
                             </span>
                           )}
@@ -2062,6 +2064,9 @@ export default function BudgetDetailPage() {
                   </td>
                   <td className="px-4 py-2 text-right">
                     {canEditPlan && (
+                      /* Width floor sized to the longest localized
+                          placeholder, so it reads whole in every catalog
+                          language; the width stays the w-24 column idiom. */
                       <input
                         type="text"
                         inputMode="decimal"
@@ -2074,7 +2079,7 @@ export default function BudgetDetailPage() {
                           }
                         }}
                         placeholder={t('detail.addPlanPlaceholder')}
-                        className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right placeholder:text-text-muted focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                        className="w-24 min-w-44 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right placeholder:text-text-muted focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                       />
                     )}
                   </td>
@@ -2110,7 +2115,7 @@ export default function BudgetDetailPage() {
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-text">
                     <span className="inline-flex flex-col items-end">
                       <span>{formatAmount(totalScheduled)}</span>
-                      <span className="text-xs font-normal text-text-muted">
+                      <span className="text-xs font-normal text-text-muted whitespace-nowrap">
                         {t('detail.freeAfterScheduled', { amount: formatAmount(freeAfterScheduled) })}
                       </span>
                     </span>
