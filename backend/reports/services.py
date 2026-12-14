@@ -842,9 +842,11 @@ class ReportService:
         and forecast math come from RecurringTransactionService.
 
         Same rules as the lists: the day figures reuse the
-        Transactions, Transfers and Planned lists' filter builders, so a
-        day's spent equals the Transactions list total for the same day
-        and filters. Values stay per currency, never converted.
+        Transactions, Transfers and Planned lists' filter builders, and
+        the forecast layer narrows its rules with the same three
+        filters, so a day's spent equals the Transactions list total
+        for the same day and filters. Values stay per currency, never
+        converted.
         The query count is constant in the range length and in per_day:
         one query per selected layer over the whole range (the forecast
         layer's own two plus one category map), then Python-side
@@ -933,9 +935,18 @@ class ReportService:
                 )
 
         if 'forecast' in selected_layers:
-            # 30.1's seam: pure projection, no rows created, dates a
-            # materialized row of the rule already occupies skipped.
-            forecast_rows = RecurringTransactionService.forecast(workspace_id, start_date, end_date)
+            # Pure projection: no rows created, and dates a materialized
+            # row of the rule already occupies are skipped. The rules
+            # follow the request's account/category/currency filters -
+            # filter parity with the other layers.
+            forecast_rows = RecurringTransactionService.forecast(
+                workspace_id,
+                start_date,
+                end_date,
+                account_id=account_id,
+                category_id=category_id,
+                currency_code=currency_code,
+            )
             # The forecast helper returns category ids and names only;
             # one map query adds the appearance keys (color/icon).
             forecast_category_ids = {row['category_id'] for row in forecast_rows if row['category_id'] is not None}
