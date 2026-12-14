@@ -123,6 +123,7 @@ class ReportService:
                         scheduled_row['scheduled_pending'].quantize(cents) if scheduled_row else Decimal('0.00')
                     ),
                     'scheduled_count': scheduled_row['scheduled_count'] if scheduled_row else 0,
+                    'scheduled_pending_count': scheduled_row['scheduled_pending_count'] if scheduled_row else 0,
                     'next_scheduled': next_scheduled_map.get((category_id, currency_code)),
                     'last_paid_date': scheduled_row['last_paid_date'] if scheduled_row else None,
                 }

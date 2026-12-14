@@ -1016,10 +1016,11 @@ export default function BudgetDetailPage() {
 
   // Rows: one per active category, plus every archived one the predicate
   // above admits, with planned/actual/remaining plus the scheduled
-  // figures for the currency currently shown (total, unpaid part, item
-  // count, earliest pending item and latest paid date - the phone cards'
-  // scheduled line reads the last three). Sits above the switch handlers
-  // and the edit-plan derivation, both of which read it.
+  // figures for the currency currently shown (total, unpaid part, total
+  // and still-unpaid item counts, earliest pending item and latest paid
+  // date - the phone cards' scheduled line reads the last four). Sits
+  // above the switch handlers and the edit-plan derivation, both of
+  // which read it.
   const rows = [...activeCategories, ...archivedCategories.filter(archivedRowVisible)]
     .map((c) => {
       const item = items.find((i) => i.category_id === c.id && i.currency_code === activeCurrency)
@@ -1031,6 +1032,7 @@ export default function BudgetDetailPage() {
         scheduled: item?.scheduled ?? '0',
         scheduled_pending: item?.scheduled_pending ?? '0',
         scheduled_count: item?.scheduled_count ?? 0,
+        scheduled_pending_count: item?.scheduled_pending_count ?? 0,
         next_scheduled: item?.next_scheduled ?? null,
         last_paid_date: item?.last_paid_date ?? null,
       }
