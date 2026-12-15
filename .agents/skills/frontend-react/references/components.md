@@ -87,6 +87,8 @@ onExecute: (planned: PlannedTransaction) => void
 
 - **`key={index}` on a reorderable list is a bug** - focus and selection jump when a `move` swaps values between stationary DOM nodes. Mint `crypto.randomUUID()` at every row-creation site (`emptyRow`, seeding maps) and render `key={row.id}`.
 
+- **A second `.map()` list beside an existing one namespaces its keys - React requires key uniqueness among SIBLINGS only, not across the tree.** Two lists under one JSX parent keyed from the same raw value (a currency code in both a totals list and a left-out list) collide: duplicate-key warnings and reconciliation misbehavior on the shared keys. Prefix the added list's keys with its role (`left-out-${code}`); exemplar: the totals + left-out lists in `dashboard/AccountsWidget.tsx`.
+
 - **Invisible characters in source must stay visible escape sequences** - write `'\u00A0'`, never a raw NBSP byte (0xC2 0xA0) or a plain space: file writes can silently mangle the byte, reintroducing the collapsing-trigger bug (`MultiSelect`'s empty-state label) while every grep for `u00A0` still passes. Verify with `grep -P '\xc2\xa0'` when touching nbsp literals.
 
 Standard form component shape: props interface, `isLoading` state, `handleSubmit` with `try/catch` showing `toast.error(...)` and `finally { setIsLoading(false) }`.
