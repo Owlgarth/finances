@@ -338,6 +338,7 @@ export default function CategoryPicker({
                     <SheetOptionRow
                       key={item.opt.value}
                       label={item.opt.label}
+                      leading={item.opt.leading}
                       selected={item.opt.value === chosenValue}
                       onClick={() => selectIndex(item.index)}
                     />
@@ -392,6 +393,7 @@ export default function CategoryPicker({
                       key={item.opt.value}
                       id={optionId(item.index)}
                       label={item.opt.label}
+                      leading={item.opt.leading}
                       selected={item.opt.value === chosenValue}
                       highlighted={item.index === highlightedIndex}
                       onClick={() => selectIndex(item.index)}
