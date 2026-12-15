@@ -64,6 +64,11 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
     onSuccess: () => {
       // Drop the sheet's own usage entry - its account no longer exists.
       queryClient.removeQueries({ queryKey: ['accounts', 'usage', account.id] })
+      // The full-page host's detail entry goes too, before the family
+      // invalidation below: invalidating ['accounts'] would otherwise
+      // refetch the deleted id and log a 404 while the host navigates
+      // away (the receipt deferred-delete's ordering).
+      queryClient.removeQueries({ queryKey: ['accounts', 'detail', account.id] })
       refreshAfterRemoval()
       toast.success(t('toast.deleted'))
       onClose()

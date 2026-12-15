@@ -248,6 +248,10 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   const deleteMutation = useMutation({
     mutationFn: () => plannedTransactionsApi.delete(planned.id),
     onSuccess: () => {
+      // The detail entry of the deleted id goes before the family
+      // invalidation: invalidating ['planned'] would otherwise refetch
+      // the dead id and log a 404 while the host navigates away.
+      queryClient.removeQueries({ queryKey: ['planned', 'detail', planned.id] })
       queryClient.invalidateQueries({ queryKey: ['planned'] })
       queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       toast.success(t('deleted'))

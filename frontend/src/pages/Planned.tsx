@@ -1264,7 +1264,9 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => plannedTransactionsApi.delete(id),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['planned'] }); queryClient.invalidateQueries({ queryKey: ['budget-summary'] }); toast.success(t('deleted')); setDeleting(null) },
+    // The detail entry of the deleted id is dropped first: the family
+    // invalidation would otherwise refetch the dead id and log a 404.
+    onSuccess: (_, id) => { queryClient.removeQueries({ queryKey: ['planned', 'detail', id] }); queryClient.invalidateQueries({ queryKey: ['planned'] }); queryClient.invalidateQueries({ queryKey: ['budget-summary'] }); toast.success(t('deleted')); setDeleting(null) },
     onError: (error) => { toast.error(getApiErrorMessage(error, t('deleteFailed'))); setDeleting(null) },
   })
 

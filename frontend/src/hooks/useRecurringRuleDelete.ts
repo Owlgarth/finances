@@ -16,7 +16,11 @@ export function useRecurringRuleDelete() {
   return useMutation({
     mutationFn: (input: { id: number; deletePending: boolean }) =>
       recurringTransactionsApi.delete(input.id, input.deletePending),
-    onSuccess: () => {
+    onSuccess: (_result, input) => {
+      // The deleted rule's detail entry is dropped first: the family
+      // invalidation below would otherwise refetch the dead id and log
+      // a 404.
+      queryClient.removeQueries({ queryKey: ['recurring', 'detail', input.id] })
       // delete_pending can remove planned rows, so both lists refetch.
       queryClient.invalidateQueries({ queryKey: ['recurring'] })
       queryClient.invalidateQueries({ queryKey: ['planned'] })
