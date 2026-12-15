@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { removeFormDraft } from '../utils/formDraft'
 import { getApiErrorMessage } from '../utils/errors'
 import { landingPathAfterSwitch } from '../utils/workspaceLanding'
+import ToastActions from '../components/common/ToastActions'
 import type { Workspace } from '../types'
 
 /** How long the "Now in ..." notice holds its Switch back button. */
@@ -74,23 +75,23 @@ export function useWorkspaceSwitch() {
       const landing = returnTo ?? landingPathAfterSwitch(window.location)
       if (landing !== previousPath) navigate(landing, { replace: true })
       if (!returnTo && previous) {
-        // Part of the message, not a custom toast component: the library has
-        // no action option, so the default skin, position and the app Toaster
-        // stay (the UndoToast / ReceiptReadyNotice idiom). Dismissing before
-        // switching back keeps a stale notice from outliving its purpose.
+        // The UndoToast idiom: the action button rides inside the message
+        // (the shared ToastActions renders it). Dismissing before switching
+        // back keeps a stale notice from outliving its purpose.
         toast(
           <span className="flex items-center">
             <span>{t('workspaceSelector.nowIn', { name: ws.name })}</span>
-            <button
-              type="button"
-              onClick={() => {
-                toast.dismiss(SWITCH_NOTICE_TOAST_ID)
-                void switchTo(previous, undefined, previousPath)
-              }}
-              className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
-            >
-              {t('workspaceSelector.switchBack')}
-            </button>
+            <ToastActions
+              actions={[
+                {
+                  label: t('workspaceSelector.switchBack'),
+                  onClick: () => {
+                    toast.dismiss(SWITCH_NOTICE_TOAST_ID)
+                    void switchTo(previous, undefined, previousPath)
+                  },
+                },
+              ]}
+            />
           </span>,
           { id: SWITCH_NOTICE_TOAST_ID, duration: SWITCH_NOTICE_MS },
         )

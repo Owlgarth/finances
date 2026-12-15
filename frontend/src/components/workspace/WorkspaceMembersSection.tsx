@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
@@ -133,7 +133,7 @@ export default function WorkspaceMembersSection() {
             className={`flex items-center gap-2 ${primaryButtonClass}`}
           >
             <UserPlus size={14} />
-            <span>{t('page.addMember')}</span>
+            <span>{t('addModal.title')}</span>
           </button>
         )}
       </div>
@@ -206,7 +206,7 @@ export default function WorkspaceMembersSection() {
           actionMember
             ? [
                 ...(canEditMember(actionMember)
-                  ? [{ label: t('sheet.editRole'), icon: Pencil, onSelect: () => setEditingMember(actionMember) }]
+                  ? [{ label: t('editRoleModal.title'), icon: Pencil, onSelect: () => setEditingMember(actionMember) }]
                   : []),
                 ...(canResetPasswordFor(actionMember)
                   ? [{ label: t('sheet.resetPassword'), icon: KeyRound, onSelect: () => setResetPasswordMember(actionMember) }]
@@ -461,8 +461,8 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   type="button"
                   onClick={onEditRole}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
-                  title={t('row.editRole')}
-                  aria-label={t('row.editRole')}
+                  title={t('editRoleModal.title')}
+                  aria-label={t('editRoleModal.title')}
                 >
                   <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -518,6 +518,10 @@ interface EditRoleModalProps {
 function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModalProps) {
   const { t } = useTranslation('members')
   const [role, setRole] = useState(member.role)
+  // The form's id: the pinned footer's submit button associates with the form
+  // through it, because the footer slot renders outside the form element that
+  // wraps the fields.
+  const formId = useId()
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -525,12 +529,38 @@ function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModa
   }
 
   return (
-    <Modal open={true} onClose={onClose} size="md" className="p-6" title={t('editRoleModal.title')}>
+    <Modal
+      open={true}
+      onClose={onClose}
+      size="md"
+      className="p-6"
+      title={t('editRoleModal.title')}
+      footer={
+        <div className="flex gap-3 pt-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className={`flex-1 ${secondaryButtonClass}`}
+            disabled={isSubmitting}
+          >
+            {t('editRoleModal.cancel')}
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            className={`flex-1 ${primaryButtonClass}`}
+            disabled={isSubmitting || role === member.role}
+          >
+            {isSubmitting ? t('editRoleModal.submitting') : t('editRoleModal.submit')}
+          </button>
+        </div>
+      }
+    >
         <p className="text-text-muted mb-4">
           {t('editRoleModal.updateFor')}{' '}
           <strong className="text-text">{member.full_name || member.email}</strong>
         </p>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form id={formId} onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className={labelClass}>
               {t('editRoleModal.roleLabel')}
@@ -546,24 +576,6 @@ function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModa
               aria-label={t('editRoleModal.roleAria')}
               className="w-full"
             />
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className={`flex-1 ${secondaryButtonClass}`}
-              disabled={isSubmitting}
-            >
-              {t('editRoleModal.cancel')}
-            </button>
-            <button
-              type="submit"
-              className={`flex-1 ${primaryButtonClass}`}
-              disabled={isSubmitting || role === member.role}
-            >
-              {isSubmitting ? t('editRoleModal.submitting') : t('editRoleModal.submit')}
-            </button>
           </div>
         </form>
     </Modal>

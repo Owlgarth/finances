@@ -92,7 +92,32 @@ export default function LegacyImportModal({ open, onClose }: Props) {
   }
 
   return (
-    <Modal open={open} onClose={handleClose} size="lg" className="p-6 max-h-[90vh] overflow-y-auto" title={t('legacySection.title')}>
+    <Modal
+      open={open}
+      onClose={handleClose}
+      size="lg"
+      className="p-6"
+      title={t('legacySection.title')}
+      footer={
+        // The action rows ride the pinned footer slot, so the Finish button
+        // stays visible while the report's per-workspace cards scroll.
+        phase === 'select' ? (
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={handleClose} className={secondaryButtonClass}>{t('legacyModal.cancel')}</button>
+            <button type="button" onClick={() => fileRef.current?.click()} className={primaryButtonClass}>
+              <Upload size={13} className="inline mr-1" /> {t('legacyModal.chooseFile')}
+            </button>
+          </div>
+        ) : phase === 'report' && result ? (
+          <div className="flex items-center justify-end gap-2 pt-2">
+            {!allChosen && <span className="text-xs text-text-muted mr-auto">{t('legacyModal.choosePrompt')}</span>}
+            <button type="button" onClick={handleFinish} disabled={!allChosen || saving} className={primaryButtonClass}>
+              {saving ? t('legacyModal.saving') : t('legacyModal.finish')}
+            </button>
+          </div>
+        ) : undefined
+      }
+    >
 
       {phase === 'select' && (
         <div className="space-y-4">
@@ -100,12 +125,6 @@ export default function LegacyImportModal({ open, onClose }: Props) {
             {t('legacyModal.intro')}
           </p>
           <input ref={fileRef} type="file" accept=".json" onChange={handleFile} className="hidden" />
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={handleClose} className={secondaryButtonClass}>{t('legacyModal.cancel')}</button>
-            <button type="button" onClick={() => fileRef.current?.click()} className={primaryButtonClass}>
-              <Upload size={13} className="inline mr-1" /> {t('legacyModal.chooseFile')}
-            </button>
-          </div>
         </div>
       )}
 
@@ -177,13 +196,6 @@ export default function LegacyImportModal({ open, onClose }: Props) {
               {t('legacyModal.skippedExisting', { list: result.skipped_workspaces.join(', ') })}
             </p>
           )}
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            {!allChosen && <span className="text-xs text-text-muted mr-auto">{t('legacyModal.choosePrompt')}</span>}
-            <button type="button" onClick={handleFinish} disabled={!allChosen || saving} className={primaryButtonClass}>
-              {saving ? t('legacyModal.saving') : t('legacyModal.finish')}
-            </button>
-          </div>
         </div>
       )}
     </Modal>

@@ -151,7 +151,7 @@ export default function AccountsPage() {
               )}
               {canManageAccounts && (
                 <button onClick={openNew} className={primaryButtonClass}>
-                  <Plus size={13} className="inline mr-1" /> {t('actions.newAccount')}
+                  <Plus size={13} className="inline mr-1" /> {t('modal.titleCreate')}
                 </button>
               )}
               {canManageAccounts && activeAccounts.length > 1 && (

@@ -136,7 +136,42 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
   const countPhrases = usage ? usagePhrases(usage).map((p) => t(p.key, { count: p.count })) : []
 
   return (
-    <Modal open onClose={onClose} title={t('currencies.removeSheetTitle', { code })} size="sm" className="p-6">
+    <Modal
+      open
+      onClose={onClose}
+      title={t('currencies.removeSheetTitle', { code })}
+      size="sm"
+      className="p-6"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            {t('currencies.cancel')}
+          </button>
+          {usage != null && !blocksRemoval && (
+            <button
+              type="button"
+              onClick={() => handleRemove(budgetOnly)}
+              disabled={removeMutation.isPending}
+              className={solidNegativeButtonClass}
+            >
+              {t('currencies.menuRemove')}
+            </button>
+          )}
+          {usage != null && blocksRemoval && (
+            /* Reversible (Show again restores it), so it stays in the
+                neutral register instead of a destructive fill. */
+            <button
+              type="button"
+              onClick={() => hideMutation.mutate()}
+              disabled={hideMutation.isPending}
+              className={secondaryButtonClass}
+            >
+              {t('currencies.menuHide')}
+            </button>
+          )}
+        </div>
+      }
+    >
       {usage == null ? (
         /* Usage not in yet: no action is offered while the sheet has not
             shown what the removal would touch. */
@@ -157,33 +192,6 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
       ) : (
         <p className="text-sm text-text mb-4">{t('currencies.removeSheetUnused', { code })}</p>
       )}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className={secondaryButtonClass}>
-          {t('currencies.cancel')}
-        </button>
-        {usage != null && !blocksRemoval && (
-          <button
-            type="button"
-            onClick={() => handleRemove(budgetOnly)}
-            disabled={removeMutation.isPending}
-            className={solidNegativeButtonClass}
-          >
-            {t('currencies.menuRemove')}
-          </button>
-        )}
-        {usage != null && blocksRemoval && (
-          /* Reversible (Show again restores it), so it stays in the
-              neutral register instead of a destructive fill. */
-          <button
-            type="button"
-            onClick={() => hideMutation.mutate()}
-            disabled={hideMutation.isPending}
-            className={secondaryButtonClass}
-          >
-            {t('currencies.menuHide')}
-          </button>
-        )}
-      </div>
     </Modal>
   )
 }

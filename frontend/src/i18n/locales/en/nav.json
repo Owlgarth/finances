@@ -22,7 +22,6 @@
   "languageSaveFailed": "Could not save your language preference",
   "themeSaveFailed": "Could not save your theme preference",
   "workspace": "Workspace",
-  "createWorkspace": "Create workspace",
   "switchWorkspace": "Switch workspace",
   "workspacePageAria": "Workspace page: {{name}}",
   "you": "You",

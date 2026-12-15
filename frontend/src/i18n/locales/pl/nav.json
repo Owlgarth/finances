@@ -22,7 +22,6 @@
   "languageSaveFailed": "Nie udało się zapisać preferencji języka",
   "themeSaveFailed": "Nie udało się zapisać preferencji motywu",
   "workspace": "Przestrzeń robocza",
-  "createWorkspace": "Utwórz przestrzeń roboczą",
   "switchWorkspace": "Przełącz przestrzeń roboczą",
   "workspacePageAria": "Strona obszaru roboczego: {{name}}",
   "you": "Ty",

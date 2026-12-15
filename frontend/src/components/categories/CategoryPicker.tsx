@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Budget } from '../../types'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
-import { useListboxPanel, type ListboxOption } from '../../hooks/useListboxPanel'
+import { triggerLabelText, useListboxPanel, type ListboxOption } from '../../hooks/useListboxPanel'
 import { useBudgets, useWorkspaceCategories } from '../../hooks/useDomain'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { NO_CATEGORY } from '../../utils/categorySelect'
@@ -15,7 +15,7 @@ import {
   EmptyOptions,
   PanelSearchInput,
   SheetOptionRow,
-  listboxPanelClass,
+  floatingListboxPanelClass,
   listboxTriggerBaseClass,
 } from '../common/listboxParts'
 
@@ -252,7 +252,7 @@ export default function CategoryPicker({
   // the DOM, so it runs in the handler the hook calls at the open edge,
   // never in render; the associated `<label>` text wins over the default.
   function resolveSheetTitle(): string {
-    const labelText = triggerRef.current?.labels?.[0]?.textContent?.trim()
+    const labelText = triggerLabelText(triggerRef.current)
     if (labelText) return labelText
     return t('categoryPicker.sheetTitle')
   }
@@ -365,7 +365,7 @@ export default function CategoryPicker({
             ref={panelRef}
             role="listbox"
             aria-label={t('categoryPicker.ariaLabel')}
-            className={`${listboxPanelClass} z-popover`}
+            className={floatingListboxPanelClass}
             style={floatingPanelStyle}
           >
             <PanelSearchInput

@@ -105,7 +105,32 @@ export default function CategoryMergeSheet({ budgetId, source, targets, onMerged
   const previewLines = preview?.plan_lines ?? null
 
   return (
-    <Modal open onClose={onClose} size="sm" className="p-6" title={t('detail.mergeTitle', { name: source.name })}>
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      className="p-6"
+      title={t('detail.mergeTitle', { name: source.name })}
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            {t('detail.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={() => { if (targetId != null) merge.mutate(targetId) }}
+            disabled={targetId == null || preview == null || merged || merge.isPending}
+            className={primaryButtonClass}
+          >
+            {merge.isPending
+              ? t('detail.merging')
+              : target
+                ? t('detail.mergeInto', { name: target.name })
+                : t('detail.merge')}
+          </button>
+        </div>
+      }
+    >
       <div className="mb-4">
         <label className={labelClass}>{t('detail.mergeTargetLabel')}</label>
         <Select
@@ -166,23 +191,6 @@ export default function CategoryMergeSheet({ budgetId, source, targets, onMerged
           )}
         </div>
       )}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className={secondaryButtonClass}>
-          {t('detail.cancel')}
-        </button>
-        <button
-          type="button"
-          onClick={() => { if (targetId != null) merge.mutate(targetId) }}
-          disabled={targetId == null || preview == null || merged || merge.isPending}
-          className={primaryButtonClass}
-        >
-          {merge.isPending
-            ? t('detail.merging')
-            : target
-              ? t('detail.mergeInto', { name: target.name })
-              : t('detail.merge')}
-        </button>
-      </div>
     </Modal>
   )
 }

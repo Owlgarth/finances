@@ -78,6 +78,27 @@ function matchesQuery<T extends string | number>(opt: ListboxOption<T>, query: s
   return optionToString(opt).toLowerCase().includes(query.trim().toLowerCase())
 }
 
+/**
+ * The trigger's visible label text, for the mobile sheet's title: the
+ * associated label's first non-empty text node - not the whole
+ * textContent, which drags descendant marker spans into the header (a
+ * required-field label reading "Account *" would title the sheet
+ * "Account *"). Falls back to the whole textContent when the label has
+ * no text node of its own (all its text lives in descendant elements).
+ * An empty or absent read returns undefined so the caller's fallback
+ * chain applies. Reads the DOM: call from the open-edge handler the
+ * hook invokes for `getSheetTitle`, never in render.
+ */
+export function triggerLabelText(trigger: HTMLButtonElement | null): string | undefined {
+  const label = trigger?.labels?.[0]
+  if (!label) return undefined
+  const textNode = Array.from(label.childNodes).find(
+    (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '',
+  )
+  const text = (textNode?.textContent ?? label.textContent)?.trim()
+  return text || undefined
+}
+
 const TYPE_AHEAD_RESET_MS = 500
 
 // Height cap the floating placement clamps against, mirroring

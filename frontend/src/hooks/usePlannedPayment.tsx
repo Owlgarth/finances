@@ -9,24 +9,7 @@ import { useAccounts } from './useDomain'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { resolveAccountId } from '../utils/accountSelect'
 import { getApiErrorMessage } from '../utils/errors'
-
-/** One inline action inside a toast message: this toast library has no
- *  action option, so the button is part of the message ReactNode and the
- *  default toast skin, position and app-level Toaster all stay. The class
- *  string is the shared toast-action idiom (common/UndoToast.tsx renders
- *  the same); keep the copies in sync. The label arrives already
- *  translated - this component renders no text of its own. */
-function ToastAction({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
-    >
-      {label}
-    </button>
-  )
-}
+import ToastActions from '../components/common/ToastActions'
 
 /** Cache refresh and success notice shared by both ways of paying a planned
  *  item. The payment creates a transaction, so the item, the transaction
@@ -82,19 +65,23 @@ function usePaidEffects() {
       toast.success(
         <span className="flex items-center">
           <span>{message}</span>
-          <ToastAction
-            label={undoLabel}
-            onClick={() => {
-              toast.dismiss(toastId)
-              unpayMutation.mutate(updated)
-            }}
-          />
-          <ToastAction
-            label={t('record.openTransaction')}
-            onClick={() => {
-              toast.dismiss(toastId)
-              navigate(`/transactions/${transactionId}`)
-            }}
+          <ToastActions
+            actions={[
+              {
+                label: undoLabel,
+                onClick: () => {
+                  toast.dismiss(toastId)
+                  unpayMutation.mutate(updated)
+                },
+              },
+              {
+                label: t('record.openTransaction'),
+                onClick: () => {
+                  toast.dismiss(toastId)
+                  navigate(`/transactions/${transactionId}`)
+                },
+              },
+            ]}
           />
         </span>,
         { duration: 5000, id: toastId },

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +26,10 @@ export default function InviteForm({ workspaceId, onClose }: InviteFormProps) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'admin' | 'member' | 'viewer'>('member')
   const queryClient = useQueryClient()
+  // The form's id: the pinned footer's submit button associates with the form
+  // through it, because the footer slot renders outside the form element that
+  // wraps the fields. Enter in the email field still submits.
+  const formId = useId()
 
   const addMutation = useMutation({
     mutationFn: (data: AddMemberRequest) => workspaceMembersApi.add(workspaceId, data),
@@ -48,8 +52,34 @@ export default function InviteForm({ workspaceId, onClose }: InviteFormProps) {
   }
 
   return (
-    <Modal open onClose={onClose} size="md" className="p-6" title={t('addModal.title')}>
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Modal
+      open
+      onClose={onClose}
+      size="md"
+      className="p-6"
+      title={t('addModal.title')}
+      footer={
+        <div className="flex gap-3 pt-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className={`flex-1 ${secondaryButtonClass}`}
+            disabled={addMutation.isPending}
+          >
+            {t('addModal.cancel')}
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            className={`flex-1 ${primaryButtonClass}`}
+            disabled={addMutation.isPending}
+          >
+            {addMutation.isPending ? t('addModal.submitting') : t('addModal.submit')}
+          </button>
+        </div>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className={labelClass}>
             {t('addModal.emailLabel')}
@@ -82,24 +112,6 @@ export default function InviteForm({ workspaceId, onClose }: InviteFormProps) {
             aria-label={t('addModal.roleAria')}
             className="w-full"
           />
-        </div>
-
-        <div className="flex gap-3 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className={`flex-1 ${secondaryButtonClass}`}
-            disabled={addMutation.isPending}
-          >
-            {t('addModal.cancel')}
-          </button>
-          <button
-            type="submit"
-            className={`flex-1 ${primaryButtonClass}`}
-            disabled={addMutation.isPending}
-          >
-            {addMutation.isPending ? t('addModal.submitting') : t('addModal.submit')}
-          </button>
         </div>
       </form>
     </Modal>

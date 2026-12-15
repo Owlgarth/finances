@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { accountsApi } from '../../api/client'
+import { deferDeleteCleanup, invalidateFamilyAfterDelete } from '../../api/queryClient'
 import type { Account } from '../../types'
 import { useAccounts } from '../../hooks/useDomain'
 import { formatAmount, subtractAmounts } from '../../utils/format'
@@ -52,8 +53,10 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
   // account in this currency - the shared active list entry has it.
   const { data: accounts = [] } = useAccounts()
 
-  // Every removal mutation refreshes the list family and the balances the
-  // totals strips read (the pages' existing invalidation discipline).
+  // The archive refreshes the list family and the balances the totals
+  // strips read. The delete path cannot use this: its family refresh must
+  // skip the deleted account's own keys while the hosts unmount, so it
+  // calls invalidateFamilyAfterDelete instead.
   const refreshAfterRemoval = () => {
     queryClient.invalidateQueries({ queryKey: ['accounts'] })
     queryClient.invalidateQueries({ queryKey: ['current-balances'] })
@@ -62,12 +65,28 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
   const deleteMutation = useMutation({
     mutationFn: () => accountsApi.delete(account.id),
     onSuccess: () => {
-      // Drop the sheet's own usage entry - its account no longer exists.
-      queryClient.removeQueries({ queryKey: ['accounts', 'usage', account.id] })
-      refreshAfterRemoval()
       toast.success(t('toast.deleted'))
+      // Close and navigate first: the sheet unmounts and (on the record
+      // page host) the page leaves the route in the commit these updates
+      // schedule - the cache batch must wait for that commit
+      // (deferDeleteCleanup's docblock).
       onClose()
       onDeleted?.()
+      // The route change is a transition render, so the record page (and
+      // the sheet itself) can still be mounted for several frames after
+      // the URL changed: the family refresh must not match this account's
+      // own keys, or a still-subscribed observer refetches the deleted id
+      // and logs a 404 (invalidateFamilyAfterDelete's docblock). The
+      // deferred batch drops those keys once the hosts really unmounted.
+      invalidateFamilyAfterDelete(['accounts'], [
+        ['accounts', 'usage', account.id],
+        ['accounts', 'detail', account.id],
+      ])
+      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
+      deferDeleteCleanup([
+        ['accounts', 'usage', account.id],
+        ['accounts', 'detail', account.id],
+      ])
     },
     onError: (error) => {
       // Destructive confirm with nothing to correct: the dialog closes in
@@ -109,7 +128,9 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
                 queryClient.invalidateQueries({ queryKey: ['accounts'] })
                 queryClient.invalidateQueries({ queryKey: ['current-balances'] })
               })
-              .catch((error) => toast.error(getApiErrorMessage(error, t('toast.archiveFailed'))))
+              // The Undo runs the reverse of an archive, so a failure here
+              // cannot say "archive" - the copy names the neutral outcome.
+              .catch((error) => toast.error(getApiErrorMessage(error, t('toast.updateFailed'))))
           }}
         />,
         { duration: 5000, id: toastId },
@@ -135,7 +156,43 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
 
   return (
     <>
-      <Modal open onClose={onClose} size="sm" className="p-6" title={t('removeSheet.title', { name: account.name })}>
+      <Modal
+        open
+        onClose={onClose}
+        size="sm"
+        className="p-6"
+        title={t('removeSheet.title', { name: account.name })}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className={secondaryButtonClass}>
+              {t('formActions.cancel')}
+            </button>
+            {usage == null ? null : usage.can_delete ? (
+              /* Chains into the confirm dialog - the outline-destructive
+                  variant is that case's register. */
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(true)}
+                disabled={deleteMutation.isPending}
+                className={destructiveButtonClass}
+              >
+                {t('accountCard.delete')}
+              </button>
+            ) : !account.is_archived ? (
+              /* Reversible (the toast carries Undo), so it stays in the
+                  neutral register instead of a destructive fill. */
+              <button
+                type="button"
+                onClick={() => archiveMutation.mutate()}
+                disabled={archiveMutation.isPending}
+                className={secondaryButtonClass}
+              >
+                {t('accountCard.archive')}
+              </button>
+            ) : null}
+          </div>
+        }
+      >
         {usage == null ? (
           /* Counts not in yet: no action is offered while the sheet has
               not shown what the removal would touch. */
@@ -150,34 +207,6 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
             {t('removeSheet.leftOutOfTotals', { amount: formatAmount(usage.balance, usage.currency_code) })}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            {t('formActions.cancel')}
-          </button>
-          {usage == null ? null : usage.can_delete ? (
-            /* Chains into the confirm dialog - the outline-destructive
-                variant is that case's register. */
-            <button
-              type="button"
-              onClick={() => setConfirmOpen(true)}
-              disabled={deleteMutation.isPending}
-              className={destructiveButtonClass}
-            >
-              {t('accountCard.delete')}
-            </button>
-          ) : !account.is_archived ? (
-            /* Reversible (the toast carries Undo), so it stays in the
-                neutral register instead of a destructive fill. */
-            <button
-              type="button"
-              onClick={() => archiveMutation.mutate()}
-              disabled={archiveMutation.isPending}
-              className={secondaryButtonClass}
-            >
-              {t('accountCard.archive')}
-            </button>
-          ) : null}
-        </div>
       </Modal>
       {/* Rendered after the sheet's Modal: both overlays sit at the shared
           z-modal level, so DOM order (and the mount-order Escape stack)

@@ -7,8 +7,7 @@
   },
   "page": {
     "loadError": "Failed to load workspace members",
-    "empty": "No members in this workspace yet.",
-    "addMember": "Add Member"
+    "empty": "No members in this workspace yet."
   },
   "table": {
     "user": "User",
@@ -22,13 +21,11 @@
     "inactive": "Inactive"
   },
   "row": {
-    "editRole": "Edit Role",
     "resetPassword": "Reset Password",
     "reset2fa": "Disable 2FA",
     "remove": "Remove"
   },
   "sheet": {
-    "editRole": "Edit role",
     "resetPassword": "Reset password",
     "reset2fa": "Disable 2FA",
     "removeFromWorkspace": "Remove from workspace"

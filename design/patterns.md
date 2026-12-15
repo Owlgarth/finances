@@ -436,7 +436,7 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
 | Open animation | `fadeIn` 100ms ease-out |
 | Close | Instant — no animation |
 | Dismiss | Click outside, `Escape` key, or item selection |
-| On mobile | Render as bottom sheet |
+| On mobile | Render as bottom sheet; a modal's title row and action row pin in the sheet's header and footer bands, with the body scrolling between them (components.md §21) |
 
 ---
 
@@ -447,8 +447,9 @@ Never use arbitrary `z-index` values — always reference this scale.
 | Token | Value | Use |
 |---|---|---|
 | `z-base` | `0` | Default document flow |
-| `z-dropdown` | `100` | Dropdowns, popovers, context menus |
+| `z-dropdown` | `100` | In-page dropdown panels below sticky by original design (date/period pickers, workspace menu) |
 | `z-sticky` | `200` | Sticky table headers, floating toolbars |
+| `z-popover` | `250` | Transient popovers overlaying sticky in-flow content: listbox panels (Select/MultiSelect/pickers), filter editor panels and menus |
 | `z-sidebar` | `300` | Sidebar navigation |
 | `z-bottom-nav` | `300` | Bottom navigation (mobile) — never coexists with sidebar |
 | `z-topbar` | `400` | Top bar |
@@ -461,6 +462,7 @@ Never use arbitrary `z-index` values — always reference this scale.
 :root {
   --z-dropdown:       100;
   --z-sticky:         200;
+  --z-popover:        250;
   --z-sidebar:        300;
   --z-bottom-nav:     300;
   --z-topbar:         400;
@@ -823,6 +825,15 @@ Everything below is enforced through the shared primitives (`Modal`,
   backed by `useTransactionFieldSave` (a full-replace PUT assembled from the
   loaded row). Other entities keep the one-modal pattern: a `Modal` form serving
   both create and edit, keyed on a nullable `entity` prop (`isEdit = !!entity`).
+- **The modal panel caps and pins itself** (`Modal`): a default `max-h-[90vh]`
+  panel with the body as the scroll child between a pinned header row and an
+  optional pinned `footer` slot, so the primary action is visible on open at
+  any viewport. Hosts pass padding (and flex layout) through `className`, never
+  their own `max-h`/`overflow` class; hosts without an action row pass no
+  `footer`. A body form keeps Enter-to-submit by carrying an id that the
+  footer's `type="submit"` button associates with through the `form`
+  attribute. On mobile the same slots pin in the BottomSheet's header and
+  footer bands while the sheet body scrolls between them.
 - On submit: validate (see below) → `useMutation`.
 - On success: `toast.success('X created' | 'X updated')`, then
   `queryClient.invalidateQueries` for every affected list/report, then close.

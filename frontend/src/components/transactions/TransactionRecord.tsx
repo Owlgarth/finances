@@ -684,7 +684,31 @@ function FacetModal({ transaction, otherCurrencyOptions, accounts, onClose, save
   }
 
   return (
-    <Modal open onClose={onClose} title={t('record.otherCurrency')} size="sm" className="p-4">
+    <Modal
+      open
+      onClose={onClose}
+      title={t('record.otherCurrency')}
+      size="sm"
+      className="p-4"
+      footer={
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => void persist({ original_amount: null, original_currency_code: null, original_account_id: null })}
+            className={destructiveButtonClass}
+          >
+            {t('record.facetRemove')}
+          </button>
+          <div className="ml-auto flex items-center gap-2">
+            <button type="button" onClick={onClose} disabled={isSaving} className={secondaryButtonClass}>{t('form.cancel')}</button>
+            <button type="button" onClick={handleSave} disabled={isSaving} className={primaryButtonClass}>
+              {isSaving ? t('form.saving') : t('form.save')}
+            </button>
+          </div>
+        </div>
+      }
+    >
       <div className="space-y-3">
         <div>
           <label htmlFor="record-facet-amount" className={labelClass}>{t('form.originalAmountPlaceholder')}</label>
@@ -731,22 +755,6 @@ function FacetModal({ transaction, otherCurrencyOptions, accounts, onClose, save
             aria-label={t('form.adjustmentAccountAria')}
             className="w-full"
           />
-        </div>
-        <div className="flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            disabled={isSaving}
-            onClick={() => void persist({ original_amount: null, original_currency_code: null, original_account_id: null })}
-            className={destructiveButtonClass}
-          >
-            {t('record.facetRemove')}
-          </button>
-          <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={onClose} disabled={isSaving} className={secondaryButtonClass}>{t('form.cancel')}</button>
-            <button type="button" onClick={handleSave} disabled={isSaving} className={primaryButtonClass}>
-              {isSaving ? t('form.saving') : t('form.save')}
-            </button>
-          </div>
         </div>
       </div>
     </Modal>

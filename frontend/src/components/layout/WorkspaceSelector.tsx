@@ -115,7 +115,7 @@ export default function WorkspaceSelector({ collapsed = false }: WorkspaceSelect
               className="flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted hover:bg-surface-hover transition-colors"
             >
               <Plus size={14} />
-              {t('workspaceSelector.createWorkspace')}
+              {t('createWorkspace.title')}
             </button>
             <button
               onClick={() => {

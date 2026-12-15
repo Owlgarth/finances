@@ -14,6 +14,7 @@ import type { EditorBag } from '../common/EditableField'
 import LinkedRow from '../common/LinkedRow'
 import Select from '../common/Select'
 import { plannedTransactionsApi } from '../../api/client'
+import { deferDeleteCleanup, invalidateFamilyAfterDelete } from '../../api/queryClient'
 import { useMultiCurrency, useTransaction } from '../../hooks/useDomain'
 import { usePlannedFieldOptions } from '../../hooks/usePlannedForm'
 import { usePlannedFieldSave } from '../../hooks/usePlannedFieldSave'
@@ -248,11 +249,20 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   const deleteMutation = useMutation({
     mutationFn: () => plannedTransactionsApi.delete(planned.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       toast.success(t('deleted'))
+      // Close and navigate first: the host leaves the deleted record in
+      // the commit these updates schedule - the cache batch must wait for
+      // that commit (deferDeleteCleanup's docblock).
       setDeleteAsk(false)
       onDeleted(planned)
+      // The route change is a transition render, so the host can still
+      // hold this item's detail observer for several frames after the URL
+      // changed: the family refresh must not match the deleted id
+      // (invalidateFamilyAfterDelete's docblock). The deferred batch drops
+      // the dead entry once the hosts really unmounted.
+      invalidateFamilyAfterDelete(['planned'], [['planned', 'detail', planned.id]])
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      deferDeleteCleanup([['planned', 'detail', planned.id]])
     },
     // A delete confirm has nothing to correct, so it closes on an error
     // too; the toast carries the server's message.

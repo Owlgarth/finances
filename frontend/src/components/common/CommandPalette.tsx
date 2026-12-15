@@ -451,10 +451,17 @@ export default function CommandPalette() {
     })
   }
 
+  // Mobile: the search row rides in the sheet's pinned header band, so the
+  // drag handle stays clear and the input keeps focus while the results
+  // scroll under it.
   if (isMobile) {
     return (
-      <BottomSheet open={open} onClose={() => setOpen(false)} aria-label={t('palette.searchLabel')}>
-        <div className="sticky top-4 z-10 bg-surface">{input}</div>
+      <BottomSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        aria-label={t('palette.searchLabel')}
+        header={input}
+      >
         <div className="pb-2 pt-1">
           {list(mobileRowClass)}
         </div>

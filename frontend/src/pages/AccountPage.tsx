@@ -217,7 +217,9 @@ export default function AccountPage() {
       queryClient.invalidateQueries({ queryKey: ['current-balances'] })
       toast.success(t('accountPage.toast.unarchived'))
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('toast.archiveFailed'))),
+    // This direction is un-archive, so the failure copy stays
+    // direction-neutral (the archive direction keeps toast.archiveFailed).
+    onError: (error) => toast.error(getApiErrorMessage(error, t('toast.updateFailed'))),
   })
 
   if (!validId || accountQuery.isError) {

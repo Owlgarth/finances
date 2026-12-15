@@ -11,6 +11,7 @@ import CommandPalette from '../common/CommandPalette'
 import ReceiptReadyNotice from '../receipts/ReceiptReadyNotice'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import CreateWorkspaceForm, { CreateWorkspaceButton } from './CreateWorkspaceForm'
+import { BOTTOM_NAV_PAD_CLASS } from './bottomNavClearance'
 
 const SIDEBAR_COLLAPSED_KEY = 'owlgarth-sidebar-collapsed'
 
@@ -244,14 +245,15 @@ export default function MainLayout({ children }: MainLayoutProps) {
           />
         </div>
         {/* Top padding covers the standalone-PWA status bar (0 in a browser
-            tab); bottom padding clears the fixed bottom nav + raised FAB.
-            The sm: overrides are axis-matched to the base paddings
-            (px<->px, pt<->pt, pb<->pb): every sm:* rule compiles after
+            tab); bottom padding clears the fixed bottom nav + raised FAB
+            (bottomNavClearance.ts, shared with FormPage's sticky footer and
+            the toast layer). The sm: overrides are axis-matched to the base
+            paddings (px<->px, pt<->pt, pb<->pb): every sm:* rule compiles after
             every base utility in the sheet (offsets verified in
             dist/assets/*.css), so each override replaces exactly the
             property its base twin set. Keep the pairing axis-matched -
             never a box padding shorthand over axis bases. */}
-        <main className="px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 sm:pb-6 sm:flex-1 sm:overflow-y-auto">
+        <main className={`px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] ${BOTTOM_NAV_PAD_CLASS} sm:px-6 sm:pt-6 sm:pb-6 sm:flex-1 sm:overflow-y-auto`}>
           {!workspace && !isLoading ? <NoWorkspaceMessage /> : children}
         </main>
         <BottomNav />
