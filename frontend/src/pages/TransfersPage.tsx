@@ -171,8 +171,11 @@ export default function TransfersPage() {
       />
       {/* Tab row: navigation chrome like the title row, mounted above the
           arrival gate. Later header actions append at this row's end - the
-          control sizes to its segments and leaves the row's end free. */}
-      <div className="flex items-center gap-2 mb-3">
+          control sizes to its segments and leaves the row's end free.
+          Below sm the row wraps when the one-line content does not fit:
+          the tab control keeps the first line and the trailing buttons
+          take a second line at the row's end. */}
+      <div className="flex max-sm:flex-wrap items-center gap-2 mb-3">
         <ActivityTabs />
       </div>
       {/* Saved-view chips: phone navigation chrome like the tab row, so it
