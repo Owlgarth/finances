@@ -460,6 +460,12 @@ function DangerZoneSection({ budget, onDeleted }: { budget: Budget; onDeleted: (
   const invalidateAfterArchive = () => {
     queryClient.invalidateQueries({ queryKey: ['budgets'] })
     queryClient.invalidateQueries({ queryKey: ['budget', budget.id] })
+    // Archiving the main budget clears the workspace's default_budget
+    // server-side, so the workspace query refetches too and every "main"
+    // surface (the detail page's main-only lines, the list's first-active
+    // auto-save) drops the stale pointer. Unarchive never restores the
+    // pointer, so its shared call here only re-reads unchanged data.
+    queryClient.invalidateQueries({ queryKey: ['workspace-current'] })
   }
 
   // Archive is reversible while its toast is up, so no confirm - the Undo

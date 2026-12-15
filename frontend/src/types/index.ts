@@ -591,6 +591,8 @@ export interface BudgetSummaryItem {
   scheduled_pending: string;
   /** How many planned expense items make up the scheduled figure. */
   scheduled_count: number;
+  /** How many of them are still unpaid - the basis the phone card's "N items" plural counts. */
+  scheduled_pending_count: number;
   /** Name and date of the earliest pending planned item, null when none is pending. */
   next_scheduled: { name: string; planned_date: string } | null;
   /** Latest date a scheduled item of this category was paid, null when never. */

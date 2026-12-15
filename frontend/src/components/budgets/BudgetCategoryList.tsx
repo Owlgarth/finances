@@ -23,10 +23,14 @@ export interface BudgetCategoryCardRow {
   remaining: string
   /** Scheduled money for this category and the viewed currency (wire
    *  fields): the total, its still-unpaid part, how many planned items
-   *  make it up, the earliest pending item and the latest paid date. */
+   *  make it up (total and still-unpaid counts), the earliest pending
+   *  item and the latest paid date. */
   scheduled: string
   scheduled_pending: string
   scheduled_count: number
+  /** How many of the scheduled items are still unpaid - the basis for
+   *  the scheduled line's "N items" plural, so paid items drop out. */
+  scheduled_pending_count: number
   next_scheduled: { name: string; planned_date: string } | null
   last_paid_date: string | null
   status: 'over' | 'near' | 'onTrack'
@@ -206,6 +210,7 @@ export default function BudgetCategoryList({
                   scheduled,
                   scheduled_pending,
                   scheduled_count,
+                  scheduled_pending_count,
                   next_scheduled,
                   last_paid_date,
                   scheduledUrl,
@@ -218,11 +223,11 @@ export default function BudgetCategoryList({
                 // The scheduled line's sentence, warning first: the pending
                 // money that no longer fits the remaining plan (exact cents,
                 // decided page-side), then the pending money with its next
-                // item (by name when exactly one, else the pluralized item
-                // count), then the paid total. Null renders no line -
-                // nothing scheduled, or the paid figure without a recorded
-                // paid date (paid money always carries one, so this cannot
-                // arise from the summary).
+                // item (by name when exactly one, else the pluralized
+                // still-unpaid count), then the paid total. Null renders no
+                // line - nothing scheduled, or the paid figure without a
+                // recorded paid date (paid money always carries one, so
+                // this cannot arise from the summary).
                 let scheduledLine: { text: string; warning: boolean } | null = null
                 if (isAboveZero(scheduled)) {
                   if (scheduledOverBy != null) {
@@ -243,7 +248,13 @@ export default function BudgetCategoryList({
                               name: next_scheduled.name,
                               date: formatQuickPickDate(next_scheduled.planned_date, 'date'),
                             })
-                          : t('detail.scheduledCount', { count: scheduled_count, pending: formatAmount(scheduled_pending) }),
+                          // The plural counts items still to pay, not the
+                          // scheduled total: after one of two items is paid
+                          // the line reads "1 item", not "2 items".
+                          : t('detail.scheduledCount', {
+                              count: scheduled_pending_count,
+                              pending: formatAmount(scheduled_pending),
+                            }),
                     }
                   } else if (last_paid_date != null) {
                     scheduledLine = {
@@ -280,6 +291,7 @@ export default function BudgetCategoryList({
                               type="text"
                               inputMode="decimal"
                               value={draft}
+                              aria-label={t('detail.plannedFor', { name: category.name })}
                               onChange={(e) => onDraftChange(cellKey, e.target.value)}
                               onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
                                 // Enter saves, Escape cancels - the same
@@ -300,7 +312,7 @@ export default function BudgetCategoryList({
                                   onCancelEdit()
                                 }
                               }}
-                              className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                              className="w-24 pointer-coarse:min-h-[44px] bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                             />
                             {scheduledOffers[cellKey] && (
                               /* Offer the row's scheduled total: one tap

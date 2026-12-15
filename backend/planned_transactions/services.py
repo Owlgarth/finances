@@ -513,17 +513,19 @@ class PlannedTransactionService:
 
         Rows of {'category_id', 'category_name', 'currency_code', 'type',
         'scheduled', 'scheduled_pending', 'scheduled_count',
-        'last_paid_date'} for planned items dated within [date_from,
-        date_to] whose category belongs to `budget_id`, cancelled rows
-        excluded. payment_amount resolves only for done rows: a done item
-        books what was paid (EFFECTIVE_AMOUNT), a pending item its planned
-        amount even when it still carries a payment_amount (the data
-        import or a direct write can pair them) - the pair
-        scheduled/scheduled_pending then never reads as a negative paid
-        figure. `scheduled_pending` sums pending amounts only (an empty
-        pending sum reads as 0, never None), `scheduled_count` counts
-        pending plus done, and `last_paid_date` is the latest PAID_DATE
-        among done items (None when no done item). Expense rows feed the
+        'scheduled_pending_count', 'last_paid_date'} for planned items
+        dated within [date_from, date_to] whose category belongs to
+        `budget_id`, cancelled rows excluded. payment_amount resolves only
+        for done rows: a done item books what was paid (EFFECTIVE_AMOUNT),
+        a pending item its planned amount even when it still carries a
+        payment_amount (the data import or a direct write can pair them) -
+        the pair scheduled/scheduled_pending then never reads as a negative
+        paid figure. `scheduled_pending` sums pending amounts only (an
+        empty pending sum reads as 0, never None), `scheduled_count` counts
+        pending plus done, `scheduled_pending_count` counts pending only
+        (COUNT reads an empty filtered group as 0), and `last_paid_date` is
+        the latest PAID_DATE among done items (None when no done item).
+        Expense rows feed the
         budget summary's per-category scheduled figures, income rows its
         top-level expected income. Totals are unquantized sums; callers
         quantize. One grouped query - the count is constant in the number
@@ -550,6 +552,9 @@ class PlannedTransactionService:
                 # contract that scheduled_pending is always a number.
                 scheduled_pending=Coalesce(Sum('amount', filter=Q(status='pending')), Value(Decimal('0'))),
                 scheduled_count=Count('id'),
+                # Still-to-pay item count: the basis the budget phone card
+                # pluralizes with, so paid items drop out of "N items".
+                scheduled_pending_count=Count('id', filter=Q(status='pending')),
                 last_paid_date=Max(PAID_DATE, filter=Q(status='done')),
             )
         )

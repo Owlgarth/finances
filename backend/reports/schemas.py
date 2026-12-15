@@ -26,6 +26,7 @@ class BudgetSummaryItem(BaseModel):
     scheduled: Decimal
     scheduled_pending: Decimal
     scheduled_count: int
+    scheduled_pending_count: int
     next_scheduled: BudgetSummaryNextScheduled | None = None
     last_paid_date: date | None = None
 

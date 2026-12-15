@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
+import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Copy, Merge, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../api/client'
 import type { Category, CategoryMergeRecord, CategoryMergeResult, Period, PeriodRange } from '../types'
@@ -139,9 +139,11 @@ const ATTENTION_RANK: Record<RowStatus, number> = { over: 0, near: 1, ok: 2 }
 /** Status chips in the sticky category cell: status never relies on color
  *  alone - the word carries it. Bordered rectangular shape per the page's
  *  own currency chip, never a pill. Over = text-negative; Near limit wears
- *  the warning text token. */
+ *  the warning text token. whitespace-nowrap keeps the chip's sentence on
+ *  one line inside its border - the ledger scrolls horizontally instead of
+ *  wrapping mid-phrase. */
 const statusChipBase =
-  'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none shrink-0'
+  'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none whitespace-nowrap shrink-0'
 const statusOverChipClass = `${statusChipBase} text-negative border-negative/20 bg-negative-bg`
 const statusNearChipClass = `${statusChipBase} text-warning-text bg-surface border-border`
 
@@ -829,6 +831,12 @@ export default function BudgetDetailPage() {
   // selectedIdx 0 and no real previous period) to close it.
   const hasPrev = nextPreview != null || selectedIdx > 0
   const hasNext = selectedIdx >= 0 && (selectedIdx < ascPeriods.length - 1 || canPlanAhead)
+  // Copy-from-another-period affordance (the header's period tool row):
+  // admins only, hidden while plan edits are open (a copy would race the
+  // open drafts), on past periods (immutable history, like edit-plan) and
+  // while the next-period preview is open (a copy would target the viewed
+  // period, not the previewed one the user is looking at).
+  const canCopyPlan = canManageAccounts && !editOpen && !isPast && !nextPreview
 
   // The periods AFTER the viewed one, in chronological order. Drives the
   // apply-forward prompt (same later-period definition as the backend's
@@ -1014,10 +1022,11 @@ export default function BudgetDetailPage() {
 
   // Rows: one per active category, plus every archived one the predicate
   // above admits, with planned/actual/remaining plus the scheduled
-  // figures for the currency currently shown (total, unpaid part, item
-  // count, earliest pending item and latest paid date - the phone cards'
-  // scheduled line reads the last three). Sits above the switch handlers
-  // and the edit-plan derivation, both of which read it.
+  // figures for the currency currently shown (total, unpaid part, total
+  // and still-unpaid item counts, earliest pending item and latest paid
+  // date - the phone cards' scheduled line reads the last four). Sits
+  // above the switch handlers and the edit-plan derivation, both of
+  // which read it.
   const rows = [...activeCategories, ...archivedCategories.filter(archivedRowVisible)]
     .map((c) => {
       const item = items.find((i) => i.category_id === c.id && i.currency_code === activeCurrency)
@@ -1029,6 +1038,7 @@ export default function BudgetDetailPage() {
         scheduled: item?.scheduled ?? '0',
         scheduled_pending: item?.scheduled_pending ?? '0',
         scheduled_count: item?.scheduled_count ?? 0,
+        scheduled_pending_count: item?.scheduled_pending_count ?? 0,
         next_scheduled: item?.next_scheduled ?? null,
         last_paid_date: item?.last_paid_date ?? null,
       }
@@ -1355,16 +1365,25 @@ export default function BudgetDetailPage() {
   // Bulk fill from the scheduled totals: every row of the viewed currency
   // whose LOADED planned value is empty (canonical '0') and whose
   // scheduled total is above zero takes that total as its draft - exactly
-  // those rows, nothing else. One toast reports the outcome; nothing
-  // saves until Save plan.
+  // those rows, nothing else. A row whose draft already holds that total
+  // (the row's own Use button filled it) is a no-op: it is neither
+  // rewritten nor counted, so the toast reports only rows this gesture
+  // actually changes. Nothing saves until Save plan.
   const fillEmptyFromScheduled = () => {
     if (isSavingPlan) return
     const fillable = rows.filter(({ category, planned, scheduled }) => {
-      if (planDrafts[planKey(category.id, activeCurrency)] === undefined) return false
+      const draft = planDrafts[planKey(category.id, activeCurrency)]
+      if (draft === undefined) return false
       if (!isAboveZero(scheduled)) return false
       // Wire amounts always canonicalize, so the loaded plan reads '0'
       // for both the no-item default and a stored 0.00.
-      return canonicalAmount(planned) === '0'
+      if (canonicalAmount(planned) !== '0') return false
+      // Same canonical-compare shape as changedRows and scheduledOffers:
+      // a draft already at the scheduled total stays out of the count
+      // (and out of the rewrite, which would be a no-op).
+      const a = canonicalAmount(draft)
+      const b = canonicalAmount(scheduled)
+      return a === null || b === null ? draft !== scheduled : a !== b
     })
     if (fillable.length === 0) {
       toast(t('detail.fillFromScheduledNone'))
@@ -1646,7 +1665,7 @@ export default function BudgetDetailPage() {
                   onClick={() => goToPeriod(-1)}
                   disabled={!hasPrev}
                   aria-label={t('detail.previousPeriod')}
-                  className="w-8 h-8 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                 >
                   <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1665,15 +1684,39 @@ export default function BudgetDetailPage() {
                   disabled={!hasNext || isPlanningNext || nextPreview != null}
                   aria-label={t('detail.nextPeriod')}
                   title={selectedIdx === ascPeriods.length - 1 && canPlanAhead ? t('detail.planNextPeriod') : undefined}
-                  className="w-8 h-8 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                 >
                   <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
+                {canCopyPlan && (
+                  <>
+                    {/* Copy the viewed period's plan from another one: the
+                        always-reachable home of the gesture. The copied-plan
+                        provenance line disappears once the plan is edited or
+                        re-copied, and the entry point must survive that - so
+                        it lives here beside the stepper on every cadence,
+                        not on the line. Icon-button idiom of the period
+                        tools beside it; disabled with them while the
+                        selection is still settling. */}
+                    <span className="w-px h-4 bg-border mx-1" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => { setCopyPlanSourceId(null); setCopyPlanOpen(true) }}
+                      disabled={!selectedPeriod}
+                      title={t('detail.copyFromAnotherPeriod')}
+                      aria-label={t('detail.copyFromAnotherPeriod')}
+                      className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                    >
+                      <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
                 {budget?.cadence === 'custom' && canManageAccounts && (
                   <>
-                    {/* Divider between period navigation and period management
-                        (patterns.md §5 group divider, vertical form). Also keeps
-                        the chevrons' touch-hit areas clear of these buttons'. */}
+                    {/* Divider between the copy-plan tool and period management
+                        (patterns.md §5 group divider, vertical form). Each icon
+                        cluster is divider-separated, so the padded hit areas
+                        stay clear of the neighbours'. */}
                     <span className="w-px h-4 bg-border mx-1" aria-hidden="true" />
                     {/* Adjacent icon buttons (BudgetsPage pattern): real padded hit
                         areas instead of .touch-hit (expanded areas would overlap -
@@ -1780,29 +1823,26 @@ export default function BudgetDetailPage() {
         </div>
       )}
       {/* Copied-plan provenance line: shown while the period's plan is still
-          a pristine copy (plan_copied_from set - any edit breaks the link
-          server-side and the line goes with it). The two gestures reset the
-          plan from scratch or from another period; hidden during a plan edit
-          (mutating behind open drafts would race the save) and on past
-          periods (immutable history, like edit-plan). */}
-      {!nextPreview && selectedPeriod?.plan_copied_from_name != null && (
+          a pristine copy - plan_copied_from set and plan_edited_at null.
+          Any plan edit breaks the link server-side, and an explicit
+          copy-from-another-period stamps plan_edited_at, so either condition
+          hides the line (the same rule both budget surfaces apply). The
+          line's one gesture resets the plan from scratch; "Copy from another
+          period" lives in the header's period tools on every cadence, so
+          the gesture survives the line disappearing. The gesture is hidden
+          during a plan edit (mutating behind open drafts would race the
+          save) and on past periods (immutable history, like edit-plan). */}
+      {!nextPreview &&
+        selectedPeriod?.plan_copied_from_name != null &&
+        selectedPeriod?.plan_edited_at == null && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
           <span className="text-xs text-text-muted">
             {t('detail.planCopiedFrom', { name: selectedPeriod.plan_copied_from_name })}
           </span>
           {canManageAccounts && !editOpen && !isPast && (
-            <>
-              <button type="button" onClick={() => setClearPlanConfirmOpen(true)} className={provenanceActionClass()}>
-                {t('detail.startFromZero')}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setCopyPlanSourceId(null); setCopyPlanOpen(true) }}
-                className={provenanceActionClass()}
-              >
-                {t('detail.copyFromAnotherPeriod')}
-              </button>
-            </>
+            <button type="button" onClick={() => setClearPlanConfirmOpen(true)} className={provenanceActionClass()}>
+              {t('detail.startFromZero')}
+            </button>
           )}
         </div>
       )}
@@ -1952,6 +1992,7 @@ export default function BudgetDetailPage() {
                             type="text"
                             inputMode="decimal"
                             value={draft}
+                            aria-label={t('detail.plannedFor', { name: category.name })}
                             onChange={(e) => onDraftChange(cellKey, e.target.value)}
                             onKeyDown={(e) => {
                               // Enter saves through savePlan's own guards
@@ -1974,7 +2015,7 @@ export default function BudgetDetailPage() {
                                 cancelEdit()
                               }
                             }}
-                            className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                            className="w-24 pointer-coarse:min-h-[44px] bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                           />
                           {scheduledOffers[cellKey] && (
                             /* Offer the row's scheduled total: one click fills
@@ -2017,7 +2058,7 @@ export default function BudgetDetailPage() {
                         >
                           <span>{formatAmount(scheduled)}</span>
                           {isAboveZero(scheduled_pending) && (
-                            <span className="text-xs text-text-muted">
+                            <span className="text-xs text-text-muted whitespace-nowrap">
                               {t('detail.toPay', { amount: formatAmount(scheduled_pending) })}
                             </span>
                           )}
@@ -2062,6 +2103,9 @@ export default function BudgetDetailPage() {
                   </td>
                   <td className="px-4 py-2 text-right">
                     {canEditPlan && (
+                      /* Width floor sized to the longest localized
+                          placeholder, so it reads whole in every catalog
+                          language; the width stays the w-24 column idiom. */
                       <input
                         type="text"
                         inputMode="decimal"
@@ -2074,7 +2118,7 @@ export default function BudgetDetailPage() {
                           }
                         }}
                         placeholder={t('detail.addPlanPlaceholder')}
-                        className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right placeholder:text-text-muted focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                        className="w-24 min-w-44 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right placeholder:text-text-muted focus:ring-2 focus:ring-border-focus focus:outline-hidden"
                       />
                     )}
                   </td>
@@ -2110,7 +2154,7 @@ export default function BudgetDetailPage() {
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-text">
                     <span className="inline-flex flex-col items-end">
                       <span>{formatAmount(totalScheduled)}</span>
-                      <span className="text-xs font-normal text-text-muted">
+                      <span className="text-xs font-normal text-text-muted whitespace-nowrap">
                         {t('detail.freeAfterScheduled', { amount: formatAmount(freeAfterScheduled) })}
                       </span>
                     </span>

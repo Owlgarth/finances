@@ -195,6 +195,37 @@ class TestBudgetsAPI(AuthMixin, APIClientMixin, TestCase):
         names = [b['name'] for b in self.get('/api/budgets?include_inactive=true', **self.auth_headers())]
         self.assertIn('Archive Me', names)
 
+    def test_archive_default_budget_clears_workspace_pointer(self):
+        """Archiving the budget the workspace points at clears
+        default_budget_id in the same request; unarchiving does not restore
+        it (the workspace falls back to its first active budget)."""
+        budget = BudgetFactory(workspace=self.workspace, name='Default')
+        self.workspace.default_budget = budget
+        self.workspace.save(update_fields=['default_budget'])
+
+        self.patch(f'/api/budgets/{budget.id}/archive', {'is_active': False}, **self.auth_headers())
+        self.assertStatus(200)
+        self.workspace.refresh_from_db()
+        self.assertIsNone(self.workspace.default_budget_id)
+
+        self.patch(f'/api/budgets/{budget.id}/archive', {'is_active': True}, **self.auth_headers())
+        self.assertStatus(200)
+        self.workspace.refresh_from_db()
+        self.assertIsNone(self.workspace.default_budget_id)  # not restored
+
+    def test_archive_non_default_budget_keeps_workspace_pointer(self):
+        """Archiving a budget the workspace does not point at leaves another
+        budget's default pointer untouched."""
+        default_budget = BudgetFactory(workspace=self.workspace, name='Main')
+        other = BudgetFactory(workspace=self.workspace, name='Other')
+        self.workspace.default_budget = default_budget
+        self.workspace.save(update_fields=['default_budget'])
+
+        self.patch(f'/api/budgets/{other.id}/archive', {'is_active': False}, **self.auth_headers())
+        self.assertStatus(200)
+        self.workspace.refresh_from_db()
+        self.assertEqual(self.workspace.default_budget_id, default_budget.id)
+
     def test_delete_budget_cascades_periods(self):
         budget = BudgetFactory(workspace=self.workspace)
         PeriodFactory(budget=budget)
