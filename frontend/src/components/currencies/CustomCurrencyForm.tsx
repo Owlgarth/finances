@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -34,6 +34,10 @@ export default function CustomCurrencyForm({ onClose, onCreated }: CustomCurrenc
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [symbol, setSymbol] = useState('')
+  // The form's id: the pinned footer's submit button associates with the form
+  // through it, because the footer slot renders outside the form element that
+  // wraps the fields. Enter in any field still submits.
+  const formId = useId()
 
   // The code-exists validation reads the same catalog cache entry every
   // other consumer shares - never a second fetch path.
@@ -73,8 +77,24 @@ export default function CustomCurrencyForm({ onClose, onCreated }: CustomCurrenc
   }
 
   return (
-    <Modal open onClose={onClose} title={t('currencies.addCustom')} size="md" className="p-6">
-      <form role="form" aria-label={t('currencies.addCustomAria')} onSubmit={handleSubmit} className="space-y-3">
+    <Modal
+      open
+      onClose={onClose}
+      title={t('currencies.addCustom')}
+      size="md"
+      className="p-6"
+      footer={
+        <div className="flex items-center gap-2">
+          <button type="submit" form={formId} disabled={createMutation.isPending} className={primaryButtonClass}>
+            {createMutation.isPending ? t('currencies.adding') : t('currencies.add')}
+          </button>
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            {t('currencies.cancel')}
+          </button>
+        </div>
+      }
+    >
+      <form id={formId} role="form" aria-label={t('currencies.addCustomAria')} onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label htmlFor="custom-currency-code" className={labelClass}>{t('currencies.codeLabel')}</label>
@@ -113,14 +133,6 @@ export default function CustomCurrencyForm({ onClose, onCreated }: CustomCurrenc
           <p className="self-end text-[11px] text-text-muted sm:col-span-2">
             {t('currencies.decimalsNote')}
           </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="submit" disabled={createMutation.isPending} className={primaryButtonClass}>
-            {createMutation.isPending ? t('currencies.adding') : t('currencies.add')}
-          </button>
-          <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            {t('currencies.cancel')}
-          </button>
         </div>
       </form>
     </Modal>

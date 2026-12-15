@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import toast from 'react-hot-toast'
 import { AlertCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -105,6 +105,10 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
   const [note, setNote] = useState(() => (isEdit ? (favorite!.note ?? '') : defaults!.note))
   // Field-level errors (shown under the input); cleared on typing.
   const [nameError, setNameError] = useState(false)
+  // The form's id: the pinned footer's submit button associates with the form
+  // through it, because the footer slot renders outside the form element that
+  // wraps the fields. Enter in any field still submits.
+  const formId = useId()
   const [descriptionError, setDescriptionError] = useState(false)
   const [amountError, setAmountError] = useState(false)
 
@@ -208,8 +212,24 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
   return (
     // size="sm" - a short prompt; `open` hardcoded: mount-per-use, the
     // caller's conditional render IS the open state.
-    <Modal open onClose={onClose} size="sm" className="p-6" title={isEdit ? t('favorites.editTitle') : t('favorites.saveTitle')}>
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      className="p-6"
+      title={isEdit ? t('favorites.editTitle') : t('favorites.saveTitle')}
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} disabled={pending} className={secondaryButtonClass}>
+            {t('form.cancel')}
+          </button>
+          <button type="submit" form={formId} disabled={pending || (!isEdit && !canSave)} className={primaryButtonClass}>
+            {pending ? t('form.saving') : t('form.save')}
+          </button>
+        </div>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
         {/* Name. maxLength mirrors the backend's 100-char cap. */}
         <div>
           <label htmlFor="favorite-name" className={labelClass}>{t('favorites.nameLabel')}</label>
@@ -347,15 +367,6 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
             {canSave ? <p>{t('favorites.willSave', { values: summary })}</p> : <p>{t('favorites.needDescription')}</p>}
           </div>
         )}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} disabled={pending} className={secondaryButtonClass}>
-            {t('form.cancel')}
-          </button>
-          <button type="submit" disabled={pending || (!isEdit && !canSave)} className={primaryButtonClass}>
-            {pending ? t('form.saving') : t('form.save')}
-          </button>
-        </div>
       </form>
     </Modal>
   )

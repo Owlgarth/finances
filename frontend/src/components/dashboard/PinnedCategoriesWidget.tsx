@@ -80,9 +80,9 @@ function PinPicker({ categories, onClose }: {
 
   return (
     // The inner list is the scroll child, never the panel: a panel-level
-    // scroll unpins the title on desktop and double-scrolls inside the
-    // mobile sheet, whose own height cap out-cascades the caller's.
-    <Modal open onClose={onClose} size="sm" className="p-4 flex flex-col max-h-[85vh]" title={t('pinned.pickerTitle')}>
+    // scroll double-scrolls inside the mobile sheet. The desktop body wrapper
+    // Modal provides scrolls instead, and the title stays pinned either way.
+    <Modal open onClose={onClose} size="sm" className="p-4 flex flex-col" title={t('pinned.pickerTitle')}>
       <p className="text-xs text-text-muted mb-1">{t('pinned.pickerCaption', { count: MAX_PINNED_CATEGORIES })}</p>
       {atCap && <p className="text-xs text-text-muted mb-1">{t('pinned.pickerAtCap')}</p>}
       <div className="divide-y divide-border flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin pointer-coarse:scrollbar-none">

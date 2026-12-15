@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -52,6 +52,10 @@ export default function AccountFormModal({ open, onClose, account }: Props) {
   // single-mode sheet; the pick lands back in the currency field.
   const [addCurrencyOpen, setAddCurrencyOpen] = useState(false)
   const kindRefs = useRef<(HTMLButtonElement | null)[]>([])
+  // The form's id: the pinned footer's submit button associates with the form
+  // through it, because the footer slot renders outside the form element that
+  // wraps the fields. Enter in any field still submits.
+  const formId = useId()
 
   // Session tracker for the render-adjust below: the open flip, or a
   // mid-open account swap, starts a new seeding session. The sentinel
@@ -191,8 +195,21 @@ export default function AccountFormModal({ open, onClose, account }: Props) {
 
   return (
     <>
-      <Modal open={open} onClose={onClose} className="p-6 max-h-[90vh] overflow-y-auto" title={isEdit ? t('modal.titleEdit') : t('modal.titleCreate')}>
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <Modal
+        open={open}
+        onClose={onClose}
+        className="p-6"
+        title={isEdit ? t('modal.titleEdit') : t('modal.titleCreate')}
+        footer={
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={onClose} className={secondaryButtonClass}>{t('formActions.cancel')}</button>
+            <button type="submit" form={formId} disabled={mutation.isPending} className={primaryButtonClass}>
+              {mutation.isPending ? t('formActions.saving') : isEdit ? t('formActions.save') : t('formActions.create')}
+            </button>
+          </div>
+        }
+      >
+        <form id={formId} onSubmit={handleSubmit} className="space-y-4">
           {!isEdit && (
             <p className="text-sm text-text-muted">{t('explainer')}</p>
           )}
@@ -349,13 +366,6 @@ export default function AccountFormModal({ open, onClose, account }: Props) {
             />
             {t('fields.excludeFromTotals')}
           </label>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className={secondaryButtonClass}>{t('formActions.cancel')}</button>
-            <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
-              {mutation.isPending ? t('formActions.saving') : isEdit ? t('formActions.save') : t('formActions.create')}
-            </button>
-          </div>
         </form>
       </Modal>
       {/* The add-currency sheet mounts AFTER the form modal: both sit at

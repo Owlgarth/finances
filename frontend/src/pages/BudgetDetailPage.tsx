@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -422,6 +422,10 @@ export default function BudgetDetailPage() {
   const [renaming, setRenaming] = useState<Category | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [renameIcon, setRenameIcon] = useState<string | null>(null)
+  // The rename form's id: the pinned footer's submit button associates with
+  // the form through it, because the footer slot renders outside the form
+  // element that wraps the fields. Enter in the field still submits.
+  const renameFormId = useId()
   const [renameColor, setRenameColor] = useState<string | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
@@ -2322,8 +2326,29 @@ export default function BudgetDetailPage() {
           name selected, plus the shared appearance picker. Nested overlays
           render after the page content so DOM order stacks them above it. */}
       {renaming && (
-        <Modal open onClose={closeRename} size="sm" className="p-6" title={t('detail.renameTitle')}>
-          <form onSubmit={handleSubmitRename}>
+        <Modal
+          open
+          onClose={closeRename}
+          size="sm"
+          className="p-6"
+          title={t('detail.renameTitle')}
+          footer={
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={closeRename} className={secondaryButtonClass}>
+                {t('detail.cancel')}
+              </button>
+              <button
+                type="submit"
+                form={renameFormId}
+                disabled={renameCategory.isPending || trimmedRename === '' || renameUnchanged}
+                className={primaryButtonClass}
+              >
+                {renameCategory.isPending ? t('detail.renameSaving') : t('detail.rowRename')}
+              </button>
+            </div>
+          }
+        >
+          <form id={renameFormId} onSubmit={handleSubmitRename}>
             <div>
               <label htmlFor="category-rename-name" className={labelClass}>
                 {t('detail.renameLabel')} <span className="text-negative">*</span>
@@ -2355,18 +2380,6 @@ export default function BudgetDetailPage() {
               name={renameDraft}
               onChange={(next) => { setRenameIcon(next.icon); setRenameColor(next.color) }}
             />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={closeRename} className={secondaryButtonClass}>
-                {t('detail.cancel')}
-              </button>
-              <button
-                type="submit"
-                disabled={renameCategory.isPending || trimmedRename === '' || renameUnchanged}
-                className={primaryButtonClass}
-              >
-                {renameCategory.isPending ? t('detail.renameSaving') : t('detail.rowRename')}
-              </button>
-            </div>
           </form>
         </Modal>
       )}
@@ -2495,6 +2508,21 @@ export default function BudgetDetailPage() {
         size="sm"
         className="p-6"
         title={t('detail.copyPlanTitle')}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setCopyPlanOpen(false)} className={secondaryButtonClass}>
+              {t('detail.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => { if (copyPlanSourceId != null) copyPlan.mutate(copyPlanSourceId) }}
+              disabled={copyPlanSourceId == null || copyPlan.isPending}
+              className={primaryButtonClass}
+            >
+              {copyPlan.isPending ? t('detail.copying') : t('detail.copyPlanConfirm')}
+            </button>
+          </div>
+        }
       >
         <p className="text-xs text-text-muted -mt-3 mb-4">
           {t('detail.copyPlanBody', { name: selectedPeriod ? displayPeriodName(selectedPeriod) : '' })}
@@ -2511,19 +2539,6 @@ export default function BudgetDetailPage() {
             aria-label={t('detail.copyPlanSourceLabel')}
             className="w-full"
           />
-        </div>
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => setCopyPlanOpen(false)} className={secondaryButtonClass}>
-            {t('detail.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={() => { if (copyPlanSourceId != null) copyPlan.mutate(copyPlanSourceId) }}
-            disabled={copyPlanSourceId == null || copyPlan.isPending}
-            className={primaryButtonClass}
-          >
-            {copyPlan.isPending ? t('detail.copying') : t('detail.copyPlanConfirm')}
-          </button>
         </div>
       </Modal>
     </div>

@@ -1381,7 +1381,7 @@ Overlay panels for focused tasks — forms, confirmations, detail views. Zero sh
 <!-- Panel wrapper -->
 <div class="fixed inset-0 z-modal flex items-center justify-center p-4">
   <div class="bg-surface border border-border rounded-sm w-full max-w-lg
-              flex flex-col max-h-[85vh]">
+              flex flex-col max-h-[90vh]">
 
     <!-- Header -->
     <div class="flex items-center justify-between px-4 pt-4 pb-3 border-b border-border">
@@ -1428,7 +1428,7 @@ Overlay panels for focused tasks — forms, confirmations, detail views. Zero sh
 | Panel border | `border border-border` (1px, `#E5E5E5`) |
 | Panel radius | `rounded-sm` (4px) |
 | Shadow | **None** — `shadow-none` (no `box-shadow`) |
-| Max height | `85vh` |
+| Max height | `90vh` default cap on the panel; the body is the scroll child between the pinned header row and the optional pinned `footer` slot |
 | Header padding | `px-4 pt-4 pb-3` |
 | Header border | `border-b border-border` |
 | Title | Geist, 16px (`text-base`), weight 600 (`font-semibold`), `text-text`, at most two lines (`line-clamp-2`) |
@@ -2237,6 +2237,7 @@ mobile — call sites never branch on device).
 | Height | `max-h-[92dvh]`, internal scroll, `overscroll-contain` |
 | Drag handle | centered `h-1 w-9 rounded-sm bg-surface-muted` bar in the sticky top band, which is the drag-to-dismiss surface (`hooks/useDragToDismiss.ts`: arms only while the panel is at scroll top, so content scrolling always wins; a release past 25% of the panel height or a downward flick closes, a shorter one settles back; under reduced motion the band is a labeled Close button) |
 | `header` | Optional content pinned in the band under the drag handle (a Modal's title row, an ActionSheet's overline, a picker's title and search): the band's background spans the panel's inner width whatever the caller's `className` padding, the header content is inset by that same left and right padding, and a reserved 1px bottom border is transparent at scroll top and `border-border` once the panel scrolls; the band also paints over the caller's `padding-top` above it (a surface-coloured cap, paint only - the band's rest position and the handle row are unchanged, and a headerless sheet gets no cap), so nothing scrolled shows above a pinned header on a padded sheet. Without `header` the band is 16px tall under a fine pointer and 44px under a coarse one |
+| `footer` | Optional action row pinned in a band above the sheet's bottom edge (a Modal's Cancel/primary row), mirrored from the `header` band: same bleed into the caller's padding, a reserved 1px top hairline that turns `border-border` once the panel scrolls, and a surface-coloured cap painting over the caller's `padding-bottom` below it, so nothing scrolled shows under a pinned footer. Without `footer` the sheet keeps its plain bottom edge |
 | `aria-labelledby` | Names the dialog by the `id` of a heading inside `header` (a picker's title); wins over `aria-label` |
 | Scrim | `bg-scrim backdrop-blur-sm`, tap dismisses |
 | Motion | slide-up 120ms `ease-out`, slide-down 80ms `ease-in` (patterns.md §1); reduced-motion disables |

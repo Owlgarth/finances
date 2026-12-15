@@ -199,7 +199,28 @@ function TransferOwnershipModal({ workspaceId, workspaceName, members, onClose }
   }))
 
   return (
-    <Modal open onClose={onClose} size="md" className="p-6" title={t('workspaceSettings.transferTitle')}>
+    <Modal
+      open
+      onClose={onClose}
+      size="md"
+      className="p-6"
+      title={t('workspaceSettings.transferTitle')}
+      footer={
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={transferMutation.isPending}>
+            {t('workspaceSettings.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={() => selectedUserId !== null && transferMutation.mutate(selectedUserId)}
+            disabled={selectedUserId === null || transferMutation.isPending}
+            className={primaryButtonClass}
+          >
+            {transferMutation.isPending ? t('workspaceSettings.transferSubmitting') : t('workspaceSettings.transferConfirm')}
+          </button>
+        </div>
+      }
+    >
       <p className="text-text-muted mb-4">
         {t('workspaceSettings.transferBody', { name: workspaceName })}
       </p>
@@ -213,19 +234,6 @@ function TransferOwnershipModal({ workspaceId, workspaceName, members, onClose }
           aria-label={t('workspaceSettings.transferMemberAria')}
           className="w-full"
         />
-      </div>
-      <div className="flex justify-end gap-3">
-        <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={transferMutation.isPending}>
-          {t('workspaceSettings.cancel')}
-        </button>
-        <button
-          type="button"
-          onClick={() => selectedUserId !== null && transferMutation.mutate(selectedUserId)}
-          disabled={selectedUserId === null || transferMutation.isPending}
-          className={primaryButtonClass}
-        >
-          {transferMutation.isPending ? t('workspaceSettings.transferSubmitting') : t('workspaceSettings.transferConfirm')}
-        </button>
       </div>
     </Modal>
   )
@@ -270,7 +278,23 @@ function DeleteWorkspaceDialog({ workspaceId, workspaceName, onClose }: DeleteWo
   }
 
   return (
-    <Modal open onClose={onClose} size="md" className="p-6" title={t('workspaceSettings.deleteConfirmTitle', { name: workspaceName })}>
+    <Modal
+      open
+      onClose={onClose}
+      size="md"
+      className="p-6"
+      title={t('workspaceSettings.deleteConfirmTitle', { name: workspaceName })}
+      footer={
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={isDeleting}>
+            {t('workspaceSettings.cancel')}
+          </button>
+          <button type="button" onClick={handleDelete} disabled={!canConfirm || isDeleting} className={dangerButtonClass}>
+            {isDeleting ? t('workspaceSettings.deleting') : t('workspaceSettings.confirmDelete')}
+          </button>
+        </div>
+      }
+    >
       <p className="text-sm text-text-muted mb-4">{t('workspaceSettings.deleteConfirmBody')}</p>
 
       <div className="bg-negative-bg border border-negative/30 rounded-sm p-4 mb-4">
@@ -298,15 +322,6 @@ function DeleteWorkspaceDialog({ workspaceId, workspaceName, onClose }: DeleteWo
           className={`${inputClass} w-full`}
           placeholder={t('workspaceSettings.deleteInputPlaceholder')}
         />
-      </div>
-
-      <div className="flex justify-end gap-3">
-        <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={isDeleting}>
-          {t('workspaceSettings.cancel')}
-        </button>
-        <button type="button" onClick={handleDelete} disabled={!canConfirm || isDeleting} className={dangerButtonClass}>
-          {isDeleting ? t('workspaceSettings.deleting') : t('workspaceSettings.confirmDelete')}
-        </button>
       </div>
     </Modal>
   )

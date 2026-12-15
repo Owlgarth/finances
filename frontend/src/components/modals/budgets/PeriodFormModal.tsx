@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -52,6 +52,10 @@ export default function PeriodFormModal({ mode, budgetId, period, onClose }: Pro
   const [name, setName] = useState(() => (isEdit ? period!.name : formatPeriodName(start, end)))
   // Name is derived from the dates until the user edits it manually.
   const [nameTouched, setNameTouched] = useState(false)
+  // The form's id: the pinned footer's submit button associates with the form
+  // through it, because the footer slot renders outside the form element that
+  // wraps the fields. Enter in the name field still submits.
+  const formId = useId()
 
   const handleStartChange = (value: string) => {
     setStart(value)
@@ -92,8 +96,22 @@ export default function PeriodFormModal({ mode, budgetId, period, onClose }: Pro
   return (
     // size="md" per components.md §11 — sm is reserved for confirms/prompts.
     // `open` hardcoded: mount-per-use, the caller's render IS the open state.
-    <Modal open onClose={onClose} size="md" className="p-6" title={isEdit ? t('periodForm.editTitle') : t('periodForm.addTitle')}>
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Modal
+      open
+      onClose={onClose}
+      size="md"
+      className="p-6"
+      title={isEdit ? t('periodForm.editTitle') : t('periodForm.addTitle')}
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>{t('periodForm.cancel')}</button>
+          <button type="submit" form={formId} disabled={mutation.isPending} className={primaryButtonClass}>
+            {mutation.isPending ? t('periodForm.saving') : isEdit ? t('periodForm.save') : t('periodForm.add')}
+          </button>
+        </div>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
         {/* Dates first, name second: the name derives from the dates, so the
             pair leads and the prefilled name follows (mobile: single column). */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -118,12 +136,6 @@ export default function PeriodFormModal({ mode, budgetId, period, onClose }: Pro
             maxLength={100}
             className={inputClass}
           />
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className={secondaryButtonClass}>{t('periodForm.cancel')}</button>
-          <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
-            {mutation.isPending ? t('periodForm.saving') : isEdit ? t('periodForm.save') : t('periodForm.add')}
-          </button>
         </div>
       </form>
     </Modal>

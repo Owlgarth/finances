@@ -158,8 +158,33 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
   return (
     // `open` hardcoded: mount-per-use, the caller's render IS the open state
     // (see docblock). Default size 'md' - wide enough for the ordered
-    // currency list; the height cap keeps long catalogs scrollable.
-    <Modal open onClose={onClose} title={t('createWorkspace.title')} className="p-6 max-h-[85vh] overflow-y-auto">
+    // currency list; the panel's own cap keeps long catalogs scrollable.
+    <Modal
+      open
+      onClose={onClose}
+      title={t('createWorkspace.title')}
+      className="p-6"
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className={secondaryButtonClass}
+          >
+            {t('createWorkspace.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={isSubmitting || !name.trim() || (startFrom === 'empty' && !currencyChoice.main)}
+            className={primaryButtonClass}
+          >
+            {isSubmitting ? t('createWorkspace.submitting') : t('createWorkspace.submit')}
+          </button>
+        </div>
+      }
+    >
       <div className="space-y-4">
         {/* What a workspace IS and when a budget is the right answer instead -
             said before the first field, so the decision to create at all is
@@ -249,23 +274,6 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
             currencies={catalog}
           />
         )}
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className={secondaryButtonClass}
-          >
-            {t('createWorkspace.cancel')}
-          </button>
-          <button
-            onClick={handleCreate}
-            disabled={isSubmitting || !name.trim() || (startFrom === 'empty' && !currencyChoice.main)}
-            className={primaryButtonClass}
-          >
-            {isSubmitting ? t('createWorkspace.submitting') : t('createWorkspace.submit')}
-          </button>
-        </div>
       </div>
     </Modal>
   )

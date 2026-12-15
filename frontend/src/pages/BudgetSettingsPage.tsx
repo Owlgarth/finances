@@ -408,7 +408,27 @@ function DeleteBudgetModal({ budget, onClose, onDeleted }: { budget: Budget; onC
   })
 
   return (
-    <Modal open onClose={onClose} title={t('settingsPage.deleteTitle')} className="p-6">
+    <Modal
+      open
+      onClose={onClose}
+      title={t('settingsPage.deleteTitle')}
+      className="p-6"
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} disabled={deleteMutation.isPending} className={secondaryButtonClass}>
+            {t('settingsPage.cancel')}
+          </button>
+          <button
+            type="button"
+            disabled={!canConfirm || deleteMutation.isPending}
+            onClick={() => deleteMutation.mutate()}
+            className={solidNegativeButtonClass}
+          >
+            {deleteMutation.isPending ? t('settingsPage.deleting') : t('settingsPage.deleteConfirm')}
+          </button>
+        </div>
+      }
+    >
       {usage == null ? (
         <p className="text-sm text-text-muted">{t('settingsPage.deleteCounting')}</p>
       ) : countLines.length > 0 && (
@@ -431,19 +451,6 @@ function DeleteBudgetModal({ budget, onClose, onDeleted }: { budget: Budget; onC
           />
         </div>
       )}
-      <div className="flex justify-end gap-2 pt-2">
-        <button type="button" onClick={onClose} disabled={deleteMutation.isPending} className={secondaryButtonClass}>
-          {t('settingsPage.cancel')}
-        </button>
-        <button
-          type="button"
-          disabled={!canConfirm || deleteMutation.isPending}
-          onClick={() => deleteMutation.mutate()}
-          className={solidNegativeButtonClass}
-        >
-          {deleteMutation.isPending ? t('settingsPage.deleting') : t('settingsPage.deleteConfirm')}
-        </button>
-      </div>
     </Modal>
   )
 }

@@ -98,7 +98,28 @@ export default function CategoryDeleteSheet({ budgetId, category, hasMoveTargets
       : t('detail.deleteLeaveConfirm', { count: usage.transactions_count })
 
   return (
-    <Modal open onClose={onClose} size="sm" className="p-6" title={t('detail.deleteTitle', { name: category.name })}>
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      className="p-6"
+      title={t('detail.deleteTitle', { name: category.name })}
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            {t('detail.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={() => deleteCategory.mutate()}
+            disabled={usage == null || deleteCategory.isPending}
+            className={solidNegativeButtonClass}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      }
+    >
       {usage == null ? (
         /* Counts not in yet: the destructive button stays disabled - the
             sheet never enables a delete whose outcome it has not shown. */
@@ -136,19 +157,6 @@ export default function CategoryDeleteSheet({ budgetId, category, hasMoveTargets
           <p className="text-xs text-text-muted mb-4">{t('detail.deleteCatIrreversible')}</p>
         </>
       )}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className={secondaryButtonClass}>
-          {t('detail.cancel')}
-        </button>
-        <button
-          type="button"
-          onClick={() => deleteCategory.mutate()}
-          disabled={usage == null || deleteCategory.isPending}
-          className={solidNegativeButtonClass}
-        >
-          {confirmLabel}
-        </button>
-      </div>
     </Modal>
   )
 }

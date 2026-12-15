@@ -436,7 +436,7 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
 | Open animation | `fadeIn` 100ms ease-out |
 | Close | Instant — no animation |
 | Dismiss | Click outside, `Escape` key, or item selection |
-| On mobile | Render as bottom sheet |
+| On mobile | Render as bottom sheet; a modal's title row and action row pin in the sheet's header and footer bands, with the body scrolling between them (components.md §21) |
 
 ---
 
@@ -823,6 +823,15 @@ Everything below is enforced through the shared primitives (`Modal`,
   backed by `useTransactionFieldSave` (a full-replace PUT assembled from the
   loaded row). Other entities keep the one-modal pattern: a `Modal` form serving
   both create and edit, keyed on a nullable `entity` prop (`isEdit = !!entity`).
+- **The modal panel caps and pins itself** (`Modal`): a default `max-h-[90vh]`
+  panel with the body as the scroll child between a pinned header row and an
+  optional pinned `footer` slot, so the primary action is visible on open at
+  any viewport. Hosts pass padding (and flex layout) through `className`, never
+  their own `max-h`/`overflow` class; hosts without an action row pass no
+  `footer`. A body form keeps Enter-to-submit by carrying an id that the
+  footer's `type="submit"` button associates with through the `form`
+  attribute. On mobile the same slots pin in the BottomSheet's header and
+  footer bands while the sheet body scrolls between them.
 - On submit: validate (see below) → `useMutation`.
 - On success: `toast.success('X created' | 'X updated')`, then
   `queryClient.invalidateQueries` for every affected list/report, then close.

@@ -135,7 +135,43 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
 
   return (
     <>
-      <Modal open onClose={onClose} size="sm" className="p-6" title={t('removeSheet.title', { name: account.name })}>
+      <Modal
+        open
+        onClose={onClose}
+        size="sm"
+        className="p-6"
+        title={t('removeSheet.title', { name: account.name })}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className={secondaryButtonClass}>
+              {t('formActions.cancel')}
+            </button>
+            {usage == null ? null : usage.can_delete ? (
+              /* Chains into the confirm dialog - the outline-destructive
+                  variant is that case's register. */
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(true)}
+                disabled={deleteMutation.isPending}
+                className={destructiveButtonClass}
+              >
+                {t('accountCard.delete')}
+              </button>
+            ) : !account.is_archived ? (
+              /* Reversible (the toast carries Undo), so it stays in the
+                  neutral register instead of a destructive fill. */
+              <button
+                type="button"
+                onClick={() => archiveMutation.mutate()}
+                disabled={archiveMutation.isPending}
+                className={secondaryButtonClass}
+              >
+                {t('accountCard.archive')}
+              </button>
+            ) : null}
+          </div>
+        }
+      >
         {usage == null ? (
           /* Counts not in yet: no action is offered while the sheet has
               not shown what the removal would touch. */
@@ -150,34 +186,6 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
             {t('removeSheet.leftOutOfTotals', { amount: formatAmount(usage.balance, usage.currency_code) })}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            {t('formActions.cancel')}
-          </button>
-          {usage == null ? null : usage.can_delete ? (
-            /* Chains into the confirm dialog - the outline-destructive
-                variant is that case's register. */
-            <button
-              type="button"
-              onClick={() => setConfirmOpen(true)}
-              disabled={deleteMutation.isPending}
-              className={destructiveButtonClass}
-            >
-              {t('accountCard.delete')}
-            </button>
-          ) : !account.is_archived ? (
-            /* Reversible (the toast carries Undo), so it stays in the
-                neutral register instead of a destructive fill. */
-            <button
-              type="button"
-              onClick={() => archiveMutation.mutate()}
-              disabled={archiveMutation.isPending}
-              className={secondaryButtonClass}
-            >
-              {t('accountCard.archive')}
-            </button>
-          ) : null}
-        </div>
       </Modal>
       {/* Rendered after the sheet's Modal: both overlays sit at the shared
           z-modal level, so DOM order (and the mount-order Escape stack)
