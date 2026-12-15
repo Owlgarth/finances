@@ -79,10 +79,13 @@ function PinPicker({ categories, onClose }: {
   }
 
   return (
-    <Modal open onClose={onClose} size="sm" className="p-4 max-h-[90vh] overflow-y-auto" title={t('pinned.pickerTitle')}>
+    // The inner list is the scroll child, never the panel: a panel-level
+    // scroll unpins the title on desktop and double-scrolls inside the
+    // mobile sheet, whose own height cap out-cascades the caller's.
+    <Modal open onClose={onClose} size="sm" className="p-4 flex flex-col max-h-[85vh]" title={t('pinned.pickerTitle')}>
       <p className="text-xs text-text-muted mb-1">{t('pinned.pickerCaption', { count: MAX_PINNED_CATEGORIES })}</p>
       {atCap && <p className="text-xs text-text-muted mb-1">{t('pinned.pickerAtCap')}</p>}
-      <div className="divide-y divide-border">
+      <div className="divide-y divide-border flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin pointer-coarse:scrollbar-none">
         {categories.map((category) => {
           const checked = pins.includes(category.id)
           return (

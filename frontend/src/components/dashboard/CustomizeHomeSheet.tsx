@@ -173,10 +173,11 @@ export default function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps)
                     <div className="text-xs text-text-muted">{t(descriptionKey)}</div>
                   )}
                 </div>
-                {/* The Switch stays live while a save is pending (it has no
-                    disabled prop); the width choice and the chevrons pause so
-                    a write echoing the stored facet can never interleave with
-                    an in-flight PATCH. */}
+                {/* Every control pauses on the same gate (a pending save, or
+                    the stored facet not yet loaded): the facet PATCH replaces
+                    the whole layout, so a control firing in either window
+                    would race another in-flight write or echo the default
+                    layout over the stored one. */}
                 <div className="flex items-center gap-1 shrink-0">
                   {/* The width choice is meaningless below md, where the
                       grid is one column - hidden there, not unmounted, so
@@ -193,7 +194,7 @@ export default function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps)
                   <button
                     type="button"
                     onClick={() => move(index, 'up')}
-                    disabled={index === 0 || update.isPending}
+                    disabled={index === 0 || update.isPending || settings == null}
                     title={t('customize.moveUpAria', { name: label })}
                     aria-label={t('customize.moveUpAria', { name: label })}
                     className={chevronButtonClass}
@@ -203,7 +204,7 @@ export default function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps)
                   <button
                     type="button"
                     onClick={() => move(index, 'down')}
-                    disabled={index === sections.length - 1 || update.isPending}
+                    disabled={index === sections.length - 1 || update.isPending || settings == null}
                     title={t('customize.moveDownAria', { name: label })}
                     aria-label={t('customize.moveDownAria', { name: label })}
                     className={chevronButtonClass}
@@ -214,6 +215,7 @@ export default function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps)
                     checked={section.visible}
                     onChange={(checked) => setVisible(section.key, checked)}
                     aria-label={t('customize.showAria', { name: label })}
+                    disabled={update.isPending || settings == null}
                   />
                 </div>
               </div>
