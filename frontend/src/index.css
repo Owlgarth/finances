@@ -107,7 +107,9 @@
    @layer utilities classes stay variant-inert - see .touch-hit below). The property
    pair mirrors the global scrollbar block lower in this file (§9): standard
    `scrollbar-width` (Firefox, Chrome 121+) plus the WebKit pseudo-element. No
-   `-ms-overflow-style`: the codebase ships no -ms- prefixes anywhere. */
+   `-ms-overflow-style`: the codebase ships no -ms- prefixes anywhere. The §9 block
+   sits in @layer base precisely so this utility can override it (a later named
+   layer wins) - unlayered, that global would shadow this utility app-wide. */
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
@@ -677,42 +679,50 @@ button {
   color: var(--color-background);
 }
 
-/* --- Scrollbar styling (§9) --- */
+/* --- Scrollbar styling (§9) ---
+   These globals live in @layer base, never unlayered: unlayered author rules
+   form an implicit final layer that shadows every named layer at equal
+   importance (utilities declared last by @import "tailwindcss), so an
+   unlayered `* { scrollbar-width: thin }` here would silence the
+   scrollbar-none utility everywhere it is used. Layered, the global thin
+   stays the default and loses only where a scrollbar-none variant applies. */
 
-/* Webkit (Chrome, Safari, Edge) — Light mode */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(229, 229, 229, 0.4);   /* #E5E5E5 at 40% */
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(229, 229, 229, 0.6);
-}
+@layer base {
+  /* Webkit (Chrome, Safari, Edge) — Light mode */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(229, 229, 229, 0.4);   /* #E5E5E5 at 40% */
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(229, 229, 229, 0.6);
+  }
 
-/* Webkit — Dark mode */
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% — higher opacity for visibility */
-  border-radius: 3px;
-}
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(51, 51, 51, 0.8);
-}
+  /* Webkit — Dark mode */
+  .dark ::-webkit-scrollbar-thumb {
+    background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% — higher opacity for visibility */
+    border-radius: 3px;
+  }
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background: rgba(51, 51, 51, 0.8);
+  }
 
-/* Firefox — Light mode */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(229, 229, 229, 0.4) transparent;
-}
+  /* Firefox — Light mode */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(229, 229, 229, 0.4) transparent;
+  }
 
-/* Firefox — Dark mode */
-.dark * {
-  scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
+  /* Firefox — Dark mode */
+  .dark * {
+    scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
+  }
 }
 
 /* --- Single-date DatePicker theming (`.rdp-inline`) ---
