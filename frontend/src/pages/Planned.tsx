@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import toast from 'react-hot-toast'
 import { CalendarClock, Download, Loader2, Pause, Play, Plus, Pencil, Repeat, Trash2 } from 'lucide-react'
 import { plannedTransactionsApi, recurringTransactionsApi, type PlannedTransactionOrdering } from '../api/client'
+import { deferDeleteCleanup, invalidateFamilyAfterDelete } from '../api/queryClient'
 import type { Bookmark, PlannedTransaction, RecurringTransaction, UserWorkspaceSettings } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, usePlannedTransaction, useRecurringTransaction, useWorkspaceCategories } from '../hooks/useDomain'
 import { useBookmarks } from '../hooks/useBookmarks'
@@ -1264,9 +1265,20 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => plannedTransactionsApi.delete(id),
-    // The detail entry of the deleted id is dropped first: the family
-    // invalidation would otherwise refetch the dead id and log a 404.
-    onSuccess: (_, id) => { queryClient.removeQueries({ queryKey: ['planned', 'detail', id] }); queryClient.invalidateQueries({ queryKey: ['planned'] }); queryClient.invalidateQueries({ queryKey: ['budget-summary'] }); toast.success(t('deleted')); setDeleting(null) },
+    onSuccess: (_, id) => {
+      toast.success(t('deleted'))
+      setDeleting(null)
+      // When the deleted row's own record panel is open, close it here:
+      // the family refresh below skips the dead id's detail key, so
+      // nothing errors the panel's record out anymore and the panel
+      // would stay open showing stale data. The close moves the panel's
+      // observer off the dead key, and the deferred cleanup removes the
+      // dead entry once that unmount has committed.
+      if (panelId === id) handleClosePanel()
+      invalidateFamilyAfterDelete(['planned'], [['planned', 'detail', id]])
+      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      deferDeleteCleanup([['planned', 'detail', id]])
+    },
     onError: (error) => { toast.error(getApiErrorMessage(error, t('deleteFailed'))); setDeleting(null) },
   })
 
