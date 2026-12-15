@@ -48,27 +48,31 @@ function joinWithAnd(parts: string[], and: string): string {
 export default function CategoryMergeSheet({ budgetId, source, targets, onMerged, onClose }: CategoryMergeSheetProps) {
   const { t } = useTranslation('budgets')
   const [targetId, setTargetId] = useState<number | null>(null)
-  // Settled once the merge succeeds. The caller's shared category
-  // invalidations run while this sheet is still mounted, and the preview
-  // query sits under the categories family - without the flag they would
-  // refetch the preview for the just-deleted source, whose endpoint 404s
-  // once it is gone. `enabled` reaches TanStack only on a render, so the
-  // success hand-off below defers to the next macrotask (the page's
-  // rename-input focus uses the same delay) to let this flip commit first.
+  // Settled once the merge succeeds: the preview query disables and the
+  // confirm button stays disabled, so a settled sheet is inert even if a
+  // render lands before the caller's close - no further fetch of the
+  // just-deleted source is possible from this component.
   const [merged, setMerged] = useState(false)
   const target = targets.find((c) => c.id === targetId) ?? null
 
   // Live preview of what the merge would move; the endpoint validates the
-  // same same-budget, never-itself rules the merge does. Keyed under the
-  // categories family so the shared category invalidations refetch it - a
-  // reopened sheet never reads a stale preview through the cache. No
-  // previous-data keeping: while a new target's preview loads, the old
+  // same same-budget, never-itself rules the merge does. The key sits
+  // OUTSIDE the ['categories', budgetId] family on purpose: the caller's
+  // shared category invalidations run while this sheet is still mounted,
+  // right after a merge deleted the source - if the preview sat under
+  // that family, the sweep would refetch it for the just-deleted source,
+  // whose endpoint 404s once it is gone. Freshness instead comes from
+  // staleTime 0 (the app default is 5 minutes): every fresh mount and
+  // every enabled flip sees stale data and refetches, so a reopened
+  // sheet never reads a stale preview through the cache. No previous-data
+  // keeping: while a new target's preview loads, the old
   // target's numbers must not render (the confirm button disables on the
   // switch until the numbers for the new target are in).
   const { data: preview } = useQuery({
-    queryKey: ['categories', budgetId, 'merge-preview', source.id, targetId],
+    queryKey: ['category-merge-preview', budgetId, source.id, targetId],
     queryFn: () => budgetsApi.categoryMergePreview(budgetId, source.id, targetId!),
     enabled: targetId != null && !merged,
+    staleTime: 0,
   })
 
   const merge = useMutation({
@@ -78,9 +82,10 @@ export default function CategoryMergeSheet({ budgetId, source, targets, onMerged
     mutationFn: (id: number) => budgetsApi.mergeCategory(budgetId, id, source.id),
     onSuccess: (result) => {
       setMerged(true)
-      // One macrotask out: the disabled preview state must commit before
-      // the caller's invalidations run (see the merged flag above).
-      setTimeout(() => onMerged(result, source), 0)
+      // Synchronous hand-off: the preview key sits outside the categories
+      // family, so the caller's invalidations can never match it - there
+      // is nothing to race, and no deferral can lose to React's scheduler.
+      onMerged(result, source)
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeFailed'))),
   })
