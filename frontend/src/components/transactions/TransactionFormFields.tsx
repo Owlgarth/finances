@@ -291,7 +291,8 @@ export default function TransactionFormFields({
   // The chosen suggestion's last amount as a muted text button. Fills the
   // amount ONLY on tap - never automatic. Byte-equivalent copy of the one
   // in pages/NewTransactionPage.tsx (two consumers; extract at the third).
-  // Button idiom per AccountFormModal's manage-currencies link.
+  // Button idiom per the account form's add-currency bridge: a muted text
+  // button that fills one field and never pretends to be a link.
   const lastAmount = form.lastAmountHint
   const lastAmountHint =
     lastAmount !== null ? (

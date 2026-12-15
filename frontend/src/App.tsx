@@ -9,6 +9,7 @@ import MainLayout from './components/layout/MainLayout'
 import Dashboard from './pages/Dashboard'
 import AccountsPage from './pages/AccountsPage'
 import AccountPage from './pages/AccountPage'
+import AccountFormPage from './pages/AccountFormPage'
 import BookmarksPage from './pages/BookmarksPage'
 import BudgetsPage from './pages/BudgetsPage'
 import NewBudgetPage from './pages/NewBudgetPage'
@@ -101,6 +102,15 @@ function ReceiptRecordRoute() {
   return isDesktop ? <ReceiptsPage /> : <ReceiptPage />
 }
 
+/** The account form's host follows the tier: at 1024+ the accounts list
+ *  hosts the form in its side panel (it reads the form routes itself, so
+ *  both form routes render <AccountsPage /> there), below 1024 the form
+ *  is a full page. */
+function AccountFormRoute() {
+  const { isDesktop } = useBreakpoint()
+  return isDesktop ? <AccountsPage /> : <AccountFormPage />
+}
+
 /** The Start page preference decides where the app lands when it opens at
  *  `/` - but only on the session's initial history entry (location.key
  *  'default'): the Home link and `/` reached by later navigation must show
@@ -123,7 +133,9 @@ function AppContent() {
       <Routes>
         <Route path="/" element={<StartPageRoute />} />
         <Route path="/accounts" element={<AccountsPage />} />
+        <Route path="/accounts/new" element={<AccountFormRoute />} />
         <Route path="/accounts/:id" element={<AccountPage />} />
+        <Route path="/accounts/:id/edit" element={<AccountFormRoute />} />
         <Route path="/budgets" element={<BudgetsPage />} />
         <Route path="/budgets/new" element={<NewBudgetPage />} />
         <Route path="/budgets/:id" element={<BudgetDetailPage />} />

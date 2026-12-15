@@ -56,9 +56,9 @@
     "updateFailed": "Couldn't update the account",
     "saveFailed": "Failed to save account"
   },
-  "modal": {
-    "titleEdit": "Edit account",
-    "titleCreate": "New account"
+  "form": {
+    "titleCreate": "New account",
+    "titleEdit": "Edit account"
   },
   "kindLabels": {
     "bank": "Bank account",

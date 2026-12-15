@@ -64,9 +64,9 @@
     "updateFailed": "Nie udało się zaktualizować konta",
     "saveFailed": "Nie udało się zapisać konta"
   },
-  "modal": {
-    "titleEdit": "Edytuj konto",
-    "titleCreate": "Nowe konto"
+  "form": {
+    "titleCreate": "Nowe konto",
+    "titleEdit": "Edytuj konto"
   },
   "kindLabels": {
     "bank": "Konto bankowe",
