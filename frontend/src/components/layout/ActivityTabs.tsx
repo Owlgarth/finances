@@ -5,8 +5,11 @@ import { intListParam } from '../../utils/params'
 import ActivityCalendarButton from './ActivityCalendarButton'
 import ActivityReceiptsButton from './ActivityReceiptsButton'
 
+// Below 360px the labels' side padding steps down one notch: the row's
+// trailing buttons share the line with this control, and the full padding
+// is the first thing a narrow viewport cannot afford.
 const SEGMENT_CLASS =
-  'flex flex-1 items-center justify-center px-3 py-1.5 max-sm:min-h-[44px] text-xs font-medium transition-colors ' +
+  'flex flex-1 items-center justify-center px-3 max-[360px]:px-2 py-1.5 max-sm:min-h-[44px] text-xs font-medium transition-colors ' +
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus '
 
 const ACTIVITY_TABS = [
@@ -55,7 +58,8 @@ export default function ActivityTabs() {
 
   return (
     <>
-      <div className="flex border border-border rounded-none overflow-hidden">
+      {/* The 2px gap keeps the active segment's fill off its neighbours. */}
+      <div className="flex gap-0.5 border border-border rounded-none overflow-hidden">
         {ACTIVITY_TABS.map((tab, i) => (
           <NavLink
             key={tab.to}
