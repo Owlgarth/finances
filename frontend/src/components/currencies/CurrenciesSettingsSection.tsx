@@ -203,13 +203,23 @@ export default function CurrenciesSettingsSection() {
             return (
               <li key={c.code} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="min-w-0">
-                  <span className="flex items-center gap-2 min-w-0">
+                  {/* Below sm the state chips leave the name line as a
+                      group: the wrapper claims a full line (basis-full) and
+                      wraps under the name instead of squeezing the
+                      truncating name span on a phone. Above sm it renders
+                      inline and its own gap-2 matches this row's, so the
+                      desktop layout is unchanged. */}
+                  <span className="flex items-center gap-2 min-w-0 max-sm:flex-wrap max-sm:gap-y-1">
                     <span className="font-mono text-sm text-text shrink-0">{c.code}</span>
                     <span className="text-xs text-text-muted truncate">{currencyName(c.code, c.name)}</span>
                     <span className="text-xs text-text-muted shrink-0">{c.symbol}</span>
-                    {idx === 0 && <span className={chipClass}>{t('currencies.mainChip')}</span>}
-                    {c.is_hidden && <span className={chipClass}>{t('currencies.hiddenChip')}</span>}
-                    {c.is_custom && <span className={chipClass}>{t('currencies.custom')}</span>}
+                    {(idx === 0 || c.is_hidden || c.is_custom) && (
+                      <span className="flex items-center gap-2 shrink-0 max-sm:basis-full">
+                        {idx === 0 && <span className={chipClass}>{t('currencies.mainChip')}</span>}
+                        {c.is_hidden && <span className={chipClass}>{t('currencies.hiddenChip')}</span>}
+                        {c.is_custom && <span className={chipClass}>{t('currencies.custom')}</span>}
+                      </span>
+                    )}
                   </span>
                   <span className="block text-[11px] text-text-muted truncate mt-0.5">{usageLine}</span>
                 </span>

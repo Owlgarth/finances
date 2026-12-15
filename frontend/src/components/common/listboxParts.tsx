@@ -30,9 +30,13 @@ export const listboxTriggerBaseClass =
 // widest option row (rows are w-full buttons with nowrap spans, so the
 // widest natural label drives the max-content width) so no label
 // truncates; min-w-full floors the panel at the trigger width, so a
-// dropdown can only grow past its trigger, never render narrower than it.
+// dropdown can only grow past its trigger, never render narrower than it;
+// the viewport cap keeps a very wide option list from spilling past the
+// screen when the trigger sits near its right edge (rows truncate under
+// the cap - the floating placement's side-aware inline maxWidth is the
+// fuller treatment for that case).
 export const listboxPanelClass =
-  'absolute z-popover mt-1 w-max min-w-full ' +
+  'absolute z-popover mt-1 w-max min-w-full max-w-[calc(100vw_-_1rem)] ' +
   'bg-surface border border-border rounded-sm ' +
   'max-h-[280px] overflow-y-auto' // thin scrollbars applied globally (index.css)
 
@@ -44,7 +48,11 @@ export const listboxPanelClass =
 // border box 8px out AND push the clamped panel 4px past the viewport
 // edge whenever its max-height fills the space below. Same popover tier
 // as the anchored class: a floating panel crosses sticky bands by
-// construction.
+// construction. Width placement is the hook's inline style entirely:
+// minWidth floors the panel at the trigger (the class's min-w-full would
+// resolve against the viewport at position: fixed) and maxWidth caps it
+// at the room on the side it opened toward, so this class carries no
+// width utilities.
 export const floatingListboxPanelClass =
   'absolute z-popover w-max min-w-full ' +
   'bg-surface border border-border rounded-sm ' +
