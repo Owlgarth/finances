@@ -5,6 +5,7 @@
   "nameRequired": "Nazwa jest wymagana",
   "iconLabel": "Ikona",
   "colorLabel": "Kolor",
+  "noneLabel": "Brak",
   "cancel": "Anuluj",
   "save": "Zapisz",
   "saving": "Zapisywanie…",

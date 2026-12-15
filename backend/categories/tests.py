@@ -75,6 +75,36 @@ class TestCategoriesAPI(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(data['color'], 'violet')
         self.assertEqual(data['icon'], 'shopping-bag')
 
+    def test_update_category_omitted_appearance_keys_keep_values(self):
+        """PUT with icon/color omitted keeps the stored keys; name renames."""
+        category = CategoryFactory(budget=self.budget, name='Food', color='blue', icon='utensils')
+        data = self.put(
+            f'/api/budgets/{self.budget.id}/categories/{category.id}',
+            {'name': 'Produce'},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['name'], 'Produce')
+        self.assertEqual(data['color'], 'blue')
+        self.assertEqual(data['icon'], 'utensils')
+
+    def test_update_category_explicit_null_clears_color_and_icon(self):
+        """An explicit null color/icon clears the category back to none."""
+        category = CategoryFactory(budget=self.budget, name='Food', color='blue', icon='utensils')
+        data = self.put(
+            f'/api/budgets/{self.budget.id}/categories/{category.id}',
+            {'name': 'Food', 'color': None, 'icon': None},
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(data['name'], 'Food')
+        self.assertIsNone(data['color'])
+        self.assertIsNone(data['icon'])
+
+        category.refresh_from_db()
+        self.assertIsNone(category.color)
+        self.assertIsNone(category.icon)
+
     def test_unknown_category_color_returns_422(self):
         self.post(
             f'/api/budgets/{self.budget.id}/categories',

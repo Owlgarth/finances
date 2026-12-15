@@ -113,13 +113,13 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
 
 ### Context Selectors (Sidebar)
 
-Compact workspace selector at the top of the sidebar, above nav items. Its glyph is `Home`; `Landmark` is reserved for Accounts (sidebar nav, bottom bar, account menu sheet). Icon-only in the collapsed rail.
+Compact workspace selector at the top of the sidebar, above nav items. Its glyph is the workspace's mark: the icon it chose, else the initial tile in the workspace's color (an id-derived palette pick when none is stored); `Landmark` is reserved for Accounts (sidebar nav, bottom bar, account menu sheet). Icon-only in the collapsed rail.
 
 ```html
 <!-- Workspace selector -->
 <button class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-none
                hover:bg-surface-hover transition-colors text-left">
-  <Home size={14} class="text-text-muted shrink-0" />
+  <WorkspaceMark workspace={workspace} />
   <div class="flex-1 min-w-0">
     <div class="text-[11px] uppercase tracking-wider text-text-muted leading-tight">Workspace</div>
     <div class="text-xs font-medium text-text truncate">Home</div>

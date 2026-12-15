@@ -18,6 +18,7 @@ import { monthRange, toIsoDate } from '../utils/dates'
 import { PAGE_SIZE_OPTIONS } from '../utils/pageSize'
 import ActionSheet, { type ActionSheetAction } from '../components/common/ActionSheet'
 import ArchivedBadge from '../components/common/ArchivedBadge'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import NotFoundState from '../components/common/NotFoundState'
 import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/OverflowMenu'
 import { secondaryButtonClass } from '../components/common/formStyles'
@@ -355,8 +356,15 @@ export default function AccountPage() {
 
       <div className="border border-border rounded-sm bg-surface p-4">
         <div className="flex items-center gap-2 min-w-0">
-          <Icon size={16} className="text-text-muted shrink-0" />
+          {/* The account's chosen glyph, else the kind icon (the shared
+              account option builder's idiom). */}
+          {recordGlyph(account) ?? <Icon size={16} className="text-text-muted shrink-0" />}
           <span className="text-sm font-medium text-text truncate">{account.name}</span>
+          {/* Muted text mark, never color alone: the figure stays out of
+              the workspace totals (the sidebar's account sub-row idiom). */}
+          {account.exclude_from_totals && (
+            <span className="text-[10px] text-text-muted min-w-0 truncate">{t('leftOut')}</span>
+          )}
           {account.is_archived && <ArchivedBadge />}
         </div>
         {/* Currency renders as the amount SUFFIX in multi-currency
