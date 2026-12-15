@@ -136,7 +136,9 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
       ? {
           value: storedCategory.id,
           label: categoryLabel(storedCategory.name, storedCategory.budget_id),
-          leading: recordGlyph(storedCategory),
+          // The stored row may carry no appearance keys on the wire;
+          // normalize to null so a category without an icon renders none.
+          leading: recordGlyph({ icon: storedCategory.icon ?? null, color: storedCategory.color ?? null }),
         }
       : null
 

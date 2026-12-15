@@ -473,7 +473,11 @@ export interface PlannedTransaction {
   amount: string;
   type: 'income' | 'expense';
   category_id: number | null;
-  category: { id: number; budget_id: number; name: string; icon: string | null; color: string | null } | null;
+  /** The stored category when it is outside the active list (archived, or
+      another budget's). The endpoint that nests it sends a slim row with
+      only id, budget_id and name, so icon and color may be absent on the
+      wire; read them with `?? null`. */
+  category: { id: number; budget_id: number; name: string; icon?: string | null; color?: string | null } | null;
   planned_date: string;
   payment_date: string | null;
   payment_amount: string | null;
@@ -505,7 +509,11 @@ export interface RecurringTransaction {
   amount: string;
   type: 'income' | 'expense';
   category_id: number | null;
-  category: { id: number; budget_id: number; name: string; icon: string | null; color: string | null } | null;
+  /** The stored category when it is outside the active list (archived, or
+      another budget's). The endpoint that nests it sends a slim row with
+      only id, budget_id and name, so icon and color may be absent on the
+      wire; read them with `?? null`. */
+  category: { id: number; budget_id: number; name: string; icon?: string | null; color?: string | null } | null;
   interval_kind: 'daily' | 'weekly' | 'monthly';
   interval_count: number;
   start_date: string;
