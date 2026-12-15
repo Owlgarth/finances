@@ -57,15 +57,17 @@ export default function Modal({
   // Header row: title left, labeled Close right, always rendered. The row is
   // centred so the Close label lines up with a single-line title (its touch
   // height floor is 44px); a long title clamps at two lines so it cannot pin
-  // three. The row's bottom margin is the title-to-content spacing on both
-  // viewports: desktop renders the row in the panel flow, mobile hands it to
-  // the sheet's pinned header band, where the margin keeps the band's hairline
-  // 16px under the title. shrink-0 keeps the row full-height in the capped
-  // panel's flex column while the body scrolls.
+  // three. min-w-0 lets the title shrink to the space beside the Close
+  // button instead of pushing the row wider than the panel on narrow
+  // viewports. The row's bottom margin is the title-to-content spacing on
+  // both viewports: desktop renders the row in the panel flow, mobile hands
+  // it to the sheet's pinned header band, where the margin keeps the band's
+  // hairline 16px under the title. shrink-0 keeps the row full-height in the
+  // capped panel's flex column while the body scrolls.
   const header = (
     <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
       {title ? (
-        <h2 className="line-clamp-2 text-base font-semibold text-text">{title}</h2>
+        <h2 className="min-w-0 line-clamp-2 text-base font-semibold text-text">{title}</h2>
       ) : (
         <span aria-hidden="true" />
       )}

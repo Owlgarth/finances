@@ -86,7 +86,7 @@ export default function WorkspaceDangerSection() {
           label={t('workspaceSettings.transferOwnership')}
           button={
             <button type="button" onClick={() => setTransferOpen(true)} className={secondaryButtonClass}>
-              {t('workspaceSettings.transferOwnership')}
+              {t('workspaceSettings.transferTitle')}
             </button>
           }
         />
@@ -101,7 +101,7 @@ export default function WorkspaceDangerSection() {
               onClick={() => setTransferOpen(true)}
               className="mt-2 text-sm font-medium text-primary hover:text-primary-hover transition-colors"
             >
-              {t('workspaceSettings.transferOwnership')}
+              {t('workspaceSettings.transferTitle')}
             </button>
           )}
         </div>

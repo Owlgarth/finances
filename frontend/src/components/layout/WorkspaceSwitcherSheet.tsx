@@ -100,7 +100,7 @@ export default function WorkspaceSwitcherSheet({ open, onClose }: WorkspaceSwitc
             >
               <span className="w-4 shrink-0" />
               <Plus size={16} strokeWidth={1.5} className="shrink-0" />
-              {t('workspaceSelector.createWorkspace')}
+              {t('createWorkspace.title')}
             </button>
           </div>
         </div>

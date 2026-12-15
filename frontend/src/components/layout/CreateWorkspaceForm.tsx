@@ -288,7 +288,7 @@ function CreateWorkspaceButton({ onClick }: { onClick: () => void }) {
       className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary text-white text-xs font-medium rounded-sm hover:bg-primary-hover transition-colors"
     >
       <Plus size={14} />
-      {t('createWorkspace.createButton')}
+      {t('createWorkspace.title')}
     </button>
   )
 }

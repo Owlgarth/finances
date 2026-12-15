@@ -1,8 +1,7 @@
 {
   "title": "Konta",
   "actions": {
-    "transfer": "Przelew",
-    "newAccount": "Nowe konto"
+    "transfer": "Przelew"
   },
   "explainer": "Konto to miejsce, gdzie trzymasz pieniądze: konto bankowe, karta, gotówka w portfelu lub oszczędności. Ma jedną walutę, a jego saldo wynika z salda początkowego plus transakcje i przelewy.",
   "emptyAddFirst": "Dodaj pierwsze konto",

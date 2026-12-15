@@ -7,8 +7,7 @@
   },
   "page": {
     "loadError": "Nie udało się wczytać użytkowników obszaru roboczego",
-    "empty": "W tym obszarze roboczym nie ma jeszcze użytkowników.",
-    "addMember": "Dodaj użytkownika"
+    "empty": "W tym obszarze roboczym nie ma jeszcze użytkowników."
   },
   "table": {
     "user": "Użytkownik",
@@ -22,13 +21,11 @@
     "inactive": "Nieaktywny"
   },
   "row": {
-    "editRole": "Edytuj rolę",
     "resetPassword": "Zresetuj hasło",
     "reset2fa": "Wyłącz 2FA",
     "remove": "Usuń"
   },
   "sheet": {
-    "editRole": "Edytuj rolę",
     "resetPassword": "Zresetuj hasło",
     "reset2fa": "Wyłącz 2FA",
     "removeFromWorkspace": "Usuń z obszaru roboczego"

@@ -336,7 +336,6 @@
     "cancel": "Cancel",
     "submitting": "Creating...",
     "submit": "Create",
-    "createButton": "Create Workspace",
     "created": "Created {{name}}",
     "switchNow": "Switch to it now",
     "failed": "Failed to create workspace"
@@ -349,7 +348,6 @@
   "workspaceSelector": {
     "noWorkspace": "No workspace",
     "workspaceAria": "Workspace: {{name}}",
-    "createWorkspace": "Create workspace",
     "workspaceSettings": "Workspace settings",
     "explanation": "A workspace is a separate set of books: its own accounts, budgets, categories, currencies and members. Nothing is shared between workspaces.",
     "nowIn": "Now in {{name}}",

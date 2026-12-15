@@ -1,8 +1,7 @@
 {
   "title": "Accounts",
   "actions": {
-    "transfer": "Transfer",
-    "newAccount": "New account"
+    "transfer": "Transfer"
   },
   "explainer": "An account is a place your money is kept: a bank account, a card, cash in your wallet or savings. It has one currency, and its balance is worked out from the balance you start with plus its transactions and transfers.",
   "emptyAddFirst": "Add your first account",

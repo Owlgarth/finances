@@ -356,7 +356,6 @@
     "cancel": "Anuluj",
     "submitting": "Tworzenie...",
     "submit": "Utwórz",
-    "createButton": "Utwórz obszar roboczy",
     "created": "Utworzono „{{name}}”",
     "switchNow": "Przełącz teraz",
     "failed": "Nie udało się utworzyć obszaru roboczego"
@@ -369,7 +368,6 @@
   "workspaceSelector": {
     "noWorkspace": "Brak obszaru roboczego",
     "workspaceAria": "Obszar roboczy: {{name}}",
-    "createWorkspace": "Utwórz obszar roboczy",
     "workspaceSettings": "Ustawienia obszaru roboczego",
     "explanation": "Obszar roboczy to oddzielna księga: własne konta, budżety, kategorie, waluty i członkowie. Między obszarami roboczymi nic nie jest współdzielone.",
     "nowIn": "Teraz w „{{name}}”",
