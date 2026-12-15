@@ -263,10 +263,10 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
             ))
           ) : (
             <>
-              <StatTile label={t('insights.plannedPeriodLabel', { period: summary ? displayPeriodName(summary.period) : t('insights.currentPeriodFallback') })} value={totals ? formatAmount(planned) : '—'} sub={currency ?? undefined} subTone="muted" />
+              <StatTile label={t('insights.plannedPeriodLabel', { period: summary ? displayPeriodName(summary.period) : t('insights.currentPeriodFallback') })} value={totals ? formatAmount(planned) : t('insights.noFigures')} sub={currency ?? undefined} subTone="muted" />
               <StatTile
                 label={t('insights.spent')}
-                value={totals ? formatAmount(actual) : '—'}
+                value={totals ? formatAmount(actual) : t('insights.noFigures')}
                 sub={
                   compareValues ? (
                     <Trans
@@ -284,7 +284,7 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
                 }
                 subTone="muted"
               />
-              <StatTile label={t('insights.remaining')} value={totals ? formatAmount(remaining) : '—'} sub={currency ?? undefined} subTone={remaining < 0 ? 'bad' : 'muted'} />
+              <StatTile label={t('insights.remaining')} value={totals ? formatAmount(remaining) : t('insights.noFigures')} sub={currency ?? undefined} subTone={remaining < 0 ? 'bad' : 'muted'} />
             </>
           )}
         </div>

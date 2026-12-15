@@ -62,7 +62,7 @@ interface PeriodGroup {
 }
 
 /** Composed accessible label: the visual row omits the year (the
- *  group label carries it) and truncates long names, so the button's label
+ *  group label carries it) and caps the name's width, so the button's label
  *  always carries BOTH endpoints with years plus the translated current
  *  suffix when temporal is current. `aria-selected` remains the selection
  *  signal. Module helper, so the suffix is threaded in by the row components
@@ -98,7 +98,11 @@ interface DesktopRowProps {
 
 /**
  * Desktop popover row: 32px single line, patterns.md §5 menu-item anatomy
- * (px-3 gap-2.5 text-[13px], Check 14px / w-3.5 spacer).
+ * (px-3 gap-2.5 text-[13px], Check 14px / w-3.5 spacer). A row that carries
+ * the CURRENT chip is the exception: the chip drops to a second line under
+ * the name (SheetPeriodRow's line structure, ~45px tall) - sharing the line
+ * squeezed the name to a few characters against chip + range. The chip
+ * line's range may truncate (min-w-0); the chip never does (shrink-0).
  * Row state composition: selected = bg-surface-muted + font-medium +
  * leading Check with NO hover swap (listboxParts parity - a hover swap would
  * recreate the indistinguishable-from-hover problem); keyboard highlight =
@@ -120,7 +124,8 @@ function DesktopPeriodRow({ id, period, selected, highlighted, todayIso, onActiv
       tabIndex={-1}
       onClick={onActivate}
       className={
-        'w-full flex items-center gap-2.5 px-3 h-8 text-left text-[13px] transition-colors ' +
+        'w-full flex items-center gap-2.5 px-3 text-left text-[13px] transition-colors ' +
+        (temporal === 'current' ? 'py-1 ' : 'h-8 ') +
         (selected
           ? 'font-medium bg-surface-muted '
           : highlighted
@@ -133,20 +138,35 @@ function DesktopPeriodRow({ id, period, selected, highlighted, todayIso, onActiv
       ) : (
         <span className="w-3.5 shrink-0" />
       )}
-      <span
-        className={'flex-1 min-w-0 truncate ' + (temporal === 'past' ? 'text-text-muted' : 'text-text')}
-      >
-        {displayPeriodName(period)}
-      </span>
-      <span
-        className={
-          'font-mono text-[11px] shrink-0 ' +
-          (temporal === 'past' ? 'text-text-muted/60' : 'text-text-muted')
-        }
-      >
-        {formatPeriodRange(period.start_date, period.end_date)}
-      </span>
-      {temporal === 'current' && <CurrentChip label={t('periodPicker.current')} />}
+      {temporal === 'current' ? (
+        <span className="flex-1 min-w-0">
+          <span className="block truncate text-text">
+            {displayPeriodName(period)}
+          </span>
+          <span className="flex items-center justify-between gap-2 mt-0.5">
+            <span className="font-mono text-[11px] min-w-0 truncate text-text-muted">
+              {formatPeriodRange(period.start_date, period.end_date)}
+            </span>
+            <CurrentChip label={t('periodPicker.current')} />
+          </span>
+        </span>
+      ) : (
+        <>
+          <span
+            className={'flex-1 min-w-0 truncate ' + (temporal === 'past' ? 'text-text-muted' : 'text-text')}
+          >
+            {displayPeriodName(period)}
+          </span>
+          <span
+            className={
+              'font-mono text-[11px] shrink-0 ' +
+              (temporal === 'past' ? 'text-text-muted/60' : 'text-text-muted')
+            }
+          >
+            {formatPeriodRange(period.start_date, period.end_date)}
+          </span>
+        </>
+      )}
     </button>
   )
 }

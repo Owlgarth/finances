@@ -509,7 +509,16 @@ export default function BudgetDetailPage() {
   // category's menu carries the same undo from the listings below.
   const handleMergeCompleted = (result: CategoryMergeResult, source: Category) => {
     invalidateCategories()
-    queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId] })
+    // The merges listings are swept per category instead of by the
+    // ['category-merges', budgetId] prefix: the merged-away source is still
+    // in the cached category list while its refetch is in flight, so a
+    // prefix sweep would refetch its listing from an endpoint that 404s
+    // now the category is gone. An undo recreates the source and its own
+    // onSuccess invalidates the whole family, refreshing the fresh listing.
+    categories.forEach((c) => {
+      if (c.id === source.id) return
+      queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId, c.id] })
+    })
     // The source category stops existing - drop its Home pin with it.
     removeCategoryPins(source.id)
     const toastId = `category-merged-${result.id}`
@@ -2329,10 +2338,12 @@ export default function BudgetDetailPage() {
                 }}
                 maxLength={100}
                 ref={attachNameInput}
+                aria-invalid={renameError != null || undefined}
+                aria-describedby={renameError != null ? 'category-rename-error' : undefined}
                 className={`${inputClass} ${renameError ? 'bg-negative-bg border-negative ring-1 ring-negative' : ''}`}
               />
               {renameError && (
-                <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+                <div id="category-rename-error" role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
                   <AlertCircle size={12} className="shrink-0" />
                   <span>{renameError}</span>
                 </div>
@@ -2385,6 +2396,7 @@ export default function BudgetDetailPage() {
         <CategoryDeleteSheet
           budgetId={budgetId}
           category={deletingCategory}
+          hasMoveTargets={activeCategories.some((c) => c.id !== deletingCategory.id)}
           onMoveThemTo={() => { setDeletingCategory(null); setMerging(deletingCategory) }}
           onDeleted={handleDeleteCompleted}
           onClose={() => setDeletingCategory(null)}

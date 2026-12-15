@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { BudgetHistoryPeriod, Cadence } from '../../types'
 import { displayPeriodName, formatAmount, formatMonthShort, formatMonthYear } from '../../utils/format'
@@ -10,6 +11,16 @@ import { ChartDetails, Tooltip, useChartDetails, useTip, type DetailRow } from '
 /* The chart keeps the newest eight columns: more would make a phone's
    column narrower than a bar pair. */
 const COLUMN_CAP = 8
+
+/* A label track narrower than a label's longest WORD breaks the word in
+   the middle: the labels wrap, and once a track is under one word wide
+   the break-words last resort eats the word itself. The widest word any
+   locale's month label carries is the uk abbreviation `листоп.` - seven
+   JetBrains Mono characters, about 42px at the labels' 10px - so a track
+   is floored at the word plus a little air, and the column count shrinks
+   to whatever still fits the measured plot. Labels that also carry a
+   year keep wrapping at their space onto a second line. */
+const MIN_LABEL_TRACK = 44
 
 /** One chart column: a period, or a calendar month a monthly budget has no
  *  period for. `month` is the month's first day as an ISO date. */
@@ -52,7 +63,9 @@ function columnGrid(count: number): React.CSSProperties {
  * unknown cadence takes that same branch: a gap is a claim about the data,
  * made only for a budget known to be monthly.
  *
- * At most COLUMN_CAP columns are kept, the newest ones. newestHiddenMonth
+ * At most `cap` columns are kept, the newest ones - the shared COLUMN_CAP,
+ * or fewer when a narrow plot cannot fit that many label words (Columns
+ * derives the cap from the measured plot width). newestHiddenMonth
  * is the month of the newest column that was cut (the caption names it),
  * or null when nothing was cut.
  *
@@ -67,12 +80,16 @@ function columnGrid(count: number): React.CSSProperties {
  *       === [period Nov, gap '2026-12-01', gap '2027-01-01', period Feb]
  *   monthly, six periods over ten months (Feb, May, Jul, Aug, Oct, Nov 2026):
  *     the two oldest columns are cut and newestHiddenMonth === '2026-03-01'
+ *   a narrower cap keeps the newest columns and names the newest cut one:
+ *     withMonthGaps([Aug 2026, Sep 2026, Nov 2026], 'monthly', 2)
+ *       === { columns: [gap '2026-10-01', period Nov], newestHiddenMonth: '2026-09-01' }
  *   weekly and custom cadence: the periods as they are, newestHiddenMonth null
  *   no periods: { columns: [], newestHiddenMonth: null }
  */
 export function withMonthGaps(
   periods: BudgetHistoryPeriod[],
   cadence: Cadence | undefined,
+  cap: number = COLUMN_CAP,
 ): { columns: HistoryColumn[]; newestHiddenMonth: string | null } {
   if (periods.length === 0) return { columns: [], newestHiddenMonth: null }
 
@@ -107,7 +124,7 @@ export function withMonthGaps(
     }
   }
 
-  const cut = Math.max(0, all.length - COLUMN_CAP)
+  const cut = Math.max(0, all.length - cap)
   const firstHidden = cut > 0 ? all[cut - 1] : null
   return {
     columns: cut > 0 ? all.slice(cut) : all,
@@ -136,7 +153,17 @@ export default function Columns({ periods, currency, currentPeriodId, cadence, l
   const showPlanned = !hidden.has('planned')
   const showActual = !hidden.has('actual')
 
-  const { columns, newestHiddenMonth } = withMonthGaps(periods, cadence)
+  // The plot's measured width decides how many columns stay: each track
+  // must keep room for the widest label word (MIN_LABEL_TRACK). Until the
+  // first measurement lands the shared COLUMN_CAP stands. The observer's
+  // callback is the only writer - the effect below seeds nothing itself,
+  // and the observer's first notification delivers the width before the
+  // next paint.
+  const [plotWidth, setPlotWidth] = useState<number | null>(null)
+  const labelGridRef = useRef<HTMLDivElement>(null)
+  const widthCap = plotWidth === null ? COLUMN_CAP : Math.max(1, Math.floor(plotWidth / MIN_LABEL_TRACK))
+
+  const { columns, newestHiddenMonth } = withMonthGaps(periods, cadence, Math.min(COLUMN_CAP, widthCap))
   const hasGap = columns.some((column) => column.kind === 'gap')
   // A label carries its year only when its column is not in the current
   // one, and only on a chart of more than one column.
@@ -163,13 +190,10 @@ export default function Columns({ periods, currency, currentPeriodId, cadence, l
     show(target, title, rows)
   }
 
-  if (loading) return <div className="h-44 bg-surface-muted rounded-sm animate-pulse" />
-
-  if (columns.length === 0) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noPeriodsYet')}</p>
-
   // Every column at zero (a gap carries nothing; a hidden series does not
   // scale the chart): the floored scale would draw an axis of fractions
-  // with no bar to read against it.
+  // with no bar to read against it. Computed before the early returns so
+  // the branch flags can key the measurement effect below.
   const peak = Math.max(...columns.flatMap((column) => {
     const f = figures(column)
     return [
@@ -177,7 +201,26 @@ export default function Columns({ periods, currency, currentPeriodId, cadence, l
       ...(showActual ? [parseFloat(f.actual)] : []),
     ]
   }))
-  if (peak <= 0) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noFigures')}</p>
+  const hasColumns = columns.length > 0
+  const hasFigures = peak > 0
+
+  // The label grid exists only in the chart branch below, so the observer
+  // re-arms whenever a branch flag flips (loading, empty, all zero). DOM
+  // setup only in the effect body: the width arrives through the observer
+  // callback, never as a state seed here.
+  useEffect(() => {
+    const grid = labelGridRef.current
+    if (!grid) return
+    const observer = new ResizeObserver(() => setPlotWidth(grid.clientWidth))
+    observer.observe(grid)
+    return () => observer.disconnect()
+  }, [loading, hasColumns, hasFigures])
+
+  if (loading) return <div className="h-44 bg-surface-muted rounded-sm animate-pulse" />
+
+  if (!hasColumns) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noPeriodsYet')}</p>
+
+  if (!hasFigures) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noFigures')}</p>
 
   const max = niceMax(Math.max(peak, 1))
   const ticks = axisTicks(max)
@@ -255,7 +298,7 @@ export default function Columns({ periods, currency, currentPeriodId, cadence, l
         {/* x labels */}
         <div className="flex">
           <div className="w-10 shrink-0" />
-          <div className="grid flex-1 mt-1" style={columnGrid(columns.length)}>
+          <div ref={labelGridRef} className="grid flex-1 mt-1" style={columnGrid(columns.length)}>
             {columns.map((column) => (
               <div
                 key={column.kind === 'gap' ? column.month : column.period.id}
