@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import axios from 'axios'
 import { Trans, useTranslation } from 'react-i18next'
@@ -33,6 +34,7 @@ function inviteReturnState(token: string) {
 export default function AcceptInvitationPage() {
   const { t } = useTranslation('auth');
   const { isAuthenticated, isLoading } = useAuth();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -100,6 +102,16 @@ export default function AcceptInvitationPage() {
             },
       );
       setState('accepted');
+      // A signed-in join adds a workspace server-side, but the switcher's
+      // list is cached for 5 minutes; mark it stale so the mounted query
+      // refetches and the switcher lists the new workspace without a reload.
+      // The anonymous path has no cached list yet (it loads at sign-in), so
+      // there is nothing to refresh there. The accept itself already
+      // succeeded, so the success screen must not wait on (or fail with)
+      // the refetch.
+      if (isAuthenticated) {
+        void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      }
     } catch (error) {
       // Dead links (unknown, expired, revoked, already accepted) all answer
       // the same generic 400; branch on the stable error code, never the
