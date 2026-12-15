@@ -81,19 +81,21 @@ export default function WorkspaceSelector({ collapsed = false }: WorkspaceSelect
           {workspaces.map((ws) => (
             <button
               key={ws.id}
+              type="button"
               onClick={() => switchTo(ws, () => setIsOpen(false))}
               disabled={switchingToId !== null}
               className={`flex items-center gap-2 w-full px-3 py-2 text-sm hover:bg-surface-hover transition-colors ${
                 ws.id === workspace?.id ? 'bg-surface-hover' : ''
               }`}
             >
-              {ws.id === workspace?.id ? (
-                <Check size={14} className="text-text shrink-0" />
-              ) : switchingToId === ws.id ? (
-                <Loader2 size={14} className="animate-spin text-text shrink-0" />
-              ) : (
-                <div className="h-4 w-4" />
-              )}
+              <span className="w-4 shrink-0 flex items-center justify-center">
+                {ws.id === workspace?.id ? (
+                  <Check size={14} className="text-text" />
+                ) : switchingToId === ws.id ? (
+                  <Loader2 size={14} className="animate-spin text-text" />
+                ) : null}
+              </span>
+              <WorkspaceMark workspace={ws} />
               <span className="truncate flex-1 text-left text-text">{ws.name}</span>
               <RoleBadge role={ws.user_role} />
             </button>
