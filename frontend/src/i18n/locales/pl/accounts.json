@@ -61,6 +61,7 @@
     "updated": "Konto zaktualizowane",
     "created": "Konto utworzone",
     "reorderFailed": "Nie udało się zapisać nowej kolejności",
+    "updateFailed": "Nie udało się zaktualizować konta",
     "saveFailed": "Nie udało się zapisać konta"
   },
   "modal": {

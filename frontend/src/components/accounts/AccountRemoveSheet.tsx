@@ -109,7 +109,9 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
                 queryClient.invalidateQueries({ queryKey: ['accounts'] })
                 queryClient.invalidateQueries({ queryKey: ['current-balances'] })
               })
-              .catch((error) => toast.error(getApiErrorMessage(error, t('toast.archiveFailed'))))
+              // The Undo runs the reverse of an archive, so a failure here
+              // cannot say "archive" - the copy names the neutral outcome.
+              .catch((error) => toast.error(getApiErrorMessage(error, t('toast.updateFailed'))))
           }}
         />,
         { duration: 5000, id: toastId },

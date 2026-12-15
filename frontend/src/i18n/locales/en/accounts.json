@@ -53,6 +53,7 @@
     "updated": "Account updated",
     "created": "Account created",
     "reorderFailed": "Failed to save the new order",
+    "updateFailed": "Couldn't update the account",
     "saveFailed": "Failed to save account"
   },
   "modal": {

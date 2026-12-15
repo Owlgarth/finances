@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useKeyboardInset } from '../../hooks/useKeyboardInset'
+import { BOTTOM_NAV_CLEARANCE, STICKY_FOOTER_PHONE_BOTTOM_CLASS } from './bottomNavClearance'
 import { iconButtonClass } from '../common/formStyles'
 
 interface FormPageProps {
@@ -28,22 +30,45 @@ export default function FormPage({ title, onClose, headerAction, hideHeaderActio
   const { t } = useTranslation('common')
   const { isMobile } = useBreakpoint()
   const keyboardInset = useKeyboardInset(true)
+  const footerRef = useRef<HTMLDivElement>(null)
 
   // Sticky offset composition. Phones: the class pins the footer above the
-  // fixed bottom nav using the same 4.5rem + safe-area reservation
-  // MainLayout's mobile <main> pads by - keep the two in sync (two consumers;
-  // hoist to a shared constant at the third). When the on-screen keyboard is
-  // visible the visualViewport inset takes over via an inline style, and
+  // fixed bottom nav using the shared 4.5rem + safe-area reservation
+  // (bottomNavClearance.ts - MainLayout's scroll-area padding, this footer
+  // and the toast layer's offset all read it). When the on-screen keyboard
+  // is visible the visualViewport inset takes over via an inline style, and
   // max() composes the two: the keyboard lift never drops the nav clearance
   // and a partial keyboard never sinks below it. Above phone width there is
   // no bottom nav, so only the keyboard inset applies.
   const footerStyle = keyboardInset
     ? {
         bottom: isMobile
-          ? `max(${keyboardInset}px, calc(4.5rem + env(safe-area-inset-bottom)))`
+          ? `max(${keyboardInset}px, ${BOTTOM_NAV_CLEARANCE})`
           : `${keyboardInset}px`,
       }
     : undefined
+
+  // Publish the footer's measured height on the document root while it
+  // renders (bottomNavClearance.ts): the toast layer's phone offset
+  // composes it, so a bottom toast never covers the footer's primary
+  // button. A custom property is DOM truth outside React state - the same
+  // shape as the font-stack applier - and the cleanup unsets it when the
+  // footer (or the page) goes away, so other pages keep the bare
+  // clearance. A ResizeObserver tracks content-driven height changes (a
+  // pending-state button label swap) without re-render triggers.
+  useEffect(() => {
+    const el = footerRef.current
+    if (!footer || !el) return
+    const root = document.documentElement
+    const publish = () => root.style.setProperty('--form-footer-height', `${el.offsetHeight}px`)
+    publish()
+    const observer = new ResizeObserver(publish)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--form-footer-height')
+    }
+  }, [footer])
 
   return (
     <div className="flex flex-col">
@@ -62,7 +87,8 @@ export default function FormPage({ title, onClose, headerAction, hideHeaderActio
       <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
       {footer && (
         <div
-          className="sticky bottom-0 max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 bg-surface border-t border-border pt-3"
+          ref={footerRef}
+          className={`sticky bottom-0 ${STICKY_FOOTER_PHONE_BOTTOM_CLASS} z-10 bg-surface border-t border-border pt-3`}
           style={footerStyle}
         >
           {footer}

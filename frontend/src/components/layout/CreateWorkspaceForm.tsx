@@ -14,6 +14,7 @@ import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useWorkspaceSwitch } from '../../hooks/useWorkspaceSwitch'
 import { getApiErrorMessage } from '../../utils/errors'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import ToastActions from '../common/ToastActions'
 import WorkspaceMark from '../workspace/WorkspaceMark'
 
 interface CreateWorkspaceFormProps {
@@ -127,16 +128,17 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
       toast(
         <span className="flex items-center">
           <span>{t('createWorkspace.created', { name: created.name })}</span>
-          <button
-            type="button"
-            onClick={() => {
-              toast.dismiss(CREATED_NOTICE_TOAST_ID)
-              void switchTo(created)
-            }}
-            className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
-          >
-            {t('createWorkspace.switchNow')}
-          </button>
+          <ToastActions
+            actions={[
+              {
+                label: t('createWorkspace.switchNow'),
+                onClick: () => {
+                  toast.dismiss(CREATED_NOTICE_TOAST_ID)
+                  void switchTo(created)
+                },
+              },
+            ]}
+          />
         </span>,
         { id: CREATED_NOTICE_TOAST_ID, duration: CREATED_NOTICE_MS },
       )
