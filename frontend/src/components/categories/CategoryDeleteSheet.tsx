@@ -12,6 +12,12 @@ interface CategoryDeleteSheetProps {
   budgetId: number
   /** The category being deleted: named by the title. */
   category: Category
+  /** Whether the merge hand-off has anywhere to go (an ACTIVE category
+      other than this one exists). The sheet never fetches the category
+      list, so the caller decides; without a target the "Move them to..."
+      choice is hidden - offering it would open the merge sheet with an
+      empty Select. */
+  hasMoveTargets: boolean
   /** The "Move them to..." hand-off: the caller closes this sheet and
       opens the merge sheet with this category as the source, so the rows
       land in a picked category instead of going uncategorized. */
@@ -45,7 +51,7 @@ function joinWithAnd(parts: string[], and: string): string {
  * latched, so the usage query re-seeds on every open with zero
  * open-effects.
  */
-export default function CategoryDeleteSheet({ budgetId, category, onMoveThemTo, onDeleted, onClose }: CategoryDeleteSheetProps) {
+export default function CategoryDeleteSheet({ budgetId, category, hasMoveTargets, onMoveThemTo, onDeleted, onClose }: CategoryDeleteSheetProps) {
   const { t } = useTranslation('budgets')
 
   // What the delete would touch. Mounted only while the sheet is open, so
@@ -102,9 +108,11 @@ export default function CategoryDeleteSheet({ budgetId, category, onMoveThemTo, 
       ) : (
         <>
           <p className="text-sm text-text mb-3">{usageSentence}</p>
-          <button type="button" onClick={onMoveThemTo} className={`${secondaryButtonClass} w-full mb-3`}>
-            {t('detail.deleteChoiceMerge')}
-          </button>
+          {hasMoveTargets && (
+            <button type="button" onClick={onMoveThemTo} className={`${secondaryButtonClass} w-full mb-3`}>
+              {t('detail.deleteChoiceMerge')}
+            </button>
+          )}
           {usage.plans.length > 0 && (
             /* These plans cascade away with the category - one line per
                 (period, currency), amounts in the line's currency. */
