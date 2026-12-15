@@ -237,3 +237,13 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   behavior and burns a probe cycle on a phantom save defect - derive the untouched-row
   part of the expected payload from a fresh API read, and assert only the appended/new
   rows as literals.
+- Page-side instrumentation must be installed into the page's MAIN JavaScript world, and
+  read back from the same world: a history/`replaceState` wrapper, XHR hook or DOM-commit
+  observer patched in the default (isolated) world runs BESIDE the page's scripts, shares
+  no globals with them, and logs nothing - an empty timeline that reads as "no requests
+  fired" and misdirects the diagnosis toward the product when the harness is at fault (a
+  delete-refetch probe lost its whole first log this way). Patch with the
+  `world: "main"` option (`XMLHttpRequest.prototype.open/send` via
+  `evaluateOnNewDocument`), and read `window.__wireLog` from the main world too -
+  isolated and main globals are separate objects, so an isolated-world read-back returns
+  undefined even with the patch correctly installed.
