@@ -462,8 +462,9 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   onClick={onEditRole}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
                   title={t('row.editRole')}
+                  aria-label={t('row.editRole')}
                 >
-                  <Pencil size={14} />
+                  <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
               {canResetPassword && (
@@ -472,8 +473,9 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   onClick={onResetPassword}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
                   title={t('row.resetPassword')}
+                  aria-label={t('row.resetPassword')}
                 >
-                  <KeyRound size={14} />
+                  <KeyRound size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
               {canReset2FA && (
@@ -482,8 +484,9 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   onClick={onReset2FA}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
                   title={t('row.reset2fa')}
+                  aria-label={t('row.reset2fa')}
                 >
-                  <ShieldOff size={14} />
+                  <ShieldOff size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
               {canEditThisMember && (
@@ -492,8 +495,9 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   onClick={onRemove}
                   className="p-1.5 text-text-muted hover:text-negative transition-colors"
                   title={t('row.remove')}
+                  aria-label={t('row.remove')}
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
             </div>

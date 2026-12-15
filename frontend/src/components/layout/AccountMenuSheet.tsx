@@ -116,11 +116,12 @@ export default function AccountMenuSheet() {
 
   return (
     <>
-      {/* Account menu: workspace group, bookmarks, user group, Log out */}
+      {/* Announces the name its trigger (the page headers' profile button)
+          announces: the sheet is the menu that button opens. */}
       <BottomSheet
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        aria-label={t('more')}
+        aria-label={t('profile')}
       >
         <div className="pb-2">
           <button
