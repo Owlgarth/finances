@@ -507,8 +507,9 @@ category's menu on the budget page) - and `BudgetInsights` (planned-vs-
 actual data view now mounted on the budget periods page below the period list,
 scoped to a fixed `budgetId` prop: horizontal paired bars per category (top 6 +
 Other) or grouped columns per period (a monthly budget shows every month between
-its oldest and newest period, an empty slot for a month without a period, the
-newest eight columns; axis months follow the UI language), a table/chart view
+its oldest and newest period, an empty slot for a month without a period, at
+most the newest eight columns (fewer when the measured plot width cannot fit
+that many label words); axis months follow the UI language), a table/chart view
 toggle, per-currency Select and hover tooltips - both charts riding the shared
 charts kit; chart tokens - series-1 = planned, series-2 = actual, text never wears
 series color), plus
