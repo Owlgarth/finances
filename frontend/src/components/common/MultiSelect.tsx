@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
-import { useListboxPanel } from '../../hooks/useListboxPanel'
+import { triggerLabelText, useListboxPanel } from '../../hooks/useListboxPanel'
 import BottomSheet from './BottomSheet'
 import {
   DropdownOptionRow,
@@ -124,7 +124,7 @@ export default function MultiSelect<T extends string | number>({
   function resolveSheetTitle(): string | undefined {
     if (sheetTitle) return sheetTitle
     if (ariaLabel) return ariaLabel
-    const labelText = triggerRef.current?.labels?.[0]?.textContent?.trim()
+    const labelText = triggerLabelText(triggerRef.current)
     if (labelText) return labelText
     return placeholder || undefined
   }

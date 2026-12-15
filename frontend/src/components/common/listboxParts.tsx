@@ -22,13 +22,31 @@ export const listboxTriggerBaseClass =
   'focus:border-border-focus focus:outline-hidden focus:ring-1 focus:ring-border-focus ' +
   'transition-colors disabled:opacity-50 disabled:cursor-not-allowed '
 
-// Anchored desktop panel container. w-max fits the panel to the widest
-// option row (rows are w-full buttons with nowrap spans, so the widest
-// natural label drives the max-content width) so no label truncates;
-// min-w-full floors the panel at the trigger width, so a dropdown can
-// only grow past its trigger, never render narrower than it.
+// Anchored desktop panel container. The popover tier, not the dropdown
+// tier: these panels open across sticky in-flow chrome - the toolbar sort
+// Select opens over the ledger's sticky thead - and any band a sticky
+// element covers would eat the panel's clicks at the dropdown tier
+// (below sticky, the TH wins the paint). w-max fits the panel to the
+// widest option row (rows are w-full buttons with nowrap spans, so the
+// widest natural label drives the max-content width) so no label
+// truncates; min-w-full floors the panel at the trigger width, so a
+// dropdown can only grow past its trigger, never render narrower than it.
 export const listboxPanelClass =
-  'absolute z-dropdown mt-1 w-max min-w-full ' +
+  'absolute z-popover mt-1 w-max min-w-full ' +
+  'bg-surface border border-border rounded-sm ' +
+  'max-h-[280px] overflow-y-auto' // thin scrollbars applied globally (index.css)
+
+// Floating desktop panel container: the anchored treatment for a panel
+// body-portaled at fixed viewport coordinates (the hook's
+// captureFloatingPlacement), minus the trigger-gap margin. The hook's
+// fixed `top` already places the panel 4px below the trigger, and `top`
+// offsets the margin box, so the anchored class's mt-1 would land the
+// border box 8px out AND push the clamped panel 4px past the viewport
+// edge whenever its max-height fills the space below. Same popover tier
+// as the anchored class: a floating panel crosses sticky bands by
+// construction.
+export const floatingListboxPanelClass =
+  'absolute z-popover w-max min-w-full ' +
   'bg-surface border border-border rounded-sm ' +
   'max-h-[280px] overflow-y-auto' // thin scrollbars applied globally (index.css)
 

@@ -447,8 +447,9 @@ Never use arbitrary `z-index` values — always reference this scale.
 | Token | Value | Use |
 |---|---|---|
 | `z-base` | `0` | Default document flow |
-| `z-dropdown` | `100` | Dropdowns, popovers, context menus |
+| `z-dropdown` | `100` | In-page dropdown panels below sticky by original design (date/period pickers, workspace menu) |
 | `z-sticky` | `200` | Sticky table headers, floating toolbars |
+| `z-popover` | `250` | Transient popovers overlaying sticky in-flow content: listbox panels (Select/MultiSelect/pickers), filter editor panels and menus |
 | `z-sidebar` | `300` | Sidebar navigation |
 | `z-bottom-nav` | `300` | Bottom navigation (mobile) — never coexists with sidebar |
 | `z-topbar` | `400` | Top bar |
@@ -461,6 +462,7 @@ Never use arbitrary `z-index` values — always reference this scale.
 :root {
   --z-dropdown:       100;
   --z-sticky:         200;
+  --z-popover:        250;
   --z-sidebar:        300;
   --z-bottom-nav:     300;
   --z-topbar:         400;
