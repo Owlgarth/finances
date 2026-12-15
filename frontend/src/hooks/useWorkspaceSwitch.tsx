@@ -32,7 +32,7 @@ const SWITCH_NOTICE_TOAST_ID = 'workspace-switched'
  * exact page the user left.
  */
 export function useWorkspaceSwitch() {
-  const { workspace, switchWorkspace } = useWorkspace()
+  const { switchWorkspace } = useWorkspace()
   const { user } = useAuth()
   const { t } = useTranslation('settings')
   const navigate = useNavigate()
@@ -43,8 +43,15 @@ export function useWorkspaceSwitch() {
     // captured when the notice was raised, long after this render, so the
     // workspace and page being left are read fresh at call time: the cache
     // holds the server-confirmed current workspace, and the router keeps
-    // window.location in step with the URL on screen.
-    const previous = queryClient.getQueryData<Workspace>(['workspace-current']) ?? workspace
+    // window.location in step with the URL on screen. There is deliberately
+    // no fallback to the render-time workspace: right after a switch the
+    // cache entry is briefly absent (removed, then refetching), and the
+    // notice closure's render-time value is then the workspace just left -
+    // the switch-back's own target - so a fallback would trip the
+    // same-workspace guard below and silently no-op the action. With the
+    // entry absent the current workspace is simply unknown: the guard skips
+    // and the switch proceeds.
+    const previous = queryClient.getQueryData<Workspace>(['workspace-current'])
     const previousPath = window.location.pathname + window.location.search
     if (ws.id === previous?.id) {
       onDone?.()

@@ -5,8 +5,10 @@ import { iconButtonClass } from '../common/formStyles'
 import { useReceiptEntryPoints } from '../../hooks/useReceipts'
 
 // The count badge of the phone Filters trigger, so the two header counts read alike.
+// Below 360px its floor steps down so the badge gives back width to the tab row
+// beside it instead of holding the line open.
 const COUNT_CLASS =
-  'min-w-[16px] h-4 px-1 rounded-sm bg-primary text-white text-[10px] font-mono inline-flex items-center justify-center'
+  'min-w-[16px] max-[360px]:min-w-3 h-4 px-1 max-[360px]:px-0.5 rounded-sm bg-primary text-white text-[10px] font-mono inline-flex items-center justify-center'
 
 /** The Activity tab row's trailing button to the receipts queue. The icon shows at every
  *  width, the text label from 640 px, and the ready count whenever it is above zero.

@@ -149,6 +149,10 @@ export default function BottomNav() {
           the four tabs don't shift. */}
       <div className="flex-1 flex flex-col items-center">
         {workspace && canWrite && location.pathname !== '/new' && (
+          /* Long-press guards: manipulation keeps panning alive (a scroll
+             starting on the button still pans and cancels the hold) while
+             double-tap zoom and the OS text-selection callout stay off the
+             500 ms hold. */
           <button
             type="button"
             onClick={handleQuickAddClick}
@@ -158,7 +162,7 @@ export default function BottomNav() {
             onPointerCancel={handlePressCancel}
             onPointerLeave={handlePressLeave}
             aria-label={t('addRecord')}
-            className="-mt-5 relative w-12 h-12 bg-primary border border-border rounded-sm flex items-center justify-center text-background hover:bg-primary-hover active:scale-95 transition-all"
+            className="touch-manipulation select-none [-webkit-touch-callout:none] -mt-5 relative w-12 h-12 bg-primary border border-border rounded-sm flex items-center justify-center text-background hover:bg-primary-hover active:scale-95 transition-all"
           >
             <Plus size={20} strokeWidth={1.5} />
             {readyCount > 0 && (
