@@ -20,7 +20,8 @@ This file holds the rules every frontend task needs. The detailed patterns live 
 | `useState`/`useEffect`, seeding or resetting state, contexts | `references/state-and-effects.md` |
 | form hooks, host-controlled fields, localStorage drafts, multi-step submits | `references/forms.md` |
 | URL search params, cross-route query carries, stored page defaults | `references/url-state.md` |
-| `api/client.ts`, queries and invalidation, widgets, downloads, error toasts, money math, runtime config | `references/data-and-api.md` |
+| `api/client.ts`, queries and invalidation, widgets, downloads, money math, runtime config | `references/data-and-api.md` |
+| API error messages, error toasts in catch blocks | `references/errors-and-toasts.md` |
 | login, token storage, 401 refresh, return navigation, verification pages | `references/auth.md` |
 | any user-visible string, plurals, registry-driven labels | `references/i18n-text.md` (toolchain scripts: `i18n-tooling` skill) |
 | grep/lint done criteria, lint counts that disagree with a spec, diff-level byte gates | `references/gates-and-lint.md` |
