@@ -290,6 +290,36 @@ class TestUpdateCurrentWorkspace(WorkspaceTestCase):
         self.assertEqual(data['icon'], 'wallet')
         self.assertEqual(data['color'], 'blue')
 
+    def test_update_workspace_omitted_appearance_keys_keep_values(self):
+        """Omitting icon/color on PUT /current leaves the stored keys
+        intact while name still updates."""
+        self.workspace.icon = 'wallet'
+        self.workspace.color = 'blue'
+        self.workspace.save()
+
+        data = self.put('/api/workspaces/current', {'name': 'Renamed Only'}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertEqual(data['name'], 'Renamed Only')
+        self.assertEqual(data['icon'], 'wallet')
+        self.assertEqual(data['color'], 'blue')
+
+    def test_update_workspace_explicit_null_clears_icon_and_color(self):
+        """An explicit null icon/color on PUT /current clears them back to
+        none; the response and a following GET carry the cleared keys."""
+        self.workspace.icon = 'wallet'
+        self.workspace.color = 'blue'
+        self.workspace.save()
+
+        data = self.put('/api/workspaces/current', {'icon': None, 'color': None}, **self.auth_headers())
+        self.assertStatus(200)
+        self.assertIsNone(data['icon'])
+        self.assertIsNone(data['color'])
+
+        data = self.get('/api/workspaces/current', **self.auth_headers())
+        self.assertStatus(200)
+        self.assertIsNone(data['icon'])
+        self.assertIsNone(data['color'])
+
     def test_update_workspace_non_member_appearance_keys_return_422(self):
         """A non-registry icon key and a hex color are rejected by the schema
         (the 422 detail names the field)."""
