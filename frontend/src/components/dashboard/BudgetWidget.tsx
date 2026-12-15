@@ -126,11 +126,11 @@ export default function BudgetWidget() {
   // One currency per chart, never converted: the stored pick when the
   // pace data carries it, else the budget's first configured currency
   // when the pace data carries it, else the pace data's own first code.
+  const storedCurrency = chartSettings.settings.currency
   const paceCurrency = paceData
     ? (() => {
         const codes = Object.keys(paceData.currencies)
-        const stored = chartSettings.settings.currency
-        if (stored != null && codes.includes(stored)) return stored
+        if (storedCurrency != null && codes.includes(storedCurrency)) return storedCurrency
         return (budget?.currency_codes ?? []).find((c) => c in paceData.currencies) ?? codes[0] ?? null
       })()
     : null
@@ -285,7 +285,10 @@ export default function BudgetWidget() {
   const currencyGroup: ChartSettingsGroup = {
     key: 'currency',
     label: t('chartSettings.groupCurrency'),
-    value: paceCurrency ?? NO_CURRENCY,
+    // The stored pick, not the resolved one: with nothing stored the
+    // Default row checks, and a stale stored code that matches no option
+    // checks no row at all.
+    value: storedCurrency ?? NO_CURRENCY,
     defaultOption: NO_CURRENCY,
     options: [
       { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
