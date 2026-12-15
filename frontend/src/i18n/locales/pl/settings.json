@@ -449,6 +449,7 @@
     "removeSheetUnused": "W tym obszarze roboczym nic jeszcze nie używa {{code}}.",
     "removeSheetAlsoBudgets": "Usunie ją również z {{budgets}}.",
     "removeSheetKept": "{{code}} jest używana przez rekordy, więc nie można jej usunąć. Zamiast tego ukryj ją przed nowymi wpisami:",
+    "removeSheetKeptMain": "{{code}} jest używana przez rekordy, więc nie można jej usunąć. Jako główna waluta nie może być również ukryta.",
     "removedToast": "Usunięto {{code}}",
     "removeFailed": "Nie udało się usunąć {{code}}",
     "undoFailed": "Nie udało się przywrócić {{code}}",
