@@ -9,6 +9,7 @@ import { useBudgets, useWorkspaceCategories } from '../../hooks/useDomain'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { NO_CATEGORY } from '../../utils/categorySelect'
 import BottomSheet from '../common/BottomSheet'
+import { recordGlyph } from '../common/IconColorPicker'
 import {
   DropdownOptionRow,
   EmptyOptions,
@@ -24,11 +25,16 @@ import {
 const NO_SELECTION_LABEL = '\u00A0'
 
 /** The minimal category shape the picker groups and renders. The wire's
- *  Category and an edited row's stored category both satisfy it. */
+ *  Category and an edited row's stored category both satisfy it. The
+ *  appearance keys are optional: a stored row named by id alone (the
+ *  transaction form's copy source, whose wire row carries only flat
+ *  category fields) has none and renders without a glyph. */
 interface PickerCategory {
   id: number
   budget_id: number
   name: string
+  icon?: string | null
+  color?: string | null
 }
 
 export interface CategoryPickerProps {
@@ -169,10 +175,19 @@ export default function CategoryPicker({
   const uncategorizedLabel = t('categoryPicker.uncategorized')
   // The Uncategorized sentinel FIRST, then the groups' rows in display
   // order. Plain string labels so the search and type-ahead match the
-  // category names (and the sentinel) across all groups.
+  // category names (and the sentinel) across all groups; each category's
+  // glyph rides the leading slot, which the matcher never reads. A stored
+  // row without appearance keys normalizes to no glyph, like any category
+  // with none stored.
   const options: ListboxOption<number>[] = [
     { value: NO_CATEGORY, label: uncategorizedLabel },
-    ...groups.flatMap((group) => group.items.map((item) => ({ value: item.id, label: item.name }))),
+    ...groups.flatMap((group) =>
+      group.items.map((item) => ({
+        value: item.id,
+        label: item.name,
+        leading: recordGlyph({ icon: item.icon ?? null, color: item.color ?? null }),
+      })),
+    ),
   ]
 
   const chosenValue = value ?? NO_CATEGORY

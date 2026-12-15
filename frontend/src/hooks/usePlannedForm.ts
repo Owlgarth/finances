@@ -11,6 +11,7 @@ import { todayIsoDate } from '../utils/dates'
 import { resolveAccountId } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
 import { useAccountOptions } from '../components/accounts/accountOptions'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import type { SelectOption } from '../components/common/Select'
 
 /** Field-keyed validation errors. Display-only: they never gate submit -
@@ -30,6 +31,10 @@ export interface PlannedFieldOption<T extends string | number> {
   /** A second value on the right of the label (an account's balance);
    *  absent on rows that have none. */
   secondary?: ReactNode
+  /** Glyph rendered before the label (a record's icon); nothing renders
+   *  when absent. The label stays a plain string, so Select's search and
+   *  type-ahead keep matching the text alone. */
+  leading?: ReactNode
 }
 
 /** The stored values of a planned row that may be missing from the active lists
@@ -49,8 +54,9 @@ export interface PlannedFieldOptions {
    *  the stored or current pick stays in the list. */
   currencies: CatalogCurrency[]
   /** The no-category sentinel first, then every active category of the
-   *  workspace - preceded by the stored category when no active category
-   *  has its id. */
+   *  workspace, each with its stored glyph leading - preceded by the
+   *  stored category (with its own glyph) when no active category has
+   *  its id. */
   categoryOptions: PlannedFieldOption<number>[]
   /** True when the workspace has more than one active budget. */
   multiBudget: boolean
@@ -127,7 +133,11 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
       : null
   const storedCategoryOption =
     storedCategory !== null && !categories.some((c) => c.id === storedCategory.id)
-      ? { value: storedCategory.id, label: categoryLabel(storedCategory.name, storedCategory.budget_id) }
+      ? {
+          value: storedCategory.id,
+          label: categoryLabel(storedCategory.name, storedCategory.budget_id),
+          leading: recordGlyph(storedCategory),
+        }
       : null
 
   return {
@@ -143,7 +153,7 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
     categoryOptions: [
       { value: NO_CATEGORY, label: t('form.uncategorized') },
       ...(storedCategoryOption ? [storedCategoryOption] : []),
-      ...categories.map((c) => ({ value: c.id, label: categoryLabel(c.name, c.budget_id) })),
+      ...categories.map((c) => ({ value: c.id, label: categoryLabel(c.name, c.budget_id), leading: recordGlyph(c) })),
     ],
     multiBudget,
   }
