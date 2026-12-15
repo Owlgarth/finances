@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { accountsApi } from '../../api/client'
+import { deferDeleteCleanup, invalidateFamilyAfterDelete } from '../../api/queryClient'
 import type { Account } from '../../types'
 import { useAccounts } from '../../hooks/useDomain'
 import { formatAmount, subtractAmounts } from '../../utils/format'
@@ -52,8 +53,10 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
   // account in this currency - the shared active list entry has it.
   const { data: accounts = [] } = useAccounts()
 
-  // Every removal mutation refreshes the list family and the balances the
-  // totals strips read (the pages' existing invalidation discipline).
+  // The archive refreshes the list family and the balances the totals
+  // strips read. The delete path cannot use this: its family refresh must
+  // skip the deleted account's own keys while the hosts unmount, so it
+  // calls invalidateFamilyAfterDelete instead.
   const refreshAfterRemoval = () => {
     queryClient.invalidateQueries({ queryKey: ['accounts'] })
     queryClient.invalidateQueries({ queryKey: ['current-balances'] })
@@ -62,17 +65,28 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
   const deleteMutation = useMutation({
     mutationFn: () => accountsApi.delete(account.id),
     onSuccess: () => {
-      // Drop the sheet's own usage entry - its account no longer exists.
-      queryClient.removeQueries({ queryKey: ['accounts', 'usage', account.id] })
-      // The full-page host's detail entry goes too, before the family
-      // invalidation below: invalidating ['accounts'] would otherwise
-      // refetch the deleted id and log a 404 while the host navigates
-      // away (the receipt deferred-delete's ordering).
-      queryClient.removeQueries({ queryKey: ['accounts', 'detail', account.id] })
-      refreshAfterRemoval()
       toast.success(t('toast.deleted'))
+      // Close and navigate first: the sheet unmounts and (on the record
+      // page host) the page leaves the route in the commit these updates
+      // schedule - the cache batch must wait for that commit
+      // (deferDeleteCleanup's docblock).
       onClose()
       onDeleted?.()
+      // The route change is a transition render, so the record page (and
+      // the sheet itself) can still be mounted for several frames after
+      // the URL changed: the family refresh must not match this account's
+      // own keys, or a still-subscribed observer refetches the deleted id
+      // and logs a 404 (invalidateFamilyAfterDelete's docblock). The
+      // deferred batch drops those keys once the hosts really unmounted.
+      invalidateFamilyAfterDelete(['accounts'], [
+        ['accounts', 'usage', account.id],
+        ['accounts', 'detail', account.id],
+      ])
+      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
+      deferDeleteCleanup([
+        ['accounts', 'usage', account.id],
+        ['accounts', 'detail', account.id],
+      ])
     },
     onError: (error) => {
       // Destructive confirm with nothing to correct: the dialog closes in
