@@ -312,7 +312,9 @@ X - the remembered search on the list pages; an optional `inputRef` is what the
 search chip's body click focuses), `AmountInput` (debounced numeric
 input for the min/max amount filters), `IconColorPicker` (the appearance-registry
 picker behind every customizable record - a 6-column icon radiogroup over
-`common/appearance.json`'s 30 keys plus a palette-color swatch row, previewing
+`common/appearance.json`'s 30 keys plus a palette-color swatch row, each group
+leading with a None cell (the Ban glyph) that clears that half and holds the
+group's tab stop whenever no registry cell matches the stored value, previewing
 the record's name beside the glyph it will wear; the module also exports
 `RecordGlyph`/`recordGlyph`, a record's lucide glyph in its palette color that
 renders undefined for icon-less records so each surface keeps its own
@@ -679,8 +681,9 @@ reports unsaved edits, every way out asks first). The interaction rules of the f
 are in `design/patterns.md` section 14 and the mobile behavior in `docs/mobile-ux.md`.
 
 **Workspace** (`components/workspace/`): `WorkspaceMark` (a workspace's identity
-tile, worn by the sidebar footer row, the selector's collapsed-rail button, the
-phone header's workspace strip and the account menu's workspace rows: a stored
+tile, worn by the sidebar footer row, the selector's collapsed-rail button and
+dropdown rows, the phone header's workspace strip and the account menu's
+workspace rows: a stored
 registry icon renders through `RecordGlyph`
 when one is set, otherwise the initial in a palette color - a stored color wins
 over the deterministic id-derived pick - and a null workspace renders an empty
@@ -895,7 +898,7 @@ interface User {
 interface Workspace {
   id: number;
   name: string;
-  icon: string | null;        // appearance-registry key; assign-when-non-null on update
+  icon: string | null;        // appearance-registry key; update: omitted keeps, explicit null clears
   color: string | null;
   owner_id?: number;
   created_at: string;
