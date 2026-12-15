@@ -240,7 +240,7 @@ Both endpoints live in the `core` app (`core/legal_api.py`); the database is the
 | GET | `/api/workspaces` | List user's workspaces |
 | POST | `/api/workspaces` | Create new workspace (optional `currency_codes` list, max 20, first = primary - used verbatim; otherwise the primary `currency_code` plus silent EUR/USD defaults) |
 | GET | `/api/workspaces/current` | Get current workspace |
-| PUT | `/api/workspaces/current` | Update current workspace name and/or appearance (`icon`, `color` - appearance-registry keys; assign-when-non-null: an absent or null key leaves the stored value, so there is no clear-to-null path) (admin+) |
+| PUT | `/api/workspaces/current` | Update current workspace name and/or appearance (`icon`, `color` - appearance-registry keys; partial by key presence: an omitted key leaves the stored value, an explicit null clears it - so there is a clear-to-none path - while name (no null state) only moves when non-null) (admin+) |
 | GET | `/api/workspaces/member-settings` | Get the current member's settings for the current workspace (page defaults + Home layout; personal - every role, viewers included, manages only their own; no role gate; returns the full shape with every facet null when nothing was saved) |
 | PATCH | `/api/workspaces/member-settings` | Update the current member's page defaults (personal, any role; only changed page keys are sent - a present page key fully replaces that page's sub-object, absent page keys are untouched; returns the full GET shape) |
 | DELETE | `/api/workspaces/{id}` | Delete workspace (owner only) |
