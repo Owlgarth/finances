@@ -29,10 +29,10 @@ export default function RecentActivityWidget() {
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-medium text-text flex items-center gap-2">
+        <h3 className="min-w-0 text-sm font-medium text-text flex items-center gap-2">
           <Receipt size={14} strokeWidth={1.5} /> {t('recent.title')}
         </h3>
-        <Link to="/transactions" className="text-xs text-primary hover:text-primary-hover touch-hit">{t('viewAll')}</Link>
+        <Link to="/transactions" className="shrink-0 whitespace-nowrap text-xs text-primary hover:text-primary-hover touch-hit">{t('viewAll')}</Link>
       </div>
       {isLoading ? (
         <div className="space-y-2">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-9 bg-surface-muted rounded-sm animate-pulse" />)}</div>
@@ -53,7 +53,7 @@ export default function RecentActivityWidget() {
                   {tx.category_name != null && ` · ${tx.category_name}`}
                 </span>
               </span>
-              <span className={`font-mono whitespace-nowrap ${tx.type === 'income' ? 'text-positive-text' : tx.type === 'expense' ? 'text-negative' : 'text-text'}`}>
+              <span className={`shrink-0 font-mono whitespace-nowrap ${tx.type === 'income' ? 'text-positive-text' : tx.type === 'expense' ? 'text-negative' : 'text-text'}`}>
                 {tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''}{formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
               </span>
             </Link>

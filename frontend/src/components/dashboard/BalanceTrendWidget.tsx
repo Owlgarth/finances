@@ -307,7 +307,7 @@ export default function BalanceTrendWidget() {
   // exact cents (a float compare could flip the wording at exact zero).
   // The month is named by the window's first month end. A total view
   // figure only - per-account lines have no single figure to sentence
-  // about.
+  // about, so the single-line branch renders it only in the total view.
   const firstMonthLabel = months.length > 0 ? formatMonthPhrase(months[0]) : null
   const delta = total.length > 0 ? subtractAmounts(total[total.length - 1], total[0]) : null
   const changeNode = (() => {
@@ -342,10 +342,14 @@ export default function BalanceTrendWidget() {
   ])
   const table = <DataTable head={tableHead} rows={tableRows} />
 
-  // The scale the single-line view needs, so a flat or all-negative
+  // The no-figures gate reads the series the chart draws, not the
+  // currency total: in per-account scope two offsetting accounts have a
+  // zero total but real peaks. chartSeries is the total line in total
+  // scope, so one peak over it covers both - the same visible-series
+  // peak BalanceTrendChart computes for itself. A flat or all-negative
   // history renders the no-figures sentence in this widget's own words
   // instead of the kit's budget-phrased one.
-  const totalsPeak = total.length > 0 ? Math.max(...total.map((v) => parseFloat(v))) : 0
+  const chartPeak = Math.max(...chartSeries.flatMap((s) => s.values.map((v) => parseFloat(v))))
 
   // The chart's settings groups: range, currency and the totals /
   // per-account choice. Choosing a field's built-in default stores null
@@ -368,7 +372,10 @@ export default function BalanceTrendWidget() {
   const currencyGroup: ChartSettingsGroup = {
     key: 'currency',
     label: t('chartSettings.groupCurrency'),
-    value: currency ?? NO_CURRENCY,
+    // The stored pick, not the resolved one: with nothing stored the
+    // Default row checks, and a stale stored code that matches no option
+    // checks no row at all.
+    value: storedCurrency ?? NO_CURRENCY,
     defaultOption: NO_CURRENCY,
     options: [
       { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
@@ -413,7 +420,7 @@ export default function BalanceTrendWidget() {
             </div>
           )
         }
-        if (currency == null || total.length === 0 || totalsPeak <= 0) {
+        if (currency == null || chartPeak <= 0) {
           return <p className="text-sm text-text-muted py-6 text-center">{t('balanceTrend.noFigures')}</p>
         }
         if (chartSeries.length === 2) {
@@ -423,7 +430,7 @@ export default function BalanceTrendWidget() {
         }
         return (
           <div>
-            {changeNode != null && <p className="text-xs text-text-muted mb-3">{changeNode}</p>}
+            {!perAccount && changeNode != null && <p className="text-xs text-text-muted mb-3">{changeNode}</p>}
             <Lines points={points} series={lineSeries} hidden={hidden} loading={false} />
           </div>
         )

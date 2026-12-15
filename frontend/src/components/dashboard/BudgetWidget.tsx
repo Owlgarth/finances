@@ -126,11 +126,11 @@ export default function BudgetWidget() {
   // One currency per chart, never converted: the stored pick when the
   // pace data carries it, else the budget's first configured currency
   // when the pace data carries it, else the pace data's own first code.
+  const storedCurrency = chartSettings.settings.currency
   const paceCurrency = paceData
     ? (() => {
         const codes = Object.keys(paceData.currencies)
-        const stored = chartSettings.settings.currency
-        if (stored != null && codes.includes(stored)) return stored
+        if (storedCurrency != null && codes.includes(storedCurrency)) return storedCurrency
         return (budget?.currency_codes ?? []).find((c) => c in paceData.currencies) ?? codes[0] ?? null
       })()
     : null
@@ -285,7 +285,10 @@ export default function BudgetWidget() {
   const currencyGroup: ChartSettingsGroup = {
     key: 'currency',
     label: t('chartSettings.groupCurrency'),
-    value: paceCurrency ?? NO_CURRENCY,
+    // The stored pick, not the resolved one: with nothing stored the
+    // Default row checks, and a stale stored code that matches no option
+    // checks no row at all.
+    value: storedCurrency ?? NO_CURRENCY,
     defaultOption: NO_CURRENCY,
     options: [
       { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
@@ -329,12 +332,12 @@ export default function BudgetWidget() {
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-medium text-text flex items-center gap-2">
+        <h3 className="min-w-0 text-sm font-medium text-text flex items-center gap-2">
           {recordGlyph(budget ?? { icon: null, color: null }) ?? <PieChart size={14} strokeWidth={1.5} />}
           {budget ? budget.name : t('budget.title')}
         </h3>
         {budgetId != null && (
-          <Link to={`/budgets/${budgetId}/periods`} className="text-xs text-primary hover:text-primary-hover touch-hit">
+          <Link to={`/budgets/${budgetId}/periods`} className="shrink-0 whitespace-nowrap text-xs text-primary hover:text-primary-hover touch-hit">
             {t('budget.historyLink')}
           </Link>
         )}
@@ -378,6 +381,7 @@ export default function BudgetWidget() {
                 {freeBelowRemaining && (
                   <p className="font-mono text-xs text-text-muted">
                     {t('budget.freeAfterScheduled', { amount: formatAmount(tot.free_after_scheduled) })}
+                    {multiCurrency ? ` ${code}` : ''}
                   </p>
                 )}
               </div>
@@ -395,9 +399,10 @@ export default function BudgetWidget() {
                 className="block rounded-sm hover:bg-surface-hover transition-colors px-1.5 -mx-1.5"
               >
                 <div className="flex items-baseline justify-between gap-2 mb-1">
-                  <span className="text-xs font-medium text-text truncate">{item.category_name}</span>
-                  <span className="font-mono text-xs tabular-nums text-text whitespace-nowrap">
+                  <span className="min-w-0 text-xs font-medium text-text truncate">{item.category_name}</span>
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-text whitespace-nowrap">
                     {formatAmount(item.actual)} <span className="text-[10px] text-text-muted">{t('budget.of')} {formatAmount(item.planned)}</span>
+                    {multiCurrency ? ` ${item.currency_code}` : ''}
                   </span>
                 </div>
                 {/* Budget category bar: the shared bar owns the period tick,
