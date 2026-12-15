@@ -37,9 +37,9 @@ export default function WorkspaceGeneralSection() {
   const handleSave = async () => {
     if (!newName.trim()) return
     // All three fields save together; skip the PUT when none changed. The
-    // update wire is assign-when-non-null: null keeps the stored value, so
-    // a null pick only ever re-saves the already-null state (the picker
-    // offers no unset choice - there is no clear-to-null on the wire).
+    // wire clears on an explicit null and keeps the stored value only for
+    // an omitted key, and the payload always sends both appearance keys -
+    // so picking None and saving really clears the stored icon/color.
     const appearanceUnchanged =
       newIcon === (workspace?.icon ?? null) && newColor === (workspace?.color ?? null)
     if (newName === workspace?.name && appearanceUnchanged) return

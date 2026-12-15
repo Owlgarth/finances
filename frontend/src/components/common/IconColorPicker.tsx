@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import {
   Baby,
+  Ban,
   Banknote,
   Bookmark,
   Bus,
@@ -92,6 +93,17 @@ if (import.meta.env.DEV) {
   }
 }
 
+/** The None cell's key in the roving lists: the empty string never collides
+ *  with a registry key, and radioGroupKeyDown maps a null value to '' for
+ *  its index lookup, so a null stored value resolves to the None cell at
+ *  index 0 without any change to radioGroupKeyDown itself. */
+const NONE_KEY = ''
+
+/** Roving key lists for the picker's two radiogroups: the leading None cell
+ *  (sentinel at index 0) followed by the registry's keys. */
+const ICON_KEYS = [NONE_KEY, ...APPEARANCE.icons]
+const COLOR_KEYS = [NONE_KEY, ...APPEARANCE.colors]
+
 /** The icon/color pair every customizable record stores. */
 interface GlyphRecord {
   icon: string | null
@@ -142,9 +154,11 @@ export function recordGlyph(record: GlyphRecord): ReactNode {
  * whose native click, Enter and Space keep working. Focus and selection
  * never diverge - the arrows set both, and the only other selection path is
  * a cell's own click (which focuses that cell natively) - so deriving the
- * index from the selected value is always correct. A null (nothing picked
- * yet) or unknown value sits outside the key list: ArrowRight/Down enters at
- * the first cell, ArrowLeft/Up at the last.
+ * index from the selected value is always correct. A value matching no key
+ * in the list (a null, or an unknown stored key) sits outside the key list:
+ * ArrowRight/Down enters at the first cell, ArrowLeft/Up at the last.
+ * IconColorPicker's lists carry the None sentinel at the head, so a null
+ * value resolves to that first cell instead.
  */
 export function radioGroupKeyDown(
   e: KeyboardEvent<HTMLDivElement>,
@@ -194,14 +208,24 @@ interface IconColorPickerProps {
  * Shared icon + color picker for the customizable records (accounts,
  * budgets, categories, workspaces). An icon radiogroup over the registry's
  * 30 keys (6 columns, 44px coarse cells), a swatch radiogroup over the 10
- * palette keys, and a live preview line. Icon and color cell names resolve
- * through the bookmarks catalog (the palette's aria names live there); the
- * key itself is the fallback so an untranslated key still announces.
+ * palette keys, and a live preview line. Each group leads with a None cell
+ * (the Ban glyph) that clears that half, so a record can go back to no
+ * icon or no color; the None cell also holds the group's tab stop whenever
+ * the stored value matches no cell - its own null selection, or an unknown
+ * key from a hand-edited import - so the radiogroup always has exactly one
+ * tab stop. Icon and color cell names resolve through the bookmarks
+ * catalog (the palette's aria names live there); the key itself is the
+ * fallback so an untranslated key still announces.
  */
 export default function IconColorPicker({ icon, color, name, onChange, disabled = false }: IconColorPickerProps) {
   const { t } = useTranslation('bookmarks')
   const iconCellRefs = useRef<(HTMLButtonElement | null)[]>([])
   const colorCellRefs = useRef<(HTMLButtonElement | null)[]>([])
+
+  // A stored key that matches a registry cell owns the group's single tab
+  // stop; anything else (null or unknown) hands it to the None cell.
+  const hasKnownIcon = icon !== null && APPEARANCE.icons.includes(icon)
+  const hasKnownColor = color !== null && APPEARANCE.colors.includes(color)
 
   const iconLabel = (key: string) => t(`icons.${key}`, { defaultValue: key })
   const colorLabel = (key: string) => t(`colors.${key}`, { defaultValue: key })
@@ -213,9 +237,30 @@ export default function IconColorPicker({ icon, color, name, onChange, disabled 
         <div
           role="radiogroup"
           aria-label={t('iconLabel')}
-          onKeyDown={(e) => radioGroupKeyDown(e, APPEARANCE.icons, icon, (key) => onChange({ icon: key, color }), iconCellRefs)}
+          onKeyDown={(e) => radioGroupKeyDown(e, ICON_KEYS, icon, (key) => onChange({ icon: key === NONE_KEY ? null : key, color }), iconCellRefs)}
           className="grid grid-cols-6 gap-1"
         >
+          {/* The None cell: roving index 0, clears the icon. It keeps the
+              group's tab stop whenever no registry cell is selected (a
+              null pick, or an unknown stored key). */}
+          <button
+            ref={(el) => { iconCellRefs.current[0] = el }}
+            type="button"
+            role="radio"
+            aria-checked={icon === null}
+            tabIndex={hasKnownIcon ? -1 : 0}
+            aria-label={t('noneLabel')}
+            disabled={disabled}
+            onClick={() => onChange({ icon: null, color })}
+            className={
+              iconCellClass +
+              controlHeightClass +
+              (icon === null ? ` ${selectedCellClass} text-text bg-surface-hover` : ` ${idleCellClass} text-text-muted hover:text-text hover:bg-surface-hover`) +
+              (disabled ? disabledCellClass : '')
+            }
+          >
+            <Ban size={14} strokeWidth={1.5} aria-hidden="true" />
+          </button>
           {APPEARANCE.icons.map((key, i) => {
             // Inline member-expression lookup (a call-assigned capitalized
             // identifier reads as a component created during render to the
@@ -225,11 +270,11 @@ export default function IconColorPicker({ icon, color, name, onChange, disabled 
             return (
               <button
                 key={key}
-                ref={(el) => { iconCellRefs.current[i] = el }}
+                ref={(el) => { iconCellRefs.current[i + 1] = el }}
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
-                tabIndex={isSelected || (icon === null && i === 0) ? 0 : -1}
+                tabIndex={isSelected ? 0 : -1}
                 aria-label={iconLabel(key)}
                 disabled={disabled}
                 onClick={() => onChange({ icon: key, color })}
@@ -252,19 +297,39 @@ export default function IconColorPicker({ icon, color, name, onChange, disabled 
         <div
           role="radiogroup"
           aria-label={t('colorLabel')}
-          onKeyDown={(e) => radioGroupKeyDown(e, APPEARANCE.colors, color, (key) => onChange({ icon, color: key }), colorCellRefs)}
+          onKeyDown={(e) => radioGroupKeyDown(e, COLOR_KEYS, color, (key) => onChange({ icon, color: key === NONE_KEY ? null : key }), colorCellRefs)}
           className="flex flex-wrap gap-2"
         >
+          {/* The color group's None cell, same shape as the icon group's:
+              roving index 0, clears the color, keeps the tab stop whenever
+              no swatch matches the stored value. */}
+          <button
+            ref={(el) => { colorCellRefs.current[0] = el }}
+            type="button"
+            role="radio"
+            aria-checked={color === null}
+            tabIndex={hasKnownColor ? -1 : 0}
+            aria-label={t('noneLabel')}
+            disabled={disabled}
+            onClick={() => onChange({ icon, color: null })}
+            className={
+              swatchCellClass +
+              (color === null ? selectedCellClass : idleCellClass) +
+              (disabled ? disabledCellClass : '')
+            }
+          >
+            <Ban size={14} strokeWidth={1.5} aria-hidden="true" />
+          </button>
           {APPEARANCE.colors.map((key, i) => {
             const isSelected = key === color
             return (
               <button
                 key={key}
-                ref={(el) => { colorCellRefs.current[i] = el }}
+                ref={(el) => { colorCellRefs.current[i + 1] = el }}
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
-                tabIndex={isSelected || (color === null && i === 0) ? 0 : -1}
+                tabIndex={isSelected ? 0 : -1}
                 aria-label={colorLabel(key)}
                 disabled={disabled}
                 onClick={() => onChange({ icon, color: key })}
