@@ -124,9 +124,8 @@ interface Props {
   focusAmountOnMount?: boolean
   /** Opens the host's save-as-favorite prompt with the form's current
    *  values. Absent, the button does not render - hosts that cannot save
-   *  favorites (the list page's create panel, the receipt forms) stay
-   *  unchanged. This component owns no state and never imports Modal; the
-   *  prompt lives with the host. */
+   *  favorites (the receipt forms) stay unchanged. This component owns no
+   *  state and never imports Modal; the prompt lives with the host. */
   onSaveFavorite?: () => void
 }
 
