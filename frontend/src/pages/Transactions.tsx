@@ -52,6 +52,7 @@ import SavedViewChips from '../components/bookmarks/SavedViewChips'
 import PageHeader from '../components/layout/PageHeader'
 import DetailPanel from '../components/layout/DetailPanel'
 import SplitView from '../components/layout/SplitView'
+import FavoriteFormModal, { type FavoriteDefaults } from '../components/transactions/FavoriteFormModal'
 import TransactionAddRow from '../components/transactions/TransactionAddRow'
 import TransactionFormFields from '../components/transactions/TransactionFormFields'
 import TransactionRecord from '../components/transactions/TransactionRecord'
@@ -1321,6 +1322,33 @@ function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
   // the hook's submit counter, and the toasts still fire from submit().
   const form = useTransactionForm({ open: copyKnown, copyFrom: copyQuery.data ?? null })
 
+  // Save-as-favorite: the snapshot needs the account/category display names,
+  // read from the same cache-backed list hooks the page already subscribes
+  // to - no extra fetch. The panel is single-flavor (never a transfer), so
+  // the snapshot type is always income/expense.
+  const { data: accounts = [] } = useAccounts(false)
+  const { data: workspaceCategories = [] } = useWorkspaceCategories(false)
+  const [favoriteDefaults, setFavoriteDefaults] = useState<FavoriteDefaults | null>(null)
+
+  // Snapshot the form's current values into the prompt. The name seeds from
+  // the description (the prompt's editable field). The save button only
+  // renders off adjustment mode, so type is income/expense here.
+  const openFavoritePrompt = () => {
+    const account = form.accountId !== null ? accounts.find((a) => a.id === form.accountId) : undefined
+    const category = form.categoryId !== null ? workspaceCategories.find((c) => c.id === form.categoryId) : undefined
+    setFavoriteDefaults({
+      name: form.description,
+      type: form.type === 'income' ? 'income' : 'expense',
+      description: form.description,
+      amount: form.amount !== '' ? form.amount : null,
+      account_id: form.accountId,
+      account_name: account?.name ?? null,
+      category_id: form.categoryId,
+      category_name: category?.name ?? null,
+      note: form.note,
+    })
+  }
+
   const [confirmOpen, setConfirmOpen] = useState(false)
   // An accidental Escape/X over typed text must not lose data the /new
   // flow protects - the same unsaved-changes guard as the create page.
@@ -1366,7 +1394,7 @@ function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
           contract: a session change (copy re-target, open flip) remounts
           it, resetting its local state and re-firing the amount
           autoFocus. */}
-      <TransactionFormFields key={form.sessionKey} form={form} />
+      <TransactionFormFields key={form.sessionKey} form={form} onSaveFavorite={openFavoritePrompt} />
     </DetailPanel>
   )
 
@@ -1385,6 +1413,12 @@ function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
         }}
         onCancel={() => setConfirmOpen(false)}
       />
+
+      {/* Save-as-favorite prompt: mount-per-use, the snapshot state IS the
+          open state; the null gap between opens unmounts and re-seeds. */}
+      {favoriteDefaults !== null && (
+        <FavoriteFormModal defaults={favoriteDefaults} onClose={() => setFavoriteDefaults(null)} />
+      )}
     </>
   )
 }

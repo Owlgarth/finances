@@ -37,8 +37,8 @@ export interface TagInputProps {
  * preventDefaulted. Internal interactions (rows, chip X) prevent the
  * mousedown default so focus stays on the input - no internal blur can
  * commit a wrapping blur-save editor (the record's EditableField) or close
- * the panel before the action lands. A failed create shows the server's
- * message under the input and keeps the typed text.
+ * the panel before the action lands. A failed create closes the panel,
+ * shows the server's message under the input, and keeps the typed text.
  */
 export default function TagInput({ value, onChange, 'aria-label': ariaLabel, disabled = false }: TagInputProps) {
   const { t } = useTranslation('transactions')
@@ -107,7 +107,14 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
         setCreateError(null)
         createTag.mutateAsync({ name: text.trim() }).then(
           (tag) => addTag(tag.id),
-          (err) => setCreateError(getApiErrorMessage(err, t('tags.createFailed'))),
+          (err) => {
+            setCreateError(getApiErrorMessage(err, t('tags.createFailed')))
+            // Close the panel so the message under the input is visible;
+            // clearing the highlight also stops a second Enter from picking
+            // a row the closed panel no longer shows.
+            setOpen(false)
+            setHighlight(-1)
+          },
         )
       }
       return

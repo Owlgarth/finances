@@ -183,6 +183,12 @@ Since Tailwind CSS 4 the theme lives in CSS at the top of `frontend/src/index.cs
    tablets and landscape phones above `sm` are still touch devices. */
 @custom-variant pointer-coarse (@media (pointer: coarse));
 
+/* Ledger-row density keys on the stored preference (comfortable|compact),
+   mirrored onto <html data-density> by UserPreferencesContext. Compact
+   collapses the ledger rows to the fine-pointer height on every pointer;
+   control floors are untouched. */
+@custom-variant density-compact (&:where([data-density="compact"], [data-density="compact"] *));
+
 /* Design tokens (design/tokens.md is the contract) - inline mode: utilities emit the
    :root/.dark runtime vars below, no duplicate :root emission. Key name == var name. */
 @theme inline {
@@ -258,7 +264,9 @@ Since Tailwind CSS 4 the theme lives in CSS at the top of `frontend/src/index.cs
    @layer utilities classes stay variant-inert - see .touch-hit below). The property
    pair mirrors the global scrollbar block lower in this file (§9): standard
    `scrollbar-width` (Firefox, Chrome 121+) plus the WebKit pseudo-element. No
-   `-ms-overflow-style`: the codebase ships no -ms- prefixes anywhere. */
+   `-ms-overflow-style`: the codebase ships no -ms- prefixes anywhere. The §9 block
+   sits in @layer base precisely so this utility can override it (a later named
+   layer wins) - unlayered, that global would shadow this utility app-wide. */
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }

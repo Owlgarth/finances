@@ -9,12 +9,17 @@ import type { AccountBalanceRow } from '../types'
 // the default focus refetch (stale-only) skips it. 'always' makes these
 // cheap list GETs converge whenever the user looks at the tab again.
 
-/** Active (non-archived) accounts for the current workspace. */
-export function useAccounts(includeArchived = false) {
+/** Active (non-archived) accounts for the current workspace. Pass
+ *  `{ refetchOnMount: 'always' }` to refetch on every mount even when the
+ *  cache entry is inside the staleTime - for a caller that must decide
+ *  against the list's current contents (an archived-reference check), not
+ *  against whatever a recent navigation left cached. */
+export function useAccounts(includeArchived = false, opts?: { refetchOnMount?: 'always' }) {
   return useQuery({
     queryKey: ['accounts', includeArchived],
     queryFn: () => accountsApi.list(includeArchived),
     refetchOnWindowFocus: 'always',
+    ...(opts?.refetchOnMount === 'always' ? { refetchOnMount: 'always' as const } : {}),
   })
 }
 
@@ -36,12 +41,14 @@ export function useBudgets(includeInactive = false) {
   })
 }
 
-/** Categories across all budgets of the workspace (cross-budget filter pickers). */
-export function useWorkspaceCategories(includeArchived = false) {
+/** Categories across all budgets of the workspace (cross-budget filter
+ *  pickers). Same `refetchOnMount: 'always'` opt-in as useAccounts. */
+export function useWorkspaceCategories(includeArchived = false, opts?: { refetchOnMount?: 'always' }) {
   return useQuery({
     queryKey: ['workspace-categories', includeArchived],
     queryFn: () => budgetsApi.listAllCategories(includeArchived),
     refetchOnWindowFocus: 'always',
+    ...(opts?.refetchOnMount === 'always' ? { refetchOnMount: 'always' as const } : {}),
   })
 }
 

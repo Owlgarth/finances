@@ -196,45 +196,53 @@ The old `--shadow-card` and `--shadow-float` variables have been removed entirel
 
 ### Webkit (Chrome, Safari, Edge)
 
-```css
-/* Light mode */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(229, 229, 229, 0.4);   /* #E5E5E5 at 40% */
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(229, 229, 229, 0.6);
-}
+In `index.css` these rules sit inside one `@layer base` wrapper: a later
+declared layer (utilities) beats an earlier one, so the `scrollbar-none`
+utility can override them - unlayered globals would shadow it app-wide.
 
-/* Dark mode */
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% — higher opacity for visibility */
-  border-radius: 3px;
-}
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(51, 51, 51, 0.8);
+```css
+@layer base {
+  /* Light mode */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(229, 229, 229, 0.4);   /* #E5E5E5 at 40% */
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(229, 229, 229, 0.6);
+  }
+
+  /* Dark mode */
+  .dark ::-webkit-scrollbar-thumb {
+    background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% — higher opacity for visibility */
+    border-radius: 3px;
+  }
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background: rgba(51, 51, 51, 0.8);
+  }
 }
 ```
 
 ### Firefox
 
 ```css
-/* Light mode */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(229, 229, 229, 0.4) transparent;
-}
+@layer base {
+  /* Light mode */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(229, 229, 229, 0.4) transparent;
+  }
 
-/* Dark mode */
-.dark * {
-  scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
+  /* Dark mode */
+  .dark * {
+    scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
+  }
 }
 ```
 

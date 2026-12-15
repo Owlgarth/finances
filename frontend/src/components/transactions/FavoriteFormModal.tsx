@@ -43,12 +43,12 @@ interface FavoriteFormModalProps {
 
 /** Payload-seam guard for a favorite's account/category reference. The edit
  *  form's Selects list active rows only, so a row archived after the favorite
- *  was made leaves the stored id without a matching option: the trigger shows
- *  a placeholder while the stale id would still ride the save, and the
- *  backend rejects the whole update with a 404. Clear such an id to null -
- *  but only once the active list has loaded; while it is loading or errored
- *  the id is sent unchanged and the backend stays the validator, so a
- *  cold-cache save never silently clears a valid reference. */
+ *  was made leaves the stored id without a matching option: the stale id
+ *  would still ride the save, and the backend rejects the whole update with
+ *  a 404. Clear such an id to null - but only once `fresh` confirms the
+ *  active list was fetched on this mount; while that fetch is in flight or
+ *  errored the id is sent unchanged and the backend stays the validator, so
+ *  a save never silently clears a valid reference. */
 function dropArchivedRef(id: number | null, loaded: boolean, activeRows: { id: number }[]): number | null {
   if (id === null) return null
   if (!loaded) return id
@@ -68,8 +68,19 @@ function dropArchivedRef(id: number | null, loaded: boolean, activeRows: { id: n
 export default function FavoriteFormModal({ favorite, defaults, onClose }: FavoriteFormModalProps) {
   const { t } = useTranslation('transactions')
   const isEdit = !!favorite
-  const { data: accounts = [], isSuccess: accountsLoaded } = useAccounts(false)
-  const { data: workspaceCategories = [], isSuccess: categoriesLoaded } = useWorkspaceCategories(false)
+  // Both lists refetch on mount (both modal modes: the mapping below is a
+  // no-op in create mode): the archived-reference decisions must run against
+  // what is active NOW, not against a cache entry a recent navigation left
+  // inside the app-wide 5-min staleTime.
+  const { data: accounts = [], isSuccess: accountsLoaded, isFetchedAfterMount: accountsFetchedAfterMount } = useAccounts(false, { refetchOnMount: 'always' })
+  const { data: workspaceCategories = [], isSuccess: categoriesLoaded, isFetchedAfterMount: categoriesFetchedAfterMount } = useWorkspaceCategories(false, { refetchOnMount: 'always' })
+  // "Fresh" = this mount's fetch settled with success. isSuccess alone is
+  // true for a plain cache hit, and isFetchedAfterMount also flips true when
+  // the mount fetch FAILS (an error counts as fetched), so neither alone
+  // proves the list current. Until then ids render and save unchanged and
+  // the backend stays the validator.
+  const accountsFresh = accountsLoaded && accountsFetchedAfterMount
+  const categoriesFresh = categoriesLoaded && categoriesFetchedAfterMount
 
   // Prefill via lazy initializers, not open-effects (see docblock). Create
   // prefill: the record form's snapshot (the name seeds from its
@@ -103,9 +114,10 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
 
   // Sentinel-first option lists (Select cannot hold a null value; the
   // sentinel maps back to null on change). Active rows only - a favorite
-  // referencing a row archived since it was made shows nothing for it here;
-  // the next save clears that reference once the list backing this dropdown
-  // has loaded (see dropArchivedRef).
+  // referencing a row archived since it was made shows the sentinel label
+  // for it once the fresh list confirms the row is gone (the select-value
+  // mapping below), and the next save clears the reference then too (see
+  // dropArchivedRef).
   const accountOptions = [
     { value: NO_ACCOUNT, label: t('noAccount') },
     ...accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency_code})` })),
@@ -114,6 +126,21 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
     { value: NO_CATEGORY, label: t('form.uncategorized') },
     ...workspaceCategories.map((c) => ({ value: c.id, label: c.name })),
   ]
+
+  // A stored id the fresh list cannot resolve (its row was archived since
+  // the favorite was made) would render Select's blank no-match trigger;
+  // it maps to the sentinel instead - the display twin of dropArchivedRef.
+  // Until the fresh list arrives the id renders unchanged: absence is not
+  // yet knowable, and blank beats a wrong "No account" flash for a row
+  // created in another tab moments ago.
+  const accountSelectValue =
+    accountId !== null && accountsFresh && !accounts.some((a) => a.id === accountId)
+      ? NO_ACCOUNT
+      : (accountId ?? NO_ACCOUNT)
+  const categorySelectValue =
+    categoryId !== null && categoriesFresh && !workspaceCategories.some((c) => c.id === categoryId)
+      ? NO_CATEGORY
+      : (categoryId ?? NO_CATEGORY)
 
   // Read-only create summary: type, description, account, category from the
   // snapshot. An empty description cannot produce a favorite (the backend
@@ -152,8 +179,8 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
       amount: normalizedAmount,
       // Both modes map through the seam; create mode's ids come from the
       // /new form's active pools, so the mapping is a no-op there.
-      account_id: dropArchivedRef(accountId, accountsLoaded, accounts),
-      category_id: dropArchivedRef(categoryId, categoriesLoaded, workspaceCategories),
+      account_id: dropArchivedRef(accountId, accountsFresh, accounts),
+      category_id: dropArchivedRef(categoryId, categoriesFresh, workspaceCategories),
       note: note.trim() || null,
     }
     if (isEdit) {
@@ -244,7 +271,8 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
             <div>
               <label htmlFor="favorite-account" className={labelClass}>{t('form.accountLabel')}</label>
               <Select
-                value={accountId ?? NO_ACCOUNT}
+                id="favorite-account"
+                value={accountSelectValue}
                 onChange={(v) => setAccountId(v === NO_ACCOUNT ? null : v)}
                 options={accountOptions}
                 aria-label={t('form.accountAria')}
@@ -255,7 +283,8 @@ export default function FavoriteFormModal({ favorite, defaults, onClose }: Favor
             <div>
               <label htmlFor="favorite-category" className={labelClass}>{t('form.categoryLabel')}</label>
               <Select
-                value={categoryId ?? NO_CATEGORY}
+                id="favorite-category"
+                value={categorySelectValue}
                 onChange={(v) => setCategoryId(v === NO_CATEGORY ? null : v)}
                 options={categoryOptions}
                 aria-label={t('form.categoryAria')}
