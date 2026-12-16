@@ -402,12 +402,12 @@ describe('formatFullDate', () => {
 
   it('localizes the month in Polish', () => {
     useDateLocale(pl, 'pl')
-    expect(formatFullDate('2026-11-17')).toBe('lis 17 2026')
+    expect(formatFullDate('2026-11-17')).toBe('17 lis 2026')
   })
 
   it('localizes the month in Ukrainian', () => {
     useDateLocale(uk, 'uk')
-    expect(formatFullDate('2026-11-17')).toBe('листоп. 17 2026')
+    expect(formatFullDate('2026-11-17')).toBe('17 листоп. 2026')
   })
 })
 

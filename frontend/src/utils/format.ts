@@ -13,9 +13,10 @@ import { enUS, type Locale } from 'date-fns/locale'
  *          '\u00A0' per the invisible-character rule; never a raw 0xC2 0xA0 byte)
  * dateLocale supplies month names for formatPeriodRange's display patterns.
  * language is the UI language's registry code ('en', 'uk', 'pl') - the same
- * code getDateLocale maps to dateLocale. No date formatter reads it: it
- * exists for APIs that take a language tag directly (Intl.DisplayNames
- * currency names in currencies.ts, through getLanguage). The initializer's
+ * code getDateLocale maps to dateLocale. formatFullDate reads it to pick
+ * its month-first shape only for en; every other consumer takes the tag
+ * through getLanguage (Intl.DisplayNames currency names in currencies.ts).
+ * The initializer's
  * defaults only stand until LanguageProvider's first render applies the
  * real ones.
  */
@@ -502,25 +503,30 @@ export function formatQuickPickDate(isoDate: string, variant: 'weekday' | 'date'
 }
 
 /**
- * One date in words, with its year: "Nov 17 2026" (en style) or
- * "17.11.2026" (eu style), month names from the configured date-fns
- * locale. The shape is formatQuickPickDate's 'date' variant with the year
- * always on, for places that restate a single stored date inside a
- * sentence (the recurring rule form's schedule summary).
+ * One date in words, with its year, for places that restate a single
+ * stored date inside a sentence (the recurring rule form's schedule
+ * summary): "Nov 17 2026" (en style) or "17.11.2026" (eu style), month
+ * names from the configured date-fns locale. The en style is month-first
+ * only in English: Polish and Ukrainian read day-month-year
+ * ("17 lis 2026", "17 листоп. 2026"), and any future language defaults to
+ * the same day-first shape (the international norm).
  *
  * Worked examples (docblock examples are the contract - the frontend has no
  * test runner, so they are the review reference; keep them in sync if the
  * format ever changes):
  *   en style, enUS locale (default): formatFullDate('2026-11-17') === 'Nov 17 2026'
  *   eu style:                      formatFullDate('2026-11-17') === '17.11.2026'
- *   pl locale, en style:           formatFullDate('2026-11-17') === 'lis 17 2026'
- *   uk locale, en style:           formatFullDate('2026-11-17') === 'листоп. 17 2026'
+ *   pl locale, en style:           formatFullDate('2026-11-17') === '17 lis 2026'
+ *   uk locale, en style:           formatFullDate('2026-11-17') === '17 листоп. 2026'
  *
  * parseISO reads date-only strings as local time - no UTC-midnight day
  * shift in negative-offset zones (see formatPeriodName's note).
  */
 export function formatFullDate(isoDate: string): string {
-  const pattern = formattingConfig.numberStyle === 'eu' ? 'dd.MM.yyyy' : 'MMM d y'
+  const { numberStyle, language } = formattingConfig
+  const pattern = numberStyle === 'eu'
+    ? 'dd.MM.yyyy'
+    : (language === 'en' ? 'MMM d y' : 'd MMM y')
   return format(parseISO(isoDate), pattern, { locale: formattingConfig.dateLocale })
 }
 
