@@ -1582,7 +1582,7 @@ export default function BudgetDetailPage() {
   const uncategorizedUrl = `/transactions?type=expense&uncategorized=1${activityPeriodSearch}`
 
   // Phone category cards: the table rows enriched with display-only status,
-  // spend ratio (bar width + attention ordering) and the Activity deep link
+  // spend ratio (attention ordering) and the Activity deep link
   // for the viewed period. Persisted amounts stay exact strings;
   // parseAmountNumber math is display-only and never sent back.
   const phoneCards = rows.map((row) => {

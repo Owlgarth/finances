@@ -67,9 +67,10 @@ export interface PlannedFieldOptions {
  *  or a category the active lists no longer hold (archived since the row was
  *  saved) is added back under its stored name, so the picker keeps showing
  *  the row's own value instead of reading as an emptied field. A stored
- *  account is labelled like an active one, "Name (CODE)" by the row's
- *  currency code (the bare name with no code or no name), so a copied
- *  account's label does not change when the accounts list lands. The
+ *  account is the one option whose label spells the currency out,
+ *  "Name (CODE)" (the bare name with no code or no name): unlike an
+ *  active account it has no kind icon or balance to show, so the label
+ *  carries the code itself. The
  *  server still rejects a save that names an archived one, so the user
  *  has to pick another before the save goes through. `currency` is the
  *  form's currency: the account hook floats that currency's
@@ -116,10 +117,10 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
   // holding that id, and a list never holds two entries for one id. A
   // stored account or a stored category sits ahead of its list's active
   // entries (the account's no-account sentinel comes last, inside the
-  // shared hook). A stored account
-  // carries the row's currency code the way an active one carries its own,
-  // so the two labels read alike; with an empty code or an empty name it is
-  // the bare name.
+  // shared hook). A stored account has no kind icon or balance to show,
+  // so its label spells the currency out, "Name (CODE)" - the one option
+  // whose label carries the code; with an empty code or an empty name it
+  // is the bare name.
   const storedAccountId = stored?.account_id ?? null
   const storedAccountName = stored?.account_name ?? null
   const storedCurrencyCode = stored?.currency_code ?? ''
