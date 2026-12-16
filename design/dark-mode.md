@@ -151,7 +151,7 @@ The ledger columns become lighter pastel steps of the same hues in dark mode, ke
 
 ```html
 <!-- Income chip -->
-<span class="px-2 py-0.5 border border-positive/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-positive-bg text-positive">
+<span class="px-2 py-0.5 border border-positive/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-positive-bg text-positive-text">
   INCOME
 </span>
 
@@ -161,7 +161,7 @@ The ledger columns become lighter pastel steps of the same hues in dark mode, ke
 </span>
 
 <!-- Warning chip -->
-<span class="px-2 py-0.5 border border-warning/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-warning-bg text-warning">
+<span class="px-2 py-0.5 border border-warning/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-warning-bg text-warning-text">
   WARNING
 </span>
 ```
@@ -281,31 +281,29 @@ Modals and dropdowns use a backdrop in both modes. The dark mode backdrop uses t
 
 ## 11. Contrast Ratios — WCAG Compliance
 
-All dark mode color pairings meet WCAG AA (4.5:1 for normal text, 3:1 for large text).
+All dark mode color pairings meet WCAG AA (4.5:1 for normal text, 3:1 for large text). The dark `-text` tokens alias their fill tokens (`var(--color-positive)`, `var(--color-warning)`, `var(--color-negative)`, §1 above), so each semantic pairing is listed once, under its `-text` token; the fill token rows are not repeated.
 
 ### Primary Text on Surfaces
 
 | Foreground | Background | Ratio | Standard |
 |---|---|---|---|
-| `--color-text` (#FAFAFA) | `--color-background` (#0A0A0A) | ~17.9:1 | AAA ✓ |
-| `--color-text` (#FAFAFA) | `--color-surface` (#171717) | ~14.5:1 | AAA ✓ |
-| `--color-text-muted` (#A3A3A3) | `--color-surface` (#171717) | ~6.0:1 | AA ✓ |
-| `--color-text-muted` (#A3A3A3) | `--color-background` (#0A0A0A) | ~7.5:1 | AAA ✓ |
+| `--color-text` (#FAFAFA) | `--color-background` (#0A0A0A) | ~19.0:1 | AAA ✓ |
+| `--color-text` (#FAFAFA) | `--color-surface` (#171717) | ~17.2:1 | AAA ✓ |
+| `--color-text-muted` (#A3A3A3) | `--color-surface` (#171717) | ~7.1:1 | AAA ✓ |
+| `--color-text-muted` (#A3A3A3) | `--color-background` (#0A0A0A) | ~7.8:1 | AAA ✓ |
 
 ### Brand / Primary
 
 | Foreground | Background | Ratio | Standard |
 |---|---|---|---|
-| `--color-primary` (#E5E5E5) | `--color-surface` (#171717) | ~12.1:1 | AAA ✓ |
-| `--color-border-focus` (#E5E5E5) | `--color-surface` (#171717) | ~12.1:1 | AAA ✓ |
+| `--color-primary` and `--color-border-focus` (#E5E5E5) | `--color-surface` (#171717) | ~14.2:1 | AAA ✓ |
+
+`--color-primary` and `--color-border-focus` share the dark value `#E5E5E5` (§1 above), so they share one row.
 
 ### Semantic Colors on Surface
 
 | Foreground | Background | Ratio | Standard |
 |---|---|---|---|
-| `--color-positive` (#34D399) | `--color-surface` (#171717) | ~8.5:1 | AAA ✓ |
-| `--color-negative` (#F87171) | `--color-surface` (#171717) | ~6.5:1 | AA ✓ |
-| `--color-warning` (#FBBF24) | `--color-surface` (#171717) | ~10.0:1 | AAA ✓ |
 | `--color-positive-text` (#34D399) | `--color-surface` (#171717) | ~9.3:1 | AAA ✓ |
 | `--color-warning-text` (#FBBF24) | `--color-surface` (#171717) | ~10.7:1 | AAA ✓ |
 | `--color-negative-text` (#F87171) | `--color-surface` (#171717) | ~6.5:1 | AA ✓ |
@@ -314,9 +312,6 @@ All dark mode color pairings meet WCAG AA (4.5:1 for normal text, 3:1 for large 
 
 | Foreground | Background | Ratio | Standard |
 |---|---|---|---|
-| `--color-positive` (#34D399) | `--color-positive-bg` (#064E3B) | ~7.4:1 | AAA ✓ |
-| `--color-negative` (#F87171) | `--color-negative-bg` (#450A0A) | ~5.8:1 | AA ✓ |
-| `--color-warning` (#FBBF24) | `--color-warning-bg` (#451A03) | ~9.7:1 | AAA ✓ |
 | `--color-positive-text` (#34D399) | `--color-positive-bg` (#064E3B) | ~5.1:1 | AA ✓ |
 | `--color-warning-text` (#FBBF24) | `--color-warning-bg` (#451A03) | ~9.0:1 | AAA ✓ |
 | `--color-negative-text` (#F87171) | `--color-negative-bg` (#450A0A) | ~5.8:1 | AA ✓ |
