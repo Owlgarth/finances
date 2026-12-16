@@ -80,7 +80,7 @@ Components live in lowercase-plural feature directories (`components/accounts/`,
 components like `DatePicker.tsx` sit at `components/` top level) - never a PascalCase
 feature directory like `components/Budget/`:
 
-- Components: `components/accounts/AccountFormModal.tsx`
+- Components: `components/accounts/AccountFormFields.tsx`
 - Pages: `pages/BudgetDetailPage.tsx`
 - Types: `types/index.ts`
 - API: `api/client.ts`

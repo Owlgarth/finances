@@ -321,7 +321,7 @@ frontend/src/
 │   ├── auth/               # AuthLayout (the public auth pages' shell + signed-out
 │   │                       #   language picker), FormError (inline form-level error
 │   │                       #   block), PasswordField (Show/Hide reveal input)
-│   ├── accounts/           # Account/SetBalance modals
+│   ├── accounts/           # Account form (fields + panel host), SetBalanceModal
 │   ├── bookmarks/          # bookmarkMeta (bookmark icon + color registry),
 │   │                       #   SaveViewMenu (the save/update-view menu rows),
 │   │                       #   SavedViewChips (the phone saved-view chip row)
