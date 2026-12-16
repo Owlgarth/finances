@@ -199,7 +199,7 @@
     "cancel": "Anuluj",
     "editPlan": "Edytuj plan",
     "savePlan": "Zapisz plan",
-    "useScheduled": "Użyj {{amount}}",
+    "useScheduled": "Użyj <amount>{{amount}}</amount>",
     "fillFromScheduled": "Wypełnij puste plany zaplanowanymi kwotami",
     "filledFromScheduled_one": "Wypełniono {{count}} plan zaplanowanymi kwotami",
     "filledFromScheduled_few": "Wypełniono {{count}} plany zaplanowanymi kwotami",

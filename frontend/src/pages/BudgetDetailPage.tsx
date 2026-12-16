@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Copy, Merge, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../api/client'
 import type { Category, CategoryMergeRecord, CategoryMergeResult, Period, PeriodRange } from '../types'
 import type { Bookmark as BookmarkModel } from '../types'
@@ -2041,7 +2041,13 @@ export default function BudgetDetailPage() {
                               onClick={() => onDraftChange(cellKey, scheduledOffers[cellKey])}
                               className={`${secondaryButtonClass} whitespace-nowrap mt-1 font-sans`}
                             >
-                              {t('detail.useScheduled', { amount: formatAmount(scheduledOffers[cellKey]) })}
+                              {/* The amount rides a mono span: Geist never renders a currency amount. */}
+                              <Trans
+                                i18nKey="detail.useScheduled"
+                                t={t}
+                                values={{ amount: formatAmount(scheduledOffers[cellKey]) }}
+                                components={{ amount: <span className="font-mono tabular-nums" /> }}
+                              />
                             </button>
                           )}
                           {rowErrors[cellKey] && <span className="text-negative text-xs mt-0.5">{rowErrors[cellKey]}</span>}

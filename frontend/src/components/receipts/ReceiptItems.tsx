@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import { AlertTriangle, ChevronDown, Plus, Trash2 } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import Select, { type SelectOption } from '../common/Select'
 import { controlHeightClass, inputClass, labelClass } from '../common/formStyles'
 import { useIsTouch } from '../../hooks/useBreakpoint'
@@ -373,9 +373,22 @@ export default function ReceiptItems({
               ) : (
                 <p className="text-xs text-warning-text inline-flex items-center gap-1">
                   <AlertTriangle size={14} strokeWidth={1.5} />
-                  {difference !== null && difference.startsWith('-')
-                    ? t('receipts.items.over', { amount: formatAmount(difference.slice(1), currency) })
-                    : t('receipts.items.short', { amount: formatAmount(difference ?? '', currency) })}
+                  {/* The amount rides a mono span: Geist never renders a currency amount. */}
+                  {difference !== null && difference.startsWith('-') ? (
+                    <Trans
+                      i18nKey="receipts.items.over"
+                      t={t}
+                      values={{ amount: formatAmount(difference.slice(1), currency) }}
+                      components={{ amount: <span className="font-mono tabular-nums" /> }}
+                    />
+                  ) : (
+                    <Trans
+                      i18nKey="receipts.items.short"
+                      t={t}
+                      values={{ amount: formatAmount(difference ?? '', currency) }}
+                      components={{ amount: <span className="font-mono tabular-nums" /> }}
+                    />
+                  )}
                 </p>
               )}
             </>

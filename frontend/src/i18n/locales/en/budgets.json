@@ -191,7 +191,7 @@
     "cancel": "Cancel",
     "editPlan": "Edit plan",
     "savePlan": "Save plan",
-    "useScheduled": "Use {{amount}}",
+    "useScheduled": "Use <amount>{{amount}}</amount>",
     "fillFromScheduled": "Fill empty plans from scheduled",
     "filledFromScheduled_one": "Filled {{count}} plan from scheduled",
     "filledFromScheduled_other": "Filled {{count}} plans from scheduled",
