@@ -43,7 +43,7 @@ import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
 import BudgetSummaryCard from '../components/budgets/BudgetSummaryCard'
 import PeriodPicker from '../components/budgets/PeriodPicker'
 import PageHeader from '../components/layout/PageHeader'
-import { controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
+import { chevronButtonClass, controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 /** The day after an ISO date, as an ISO date (local, no TZ shifts). */
 function nextDayIso(isoDate: string): string {
@@ -1678,7 +1678,7 @@ export default function BudgetDetailPage() {
                   onClick={() => goToPeriod(-1)}
                   disabled={!hasPrev}
                   aria-label={t('detail.previousPeriod')}
-                  className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  className={chevronButtonClass}
                 >
                   <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1697,7 +1697,7 @@ export default function BudgetDetailPage() {
                   disabled={!hasNext || isPlanningNext || nextPreview != null}
                   aria-label={t('detail.nextPeriod')}
                   title={selectedIdx === ascPeriods.length - 1 && canPlanAhead ? t('detail.planNextPeriod') : undefined}
-                  className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  className={chevronButtonClass}
                 >
                   <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1718,7 +1718,7 @@ export default function BudgetDetailPage() {
                       disabled={!selectedPeriod}
                       title={t('detail.copyFromAnotherPeriod')}
                       aria-label={t('detail.copyFromAnotherPeriod')}
-                      className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                      className={chevronButtonClass}
                     >
                       <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
                     </button>
@@ -1750,7 +1750,7 @@ export default function BudgetDetailPage() {
                       disabled={!selectedPeriod}
                       title={selectedPeriod ? t('detail.editPeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.editPeriod')}
                       aria-label={selectedPeriod ? t('detail.editPeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.editPeriod')}
-                      className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                      className={chevronButtonClass}
                     >
                       <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
                     </button>

@@ -73,7 +73,7 @@ export interface UseListboxPanelOptions<T extends string | number> {
 }
 
 /** Stringify an option for type-ahead matching (falls back to value for non-string labels). */
-function optionToString<T extends string | number>(opt: ListboxOption<T>): string {
+export function optionToString<T extends string | number>(opt: ListboxOption<T>): string {
   return typeof opt.label === 'string' ? opt.label : String(opt.value)
 }
 

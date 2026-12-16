@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { EmptyOptions, PanelSearchInput } from '../common/listboxParts'
 import { controlHeightClass } from '../common/formStyles'
+import { optionToString } from '../../hooks/useListboxPanel'
 
 export interface ChoiceOption<T extends string | number> {
   value: T
@@ -16,13 +17,6 @@ export interface ChoiceOption<T extends string | number> {
 // MultiSelect switch at: past it a list no longer scans at a glance, in an
 // editor body with its own scroll as much as in a dropdown.
 const SEARCH_THRESHOLD = 8
-
-// Same stringification as useListboxPanel's module-private optionToString
-// (second copy; keep in sync - extract into a shared module at a third
-// consumer).
-function optionText(option: ChoiceOption<string | number>): string {
-  return typeof option.label === 'string' ? option.label : String(option.value)
-}
 
 interface MultiChoiceEditorProps<T extends string | number> {
   /** Parsed selection (intListParam result / CSV split) - empty = "all". */
@@ -50,7 +44,7 @@ export default function MultiChoiceEditor<T extends string | number>({
   const showSearch = searchable || options.length > SEARCH_THRESHOLD
   const needle = query.trim().toLowerCase()
   const filtered = needle
-    ? options.filter((o) => optionText(o).toLowerCase().includes(needle))
+    ? options.filter((o) => optionToString(o).toLowerCase().includes(needle))
     : options
 
   const toggle = (v: T) =>

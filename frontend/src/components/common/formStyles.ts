@@ -58,3 +58,12 @@ export const iconButtonClass =
   'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
   `${controlHeightClass} pointer-coarse:min-w-[44px]`
 
+// Chevron move buttons that sit in adjacent pairs (reorder rows, the period
+// tools): real padded hit areas - .touch-hit's expanded absolute hit area
+// would overlap the neighboring button - with pointer-coarse 44px floors and
+// a negative vertical margin that keeps the row height unchanged.
+export const chevronButtonClass =
+  'flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 ' +
+  'text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+

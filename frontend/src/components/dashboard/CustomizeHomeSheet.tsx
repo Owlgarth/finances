@@ -20,7 +20,7 @@ import Modal from '../common/Modal'
 import ConfirmDialog from '../common/ConfirmDialog'
 import SegmentedControl from '../common/SegmentedControl'
 import Switch from '../common/Switch'
-import { secondaryButtonClass } from '../common/formStyles'
+import { chevronButtonClass, secondaryButtonClass } from '../common/formStyles'
 import {
   homePatchWithCharts,
   normalizeChartEntry,
@@ -53,15 +53,6 @@ const SECTION_DESCRIPTION_KEYS = {
   category: 'category.description',
   pinned: 'pinned.description',
 } as const
-
-// Adjacent icon buttons: pointer-coarse 44px floors with a negative vertical
-// margin so the row height stays put while the neighbors stay flush. NOT
-// .touch-hit - its expanded absolute hit area would overlap the neighboring
-// chevron button. Same idiom as the bookmark rows' move pair.
-const chevronButtonClass =
-  'flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 ' +
-  'text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
 
 // The built-in width - the stored null and anything unrecognised read
 // as it.
