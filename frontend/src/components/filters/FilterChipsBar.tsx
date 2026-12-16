@@ -252,9 +252,13 @@ export default function FilterChipsBar<V, L>({
           return goes to the stepper's label button (the editor's trigger,
           located by its aria-haspopup="dialog" marker at close time).
           Hosts without a stepper in this row (the calendar) omit the
-          member and the whole wrapper. */}
+          member and the whole wrapper. The wrapper carries min-w-0
+          instead of a shrink guard: it settles at whatever width the
+          wrapping row allows, never flooring at the width of the wider
+          editor panel it anchors (the panel is an overlay, not a layout
+          claim). */}
       {renderStepper !== undefined && (
-        <div ref={stepperWrapRef} className="relative shrink-0">
+        <div ref={stepperWrapRef} className="relative min-w-0">
           {renderStepper({
             openDateEditor: toggleDateEditor,
             dateEditorOpen,

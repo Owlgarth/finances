@@ -239,26 +239,37 @@ export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: T
         </td>
         {/* The account and category cells carry the data cells'
             container-gate classes, so the row mirrors the visible column
-            set by construction at every table width. */}
+            set by construction at every table width. Each hosted Select
+            sits in the same intrinsic-width shield as the date and
+            description wrappers: the definite zero width keeps the
+            trigger's label out of the column's sizing (a long label
+            would otherwise floor the column above what a squeezed table
+            can actually grant the cell), while min-width 100% keeps the
+            trigger filling the cell, where its own truncating label
+            absorbs the width the column settles at. */}
         <td className="px-1 py-1 hidden @min-[760px]:table-cell">
-          <Select
-            value={form.accountId ?? NO_ACCOUNT}
-            onChange={form.handleAccountChange}
-            options={form.accountSelectOptions}
-            placeholder={t('form.selectAccount')}
-            aria-label={t('form.accountAria')}
-            className="w-full"
-          />
+          <div className="w-0 min-w-full">
+            <Select
+              value={form.accountId ?? NO_ACCOUNT}
+              onChange={form.handleAccountChange}
+              options={form.accountSelectOptions}
+              placeholder={t('form.selectAccount')}
+              aria-label={t('form.accountAria')}
+              className="w-full"
+            />
+          </div>
         </td>
         <td className="px-1 py-1 hidden @min-[560px]:table-cell">
-          <Select
-            value={form.categoryId ?? NO_CATEGORY}
-            onChange={(v) => form.setCategoryId(resolveCategoryId(v))}
-            options={form.transactionCategoryOptions}
-            aria-label={t('form.categoryAria')}
-            disabled={!form.budgetId}
-            className="w-full"
-          />
+          <div className="w-0 min-w-full">
+            <Select
+              value={form.categoryId ?? NO_CATEGORY}
+              onChange={(v) => form.setCategoryId(resolveCategoryId(v))}
+              options={form.transactionCategoryOptions}
+              aria-label={t('form.categoryAria')}
+              disabled={!form.budgetId}
+              className="w-full"
+            />
+          </div>
         </td>
         {/* Amount and Add share the last cell: the ledger has no Add
             column, and a lone extra cell would break column alignment.
