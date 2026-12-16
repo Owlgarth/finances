@@ -73,7 +73,9 @@ interface FilterChipsBarProps<V, L> {
    *  so the wrapping row wraps instead of collapsing it. */
   search?: ReactNode
   /** Sort member (pages with an ordering param) - the existing select,
-   *  pinned width, unmodified. */
+   *  pinned width, unmodified. The bar wraps it in a capture-phase seam
+   *  so opening the select while a bar popover is open closes that
+   *  popover first - the row never shows two floating surfaces at once. */
   sort?: ReactNode
   /** The Save view menu's rows (see SaveViewMenu): the save-default action
    *  with its hint, the matched/opened-from bookmark facts, and the
@@ -104,7 +106,9 @@ const deferFocus = (ref: { current: HTMLElement | null }) => {
  * filters, optional search and sort members, and a "Save view" menu.
  * One wrapping flex row; CSS-gated (hidden below sm, where the phone
  * filter sheet owns filtering); one popover open at a time, tracked in a
- * single state slot. Shared chrome self-translates through the
+ * single state slot, with the sort member seam-wrapped so opening it
+ * closes an open bar popover (the select's own outside-tap close covers
+ * the reverse direction). Shared chrome self-translates through the
  * transactions namespace (the established cross-page filter home);
  * page-specific members arrive as slots.
  *
@@ -150,7 +154,18 @@ export default function FilterChipsBar<V, L>({
       if (refocus) deferFocus(saveTriggerRef)
     } else if (openPopover?.kind === 'date') {
       setOpenPopover(null)
-      if (refocus) deferFocus(stepperWrapRef)
+      if (refocus) {
+        // The editor's trigger is the stepper's label button: it carries
+        // aria-haspopup="dialog" (the only such button inside the wrapper,
+        // and first in document order) and stays mounted across the close,
+        // so the deferred focus lands on the live control rather than the
+        // anchor div.
+        const trigger =
+          stepperWrapRef.current?.querySelector<HTMLButtonElement>(
+            'button[aria-haspopup="dialog"]',
+          ) ?? null
+        deferFocus({ current: trigger })
+      }
     } else {
       setOpenPopover(null)
     }
@@ -233,13 +248,13 @@ export default function FilterChipsBar<V, L>({
   return (
     <div ref={rowRef} className="hidden sm:flex flex-wrap items-center gap-2 mb-3">
       {/* Stepper, wrapped so the date editor anchors below the label. The
-          wrapper (not the label button) receives Escape focus return: the
-          stepper component owns its own button and ships no focus
-          contract, and a programmatically focusable wrapper is the
-          smallest host-side seam. Hosts without a stepper in this row
-          (the calendar) omit the member and the whole wrapper. */}
+          wrapper is only the anchor and positioning context: Escape focus
+          return goes to the stepper's label button (the editor's trigger,
+          located by its aria-haspopup="dialog" marker at close time).
+          Hosts without a stepper in this row (the calendar) omit the
+          member and the whole wrapper. */}
       {renderStepper !== undefined && (
-        <div ref={stepperWrapRef} tabIndex={-1} className="relative shrink-0">
+        <div ref={stepperWrapRef} className="relative shrink-0">
           {renderStepper({
             openDateEditor: toggleDateEditor,
             dateEditorOpen,
@@ -305,7 +320,30 @@ export default function FilterChipsBar<V, L>({
 
       {search}
 
-      {sort}
+      {/* The sort member joins the one-floating-surface rule: opening it
+          (a press on its trigger, or the Enter/Space/Arrow keys its
+          trigger opens with) while a bar popover is open closes the bar
+          popover first. The reverse direction needs no seam - the
+          select's own outside-tap close fires when a bar trigger is
+          pressed. The arms stay gated on a bar popover actually being
+          open, so they are inert while the select's own panel interacts,
+          and the close skips focus return: the press itself is about to
+          move focus to the sort trigger. */}
+      {sort !== undefined && (
+        <div
+          onMouseDownCapture={() => {
+            if (openPopover !== null) closeRef.current(false)
+          }}
+          onKeyDownCapture={(e) => {
+            if (openPopover === null) return
+            if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              closeRef.current(false)
+            }
+          }}
+        >
+          {sort}
+        </div>
+      )}
 
       {/* Save view menu: row-end member, its panel anchored to the row's
           right edge. The menu closes BEFORE the bookmark modal mounts so
