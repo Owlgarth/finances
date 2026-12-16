@@ -395,11 +395,14 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const params = useParams()
   const recordId = params.id && /^\d+$/.test(params.id) ? Number(params.id) : null
   // The create panel opens on the exact ?new=transaction value at 1024+
-  // (garbage reads as unset, the page's garbage-filter idiom). Precedence:
-  // the create panel wins the panel slot over a selected record - every
-  // create-open write drops the selection path, so the two states are
-  // never both visible.
-  const createOpen = isDesktop && searchParams.get('new') === 'transaction'
+  // (garbage reads as unset, the page's garbage-filter idiom). Viewers
+  // never create, so their ?new= is inert: the panel never opens for
+  // them and the first row open strips the param from the URL. The
+  // below-1024 wrapper redirect lands on /new, which redirects
+  // non-writers on its own. Precedence: the create panel wins the panel
+  // slot over a selected record - every create-open write drops the
+  // selection path, so the two states are never both visible.
+  const createOpen = canWrite && isDesktop && searchParams.get('new') === 'transaction'
   // Shares the ['transactions','detail',id] cache entry with the record page
   // and the /new copy query - one entry per id, refreshed by every
   // family-wide invalidation.
@@ -1112,9 +1115,11 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         </p>
       ) : isMobile ? (
         <>
-          {/* Phone list (unchanged): two-line div rows; the touch row tap
-              pushes the full record page (openRecord carries the
-              click-time search in router state). */}
+          {/* Phone list: two-line div rows; the touch row tap pushes the
+              full record page (openRecord carries the click-time search in
+              router state). Opening a record is read-only navigation, so
+              every role taps through; the copy/delete affordances on the
+              row stay writer-gated. */}
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
             {visibleItems.map((tx) => {
               // Auto-created facet adjustments are managed by their source
@@ -1130,9 +1135,9 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                   ]}
                 >
                   <div
-                    {...(!auto && isTouch && canWrite ? tappableProps(() => openRecord(tx)) : {})}
+                    {...(!auto && isTouch ? tappableProps(() => openRecord(tx)) : {})}
                     className={`flex items-center justify-between px-4 py-2.5 text-sm group density-compact:h-8 ${
-                      !auto && isTouch && canWrite ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
+                      !auto && isTouch ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
                     }`}
                   >
                   <div className="min-w-0 flex-1">
