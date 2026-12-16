@@ -684,7 +684,7 @@ Styled dropdown trigger that replaces native `<select>`. Opens a floating panel 
 | On mobile | Opens as a bottom sheet instead of floating dropdown |
 | Sheet title | On mobile the sheet is named by an `h2` in its pinned band (§21): the `sheetTitle` prop, else the trigger's `aria-label`, else the text of the label associated with the trigger, else the `placeholder`, else the namespace default ("Select an option") |
 | Search | Shows by itself above 8 options; the `searchable` prop forces it on. In the sheet it sits under the title in the band; in the dropdown at the panel's top |
-| Secondary value | `secondary` on an option: a second value right of the label (an account's balance, a currency code) in `font-mono text-xs font-normal tabular-nums whitespace-nowrap`, `text-text-muted` on an unselected row and `text-text` on a selected one; a caller's colour class wins (a negative balance in `text-negative`); the label truncates first |
+| Secondary value | `secondary` on an option: a second value right of the label (an account's balance, a currency code) in `font-mono text-xs font-normal tabular-nums whitespace-nowrap`, `text-text-muted` on an unselected row and `text-text` on a selected one; a caller's colour class wins (a negative balance in `text-negative-text`); the label truncates first |
 | "None" row | An optional field that may stay empty lists its "none" meaning as a real first option with value `0`, never through a widened contract: `NO_ACCOUNT` ("No account", `utils/accountSelect.ts`) and `NO_CATEGORY` ("Uncategorized", `utils/categorySelect.ts`); the row is selected while the field is empty, and choosing it stores `null` (`resolveAccountId`, `resolveCategoryId`) |
 
 ---
@@ -851,7 +851,7 @@ Compact design for per-currency balance displays. All financial data in JetBrain
     </div>
     <div>
       <div class="text-[10px] uppercase tracking-wider text-text-muted mb-0.5">Expenses</div>
-      <div class="font-mono text-xs font-medium tabular-nums text-negative">-6,968.00</div>
+      <div class="font-mono text-xs font-medium tabular-nums text-negative-text">-6,968.00</div>
     </div>
     <div>
       <div class="text-[10px] uppercase tracking-wider text-text-muted mb-0.5">Opening</div>
@@ -870,7 +870,7 @@ Compact design for per-currency balance displays. All financial data in JetBrain
 |---|---|
 | Container | `bg-surface border border-border rounded-sm p-4` |
 | Grid layout | `repeat(auto-fill, minmax(180px, 1fr))`, gap `12px` (`gap-3`) |
-| Closing balance | JetBrains Mono 14px, weight 500 — `text-positive-text` if > 0, `text-negative` if < 0 |
+| Closing balance | JetBrains Mono 14px, weight 500 — `text-positive-text` if > 0, `text-negative-text` if < 0 |
 | Currency label | Geist 12px, weight 500, `text-text` |
 | Meta labels | Geist 10px, uppercase, `tracking-wider`, `text-text-muted` |
 | Meta values | JetBrains Mono 12px, weight 500, `tabular-nums` — semantic color only if sign matters |
@@ -940,7 +940,7 @@ for text smaller than 24px on a light surface.
 |---|---|---|---|---|
 | On track | none; the group heading carries it | `bg-primary` | `text-text-muted` | under 75% of the plan |
 | Near limit | Near limit | `bg-warning` | `text-warning-text` | 75% of the plan and up, without going over |
-| Over | Over | `bg-negative` | `text-negative` | spent more than planned |
+| Over | Over | `bg-negative` | `text-negative-text` | spent more than planned |
 
 **Tick.** A 1px tick on the bar marks how much of the period has gone: the
 elapsed share in whole days, today included (day 16 of a 30-day period is
@@ -1065,7 +1065,7 @@ The chevron icon rotates `180deg` when sort direction is ascending. Uses Lucide 
   <!-- Even rows -->
   <tr class="bg-surface border-b border-border h-8 hover:bg-surface-hover transition-colors">
     <td class="text-[13px] text-text px-3 py-1">Grocery Store</td>
-    <td class="font-mono text-xs font-medium text-negative px-3 py-1 text-right tabular-nums">-84.20</td>
+    <td class="font-mono text-xs font-medium text-negative-text px-3 py-1 text-right tabular-nums">-84.20</td>
     <td class="px-3 py-1"><!-- chip component --></td>
   </tr>
   <!-- Odd rows (zebra stripe) -->
@@ -1088,7 +1088,7 @@ The chevron icon rotates `180deg` when sort direction is ascending. Uses Lucide 
 | Text cells | Geist 13px, `text-text`, left-aligned |
 | Amount cells | JetBrains Mono 12px, `text-right`, `tabular-nums`, semantic color |
 | Positive amount | `text-positive-text` with `+` prefix |
-| Negative amount | `text-negative` with `-` prefix |
+| Negative amount | `text-negative-text` with `-` prefix |
 | Neutral amount | `text-text` (no prefix) |
 | Date cells | JetBrains Mono 12px, `text-text-muted` |
 | Padding | `px-3 py-1` |
@@ -1158,7 +1158,7 @@ on-track row has no chip. Status never relies on color: the word carries it.
 
 ```html
 <!-- Over: spent more than planned -->
-<span class="inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none shrink-0 text-negative border-negative/20 bg-negative-bg">
+<span class="inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none shrink-0 text-negative-text border-negative/20 bg-negative-bg">
   Over
 </span>
 
@@ -1170,7 +1170,7 @@ on-track row has no chip. Status never relies on color: the word carries it.
 
 | Chip | Rule | Text color | Fill and border |
 |---|---|---|---|
-| Over | spent more than planned, compared in exact cents | `text-negative` | `bg-negative-bg`, `border-negative/20` |
+| Over | spent more than planned, compared in exact cents | `text-negative-text` | `bg-negative-bg`, `border-negative/20` |
 | Near limit | 75% of the plan and up, without going over | `text-warning-text` | `bg-surface`, `border-border` |
 
 ### Budget Bars (the Shared `BudgetBar`)
@@ -1198,8 +1198,8 @@ amount strings: the bar computes its own width, and the pace claim is exact.
 
 | Site | Fill rule | Status word and text color | Right-hand figure | `className` |
 |---|---|---|---|---|
-| Budget page, phone cards (`components/budgets/BudgetCategoryList.tsx`) | `bg-primary` under 75%, `bg-warning` at 75% and up without going over, `bg-negative` over | Over in `text-negative`, Near limit in `text-warning-text`, none on track | "50.00 left" in the same status color | `mb-1.5` |
-| Home widget (`components/dashboard/BudgetWidget.tsx`) | `bg-negative` when over, else `bg-warning`: every row shown is over or at 75% and up | Over in `text-negative`, Near limit in `text-warning-text` | the percent, `text-text-muted` in every state | `mb-1` |
+| Budget page, phone cards (`components/budgets/BudgetCategoryList.tsx`) | `bg-primary` under 75%, `bg-warning` at 75% and up without going over, `bg-negative` over | Over in `text-negative-text`, Near limit in `text-warning-text`, none on track | "50.00 left" in the same status color | `mb-1.5` |
+| Home widget (`components/dashboard/BudgetWidget.tsx`) | `bg-negative` when over, else `bg-warning`: every row shown is over or at 75% and up | Over in `text-negative-text`, Near limit in `text-warning-text` | the percent, `text-text-muted` in every state | `mb-1` |
 | Budget page, currency chips (`pages/BudgetDetailPage.tsx`) | `bg-negative` at 95% and up, `bg-warning` at 75% and up, else `bg-primary` | none | none: the pace word alone, a caption in `text-text-muted` | none |
 | Transaction record (`SpentOfPlanned` in `components/transactions/TransactionRecord.tsx`) | `bg-negative` at 95% and up, `bg-warning` at 75% and up, else `bg-primary` | none | none: the pace word alone, a caption in `text-text-muted` | `mt-1` |
 
@@ -1236,7 +1236,7 @@ On mobile (≤640px), tables convert to stacked cards:
         <div class="text-[13px] font-medium text-text">Grocery Store</div>
         <div class="font-mono text-[11px] text-text-muted">2026-02-15</div>
       </div>
-      <div class="font-mono text-xs font-medium text-negative tabular-nums">-84.20</div>
+      <div class="font-mono text-xs font-medium text-negative-text tabular-nums">-84.20</div>
     </div>
     <!-- Meta row -->
     <div class="flex justify-between items-center">
@@ -2032,7 +2032,7 @@ toast.error('Amount must be greater than 0')
         <mark class="bg-positive-bg text-text rounded-none px-0.5">Grocery</mark> Store
       </span>
     </div>
-    <span class="font-mono text-[11px] text-negative font-medium tabular-nums">-84.20</span>
+    <span class="font-mono text-[11px] text-negative-text font-medium tabular-nums">-84.20</span>
   </button>
 
   <!-- No results -->
@@ -2251,7 +2251,7 @@ The touch replacement for hover-revealed row actions: tapping a list row/card op
 sheet of actions. `{ open, onClose, title?, actions: { label, icon?, onSelect, destructive?,
 disabled? }[] }`.
 
-- Rows: full-width, `min-h-[44px] px-4 text-sm`, 16px Lucide icons, `text-negative` when
+- Rows: full-width, `min-h-[44px] px-4 text-sm`, 16px Lucide icons, `text-negative-text` when
   destructive, `active:bg-surface-hover` press feedback; trailing full-width **Close** row.
 - Selecting **closes the sheet first, then runs the action** — safe for chaining into a
   modal (`ConfirmDialog`, edit form).

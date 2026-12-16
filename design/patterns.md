@@ -399,7 +399,7 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
 
   <!-- Destructive action -->
   <button class="w-full flex items-center gap-2.5 px-3 h-8 text-left
-                 text-[13px] text-negative hover:bg-negative-bg transition-colors">
+                 text-[13px] text-negative-text hover:bg-negative-bg transition-colors">
     <Trash2 size={14} strokeWidth={1.5} />
     <span>Delete workspace</span>
   </button>
@@ -431,7 +431,7 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
 | Selected item | `bg-surface-muted` bg + `Check` icon in `text-primary` |
 | Group label | JetBrains Mono, 10px, UPPERCASE, `text-text-muted/60` |
 | Group divider | `bg-border`, 1px, `4px` horizontal margin (`mx-2`) |
-| Destructive items | `text-negative` text, `hover:bg-negative-bg` |
+| Destructive items | `text-negative-text` text, `hover:bg-negative-bg` |
 | Search | Shows when the list has > 8 items, or always with `searchable`; on mobile the input sits in the sheet's pinned band under the title (components.md §6, §21) |
 | Open animation | `fadeIn` 100ms ease-out |
 | Close | Instant — no animation |

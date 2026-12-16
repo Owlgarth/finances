@@ -156,7 +156,7 @@ The ledger columns become lighter pastel steps of the same hues in dark mode, ke
 </span>
 
 <!-- Expense chip -->
-<span class="px-2 py-0.5 border border-negative/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-negative-bg text-negative">
+<span class="px-2 py-0.5 border border-negative/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-negative-bg text-negative-text">
   EXPENSE
 </span>
 
