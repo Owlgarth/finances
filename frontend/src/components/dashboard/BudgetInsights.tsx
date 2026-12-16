@@ -18,7 +18,7 @@ function StatTile({ label, value, sub, subTone }: { label: string; value: string
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
       <p className="text-[10px] font-mono uppercase tracking-widest text-text-muted mb-1">{label}</p>
-      <p className="text-xl font-semibold text-text">{value}</p>
+      <p className="text-base font-semibold text-text">{value}</p>
       {sub && <p className={`text-xs mt-0.5 ${subClass}`}>{sub}</p>}
     </div>
   )

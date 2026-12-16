@@ -82,7 +82,6 @@
   --text-sm--line-height: 1.25rem;
   --text-base--line-height: 1.5rem;
   --text-lg--line-height: 1.75rem;
-  --text-xl--line-height: 1.75rem;
 }
 
 /* v4 has no --z-index-* namespace: the semantic z-scale (design rule: never raw
