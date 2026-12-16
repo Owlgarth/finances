@@ -1104,7 +1104,7 @@ Visual separation uses flat surfaces with borders (`border border-border`) - no 
 
 ### Tailwind Theme
 
-- **Colors**: 20 CSS custom property tokens (brand, surfaces, borders, text, semantic/financial, budget ledger columns, overlays)
+- **Colors**: 23 CSS custom property tokens (brand, surfaces, borders, text, semantic/financial, budget ledger columns, overlays)
 - **Font families**: Geist (`font-sans`) and JetBrains Mono (`font-mono`)
 - **Border radius**: `rounded-sm` (4px) and `rounded-none` (0px)
 - **Z-index**: Named scale from 100 (dropdowns) to 700 (tooltips)
@@ -1124,11 +1124,12 @@ Visual separation uses flat surfaces with borders (`border border-border`) - no 
 | Secondary text | `--color-text-muted` | `text-text-muted` |
 | Success / income | `--color-positive` | `text-positive`, `bg-positive` (icons, fills, borders) |
 | Success / income text | `--color-positive-text` | `text-positive-text` |
-| Error / expense | `--color-negative` | `text-negative`, `bg-negative` |
+| Error / expense | `--color-negative` | `text-negative`, `bg-negative` (icons, fills, borders) |
+| Error / expense text | `--color-negative-text` | `text-negative-text` |
 | Warnings | `--color-warning` | `text-warning`, `bg-warning` (icons, fills, borders) |
 | Warning text | `--color-warning-text` | `text-warning-text` |
 
-> **Dark mode:** a `.dark` block in `src/index.css` overrides all 22 tokens above - see [`design/dark-mode.md`](../design/dark-mode.md) §1. Because `--color-primary` inverts to a light value, a centralized `.dark .bg-primary.text-white { color: var(--color-background); }` rule keeps primary buttons legible.
+> **Dark mode:** a `.dark` block in `src/index.css` overrides all 23 tokens above - see [`design/dark-mode.md`](../design/dark-mode.md) §1. Because `--color-primary` inverts to a light value, a centralized `.dark .bg-primary.text-white { color: var(--color-background); }` rule keeps primary buttons legible.
 
 ### Icons
 
