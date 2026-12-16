@@ -55,8 +55,8 @@ Type scale is intentionally narrow (11–16px) to maintain the dense, ledger-lik
 |---|---|---|
 | `#171717` on `#FAFAFA` (text on background) | ~17.1:1 | AAA ✓ |
 | `#FFFFFF` on `#171717` (button text on primary) | ~17.9:1 | AAA ✓ |
-| `#059669` on `#ECFDF5` (positive on positive-bg) | ~3.5:1 | AA ✓ |
-| `#DC2626` on `#FEF2F2` (negative on negative-bg) | ~4.4:1 | AA ✓ |
+| `#047857` on `#ECFDF5` (positive-text on positive-bg) | ~5.2:1 | AA ✓ |
+| `#B91C1C` on `#FEF2F2` (negative-text on negative-bg) | ~5.9:1 | AA ✓ |
 | `#737373` on `#FAFAFA` (muted text on background) | ~4.5:1 | AA (large text) ✓ |
 | `#171717` on `#FFFFFF` (text on surface) | ~17.9:1 | AAA ✓ |
 
