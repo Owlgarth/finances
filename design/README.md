@@ -76,7 +76,9 @@ All interactive elements:
 
 ```css
 @media (forced-colors: active) {
-  .card, .input, .nav-item, .btn { border: 1px solid ButtonText; }
+  button, input, select, textarea {
+    border: 1px solid ButtonText;
+  }
 }
 ```
 

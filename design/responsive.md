@@ -103,6 +103,7 @@ The sidebar uses Architectural Ledger tokens — no shadows, borders for structu
 - Page content padding: `20px 16px`
 - Balance cards: 1 per row (full width) or 2 narrow
 - Page header wraps: title on first line, actions row below
+- Paired filter inputs (date range, amount range) in the filter editor panels: below `sm` the pair cannot share one line, so each `w-full` input claims its own full line (`w-full` doubles as `basis-full`) and the separator between the two inputs hides; at `sm` and up the row stays a single line (the wrap is gated by `max-sm:flex-wrap`; landed in `components/filters/DateRangeEditor.tsx` and `components/filters/AmountRangeEditor.tsx`)
 - Tables: horizontal scroll on overflow — do not truncate amount columns; row height remains **32px** strict
 - Modals: full-screen sheet from bottom (see Modal Behavior below)
 - Major section spacing: reduced to `32px`
