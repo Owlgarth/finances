@@ -603,6 +603,10 @@ export default function NewTransactionPage() {
       </button>
     ) : undefined
   const saveLabel = isTransfer ? t('form.saveTransfer') : t('form.saveTransaction')
+  // The secondary action agrees in gender with the noun beside it: the
+  // transactions label is feminine in pl/uk ("kolejną" transakcję), the
+  // transfers label masculine ("kolejny" przelew).
+  const saveAndAddAnotherLabel = isTransfer ? tTransfers('record.saveAndAddAnother') : t('form.saveAndAddAnother')
 
   return (
     <>
@@ -627,7 +631,7 @@ export default function NewTransactionPage() {
                   {t('form.saving')}
                 </>
               ) : (
-                t('form.saveAndAddAnother')
+                saveAndAddAnotherLabel
               )}
             </button>
             <button

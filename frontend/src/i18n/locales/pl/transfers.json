@@ -53,6 +53,7 @@
     "accountsTitle": "Konta",
     "noDescription": "Brak opisu",
     "savesHint": "Zmiany zapisują się podczas edycji",
+    "saveAndAddAnother": "Zapisz i dodaj kolejny",
     "openAccountAria": "Otwórz konto {{name}}"
   },
   "validation": {

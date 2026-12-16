@@ -204,6 +204,10 @@
     "closePreviewAria": "Закрити перегляд",
     "downloaded": "Квитанцію завантажено",
     "startExtractionFailed": "Не вдалося розпочати розпізнавання",
+    "added": "Вкладення додано",
+    "removed": "Вкладення видалено",
+    "uploadFailed": "Не вдалося завантажити",
+    "removeFailed": "Не вдалося видалити",
     "extractionFailed": "Розпізнавання не вдалося"
   },
   "record": {

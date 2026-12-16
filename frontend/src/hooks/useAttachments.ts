@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
+import { useTranslation } from 'react-i18next'
 import { transactionsApi } from '../api/client'
 import type { TransactionAttachment } from '../types'
 import { attachmentDownloadErrorMessage, triggerBrowserDownload } from '../utils/attachments'
@@ -24,13 +25,14 @@ export function useTransactionAttachments(transactionId: number) {
 /** Upload a receipt file to the transaction; refreshes the list on success. */
 export function useUploadAttachment(transactionId: number) {
   const queryClient = useQueryClient()
+  const { t } = useTranslation('transactions')
   return useMutation({
     mutationFn: (file: File) => transactionsApi.uploadAttachment(transactionId, file),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: transactionAttachmentsKey(transactionId) })
-      toast.success('Attachment added')
+      toast.success(t('attachments.added'))
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, 'Failed to upload')),
+    onError: (error) => toast.error(getApiErrorMessage(error, t('attachments.uploadFailed'))),
   })
 }
 
@@ -40,6 +42,7 @@ export function useUploadAttachment(transactionId: number) {
  */
 export function useDeleteAttachment(transactionId: number) {
   const queryClient = useQueryClient()
+  const { t } = useTranslation('transactions')
   return useMutation({
     mutationFn: (attachmentId: number) => transactionsApi.deleteAttachment(transactionId, attachmentId),
     onSuccess: (_res, attachmentId) => {
@@ -48,9 +51,9 @@ export function useDeleteAttachment(transactionId: number) {
       // now. The object URL itself is reclaimed at document unload - bounded
       // by the per-transaction attachment caps.
       queryClient.removeQueries({ queryKey: attachmentBlobKey(transactionId, attachmentId) })
-      toast.success('Attachment removed')
+      toast.success(t('attachments.removed'))
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, 'Failed to remove')),
+    onError: (error) => toast.error(getApiErrorMessage(error, t('attachments.removeFailed'))),
   })
 }
 
@@ -85,6 +88,7 @@ export function useAttachmentBlob(transactionId: number, attachmentId: number, e
  * revokes.
  */
 export function useAttachmentDownload(transactionId: number) {
+  const { t } = useTranslation('transactions')
   return useMutation({
     mutationFn: async (a: TransactionAttachment) => {
       const blob = await transactionsApi.downloadAttachment(transactionId, a.id)
@@ -92,7 +96,7 @@ export function useAttachmentDownload(transactionId: number) {
       triggerBrowserDownload(url, a.filename)
       URL.revokeObjectURL(url)
     },
-    onSuccess: () => toast.success('Receipt downloaded'),
+    onSuccess: () => toast.success(t('attachments.downloaded')),
     onError: (error) => toast.error(attachmentDownloadErrorMessage(error)),
   })
 }

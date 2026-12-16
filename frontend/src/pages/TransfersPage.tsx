@@ -772,7 +772,10 @@ function TransferCreatePanel({ onClose }: { onClose: () => void }) {
   const { t: tTransfers } = useTranslation('transfers')
   // Footer/confirm/date-label keys live in the transactions namespace -
   // the /new page's own keys (one label per concept; the aliased-t
-  // cross-namespace pattern this page already uses for tTx).
+  // cross-namespace pattern this page already uses for tTx). One
+  // exception: save-and-add-another resolves through tTransfers because
+  // the transactions label is feminine in pl/uk (it agrees with
+  // "transakcja"), which reads wrong beside the masculine transfer label.
   const { t } = useTranslation('transactions')
   const isTouch = useIsTouch()
 
@@ -837,6 +840,7 @@ function TransferCreatePanel({ onClose }: { onClose: () => void }) {
   const amountSentLabel = tTransfers('fields.amountSent', { code: form.fromAccount?.currency_code ?? '' })
   const amountLabel = form.crossCurrency ? amountSentLabel : tTransfers('fields.amount')
   const panelTitle = tTransfers('actions.newTransfer')
+  const saveAndAddAnotherLabel = tTransfers('record.saveAndAddAnother')
   const amountError = form.errors.fromAmount !== undefined && (amountTouched || showAllErrors) ? form.errors.fromAmount : undefined
   const savePending = savingAction !== null || form.isSaving
 
@@ -852,7 +856,7 @@ function TransferCreatePanel({ onClose }: { onClose: () => void }) {
           // type="button" so it can never submit a parent form.
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={handleSaveAndAddAnother} disabled={savePending} className={secondaryButtonClass}>
-              {savingAction === 'another' ? t('form.saving') : t('form.saveAndAddAnother')}
+              {savingAction === 'another' ? t('form.saving') : saveAndAddAnotherLabel}
             </button>
             <button type="button" onClick={handleSave} disabled={savePending} className={primaryButtonClass}>
               {savingAction === 'save' ? t('form.saving') : t('form.saveTransfer')}

@@ -51,6 +51,7 @@
     "accountsTitle": "Accounts",
     "noDescription": "No description",
     "savesHint": "Changes save as you edit",
+    "saveAndAddAnother": "Save and add another",
     "openAccountAria": "Open {{name}} account"
   },
   "validation": {
