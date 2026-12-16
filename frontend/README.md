@@ -86,6 +86,7 @@ frontend/
 │   │   ├── useKeyboardInset.ts      # On-screen keyboard overlap via visualViewport (iOS never resizes the layout viewport) - lifts BottomSheet and FormPage's sticky footer
 │   │   ├── useDebouncedField.ts     # Draft state for inputs whose committed value lives in URL params (search, amount filters)
 │   │   ├── useMainScrollRestoration.ts # `<main>` scrollTop save/restore keyed by pathname for the 640-1023 band (a route swap clamps that scroll container); module-level Map survives page remounts
+│   │   ├── useRouteFocus.ts         # Route-change focus (mounted in MainLayout): a route swap remounts the page tree and drops focus to `<body>`, so every pathname change focuses the page's h1 (the PageHeader/FormPage headings, `tabIndex={-1}`) - or `<main>` when the page renders none - so assistive tech announces the arrival; search-only changes (filters, tabs, panel opens) never fire it, and it skips the first load, desktop panel routes at 1024+ (the remounting list restores the selected row's focus) and pages that place focus themselves while mounting; `preventScroll` keeps POP scroll restoration intact
 │   │   ├── useDragToDismiss.ts      # Vertical drag-to-dismiss gesture for BottomSheet: pointer events with axis lock, arms only at panel scroll top, releases past 25% of panel height or on a downward flick (80ms dismiss / 120ms settle); reduced motion swaps the handle band for a close button
 │   │   ├── useHorizontalStepDrag.ts # Horizontal step-drag: exactly one `onStep(dir)` per gesture past a 48px threshold, axis-locked (vertical scroll always wins), trailing click suppressed; MonthStepper's month label, the budget page's phone content block and the calendar's grids attach it
 │   │   ├── useDeferredDelete.tsx    # 5-second client-side Undo window for transaction/transfer/receipt deletes: a module-level pending store per entity family (survives the record page's navigate-back and the panel's route swap), pagehide/visibilitychange keepalive flush, reactive `pendingId` the lists filter rows by; `useTransactionDeferredDelete` / `useTransferDeferredDelete` / `useReceiptDeferredDelete` are the host-facing wrappers
@@ -282,8 +283,9 @@ it on mobile; its sticky handle band doubles as a drag-to-dismiss surface
 (`useDragToDismiss` - arms only while the panel is at scroll top so content
 scrolling always wins, and release past 25% of the panel height or a downward
 flick closes while shorter releases settle back; under reduced motion the band
-renders as a labeled Close button instead)), `ActionSheet` (titled list of 44px
-tap actions in a bottom sheet -
+renders as a labeled Close button instead)), `ActionSheet` (titled list of
+touch-sized tap actions in a bottom sheet (44px rows, 52px under a coarse
+pointer) -
 the touch replacement for hover-revealed row actions; closes the sheet before
 running the action so it can safely open a modal), `SwipeRow` (left-swipe
 action reveal for coarse-pointer rows: an inert action tray behind the row
