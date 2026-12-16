@@ -96,6 +96,16 @@ Tags are workspace-shared: every member sees every tag.
 | View tags / filter and group by tag | ✓ | ✓ | ✓ | ✓ |
 | Create / edit / delete a tag | ✓ | ✓ | ✓ | ✗ |
 
+### Bookmarks (personal, no role gate)
+
+Bookmarks are one user's quick-access links (pinned rows render in the
+sidebar and More menu, unpinned rows stay on the manage page) - any role,
+viewers included, manages only its own rows.
+
+| Action | Owner | Admin | Member | Viewer |
+|--------|:-----:|:-----:|:------:|:------:|
+| View / create / edit / reorder / pin / delete own bookmarks | ✓ | ✓ | ✓ | ✓ |
+
 ### Favorites (personal, no role gate)
 
 Favorites are one user's saved transaction templates (quick fills on the

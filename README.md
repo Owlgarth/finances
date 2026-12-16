@@ -44,7 +44,7 @@ Owlgarth Finances is a comprehensive financial management tool designed for indi
 ### Prerequisites
 
 - Docker and Docker Compose
-- Node.js 22.13+ (for local development)
+- Node.js 26+ (for local development)
 - Python 3.13+ (for local development)
 
 ### Installation
