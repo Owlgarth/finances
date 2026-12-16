@@ -38,7 +38,7 @@ Speed is the priority. Every transition must feel instant.
 | Focus ring | `100ms` | `ease` | `outline-color, outline-offset` |
 | Sidebar collapse | `150ms` | `ease-standard` | `width` |
 | Page/screen change | `0ms` | — | Instant swap, no animation |
-| Progress bar fill | `300ms` | `ease` | `width` |
+| Progress bar fill | `150ms` | `ease` | `width` |
 
 ### Rules
 

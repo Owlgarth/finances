@@ -11,7 +11,7 @@
 |---|---|
 | `README.md` | This file — philosophy, core principles, accessibility, rules |
 | `tokens.md` | Fonts, type scale, color tokens (CSS variables), Tailwind theme, spacing, borders, radius |
-| `components.md` | All UI components: sidebar, page header, buttons, inputs, segmented control, cards, balance card, budget card, chips, tables, modals, form layout, confirmation dialog, select, toggle, avatar, badge, pagination, search results, bottom nav, icons |
+| `components.md` | All UI components: sidebar, page header, buttons, inputs, segmented control, cards, balance card, budget card, budget bar, chips, tables, modals, form layout, confirmation dialog, select, toggle, avatar, badge, pagination, search results, bottom nav, icons |
 | `responsive.md` | Breakpoints, layout behavior per device, mobile bottom sheets, touch targets, content density |
 | `patterns.md` | Motion, empty states, loading/skeleton, toasts, dropdowns, z-index, tooltips, scrollbars, keyboard navigation, file upload/download, stepper/wizard |
 | `data-formatting.md` | Number, currency, percentage, and date formatting rules |
@@ -54,11 +54,11 @@ Type scale is intentionally narrow (11–16px) to maintain the dense, ledger-lik
 | Text / Background pair | Contrast | Standard |
 |---|---|---|
 | `#171717` on `#FAFAFA` (text on background) | ~17.1:1 | AAA ✓ |
-| `#FFFFFF` on `#171717` (button text on primary) | ~17.1:1 | AAA ✓ |
-| `#059669` on `#ECFDF5` (positive on positive-bg) | ~5.6:1 | AA ✓ |
-| `#DC2626` on `#FEF2F2` (negative on negative-bg) | ~5.7:1 | AA ✓ |
-| `#737373` on `#FAFAFA` (muted text on background) | ~4.6:1 | AA (large text) ✓ |
-| `#171717` on `#FFFFFF` (text on surface) | ~18.1:1 | AAA ✓ |
+| `#FFFFFF` on `#171717` (button text on primary) | ~17.9:1 | AAA ✓ |
+| `#059669` on `#ECFDF5` (positive on positive-bg) | ~3.5:1 | AA ✓ |
+| `#DC2626` on `#FEF2F2` (negative on negative-bg) | ~4.4:1 | AA ✓ |
+| `#737373` on `#FAFAFA` (muted text on background) | ~4.5:1 | AA (large text) ✓ |
+| `#171717` on `#FFFFFF` (text on surface) | ~17.9:1 | AAA ✓ |
 
 ### Focus States
 
