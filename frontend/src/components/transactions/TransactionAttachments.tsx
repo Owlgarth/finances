@@ -256,7 +256,7 @@ export default function TransactionAttachments({ transaction, save, isSaving }: 
         ref={closeButtonTargetRef}
         onClick={() => fileRef.current?.click()}
         disabled={upload.isPending}
-        className="bg-surface border border-border text-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-surface-hover transition-colors disabled:opacity-50 inline-flex items-center gap-1"
+        className={`${secondaryButtonClass} inline-flex items-center gap-1`}
       >
         <Upload size={13} /> {upload.isPending ? t('attachments.uploading') : t('attachments.addReceipt')}
       </button>

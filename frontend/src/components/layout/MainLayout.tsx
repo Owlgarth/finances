@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
+import { useRouteFocus } from '../../hooks/useRouteFocus'
 import Sidebar from './Sidebar'
 import BottomNav from './BottomNav'
 import AccountMenuSheet from './AccountMenuSheet'
@@ -165,6 +166,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const { workspace, isLoading } = useWorkspace()
 
   useMobileScrollRestoration(isMobile)
+  useRouteFocus()
 
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -253,7 +255,11 @@ export default function MainLayout({ children }: MainLayoutProps) {
             dist/assets/*.css), so each override replaces exactly the
             property its base twin set. Keep the pairing axis-matched -
             never a box padding shorthand over axis bases. */}
-        <main className={`px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] ${BOTTOM_NAV_PAD_CLASS} sm:px-6 sm:pt-6 sm:pb-6 sm:flex-1 sm:overflow-y-auto`}>
+        {/* Route-focus fallback target: when a page renders no h1 (e.g.
+            the calendar), the route-focus hook focuses <main> itself.
+            tabIndex={-1} keeps it out of tab order; outline-hidden keeps the
+            programmatic focus from drawing a ring (the Modal panel idiom). */}
+        <main tabIndex={-1} className={`px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] ${BOTTOM_NAV_PAD_CLASS} sm:px-6 sm:pt-6 sm:pb-6 sm:flex-1 sm:overflow-y-auto outline-hidden`}>
           {!workspace && !isLoading ? <NoWorkspaceMessage /> : children}
         </main>
         <BottomNav />

@@ -81,7 +81,13 @@ export default function FormPage({ title, onClose, headerAction, hideHeaderActio
         >
           <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
         </button>
-        <h1 className="text-base font-semibold text-text truncate">{title}</h1>
+        {/* Route-focus target: the layout's route-focus hook lands here on
+            navigation. tabIndex={-1} + outline-hidden is Modal's
+            focused-panel shape - programmatic focus, out of tab order,
+            no ring. The title wraps instead of truncating: uk/pl strings
+            run ~30% longer than English and a clipped page heading is
+            unreadable; the row's min-height lets it take a second line. */}
+        <h1 tabIndex={-1} className="text-base font-semibold text-text min-w-0 break-words outline-hidden">{title}</h1>
         {headerAction && <div className={`ml-auto flex items-center gap-2${hideHeaderActionOnPhone ? ' max-sm:hidden' : ''}`}>{headerAction}</div>}
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>

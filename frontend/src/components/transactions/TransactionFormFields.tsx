@@ -537,7 +537,9 @@ export default function TransactionFormFields({
                       (i === form.highlighted ? 'bg-surface-hover ' : 'hover:bg-surface-hover ')
                     }
                   >
-                    <span className="truncate">{s.description}</span>
+                    {/* Wraps instead of truncating: a suggestion is an
+                        option label, and a clipped one is unreadable. */}
+                    <span className="min-w-0 break-words">{s.description}</span>
                   </button>
                 ))}
               </div>

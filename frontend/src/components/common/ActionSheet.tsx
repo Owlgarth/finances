@@ -21,9 +21,10 @@ interface ActionSheetProps {
 }
 
 /**
- * Titled list of 44px tap actions in a bottom sheet - the touch replacement
- * for hover-revealed row actions. Selecting an action closes
- * the sheet first, then runs it, so actions can safely open modals.
+ * Titled list of touch-sized tap actions in a bottom sheet (44px rows, 52px
+ * under a coarse pointer) - the touch replacement for hover-revealed row
+ * actions. Selecting an action closes the sheet first, then runs it, so
+ * actions can safely open modals.
  */
 export default function ActionSheet({ open, onClose, title, actions }: ActionSheetProps) {
   const { t } = useTranslation('common')
@@ -52,7 +53,7 @@ export default function ActionSheet({ open, onClose, title, actions }: ActionShe
               onClose()
               action.onSelect()
             }}
-            className={`w-full min-h-[44px] px-4 flex items-center gap-3 text-sm text-left transition-colors active:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`w-full min-h-[44px] pointer-coarse:min-h-[52px] px-4 flex items-center gap-3 text-sm text-left transition-colors active:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed ${
               action.destructive ? 'text-negative' : 'text-text'
             }`}
           >
@@ -65,7 +66,7 @@ export default function ActionSheet({ open, onClose, title, actions }: ActionShe
       <button
         type="button"
         onClick={onClose}
-        className="w-full min-h-[44px] px-4 text-sm font-medium text-text-muted border-t border-border transition-colors active:bg-surface-hover"
+        className="w-full min-h-[44px] pointer-coarse:min-h-[52px] px-4 text-sm font-medium text-text-muted border-t border-border transition-colors active:bg-surface-hover"
       >
         {t('actionSheet.close')}
       </button>

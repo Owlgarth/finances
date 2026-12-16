@@ -26,6 +26,7 @@ import { formatAmount } from '../../utils/format'
 import { BookmarkGlyph } from '../bookmarks/bookmarkMeta'
 import { recordGlyph } from '../common/IconColorPicker'
 import { isMacLike, openPageSearch } from '../common/CommandPalette'
+import { controlHeightClass } from '../common/formStyles'
 import WorkspaceMark from '../workspace/WorkspaceMark'
 import UserMenu from './UserMenu'
 import WorkspaceSelector from './WorkspaceSelector'
@@ -40,9 +41,14 @@ const ACTIVITY_ROUTES = ['/transactions', '/planned', '/transfers', '/receipts']
 // Sub-lists cap at six rows; a View-all link covers the rest.
 const SUB_ROW_CAP = 6
 
-// Shared row register for item and footer rows.
+// Shared row register for item and footer rows. The control-height constant
+// holds the 32px fine-pointer row and lifts it to the 44px touch floor on
+// coarse pointers; the coarse width floor widens the collapsed rail's
+// icon-only rows into 44px squares (the row overflows the narrow nav content
+// box into its padding, still inside the rail) without moving the icons.
 function navRowClass(active: boolean): string {
   return `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1 group
+    ${controlHeightClass} pointer-coarse:min-w-[44px]
     ${active
       ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
       : 'text-text-muted hover:bg-surface-hover hover:text-text'
@@ -58,6 +64,7 @@ function navRowClass(active: boolean): string {
 // right padding.
 function subRowClass(active: boolean): string {
   return `flex items-center gap-2 overflow-hidden py-2 pl-[38px] pr-3 rounded-sm transition-colors mb-1
+    ${controlHeightClass}
     ${active
       ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
       : 'text-text-muted hover:bg-surface-hover hover:text-text'
@@ -102,7 +109,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
         type="button"
         onClick={openPageSearch}
         title={collapsed ? t('search') : undefined}
-        className="w-full flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1 text-text-muted hover:bg-surface-hover hover:text-text"
+        className={`w-full flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1 ${controlHeightClass} pointer-coarse:min-w-[44px] text-text-muted hover:bg-surface-hover hover:text-text`}
       >
         <Search size={14} className="shrink-0" />
         {!collapsed && (
@@ -250,6 +257,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
                   state={bookmarkLinkState(b)}
                   className={() =>
                     `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
+                    ${controlHeightClass} pointer-coarse:min-w-[44px]
                     ${bookmarkIsActive(b, location, calendarStartDay)
                       ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
                       : 'text-text-muted hover:bg-surface-hover hover:text-text'
@@ -268,6 +276,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
               to="/bookmarks"
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
+                ${controlHeightClass} pointer-coarse:min-w-[44px]
                 ${isActive
                   ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
                   : 'text-text-muted hover:bg-surface-hover hover:text-text'
@@ -307,9 +316,13 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           {!collapsed && (
             <span className="font-sans font-semibold text-primary text-base tracking-tight select-none whitespace-nowrap">Owlgarth Finances</span>
           )}
+          {/* Visual size stays a small chrome glyph; touch-hit grows the tap
+              area to the 44px square on coarse pointers, centered on the
+              button so the header layout does not move. */}
           <button
+            type="button"
             onClick={onToggleCollapse}
-            className={`p-1.5 rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors
+            className={`p-1.5 rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors touch-hit
               ${collapsed ? 'mx-auto' : ''}`}
             aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
           >

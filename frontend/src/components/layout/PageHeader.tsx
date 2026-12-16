@@ -81,7 +81,11 @@ export default function PageHeader({ title, breadcrumb, backTo, onBack, actions,
           {breadcrumb && (
             <span className="text-text-muted" aria-hidden="true">/</span>
           )}
-          <h1 className="text-base font-semibold text-text">{title}</h1>
+          {/* Route-focus target: the layout's route-focus hook lands here
+              on navigation. tabIndex={-1} + outline-hidden is Modal's
+              focused-panel shape - programmatic focus, out of tab order,
+              no ring. */}
+          <h1 tabIndex={-1} className="text-base font-semibold text-text outline-hidden">{title}</h1>
         </div>
         {showAccountActions && (
           // Phone-only pair (hidden from sm up): same icon-button register

@@ -221,12 +221,16 @@ export default function EditableField<T>({
             </div>
           )
         ) : (
+          // The idle button IS the row's tap target: on a coarse pointer it
+          // carries the 44px floor itself and negates the row's vertical
+          // padding to cover the row's full height without growing the row
+          // (button content centers vertically, so the value text stays put).
           <button
             ref={displayButtonRef}
             type="button"
             onClick={startEdit}
             disabled={disabled}
-            className="min-w-0 flex-1 truncate text-right focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-default"
+            className="min-w-0 flex-1 truncate text-right pointer-coarse:min-h-[44px] pointer-coarse:-my-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-default"
           >
             {display}
           </button>
