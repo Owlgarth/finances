@@ -329,7 +329,10 @@ input keeps focus through its own interactions, so it is safe in both the
 form and the record's blur-commit editor), `Skeleton` (wireframe loading bars -
 `Skeleton` single bar + `SkeletonRows` stack), `RoleBadge` (inline workspace-role
 chip next to workspace rows in the selector dropdown and the mobile account
-menu sheet),
+menu sheet), `ArchivedBadge` (inline "Archived" chip beside an archived
+record's name - accounts on the list cards and the account page, budgets on
+the budget cards and the budget detail's category rows; the label translates
+itself through the common namespace),
 `ListTotalsStrip` (presentational totals
 strip for the list pages - the owning page runs the query and passes the
 results and a required `groupLabel(group)` resolver that names each group in

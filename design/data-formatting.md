@@ -12,11 +12,11 @@
 |---|---|---|---|
 | Thousands separator | Comma (`,`) by default — configurable via `UserPreferences` in future | `1,234,567` | JetBrains Mono |
 | Decimal places | Always exactly **2** for currency values | `100.00` | JetBrains Mono |
-| Negative amount | Minus prefix, `negative` color (`--color-negative` `#DC2626`) | `-1,234.56 PLN` | JetBrains Mono |
-| Positive income | Plus prefix, `positive` color (`--color-positive` `#059669`) | `+1,500.00 PLN` | JetBrains Mono |
+| Negative amount | Minus prefix, `text-negative-text` (`--color-negative-text` `#B91C1C`) | `-1,234.56 PLN` | JetBrains Mono |
+| Positive income | Plus prefix, `text-positive-text` (`--color-positive-text` `#047857`) | `+1,500.00 PLN` | JetBrains Mono |
 | Neutral amount | No prefix, `text` color (`--color-text`) | `1,234.56 PLN` | JetBrains Mono |
 | Currency symbol position | **After** the number, space-separated | `1,234.56 PLN` | JetBrains Mono |
-| Zero amount | Show as `0.00`, `text-muted` color (`--color-text-muted`) | `0.00 PLN` | JetBrains Mono |
+| Zero amount | Show as `0.00`, `text-text-muted` color (`--color-text-muted`) | `0.00 PLN` | JetBrains Mono |
 | Secondary value (an account's balance on a picker row, components.md §6) | Minus prefix on a negative balance (`formatAmount` writes it; the span recolours it `text-negative-text`); the currency code follows when the workspace has more than one currency; muted for zero and positive, `text-text` on a selected row | `1,234.56 PLN` | JetBrains Mono, 12px, weight 400, `tabular-nums` |
 
 ---

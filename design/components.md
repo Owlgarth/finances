@@ -767,59 +767,73 @@ All cards use 1px borders instead of shadows. No elevation hierarchy — all car
 
 ### Account Card
 
-Used for budget account selection in modals and inline selectors.
+The Accounts page's card (`pages/AccountsPage.tsx`). One `Link` per account in
+a two-column grid (`grid grid-cols-1 md:grid-cols-2 gap-3`); the fence below is
+the landed markup with the event handlers left out. Account selection never
+uses this card: every picker (transaction, planned, recurring, transfer)
+renders the Select option row (§6) built by the shared `useAccountOptions` hook
+(`components/accounts/accountOptions.tsx`) - the stored glyph or kind icon
+leading, the plain name as the label, the current balance on the right in mono
+(the secondary-value rules live in §6 and `data-formatting.md`).
 
-```html
-<!-- Unselected -->
-<button class="w-full p-4 rounded-sm text-left relative overflow-hidden
-               bg-surface border border-border
-               hover:bg-surface-hover transition-colors">
-  <!-- Left color indicator -->
-  <div class="absolute left-0 top-0 bottom-0 w-0.5"
-       style="background-color: #4b57aa"></div>
-
-  <!-- Icon + name -->
-  <div class="flex items-center gap-3 mb-2 pl-2">
-    <span class="text-base">🏦</span>
-    <span class="text-sm font-medium text-text truncate">Example Account</span>
+```tsx
+<Link
+  to={`/accounts/${account.id}`}
+  className="block border border-border rounded-sm bg-surface p-4
+             transition-colors cursor-pointer hover:bg-surface-hover
+             active:bg-surface-hover focus-visible:outline-2
+             focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+>
+  {/* Header row: stored glyph or kind icon, name, the marks, and the
+      actions at the right edge. Inner buttons preventDefault and stop
+      propagation, so their click never drives the card's navigation. */}
+  <div className="flex items-center gap-2 min-w-0">
+    {recordGlyph(account) ?? <Icon size={16} className="text-text-muted shrink-0" />}
+    <span className="text-sm font-medium text-text truncate">{account.name}</span>
+    {account.is_archived && <ArchivedBadge />}
+    {account.is_default_for_currency && (
+      <span className="text-[9px] font-mono uppercase tracking-wider text-primary
+                       border border-primary/40 rounded-sm px-1.5 py-0.5 shrink-0">
+        Default
+      </span>
+    )}
+    {account.exclude_from_totals && (
+      <span className="text-[11px] text-text-muted shrink-0">Left out</span>
+    )}
+    <div className="ml-auto flex items-center shrink-0">
+      {/* Remove entry: active, manage-role cards only */}
+      <button className="flex items-center justify-center p-1.5
+                         pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]
+                         pointer-coarse:-my-3 text-text-muted hover:text-text
+                         transition-colors focus-visible:outline-2
+                         focus-visible:outline-offset-2
+                         focus-visible:outline-border-focus">
+        <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+      </button>
+      {/* Tap cue on phones only; the whole card is the tap target */}
+      <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true"
+                    className="text-text-muted shrink-0 hidden max-sm:block" />
+    </div>
   </div>
-  <!-- Description -->
-  <p class="text-xs text-text-muted pl-2 line-clamp-2">Personal finances</p>
-</button>
-
-<!-- Selected -->
-<button class="w-full p-4 rounded-sm text-left relative overflow-hidden
-               bg-surface border-primary ring-1 ring-primary
-               transition-colors">
-  <!-- Left color indicator -->
-  <div class="absolute left-0 top-0 bottom-0 w-0.5"
-       style="background-color: #4b57aa"></div>
-
-  <!-- Icon + name -->
-  <div class="flex items-center gap-3 mb-2 pl-2">
-    <span class="text-base">🏦</span>
-    <span class="text-sm font-medium text-text truncate">Example Account</span>
-  </div>
-  <!-- Selected indicator -->
-  <div class="absolute top-2 right-2">
-    <Check size={14} class="text-primary" />
-  </div>
-</button>
-
-<!-- Inactive / disabled -->
-<button class="w-full p-4 rounded-sm text-left relative overflow-hidden
-               bg-surface border border-border opacity-60 cursor-not-allowed">
-  <!-- content -->
-</button>
+  {/* Kind in words beside the currency code, one muted line */}
+  <div className="mt-1.5 text-xs text-text-muted truncate">Bank account, PLN</div>
+  {/* Computed balance; currency as suffix in multi-currency workspaces only */}
+  <div className="mt-3 font-mono text-base text-text whitespace-nowrap">1,786.20 PLN</div>
+</Link>
 ```
 
 | Property | Value |
 |---|---|
-| Unselected | `bg-surface border border-border` |
-| Selected | `border-primary ring-1 ring-primary` |
-| Inactive | `opacity-60 cursor-not-allowed` |
-| Left indicator | `2px` colored bar (`w-0.5`), absolute positioned |
-| Radius | `rounded-sm` |
+| Container | `block border border-border rounded-sm bg-surface p-4 transition-colors cursor-pointer`; `hover:bg-surface-hover`, `active:bg-surface-hover`; focus ring `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus` |
+| Grid | `grid grid-cols-1 md:grid-cols-2 gap-3` |
+| Icon | The account's stored glyph, or its kind icon - Lucide, 16px, `text-text-muted` - when none is stored |
+| Name | Geist 14px (`text-sm`), weight 500, `text-text`, `truncate` |
+| Default chip | On the currency's default account: `text-[9px] font-mono uppercase tracking-wider text-primary border border-primary/40 rounded-sm px-1.5 py-0.5` - a small bordered mono mark, never color alone |
+| Left-out mark | On accounts excluded from the per-currency totals: 11px `text-text-muted` text, never color alone |
+| Archived | `ArchivedBadge` on the card; an archived account's View / Unarchive / Delete live on its own page, and its remove entry is not shown |
+| Actions | A `MoreHorizontal` 16px remove entry on active, manage-role cards - a button, never a nested `Link`; phones add a `ChevronRight` tap cue (`hidden max-sm:block`) |
+| Kind and currency | One muted line under the name row: `mt-1.5 text-xs text-text-muted truncate` |
+| Balance | Computed via `formatAmount` (display strings, never arithmetic), JetBrains Mono 16px (`text-base`), `text-text`, `whitespace-nowrap`; the currency code joins as a suffix in multi-currency workspaces only (the Sidebar/Dashboard idiom) |
 | Shadow | **None** |
 
 ### Balance Card
@@ -978,7 +992,7 @@ when both cells do not fit.
 | Card type | Padding | Radius | Border | Shadow |
 |---|---|---|---|---|
 | Standard | `p-3` or `p-4` | `rounded-sm` | `border border-border` | None |
-| Account | `p-4` | `rounded-sm` | `border border-border` / `border-primary ring-1 ring-primary` (selected) | None |
+| Account | `p-4` | `rounded-sm` | `border border-border` | None |
 | Balance | `p-4` | `rounded-sm` | `border border-border` | None |
 | Budget Category | `p-3` | `rounded-sm` | `border border-border` | None |
 
@@ -1040,7 +1054,7 @@ squeezed beside a panel, the card can never push past its slot.
 | Background | `bg-background` (`#FAFAFA`) |
 | Bottom border | `border-b border-border` |
 | Font | Geist, 10px, weight 500, `uppercase`, `tracking-wider` |
-| Text color | `text-muted` (`--color-text-muted`, `#737373`) |
+| Text color | `text-text-muted` (`--color-text-muted`, `#737373`) |
 | Cell borders | `border-r border-border` between columns (optional); none on last column |
 | Alignment | Text: left; Amounts: `text-right`; Status/Actions: `text-center` |
 | Padding | `px-3 py-1` |
@@ -1147,7 +1161,7 @@ Sticky date banners that separate transaction groups by date.
 | Background | `bg-background` (`#FAFAFA`) |
 | Border | `border-y border-border` — top and bottom 1px lines |
 | Font | JetBrains Mono, 10px, weight 500, `uppercase`, `tracking-wider` |
-| Text color | `text-muted` |
+| Text color | `text-text-muted` |
 | Colspan | `colspan="99"` to span full width |
 
 ### Status Chips (Budget Ledger)
@@ -1252,7 +1266,7 @@ On mobile (≤640px), tables convert to stacked cards:
 | Card | `bg-surface border border-border rounded-sm p-3` |
 | Spacing | `space-y-2` between cards |
 | Amount | JetBrains Mono, right-aligned, semantic color |
-| Date | JetBrains Mono 11px, `text-muted` |
+| Date | JetBrains Mono 11px, `text-text-muted` |
 
 ---
 
@@ -1547,7 +1561,7 @@ Standard vertical form used inside modals and pages. Adapts the Architectural Le
 |---|---|
 | Field gap | `16px` (`space-y-4`) |
 | Group gap | `24px` between logical field groups (`space-y-6` between groups) |
-| Label | Geist, 11px, weight 500, `uppercase`, `tracking-wider`, `text-muted` — `4px` (`mb-1`) above input |
+| Label | Geist, 11px, weight 500, `uppercase`, `tracking-wider`, `text-text-muted` — `4px` (`mb-1`) above input |
 | Required indicator | `*` in `negative` color, placed after label text |
 | Input height | `32px` (`controlHeightClass`: `min-h-8 pointer-coarse:min-h-[44px]`) — matches row height; 44px on coarse pointers |
 | Input radius | `rounded-none` (0px) |
@@ -1555,7 +1569,7 @@ Standard vertical form used inside modals and pages. Adapts the Architectural Le
 | Error input bg | `bg-negative-bg` with `border-negative/30` |
 | Error ring | `ring-1 ring-negative/40` |
 | Error message | 11px, `text-negative`, medium weight, Lucide `AlertCircle` 14px, `4px` top margin |
-| Helper text | 11px, `text-muted`, `leading-relaxed` |
+| Helper text | 11px, `text-text-muted`, `leading-relaxed` |
 | Multi-column | `grid-cols-2` at `sm:` breakpoint, single column on mobile |
 | Actions | Right-aligned inside modal footer — **not** inside the `<form>` body |
 
@@ -1624,7 +1638,7 @@ Uses the Modal at `sm` size (400px). Always requires explicit user action — ne
 | Shadow | **None** |
 | Icon container | `32px` square (`h-8 w-8`), `rounded-sm`, semantic color border + bg |
 | Title | Geist, 16px (`text-base`), weight 600 (`font-semibold`), `text-text`, at most two lines (`line-clamp-2`) |
-| Description | Geist, 13px, `text-muted`, `leading-relaxed` |
+| Description | Geist, 13px, `text-text-muted`, `leading-relaxed` |
 | Button gap | `8px` (`gap-2`) |
 | Focus on open | Auto-focus **Cancel** button (never the destructive action) |
 | Mobile | Bottom sheet, same content layout |
@@ -1833,15 +1847,15 @@ Desktop shows numbered pages with prev/next; mobile uses "Load More". All stylin
 |---|---|
 | Container border | `border-t border-border` |
 | Container padding | `px-3 py-2` |
-| Count text | JetBrains Mono, 11px, `text-muted` |
-| "Rows" label | Geist, 10px, uppercase, `tracking-wider`, `text-muted` |
+| Count text | JetBrains Mono, 11px, `text-text-muted` |
+| "Rows" label | Geist, 10px, uppercase, `tracking-wider`, `text-text-muted` |
 | Page size select | `border border-border rounded-none`, JetBrains Mono 11px |
 | Page button | `32px` min square (`h-8 min-w-[32px]`), `rounded-none` |
 | Active page | `bg-primary text-white` (flat, no shadow) |
 | Inactive page | `text-text`, transparent bg |
 | Hover | `bg-surface-hover` |
 | Disabled arrow | `text-text-muted/40`, `cursor-not-allowed` |
-| Ellipsis | `…` in `text-muted` |
+| Ellipsis | `…` in `text-text-muted` |
 | Font | JetBrains Mono, 11px |
 | Prev/next icons | Lucide `ChevronLeft` / `ChevronRight`, 16px |
 | Default per page | `50` |
@@ -2054,10 +2068,10 @@ toast.error('Amount must be greater than 0')
 | Max height | `360px`, `overflow-y-auto` with `scrollbar-thin` |
 | Match highlight | `<mark>` with `bg-positive-bg`, `rounded-none`, `text-text` |
 | Groups | Transactions, Categories, Planned — each with a group label |
-| Group label | Geist, 10px, uppercase, `tracking-wider`, `text-muted` |
-| Recent | Shown when input is empty; Lucide `Clock` icon, `text-muted` |
-| Result icons | Lucide, 14px (`h-3.5 w-3.5`), `text-muted` |
-| No results | Centered text in `text-muted` |
+| Group label | Geist, 10px, uppercase, `tracking-wider`, `text-text-muted` |
+| Recent | Shown when input is empty; Lucide `Clock` icon, `text-text-muted` |
+| Result icons | Lucide, 14px (`h-3.5 w-3.5`), `text-text-muted` |
+| No results | Centered text in `text-text-muted` |
 | Max per group | 5 items, with "View all {type}" link at bottom of group |
 | Keyboard | `ArrowDown`/`ArrowUp` navigate; `Enter` selects; `Escape` closes |
 | Dismiss | Click outside, `Escape`, or select an item |

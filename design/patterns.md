@@ -38,7 +38,7 @@ Speed is the priority. Every transition must feel instant.
 | Focus ring | `100ms` | `ease` | `outline-color, outline-offset` |
 | Sidebar collapse | `150ms` | `ease-standard` | `width` |
 | Page/screen change | `0ms` | — | Instant swap, no animation |
-| Progress bar fill | `300ms` | `ease` | `width` |
+| Progress bar fill | `150ms` | `ease` | `width` |
 
 ### Rules
 
@@ -446,7 +446,6 @@ Never use arbitrary `z-index` values — always reference this scale.
 
 | Token | Value | Use |
 |---|---|---|
-| `z-base` | `0` | Default document flow |
 | `z-dropdown` | `100` | In-page dropdown panels below sticky by original design (date/period pickers, workspace menu) |
 | `z-sticky` | `200` | Sticky table headers, floating toolbars |
 | `z-popover` | `250` | Transient popovers overlaying sticky in-flow content: listbox panels (Select/MultiSelect/pickers), filter editor panels and menus |
@@ -458,20 +457,7 @@ Never use arbitrary `z-index` values — always reference this scale.
 | `z-toast` | `600` | Toast notifications — visible above modals |
 | `z-tooltip` | `700` | Tooltips — always topmost |
 
-```css
-:root {
-  --z-dropdown:       100;
-  --z-sticky:         200;
-  --z-popover:        250;
-  --z-sidebar:        300;
-  --z-bottom-nav:     300;
-  --z-topbar:         400;
-  --z-modal-backdrop: 500;
-  --z-modal:          510;
-  --z-toast:          600;
-  --z-tooltip:        700;
-}
-```
+The scale is registered as Tailwind v4 `@utility` rules in `frontend/src/index.css`; there are no runtime z-index CSS variables. The table above is the full set; `design/tokens.md` transcribes the registration verbatim.
 
 ### The backdrop and the phone bottom nav
 

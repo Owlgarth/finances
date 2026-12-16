@@ -119,7 +119,7 @@ These are the **only** hex values in the system. Every component references the 
 | Token | CSS Variable | Hex | Use |
 |---|---|---|---|
 | `text` | `--color-text` | `#171717` | Primary body text, headings — **never use `#000`** |
-| `text-muted` | `--color-text-muted` | `#737373` | Secondary labels, subtitles, placeholder text, metadata |
+| `text-text-muted` | `--color-text-muted` | `#737373` | Secondary labels, subtitles, placeholder text, metadata |
 
 #### Semantic / Financial
 
@@ -135,7 +135,7 @@ These are the **only** hex values in the system. Every component references the 
 | `warning-text` | `--color-warning-text` | `#b45309` | Status text for non-critical warnings, caution states and nearing budget limits: a darker step of the `warning` hue, 4.5:1 or better on `surface`, `background`, `surface-hover` and `warning-bg` (contrast table below). Borders and fills stay on `warning` |
 | `negative-text` | `--color-negative-text` | `#B91C1C` | Status text for expenses, outflow, over-budget and error states: a darker step of the `negative` hue, 4.5:1 or better on `surface`, `background`, `surface-hover` and `negative-bg` (contrast table below). Borders and fills stay on `negative` |
 
-> **Rule:** Only use `positive` / `negative` colors for financial movement. `warning` is for non-blocking caution states (e.g., nearing budget limit). Neutral data stays in `text` / `text-muted`.
+> **Rule:** Only use `positive` / `negative` colors for financial movement. `warning` is for non-blocking caution states (e.g., nearing budget limit). Neutral data stays in `text` / `text-text-muted`.
 
 #### Status Text Tokens - Measured Contrast on Light Surfaces
 
