@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useMatch, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Plus, ArrowLeftRight, ChevronDown, ChevronRight, ChevronUp, MoreHorizontal } from 'lucide-react'
@@ -8,13 +8,15 @@ import { accountsApi, reportsApi, transfersApi } from '../api/client'
 import type { Account } from '../types'
 import { useEnabledCurrencies, useMultiCurrency } from '../hooks/useDomain'
 import { usePermissions } from '../hooks/usePermissions'
+import { useBreakpoint } from '../hooks/useBreakpoint'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import { formatAmount } from '../utils/format'
 import { getApiErrorMessage } from '../utils/errors'
 import ArchivedBadge from '../components/common/ArchivedBadge'
-import AccountFormModal from '../components/accounts/AccountFormModal'
+import AccountFormPanel from '../components/accounts/AccountFormPanel'
 import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
 import { ACCOUNT_KINDS } from '../components/accounts/accountKinds'
+import SplitView from '../components/layout/SplitView'
 import PageHeader from '../components/layout/PageHeader'
 import { primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
@@ -44,10 +46,10 @@ export default function AccountsPage() {
   const queryClient = useQueryClient()
   const { canManageAccounts, canWrite } = usePermissions()
   const multiCurrency = useMultiCurrency()
+  const { isDesktop } = useBreakpoint()
   const { data: currencies = [] } = useEnabledCurrencies()
   const [showArchived, setShowArchived] = useState(false)
 
-  const [formOpen, setFormOpen] = useState(false)
   // Reorder mode: a local draft of the active rows that the chevrons
   // mutate; Done submits the whole id list in one request, Cancel (or any
   // exit) discards the draft untouched.
@@ -81,6 +83,35 @@ export default function AccountsPage() {
   )
   const activeAccounts = accounts.filter((a) => !a.is_archived)
 
+  // At 1024px and up this page hosts the account form in its side panel;
+  // the open form is the PATH (/accounts/new, /accounts/:id/edit), so the
+  // same routes render the full-page form below 1024 (App.tsx's route
+  // wrapper). Garbage ids read as null: no panel. The form is a
+  // manage-gated surface: a member without the manage role deep-linking
+  // to a form route sees the plain list.
+  const newMatch = useMatch('/accounts/new') !== null
+  const editMatch = useMatch('/accounts/:id/edit')
+  const editPathOpen = editMatch !== null
+  const editId =
+    editMatch !== null && /^\d+$/.test(editMatch.params.id ?? '') ? Number(editMatch.params.id) : null
+  const createOpen = isDesktop && canManageAccounts && newMatch
+  const editOpen = isDesktop && canManageAccounts && editPathOpen
+  // The panel's own cache entry; only its error flag is read here - the
+  // panel reads the row through the same ['accounts', 'detail', id] key.
+  const editQuery = useQuery({
+    queryKey: ['accounts', 'detail', editId],
+    queryFn: () => accountsApi.get(editId!),
+    enabled: editOpen,
+  })
+  // An edit account that cannot load (garbage, foreign or deleted id) has
+  // no form to show: the list closes the panel. Below 1024 the full-page
+  // form carries the not-found state for the same cases instead.
+  const editUnloadable = editOpen && (editId === null || editQuery.isError)
+  // Panel close (X, Escape, Cancel, the unsaved-changes confirm, or a
+  // successful save): the list path, replace keeping the form URL out of
+  // Back's path. The list keeps no URL params of its own.
+  const closePanel = () => navigate('/accounts', { replace: true })
+
   const reorderMutation = useMutation({
     mutationFn: (ids: number[]) => accountsApi.reorder(ids),
     onSuccess: () => {
@@ -95,7 +126,10 @@ export default function AccountsPage() {
     onError: (error) => toast.error(getApiErrorMessage(error, t('toast.reorderFailed'))),
   })
 
-  const openNew = () => { setFormOpen(true) }
+  // The create form is a routed surface at every width: below 1024px the
+  // /accounts/new route renders the full-page form, at 1024px and up this
+  // list hosts it in the side panel (the route wrapper picks the host).
+  const openNew = () => navigate('/accounts/new')
 
   // The transfer entry is the /new page with type=transfer at every width
   // (the transfers list owns the panel surface at 1024+).
@@ -151,7 +185,7 @@ export default function AccountsPage() {
               )}
               {canManageAccounts && (
                 <button onClick={openNew} className={primaryButtonClass}>
-                  <Plus size={13} className="inline mr-1" /> {t('modal.titleCreate')}
+                  <Plus size={13} className="inline mr-1" /> {t('form.titleCreate')}
                 </button>
               )}
               {canManageAccounts && activeAccounts.length > 1 && (
@@ -171,26 +205,36 @@ export default function AccountsPage() {
         <p className="mb-4 max-w-xl text-sm text-text-muted">{t('explainer')}</p>
       )}
 
-      {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {[0, 1].map((i) => <div key={i} className="h-24 bg-surface-muted rounded-sm animate-pulse" />)}
-        </div>
-      ) : accounts.length === 0 ? (
-        <div className="max-w-md text-sm text-text-muted">
-          <p>{t('explainer')}</p>
-          {/* The create entry as a text-styled action line, not a second
-              copy of the header button. */}
-          {canManageAccounts && (
-            <button
-              type="button"
-              onClick={openNew}
-              className="mt-2 inline-flex items-center gap-1 rounded-sm text-sm font-medium text-primary transition-colors hover:text-primary-hover touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
-            >
-              <Plus size={14} aria-hidden="true" /> {t('emptyAddFirst')}
-            </button>
-          )}
-        </div>
-      ) : (
+      {/* An unloadable edit form has no panel to show; replace keeps the
+          dead URL out of Back's path. */}
+      {editUnloadable && <Navigate to="/accounts" replace />}
+
+      {/* The cards grid always rides the split's list slot: with no panel
+          open the wrapper renders the list unchanged, so one stable tree
+          spans the 1024px crossing. The header, the explainer and the
+          rows below keep the page's full width. */}
+      <SplitView
+        list={
+          isLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[0, 1].map((i) => <div key={i} className="h-24 bg-surface-muted rounded-sm animate-pulse" />)}
+            </div>
+          ) : accounts.length === 0 ? (
+            <div className="max-w-md text-sm text-text-muted">
+              <p>{t('explainer')}</p>
+              {/* The create entry as a text-styled action line, not a second
+                  copy of the header button. */}
+              {canManageAccounts && (
+                <button
+                  type="button"
+                  onClick={openNew}
+                  className="mt-2 inline-flex items-center gap-1 rounded-sm text-sm font-medium text-primary transition-colors hover:text-primary-hover touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                >
+                  <Plus size={14} aria-hidden="true" /> {t('emptyAddFirst')}
+                </button>
+              )}
+            </div>
+          ) : (
         <>
           {/* Per-currency totals above the grid: one line per enabled
               currency in creation order. Currency renders as the amount
@@ -321,7 +365,16 @@ export default function AccountsPage() {
             </div>
           )}
         </>
-      )}
+        )
+        }
+        panel={
+          createOpen ? (
+            <AccountFormPanel mode="create" accountId={null} onClose={closePanel} />
+          ) : editOpen && !editUnloadable ? (
+            <AccountFormPanel mode="edit" accountId={editId} onClose={closePanel} />
+          ) : null
+        }
+      />
 
       <div className="mt-4">
         <label className="inline-flex items-center gap-2 text-xs text-text-muted cursor-pointer max-sm:min-h-[44px]">
@@ -343,11 +396,6 @@ export default function AccountsPage() {
         </Link>
       )}
 
-      <AccountFormModal
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        account={null}
-      />
       {/* Remove - the same sheet the account page uses. Mount-per-use:
           rendered only while a card is latched. */}
       {removeTarget && (

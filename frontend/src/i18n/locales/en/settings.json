@@ -411,6 +411,7 @@
     "removeSheetUnused": "Nothing in this workspace uses {{code}} yet.",
     "removeSheetAlsoBudgets": "Also removes it from {{budgets}}.",
     "removeSheetKept": "{{code}} is used by records, so it cannot be removed. Hide it from new entries instead:",
+    "removeSheetKeptMain": "{{code}} is used by records, so it cannot be removed. As the main currency, it cannot be hidden either.",
     "removedToast": "{{code}} removed",
     "removeFailed": "Failed to remove {{code}}",
     "undoFailed": "Failed to restore {{code}}",

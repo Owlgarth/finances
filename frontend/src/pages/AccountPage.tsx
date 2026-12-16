@@ -24,7 +24,6 @@ import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/Overf
 import { secondaryButtonClass } from '../components/common/formStyles'
 import { listboxPanelClass } from '../components/common/listboxParts'
 import PageHeader from '../components/layout/PageHeader'
-import AccountFormModal from '../components/accounts/AccountFormModal'
 import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
 import SetBalanceModal from '../components/accounts/SetBalanceModal'
 import SaveViewMenu from '../components/bookmarks/SaveViewMenu'
@@ -147,7 +146,6 @@ export default function AccountPage() {
   const transactionItems = (transactions?.items ?? []).slice(0, 5)
   const transferItems = (transfers?.items ?? []).slice(0, 5)
 
-  const [formOpen, setFormOpen] = useState(false)
   const [setBalanceOpen, setSetBalanceOpen] = useState(false)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false) // touch overflow sheet only
@@ -249,10 +247,13 @@ export default function AccountPage() {
 
   // Overflow menu entries: active accounts get Edit + Remove (the sheet
   // decides archive vs delete from the account's usage); archived rows are
-  // read-only apart from Unarchive + Remove.
+  // read-only apart from Unarchive + Remove. Edit opens the routed form
+  // (/accounts/:id/edit): a full page below 1024px, the accounts list's
+  // side panel at 1024px and up - never a second way to edit the same
+  // record.
   const menuActions: ActionSheetAction[] = [
     ...(!account.is_archived
-      ? [{ label: t('accountCard.edit'), icon: Pencil, onSelect: () => setFormOpen(true) }]
+      ? [{ label: t('accountCard.edit'), icon: Pencil, onSelect: () => navigate(`/accounts/${account.id}/edit`) }]
       : [{ label: t('accountCard.unarchive'), icon: ArchiveRestore, onSelect: () => unarchiveMutation.mutate(account.id) }]),
     {
       label: t('accountCard.remove'),
@@ -478,10 +479,6 @@ export default function AccountPage() {
         </section>
       )}
 
-      {/* Edit - the permanently-mounted modal seeds itself from the
-          account prop (its session render-adjust); edit mode never edits
-          currency, so no manage-currencies bridge is needed. */}
-      <AccountFormModal open={formOpen} onClose={() => setFormOpen(false)} account={account} />
       {/* Mount-per-use (the Accounts list's set-balance wiring). */}
       {setBalanceOpen && <SetBalanceModal open onClose={() => setSetBalanceOpen(false)} account={account} />}
       {/* Remove - the same sheet the accounts list uses. Mount-per-use;

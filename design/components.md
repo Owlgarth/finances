@@ -98,7 +98,7 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
 | Shadows | **None** — zero shadows |
 | Nav destinations | Home (`LayoutDashboard`), Activity (`FileText`), Accounts (`Landmark`), Budgets (`Wallet`); footer rows Members (`Users`) and Settings (`Settings`) above the user menu |
 | Activity coverage | One row lights on all of `/transactions`, `/planned` and `/transfers` - the active state derives from the live pathname prefix, not NavLink's own match |
-| Sub-rows | Accounts and Budgets list up to six child rows beneath their item (account rows carry name + balance), then a View-all link; sub-rows render in the expanded sidebar only |
+| Sub-rows | Accounts and Budgets list up to six child rows beneath their item (account rows carry name + balance), then a View-all link; sub-rows render in the expanded sidebar only; an account excluded from the totals adds a muted 12px `EyeOff` mark after its amount ("Left out" as tooltip and accessible name), and a sub-row clips its overflow: the name truncates first, the amount with its currency code last |
 | Tablet (641–1024px) | Collapses to `56px` (`w-14`) — labels hidden, icons only |
 | Mobile (≤640px) | Hidden entirely — replaced by Bottom Navigation |
 

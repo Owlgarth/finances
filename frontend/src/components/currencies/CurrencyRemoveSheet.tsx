@@ -44,7 +44,9 @@ function usagePhrases(usage: CurrencyUsage) {
  *    budget memberships it deleted are not restorable by re-enabling.
  * 3. Records reference it (accounts, transactions, plans, rules, category
  *    budgets): Remove is not offered at all - the sheet lists what uses it
- *    and offers Hide from new entries instead.
+ *    and offers Hide from new entries instead. On the main currency Hide
+ *    drops too (hiding it is rejected server-side), leaving Cancel as the
+ *    only action.
  *
  * A failing remove surfaces the server's own message, but with the
  * usage-first routing that is the race-only path.
@@ -77,6 +79,11 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
       usage.transactions > 0 ||
       usage.recurring_rules > 0)
   const budgetOnly = usage != null && !blocksRemoval && usage.budget_currencies > 0
+  // The first enabled row is the main currency. Hiding it is rejected
+  // server-side, so its blocked sheet drops the Hide offer and Cancel is
+  // the only action - the row menu keeps its Hide item unreachable for
+  // the same reason.
+  const isMain = enabled[0]?.code === code
 
   const removeMutation = useMutation({
     mutationFn: (input: { removeFromBudgets: boolean; codesBefore: string[] }) =>
@@ -157,7 +164,7 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
               {t('currencies.menuRemove')}
             </button>
           )}
-          {usage != null && blocksRemoval && (
+          {usage != null && blocksRemoval && !isMain && (
             /* Reversible (Show again restores it), so it stays in the
                 neutral register instead of a destructive fill. */
             <button
@@ -180,7 +187,7 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
         <div className="mb-4 space-y-2">
           <p className="text-sm text-text">{countPhrases.join(', ')}</p>
           <p className="text-xs text-text-muted">
-            {t('currencies.removeSheetKept', { code })}
+            {t(isMain ? 'currencies.removeSheetKeptMain' : 'currencies.removeSheetKept', { code })}
           </p>
         </div>
       ) : budgetOnly ? (
