@@ -473,6 +473,20 @@ Never use arbitrary `z-index` values — always reference this scale.
 }
 ```
 
+### The backdrop and the phone bottom nav
+
+A blocking overlay (`Modal`, `BottomSheet`, `CommandPalette`, the receipt image
+viewers - everything registered on the `useOverlay` stack) renders its backdrop
+at `z-modal-backdrop`: `bg-scrim` (a 20 percent tint) plus `backdrop-blur-sm`.
+Below 640px the phone bottom nav sits at `z-bottom-nav`, underneath that
+backdrop, and its opaque `bg-surface` band would read through the scrim as a
+lighter strip. The ruling: while any blocking overlay is open, the bottom nav
+is `visibility: hidden` - invisible, unfocusable and past pointer hit-testing -
+and it returns as soon as the last overlay closes. The scrim and blur stay as
+they are; the nav yields instead. The nav's own favorites sheet is a DOM child
+of the nav, so it restores `visibility: visible` on its wrapper and is not
+taken down with the hidden bar.
+
 ---
 
 ## 7. Tooltips

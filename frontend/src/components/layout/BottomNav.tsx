@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions'
 import { useReceiptEntryPoints } from '../../hooks/useReceipts'
 import { useFavorites } from '../../hooks/useFavorites'
 import { useIsTouch } from '../../hooks/useBreakpoint'
+import { useOverlayActive } from '../../hooks/useOverlay'
 import ActionSheet from '../common/ActionSheet'
 import { intListParam } from '../../utils/params'
 import { formatAmount } from '../../utils/format'
@@ -63,6 +64,11 @@ export default function BottomNav() {
   // The long-press menu's rows: the first five favorites by position.
   const { data: quickFavorites = [] } = useFavorites(workspace != null)
   const [quickSheetOpen, setQuickSheetOpen] = useState(false)
+  // Any blocking overlay (modal, sheet, viewer) dims the screen; an opaque
+  // nav would read through the 20% scrim as a lighter band, so it hides
+  // instead. visibility:hidden keeps the nav mounted - state, refs and the
+  // long-press timer survive - while dropping it from the tab order.
+  const overlayOpen = useOverlayActive()
 
   // The add button navigates to /new - no action sheet. Carry rules follow
   // ActivityTabs' carrySearch: the account filter travels only when the URL
@@ -135,7 +141,11 @@ export default function BottomNav() {
   // Mounted at every width, hidden from sm up - the single-tree layout's
   // CSS gate (PageHeader account-actions precedent).
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-bottom-nav bg-surface border-t border-border flex items-end pb-safe sm:hidden">
+    <nav
+      className={`fixed bottom-0 left-0 right-0 z-bottom-nav bg-surface border-t border-border flex items-end pb-safe sm:hidden ${
+        overlayOpen ? 'invisible' : ''
+      }`}
+    >
       <Tab to="/" label={t('home')} icon={LayoutDashboard} exact />
       <Tab
         to="/transactions"
@@ -180,13 +190,19 @@ export default function BottomNav() {
 
       {/* Long-press favorites menu (touch shortcut; the chips row on /new is
           its visible equivalent). Lives inside the nav so it hides with the
-          phone-only bar. */}
-      <ActionSheet
-        open={quickSheetOpen}
-        onClose={() => setQuickSheetOpen(false)}
-        title={t('favoritesTitle')}
-        actions={quickFavoriteActions}
-      />
+          phone-only bar - as a DOM child it would inherit the nav's
+          visibility:hidden even past fixed positioning, so this wrapper
+          restores visibility for the sheet while the nav itself stays
+          hidden. The wrapper is an empty, zero-width flex item whenever the
+          sheet is unmounted. */}
+      <div className="visible">
+        <ActionSheet
+          open={quickSheetOpen}
+          onClose={() => setQuickSheetOpen(false)}
+          title={t('favoritesTitle')}
+          actions={quickFavoriteActions}
+        />
+      </div>
     </nav>
   )
 }
