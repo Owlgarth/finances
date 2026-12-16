@@ -4,6 +4,7 @@ import { Globe, LogOut, RotateCw, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../i18n/LanguageContext'
+import { controlHeightClass } from '../common/formStyles'
 import LanguageModal from './LanguageModal'
 import ThemeToggleRow from './ThemeToggleRow'
 import registry from '../../../../backend/common/languages.json'
@@ -26,8 +27,9 @@ export default function UserMenu({ collapsed = false }: UserMenuProps) {
     <>
       <div className="relative">
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 w-full px-3 py-2 rounded-sm text-text-muted hover:bg-surface-hover hover:text-primary transition-all"
+        className={`flex items-center gap-2 w-full px-3 py-2 rounded-sm text-text-muted hover:bg-surface-hover hover:text-primary transition-all ${controlHeightClass} pointer-coarse:min-w-[44px]`}
         title={collapsed ? (user?.full_name || user?.email) : undefined}
       >
         <User size={14} className="shrink-0" />

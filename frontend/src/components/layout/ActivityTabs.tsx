@@ -9,13 +9,20 @@ import ActivityReceiptsButton from './ActivityReceiptsButton'
 // trailing buttons share the line with this control, and the full padding
 // is the first thing a narrow viewport cannot afford.
 //
+// Two touch floors: the viewport-keyed half covers phones (any pointer),
+// the pointer-keyed half extends the 44px floor to touch tablets above
+// 640px, where max-sm alone leaves the segments at the compact height.
+// Fine pointers keep that compact py-1.5 height - the full control-height
+// constant is deliberately not interpolated, since its 32px fine base
+// would grow the header row at every desktop width.
+//
 // The keyboard-focus ring draws inside the segment (-outline-offset-2): the
 // container clips at its own edge, so an outset ring would be cut off. The
 // focused active segment adds a 4px surface-colored inner band for that ring
 // to ride on - its own fill is the same ink as the ring color, and without
 // the band the ring would vanish into the fill.
 const SEGMENT_CLASS =
-  'flex flex-1 items-center justify-center px-3 max-[360px]:px-2 py-1.5 max-sm:min-h-[44px] text-xs font-medium transition-colors ' +
+  'flex flex-1 items-center justify-center px-3 max-[360px]:px-2 py-1.5 max-sm:min-h-[44px] pointer-coarse:min-h-[44px] text-xs font-medium transition-colors ' +
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus '
 
 const ACTIVITY_TABS = [

@@ -97,6 +97,12 @@ export default function SegmentedControl<T extends string | number>({
         // for that ring to ride on: the primary fill is the same ink as the
         // ring color, and the positive fill sits too close to it in dark
         // mode - without the band the ring would vanish into the fill.
+        //
+        // Touch floors: the viewport-keyed half covers phones (any pointer),
+        // the pointer-keyed half extends the 44px floor to touch tablets
+        // above 640px. Fine pointers keep the compact py-1.5 height - the
+        // full control-height constant is deliberately not interpolated,
+        // since its 32px fine base would grow the control at every width.
         return (
           <button
             key={String(opt.value)}
@@ -111,7 +117,7 @@ export default function SegmentedControl<T extends string | number>({
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(e, i)}
             className={
-              'flex-1 py-1.5 max-sm:min-h-[44px] text-xs font-medium transition-colors ' +
+              'flex-1 py-1.5 max-sm:min-h-[44px] pointer-coarse:min-h-[44px] text-xs font-medium transition-colors ' +
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ' +
               (selected
                 ? tone === 'positive'
