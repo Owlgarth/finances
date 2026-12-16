@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { AlertCircle, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import DatePicker from '../DatePicker'
 import Select from '../common/Select'
 import { inputClass, primaryButtonClass } from '../common/formStyles'
 import { useTransactionForm } from '../../hooks/useTransactionForm'
@@ -34,6 +35,9 @@ interface TransactionAddRowProps {
 export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: TransactionAddRowProps) {
   const { t } = useTranslation('transactions')
   const descRef = useRef<HTMLInputElement | null>(null)
+  // The date trigger's accessible name: the DatePicker input takes an id,
+  // and this row pairs it with a visually hidden label below.
+  const dateFieldId = useId()
 
   // Read-once seed: a mounted row never re-seeds when the account filter
   // changes underneath it (the create page's URL seed follows the same
@@ -175,32 +179,26 @@ export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: T
           row (a pseudo-class variant safely out-specifies the base bg). */}
       <tr className="bg-surface border-b border-border focus-within:bg-surface-hover transition-colors">
         <td className="px-1 py-1">
-          {/* Native date input: keyboard-navigable with arrow keys, and
-              its yyyy-mm-dd value shape matches the hook's date string.
-              The wrapper removes the input from the column's floor
-              computation (a native date input carries a browser-set
-              intrinsic width of about 130px that a percentage width does
-              not shrink). width 0 plus min-width 100% gives the wrapper a
-              definite zero width for sizing while its used width still
-              fills the cell, so the input keeps filling whatever the
-              column gives it. The input's own width claim is allowed only
-              in the middle band, 560 to 759 container pixels, where the
-              table shows at most four columns and always has room for
-              it; below 560 (squeezed slot) and at 760 and up (five
-              columns) the wrapper stays collapsed so the column's own
-              content governs its width. In the widest set the data rows'
-              full dates are narrower than the input's claim, and letting
-              the claim stand pushed the whole table past its card at the
-              squeezed panel-closed widths. */}
-          <div className="w-0 min-w-full @min-[560px]:w-auto @min-[560px]:min-w-0 @min-[760px]:w-0 @min-[760px]:min-w-full">
-            <input
-              type="date"
-              value={form.date}
-              onChange={(e) => form.setDate(e.target.value)}
-              onKeyDown={onEnterSave}
-              aria-label={t('form.dateLabel')}
-              className={inputClass}
-            />
+          {/* The shared DatePicker: a readOnly text trigger that opens the
+              calendar on focus or tap, the same date control the create and
+              pay forms use, with the same ISO value shape the hook's date
+              string already carries. The wrapper is the description cell's
+              intrinsic-width shield, and it stays collapsed at every width:
+              the trigger is a plain text input with no browser-set floor,
+              so unlike the native date input it replaces there is no band
+              that needs the input's claim handed back, and letting the
+              claim into any band's column sizing would re-pin the table
+              past its card. The column's real floor comes from the data
+              rows' min-width date cells, which cover the full ISO date, so
+              the trigger always gets room to show it. Enter-save stays on
+              the free-text inputs: the trigger owns its own keys (Escape
+              closes the calendar), and interception is never hung on a
+              wrapper. The trigger exposes no aria-label passthrough, so the
+              row names it through a visually hidden label - the same
+              id+label pair the form fields use. */}
+          <label htmlFor={dateFieldId} className="sr-only">{t('form.dateLabel')}</label>
+          <div className="w-0 min-w-full">
+            <DatePicker id={dateFieldId} value={form.date} onChange={form.setDate} />
           </div>
         </td>
         <td className="px-1 py-1">
@@ -210,13 +208,11 @@ export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: T
               width, pinning the table past its card at the squeezed
               panel-closed widths. The wrapper's definite zero width keeps
               the input out of the column's sizing while min-width 100%
-              keeps the input filling the cell. Unlike the date wrapper
-              there is no restore at wider containers: the date's ~130px
-              floor is tolerable handed back at 560 and up, but handing
-              this input's ~400px preference back would re-pin the table
-              at whatever width it returned, so it stays collapsed at
-              every width and spare column width redistributes through
-              the table's own auto layout. */}
+              keeps the input filling the cell. It stays collapsed at
+              every width: handing the input's ~400px preference back
+              would re-pin the table at whatever width it returned, so
+              spare column width redistributes through the table's own
+              auto layout. */}
           <div className="w-0 min-w-full">
             <input
               ref={descRef}
