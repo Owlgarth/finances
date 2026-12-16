@@ -11,7 +11,7 @@ interface BottomSheetProps {
   open: boolean
   /** Called when the user requests close (scrim tap, Escape, drag handle, close handle under reduced motion). */
   onClose: () => void
-  /** Sheet body — caller provides header/form/footer/list markup. */
+  /** Sheet body - caller provides header/form/footer/list markup. */
   children: ReactNode
   /** Content pinned under the drag handle: a sheet's title, a Close control, a
       search field. It stays visible while the panel scrolls and its background
@@ -191,7 +191,7 @@ export default function BottomSheet({
 
   return (
     <>
-      {/* Backdrop — visual scrim only (dismiss lives on the wrapper below, same
+      {/* Backdrop - visual scrim only (dismiss lives on the wrapper below, same
           structure as Modal.tsx and for the same z-order reason). */}
       <div
         className={`fixed inset-0 z-modal-backdrop bg-scrim backdrop-blur-sm ${scrimMotion}`}

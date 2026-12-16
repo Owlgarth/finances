@@ -1,11 +1,11 @@
 // Shared Tailwind class strings for form primitives, matching design/components.md
 // (§3 Buttons, §4 Form Inputs). These are the single source of truth for the
-// redesign's forms — audited against the spec in U1.
+// redesign's forms - audited against the spec in U1.
 
 // Shared control height: 32px (§4 input height, matching §9 table rows), with
-// a 44px floor on coarse pointers — keyed on the pointer, not viewport width,
+// a 44px floor on coarse pointers - keyed on the pointer, not viewport width,
 // so tablets above `sm` keep full touch targets. Composed into every control
-// that can share a row — inputs, selects, buttons, pickers — so they always align.
+// that can share a row - inputs, selects, buttons, pickers - so they always align.
 export const controlHeightClass = 'min-h-8 pointer-coarse:min-h-[44px]'
 
 // §4 Standard Text Input: bg-surface, rounded-none, px-2 py-1.5, mono text-xs,
@@ -25,7 +25,7 @@ export const primaryButtonClass =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
   'disabled:opacity-50 disabled:cursor-not-allowed'
 
-// Outline-destructive variant of the secondary button — footer Delete actions
+// Outline-destructive variant of the secondary button - footer Delete actions
 // that chain into a confirm dialog (not the solid-negative confirm button).
 export const destructiveButtonClass =
   'bg-surface border border-border text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors ' +
@@ -40,7 +40,7 @@ export const secondaryButtonClass =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
   'disabled:opacity-50 disabled:cursor-not-allowed'
 
-// §3 Solid-negative confirm button — the destructive action INSIDE a confirm
+// §3 Solid-negative confirm button - the destructive action INSIDE a confirm
 // dialog (ConfirmDialog). destructiveButtonClass above is the outline variant
 // for footer actions that chain into that dialog.
 export const solidNegativeButtonClass =

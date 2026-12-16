@@ -5,7 +5,7 @@ import type { AccountBalanceRow } from '../types'
 
 // List hooks set refetchOnWindowFocus: 'always': each tab keeps its own
 // query cache, so a mutation in another tab (or device) can't invalidate
-// this one — and the app-wide 5-min staleTime marks the list "fresh", so
+// this one - and the app-wide 5-min staleTime marks the list "fresh", so
 // the default focus refetch (stale-only) skips it. 'always' makes these
 // cheap list GETs converge whenever the user looks at the tab again.
 

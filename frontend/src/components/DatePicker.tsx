@@ -135,7 +135,7 @@ export default function DatePicker({
           if (e.key !== 'Escape' || !isOpen || isMobile) return
           e.preventDefault()
           // Consume the key: without this, a surrounding Modal's document-level
-          // Escape listener (useOverlay) fires too and closes the whole dialog —
+          // Escape listener (useOverlay) fires too and closes the whole dialog -
           // same rationale as Select's trigger (Select.tsx:166-172).
           e.stopPropagation()
           setOpen(false)

@@ -168,7 +168,7 @@ export const NO_ADJUSTMENT = 0
  * by the backend's `display_order, name` ordering (the list endpoint already
  * returns them in that order, so `matches[0]` is the first by ordering).
  * Returns null when `currencyCode` is falsy/empty or no account matches.
- * Pure — safe to call inline from a mutation callback or effect. */
+ * Pure - safe to call inline from a mutation callback or effect. */
 const pickAccountForCurrency = (
   accounts: Account[],
   currencyCode: string | null | undefined,
@@ -443,7 +443,7 @@ export function useTransactionForm({
       setOriginalCurrencyCode(dv?.originalCurrencyCode ?? null)
       setOriginalAccountId(dv?.originalAccountId ?? null)
       // Fresh key per open in create mode. Persists across mutation retries
-      // within this open session — that's what makes a double-click or a
+      // within this open session - that's what makes a double-click or a
       // network-blip replay return the original 201 instead of a duplicate.
       setIdempotencyKey(crypto.randomUUID())
 

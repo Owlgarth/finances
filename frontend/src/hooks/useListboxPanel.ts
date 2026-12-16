@@ -28,7 +28,7 @@ export interface UseListboxPanelOptions<T extends string | number> {
   searchable: boolean
   /** Mirrors the component's `disabled` prop; trigger keydown no-ops when set. */
   disabled: boolean
-  /** Current tier from `useBreakpoint()` — keys the sheet scroll-into-view effect. */
+  /** Current tier from `useBreakpoint()` - keys the sheet scroll-into-view effect. */
   isMobile: boolean
   /** Highlight index applied when the panel opens (caller derives it from its selection). */
   initialHighlightIndex: number
@@ -432,7 +432,7 @@ export function useListboxPanel<T extends string | number>({
   // The search inputs are focusable, so keys pressed there bypass the trigger
   // handler. Escape must be consumed here too (same reason as the trigger:
   // a surrounding Modal's document-level listener would close the dialog),
-  // and Enter must not trigger implicit submission of a surrounding <form> —
+  // and Enter must not trigger implicit submission of a surrounding <form> -
   // it picks the highlighted/first match instead.
   function handleSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Escape') {
@@ -451,7 +451,7 @@ export function useListboxPanel<T extends string | number>({
 
   /**
    * Search input onChange. `highlightFirst` resets the highlight to the first
-   * match — the desktop dropdown does this on each keystroke; the mobile sheet
+   * match - the desktop dropdown does this on each keystroke; the mobile sheet
    * has no visible highlight, so it passes `false`.
    */
   function handleSearchChange(value: string, highlightFirst: boolean) {

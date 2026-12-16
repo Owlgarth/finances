@@ -330,7 +330,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           </button>
         </div>
 
-        {/* Workspace selector — icon-only in the collapsed rail (responsive.md tablet spec) */}
+        {/* Workspace selector - icon-only in the collapsed rail (responsive.md tablet spec) */}
         <div className={`shrink-0 mt-3 ${collapsed ? 'p-2' : 'p-3 space-y-3'}`}>
           <WorkspaceSelector collapsed={collapsed} />
         </div>

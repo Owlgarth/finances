@@ -68,7 +68,7 @@ interface PanelSearchInputProps {
 }
 
 /**
- * The panel search input. `aria-label` covers BOTH variants — the desktop copy
+ * The panel search input. `aria-label` covers BOTH variants - the desktop copy
  * was missing it in both components (fixed once, here).
  */
 export function PanelSearchInput({ value, onChange, onKeyDown, variant }: PanelSearchInputProps) {

@@ -17,7 +17,7 @@ interface SkeletonRowsProps {
   rowClassName?: string
 }
 
-/** A vertical stack of N skeleton rows — the dashboard-widget loading pattern. */
+/** A vertical stack of N skeleton rows - the dashboard-widget loading pattern. */
 export function SkeletonRows({
   count = 3,
   className = 'space-y-3',

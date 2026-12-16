@@ -1149,7 +1149,7 @@ export interface TransactionTotalsResponse {
   by_category?: TransactionTotalItem[];
 }
 
-// Field-identical to TransactionTotalItem — planned-transaction totals return the
+// Field-identical to TransactionTotalItem - planned-transaction totals return the
 // same shape; aliased so the two names cannot drift apart.
 export type PlannedTransactionTotalItem = TransactionTotalItem;
 

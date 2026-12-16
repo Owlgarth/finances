@@ -41,9 +41,9 @@ export function useExtractionPolling({
   // offline the job can sit queued for hours (the worker retries with backoff),
   // so poll far more slowly rather than hammering the API every 2s.
   // A reload mid-extraction leaves the attachment server-side 'pending' with no
-  // local pendingId — nothing would poll and the badge (isExtracting) would be
+  // local pendingId - nothing would poll and the badge (isExtracting) would be
   // stuck forever. Derive the polled id so server-side pending resumes polling
-  // (derived, NOT adopted via effect-setState — keeps the set-state-in-effect
+  // (derived, NOT adopted via effect-setState - keeps the set-state-in-effect
   // lint clean). Local pendingId wins while set (covers the click → onSuccess
   // gap).
   const serverPendingId = attachments.find((a) => a.extraction_status === 'pending')?.id ?? null

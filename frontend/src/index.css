@@ -538,17 +538,17 @@
   --color-warning-text: #b45309;
   --color-negative-text: #B91C1C;
 
-  /* Budget ledger columns — deliberately muted ("pastel") so the three value
+  /* Budget ledger columns - deliberately muted ("pastel") so the three value
      columns are tellable apart without competing with semantic red/green. */
   --color-planned:   #64809F;   /* slate blue */
   --color-actual:    #A3814F;   /* tan */
   --color-remaining: #5E937B;   /* sage green */
 
   /* Overlays */
-  --color-scrim: rgba(23, 23, 23, 0.20);   /* #171717 (primary) at 20% — modal/drawer backdrop */
+  --color-scrim: rgba(23, 23, 23, 0.20);   /* #171717 (primary) at 20% - modal/drawer backdrop */
 
   /* Data-viz series (validated: CVD ΔE 73.6, lightness band + chroma floor pass on #FFFFFF).
-     Slot 2 is 2.82:1 on the light surface — relief rule: charts using it always ship a
+     Slot 2 is 2.82:1 on the light surface - relief rule: charts using it always ship a
      legend + table view. --chart-track is the lighter step of slot 1's own ramp (meter track). */
   --chart-series-1: #2a78d6;
   --chart-series-2: #1baf7a;
@@ -657,7 +657,7 @@ button {
   --color-warning-text:    var(--color-warning);
   --color-negative-text:   var(--color-negative);
 
-  /* Budget ledger columns — lighter pastel steps of the same hues for dark surfaces */
+  /* Budget ledger columns - lighter pastel steps of the same hues for dark surfaces */
   --color-planned:         #A3BEDF;
   --color-actual:          #D9BC8F;
   --color-remaining:       #9CC9B2;
@@ -665,7 +665,7 @@ button {
   /* Overlays */
   --color-scrim: rgba(0, 0, 0, 0.50);      /* pure black at 50% */
 
-  /* Data-viz series — dark steps of the same hues (validated on #171717: all ≥3:1, ΔE 69.8) */
+  /* Data-viz series - dark steps of the same hues (validated on #171717: all ≥3:1, ΔE 69.8) */
   --chart-series-1: #3987e5;
   --chart-series-2: #199e70;
   --chart-track:    #0d366b;
@@ -705,7 +705,7 @@ button {
    stays the default and loses only where a scrollbar-none variant applies. */
 
 @layer base {
-  /* Webkit (Chrome, Safari, Edge) — Light mode */
+  /* Webkit (Chrome, Safari, Edge) - Light mode */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -721,22 +721,22 @@ button {
     background: rgba(229, 229, 229, 0.6);
   }
 
-  /* Webkit — Dark mode */
+  /* Webkit - Dark mode */
   .dark ::-webkit-scrollbar-thumb {
-    background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% — higher opacity for visibility */
+    background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% - higher opacity for visibility */
     border-radius: 3px;
   }
   .dark ::-webkit-scrollbar-thumb:hover {
     background: rgba(51, 51, 51, 0.8);
   }
 
-  /* Firefox — Light mode */
+  /* Firefox - Light mode */
   * {
     scrollbar-width: thin;
     scrollbar-color: rgba(229, 229, 229, 0.4) transparent;
   }
 
-  /* Firefox — Dark mode */
+  /* Firefox - Dark mode */
   .dark * {
     scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
   }
@@ -807,7 +807,7 @@ button {
   display: inline-flex;   /* centered within the td via text-align: center */
 }
 
-/* Weekday header row — tiny uppercase to match the app's label style */
+/* Weekday header row - tiny uppercase to match the app's label style */
 .rdp-inline .rdp-weekday {
   font-size: 0.625rem;
   text-transform: uppercase;
@@ -815,7 +815,7 @@ button {
   opacity: 0.6;
 }
 
-/* Caption (month/year) — balanced with the nav arrows on the header row */
+/* Caption (month/year) - balanced with the nav arrows on the header row */
 .rdp-inline .rdp-month_caption {
   font-size: 0.8125rem;
 }
@@ -856,7 +856,7 @@ button {
 }
 
 /* ============================================================
-   Mobile foundation (M1) — safe areas + iOS input-zoom fix
+   Mobile foundation (M1) - safe areas + iOS input-zoom fix
    ============================================================ */
 
 /* Safe-area padding for fixed bars on notched devices (requires viewport-fit=cover).
@@ -869,8 +869,8 @@ button {
 }
 
 /* iOS Safari zooms the page when a focused form control's font-size is below 16px.
-   Plan decision 9: on mobile, all text-entry controls render at 16px — a deliberate
-   exception to the 11–16px type scale, applied once here at the primitive level.
+   on mobile, all text-entry controls render at 16px - a deliberate
+   exception to the 11-16px type scale, applied once here at the primitive level.
    !important is required to beat per-component utilities like `text-xs`. */
 @media (max-width: 639.98px) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
@@ -881,7 +881,7 @@ button {
 }
 
 /* ============================================================
-   Overlay motion (M2) — durations/easings per design/patterns.md §1
+   Overlay motion (M2) - durations/easings per design/patterns.md §1
    (bottom sheet in 120ms ease-out, out 80ms ease-in; scrim fades along)
    ============================================================ */
 
@@ -1081,7 +1081,7 @@ body {
 }
 
 /* ============================================================
-   Reduced motion (N2) — collapse all transitions/animations to
+   Reduced motion (N2) - collapse all transitions/animations to
    near-zero while preserving `forwards` end states. The sheet
    classes above already opt out individually; this catches the
    rest (sidebar width, FAB scale, hovers).

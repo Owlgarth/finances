@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 interface Props {
   message: string
   /** Decorative icon above the heading (design/patterns.md §2: Lucide,
-      48px, strokeWidth 1.5, text-text-muted/30 — style set by the caller). */
+      48px, strokeWidth 1.5, text-text-muted/30 - style set by the caller). */
   icon?: ReactNode
   /** Semibold heading above the message (design/patterns.md §2); ReactNode -
       the planned month-empty state feeds it a styled span. */

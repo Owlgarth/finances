@@ -34,7 +34,7 @@ export function useBreakpoint(): Breakpoint {
 
 /**
  * True on touch-primary devices regardless of viewport width (e.g. tablets in landscape).
- * Use for input-device concerns — hover reveals, hit areas — not for layout tiers.
+ * Use for input-device concerns - hover reveals, hit areas - not for layout tiers.
  */
 export function useIsTouch(): boolean {
   return useMediaQuery('(pointer: coarse)')

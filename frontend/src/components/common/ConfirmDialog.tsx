@@ -13,7 +13,7 @@ interface Props {
   message: ReactNode
   /** Confirm-button label. Defaults to the translated Delete label (the most common use). */
   confirmLabel?: string
-  /** Solid-negative confirm styling (default — the historical look). Pass
+  /** Solid-negative confirm styling (default - the historical look). Pass
       false for a primary-styled, non-destructive confirm. */
   destructive?: boolean
   /** Disables both buttons while the confirmed mutation is in flight, so a

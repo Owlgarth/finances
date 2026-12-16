@@ -51,7 +51,7 @@ export default function UserMenu({ collapsed = false }: UserMenuProps) {
           <div 
             className="absolute bottom-full left-0 mb-2 w-72 bg-surface rounded-sm border border-border py-1 z-20"
           >
-            {/* Reload — mirrors the mobile More sheet (PWA-friendly refresh). */}
+            {/* Reload - mirrors the mobile More sheet (PWA-friendly refresh). */}
             <button
               onClick={() => window.location.reload()}
               className="w-full text-left px-4 py-2 text-sm text-text hover:bg-surface-hover transition-colors flex items-center gap-2"

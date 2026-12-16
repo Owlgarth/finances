@@ -203,7 +203,7 @@ export default function BudgetDetailPage() {
   const { data: periods = [], isSuccess: periodsLoaded } = useQuery({
     queryKey: ['periods', budgetId],
     queryFn: () => budgetsApi.listPeriods(budgetId),
-    // Cross-tab convergence — same rationale as the useDomain list hooks.
+    // Cross-tab convergence - same rationale as the useDomain list hooks.
     refetchOnWindowFocus: 'always',
   })
   const { data: bookmarks = [] } = useBookmarks()
@@ -750,7 +750,7 @@ export default function BudgetDetailPage() {
   })
 
   // Custom-cadence period management. `nonce` forces a keyed remount of
-  // PeriodFormModal per open session so its lazy state initializers re-run —
+  // PeriodFormModal per open session so its lazy state initializers re-run -
   // edit prefill and add-mode defaults with zero open-effects.
   const [periodModal, setPeriodModal] = useState<{ mode: 'add' | 'edit'; period: Period | null; nonce: number } | null>(null)
   const [deletingPeriod, setDeletingPeriod] = useState<Period | null>(null)
@@ -770,7 +770,7 @@ export default function BudgetDetailPage() {
     mutationFn: (id: number) => budgetsApi.deletePeriod(budgetId, id),
     onSuccess: async (_result, deletedId) => {
       // Await the periods refetch BEFORE clearing the selection: the null-picker
-      // render-adjust (above) picks from whatever list it sees — picking
+      // render-adjust (above) picks from whatever list it sees - picking
       // from a stale list could re-select the just-deleted id (ghost periodId →
       // selectedPeriod null → dead page). After the await, the re-render reads
       // the fresh cache.
@@ -908,7 +908,7 @@ export default function BudgetDetailPage() {
   // budgetId. Reset the other per-budget state too, or the summary query runs
   // budgetSummary(B, A_period) → 404 → every row silently renders 0s. Kept in
   // this same effect (not a new one) so the set-state-in-effect warning count
-  // stays put — the rule flags once per effect, not per call.
+  // stays put - the rule flags once per effect, not per call.
   useEffect(() => {
     // Re-open the budget on the ?currency= deep-link seed (budget bookmark),
     // else its last-viewed currency. The seed writes neither the URL nor
@@ -1888,7 +1888,7 @@ export default function BudgetDetailPage() {
           )}
         </div>
       ) : budget?.cadence === 'custom' && periods.length === 0 ? (
-        /* Custom budget with no periods: nothing to summarize or plan — the
+        /* Custom budget with no periods: nothing to summarize or plan - the
            designed empty state (patterns.md §2 "Periods" row) replaces the
            ledger. Non-admins see the message without the CTA. */
         <EmptyState

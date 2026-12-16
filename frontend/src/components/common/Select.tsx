@@ -69,7 +69,7 @@ export default function Select<T extends string | number>({
   className,
 }: SelectProps<T>) {
   // Adaptive variant: shared trigger/state, panel presentation
-  // switches — anchored dropdown on desktop, bottom sheet on mobile. All panel
+  // switches - anchored dropdown on desktop, bottom sheet on mobile. All panel
   // state lives in useListboxPanel above the variant branches, so a resize
   // mid-open loses nothing.
   const { isMobile } = useBreakpoint()
