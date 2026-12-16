@@ -101,7 +101,7 @@ export default function ChangePasswordForm() {
 
       {error && (
         <div className="rounded-sm bg-negative-bg p-4">
-          <div className="text-sm text-negative">{error}</div>
+          <div className="text-sm text-negative-text">{error}</div>
         </div>
       )}
 

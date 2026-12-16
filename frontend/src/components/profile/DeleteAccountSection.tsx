@@ -49,7 +49,7 @@ export default function DeleteAccountSection() {
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="font-sans font-semibold text-negative text-sm mb-1">{t('deleteAccount.title')}</h3>
+        <h3 className="font-sans font-semibold text-negative-text text-sm mb-1">{t('deleteAccount.title')}</h3>
         <p className="text-sm text-text-muted">
           {t('deleteAccount.body')}
         </p>
@@ -75,21 +75,21 @@ export default function DeleteAccountSection() {
 
       {check && check.can_delete && (
         <div className="bg-negative-bg rounded-sm p-4 space-y-2">
-          <p className="text-sm font-medium text-negative">{t('deleteAccount.willDelete')}</p>
+          <p className="text-sm font-medium text-negative-text">{t('deleteAccount.willDelete')}</p>
           {check.solo_workspaces.length > 0 && (
             <div>
-              <p className="text-sm text-negative">{t('deleteAccount.workspacesLabel')}</p>
-              <ul className="text-sm text-negative list-disc list-inside">
+              <p className="text-sm text-negative-text">{t('deleteAccount.workspacesLabel')}</p>
+              <ul className="text-sm text-negative-text list-disc list-inside">
                 {check.solo_workspaces.map(name => <li key={name}>{name}</li>)}
               </ul>
             </div>
           )}
           {check.shared_workspace_memberships > 0 && (
-            <p className="text-sm text-negative">
+            <p className="text-sm text-negative-text">
               {t('deleteAccount.sharedRemoval', { count: check.shared_workspace_memberships })}
             </p>
           )}
-          <p className="text-sm text-negative">
+          <p className="text-sm text-negative-text">
             {t('deleteAccount.totalAffected')}{' '}
             {t('deleteAccount.txnCount', { count: check.total_transactions })},{' '}
             {t('deleteAccount.plannedCount', { count: check.total_planned_transactions })}.

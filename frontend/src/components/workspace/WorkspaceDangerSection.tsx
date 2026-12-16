@@ -298,9 +298,9 @@ function DeleteWorkspaceDialog({ workspaceId, workspaceName, onClose }: DeleteWo
       <p className="text-sm text-text-muted mb-4">{t('workspaceSettings.deleteConfirmBody')}</p>
 
       <div className="bg-negative-bg border border-negative/30 rounded-sm p-4 mb-4">
-        <p className="text-sm text-negative font-medium">{t('workspaceSettings.deleteWillRemove')}</p>
+        <p className="text-sm text-negative-text font-medium">{t('workspaceSettings.deleteWillRemove')}</p>
         {summary && (
-          <ul className="mt-2 space-y-1 text-sm text-negative">
+          <ul className="mt-2 space-y-1 text-sm text-negative-text">
             <li>{t('workspaceSettings.deleteMembersCount', { count: summary.member_count })}</li>
             <li>{t('workspaceSettings.deleteAccountsCount', { count: summary.account_count })}</li>
             <li>{t('workspaceSettings.deleteBudgetsCount', { count: summary.budget_count })}</li>

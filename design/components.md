@@ -232,7 +232,7 @@ All buttons are flat — no gradients. Depth and hierarchy come from background 
 ### Destructive Button
 
 ```html
-<button class="bg-surface border border-negative/30 text-negative px-3 py-1.5 rounded-sm text-xs font-medium
+<button class="bg-surface border border-negative/30 text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium
                hover:bg-negative-bg transition-colors
                disabled:opacity-50 disabled:cursor-not-allowed
                focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus">
@@ -242,9 +242,9 @@ All buttons are flat — no gradients. Depth and hierarchy come from background 
 
 | State | Background | Border | Text |
 |---|---|---|---|
-| Default | `bg-surface` | `border-negative/30` | `text-negative` |
-| Hover | `bg-negative-bg` (`#FEF2F2`) | `border-negative/30` | `text-negative` |
-| Disabled | `bg-surface` at 50% opacity | `border-negative/30` | `text-negative` at 50% opacity |
+| Default | `bg-surface` | `border-negative/30` | `text-negative-text` |
+| Hover | `bg-negative-bg` (`#FEF2F2`) | `border-negative/30` | `text-negative-text` |
+| Disabled | `bg-surface` at 50% opacity | `border-negative/30` | `text-negative-text` at 50% opacity |
 
 ### Action Icon Buttons
 
