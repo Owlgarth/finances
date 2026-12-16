@@ -199,7 +199,7 @@
     "cancel": "Скасувати",
     "editPlan": "Редагувати план",
     "savePlan": "Зберегти план",
-    "useScheduled": "Використати {{amount}}",
+    "useScheduled": "Використати <amount>{{amount}}</amount>",
     "fillFromScheduled": "Заповнити порожні плани запланованими сумами",
     "filledFromScheduled_one": "Заповнено {{count}} план запланованими сумами",
     "filledFromScheduled_few": "Заповнено {{count}} плани запланованими сумами",

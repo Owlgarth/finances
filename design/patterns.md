@@ -399,7 +399,7 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
 
   <!-- Destructive action -->
   <button class="w-full flex items-center gap-2.5 px-3 h-8 text-left
-                 text-[13px] text-negative hover:bg-negative-bg transition-colors">
+                 text-[13px] text-negative-text hover:bg-negative-bg transition-colors">
     <Trash2 size={14} strokeWidth={1.5} />
     <span>Delete workspace</span>
   </button>
@@ -431,7 +431,7 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
 | Selected item | `bg-surface-muted` bg + `Check` icon in `text-primary` |
 | Group label | JetBrains Mono, 10px, UPPERCASE, `text-text-muted/60` |
 | Group divider | `bg-border`, 1px, `4px` horizontal margin (`mx-2`) |
-| Destructive items | `text-negative` text, `hover:bg-negative-bg` |
+| Destructive items | `text-negative-text` text, `hover:bg-negative-bg` |
 | Search | Shows when the list has > 8 items, or always with `searchable`; on mobile the input sits in the sheet's pinned band under the title (components.md §6, §21) |
 | Open animation | `fadeIn` 100ms ease-out |
 | Close | Instant — no animation |
@@ -472,6 +472,20 @@ Never use arbitrary `z-index` values — always reference this scale.
   --z-tooltip:        700;
 }
 ```
+
+### The backdrop and the phone bottom nav
+
+A blocking overlay (`Modal`, `BottomSheet`, `CommandPalette`, the receipt image
+viewers - everything registered on the `useOverlay` stack) renders its backdrop
+at `z-modal-backdrop`: `bg-scrim` (a 20 percent tint) plus `backdrop-blur-sm`.
+Below 640px the phone bottom nav sits at `z-bottom-nav`, underneath that
+backdrop, and its opaque `bg-surface` band would read through the scrim as a
+lighter strip. The ruling: while any blocking overlay is open, the bottom nav
+is `visibility: hidden` - invisible, unfocusable and past pointer hit-testing -
+and it returns as soon as the last overlay closes. The scrim and blur stay as
+they are; the nav yields instead. The nav's own favorites sheet is a DOM child
+of the nav, so it restores `visibility: visible` on its wrapper and is not
+taken down with the hidden bar.
 
 ---
 

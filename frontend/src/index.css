@@ -58,6 +58,7 @@
   --color-warning-bg: var(--color-warning-bg);
   --color-positive-text: var(--color-positive-text);
   --color-warning-text: var(--color-warning-text);
+  --color-negative-text: var(--color-negative-text);
   /* Budget ledger columns (muted pastels) */
   --color-planned: var(--color-planned);
   --color-actual: var(--color-actual);
@@ -81,7 +82,6 @@
   --text-sm--line-height: 1.25rem;
   --text-base--line-height: 1.5rem;
   --text-lg--line-height: 1.75rem;
-  --text-xl--line-height: 1.75rem;
 }
 
 /* v4 has no --z-index-* namespace: the semantic z-scale (design rule: never raw
@@ -536,6 +536,7 @@
   --color-warning-bg: #FFFBEB;
   --color-positive-text: #047857;
   --color-warning-text: #b45309;
+  --color-negative-text: #B91C1C;
 
   /* Budget ledger columns — deliberately muted ("pastel") so the three value
      columns are tellable apart without competing with semantic red/green. */
@@ -654,6 +655,7 @@ button {
   --color-warning-bg:      #451A03;
   --color-positive-text:   var(--color-positive);
   --color-warning-text:    var(--color-warning);
+  --color-negative-text:   var(--color-negative);
 
   /* Budget ledger columns — lighter pastel steps of the same hues for dark surfaces */
   --color-planned:         #A3BEDF;

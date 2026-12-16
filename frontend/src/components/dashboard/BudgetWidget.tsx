@@ -416,7 +416,7 @@ export default function BudgetWidget() {
                   elapsed={paceElapsed}
                   className="mb-1"
                   statusWord={over ? t('budget.statusOver') : t('budget.statusNearLimit')}
-                  statusWordClass={over ? 'text-negative' : 'text-warning-text'}
+                  statusWordClass={over ? 'text-negative-text' : 'text-warning-text'}
                   trailing={`${Math.round(pct)}%`}
                   trailingClass="text-text-muted"
                 />

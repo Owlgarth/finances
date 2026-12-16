@@ -28,7 +28,7 @@ export const primaryButtonClass =
 // Outline-destructive variant of the secondary button — footer Delete actions
 // that chain into a confirm dialog (not the solid-negative confirm button).
 export const destructiveButtonClass =
-  'bg-surface border border-border text-negative px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors ' +
+  'bg-surface border border-border text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors ' +
   `${controlHeightClass} ` +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
   'disabled:opacity-50 disabled:cursor-not-allowed'

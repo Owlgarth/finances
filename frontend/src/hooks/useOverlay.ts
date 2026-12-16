@@ -1,9 +1,29 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 // Overlays currently open, in mount order. Lets stacked overlays coordinate:
 // Escape must close only the topmost one (e.g. a ConfirmDialog layered over a
 // form modal — closing both would silently discard the form input).
 const overlayStack: symbol[] = []
+
+// Change listeners for reactive readers (useOverlayActive). The stack itself
+// is module state, so without these a subscriber would never re-render when
+// the first overlay opens or the last one closes.
+const stackListeners = new Set<() => void>()
+
+function notifyStackChange() {
+  for (const listener of stackListeners) listener()
+}
+
+function subscribeToStack(listener: () => void): () => void {
+  stackListeners.add(listener)
+  return () => {
+    stackListeners.delete(listener)
+  }
+}
+
+function getStackSnapshot(): boolean {
+  return overlayStack.length > 0
+}
 
 // Refcounted body scroll lock — with stacked overlays, the lock releases only
 // when the last one closes. Remembers the pre-lock inline style once.
@@ -17,6 +37,16 @@ let previousBodyOverflow = ''
  */
 export function hasActiveOverlay(): boolean {
   return overlayStack.length > 0
+}
+
+/**
+ * Reactive form of hasActiveOverlay(): re-renders the caller whenever the
+ * first blocking overlay opens or the last one closes. Persistent chrome that
+ * must yield to overlays subscribes through this (the phone bottom nav hides
+ * while any is open).
+ */
+export function useOverlayActive(): boolean {
+  return useSyncExternalStore(subscribeToStack, getStackSnapshot)
 }
 
 function acquireScrollLock() {
@@ -55,6 +85,7 @@ export function useOverlay(active: boolean, onClose: () => void) {
 
     const self = id.current!
     overlayStack.push(self)
+    notifyStackChange()
     acquireScrollLock()
 
     const previouslyFocused = document.activeElement as HTMLElement | null
@@ -71,6 +102,7 @@ export function useOverlay(active: boolean, onClose: () => void) {
       document.removeEventListener('keydown', handleKeydown)
       const index = overlayStack.indexOf(self)
       if (index !== -1) overlayStack.splice(index, 1)
+      notifyStackChange()
       releaseScrollLock()
       previouslyFocused?.focus()
     }

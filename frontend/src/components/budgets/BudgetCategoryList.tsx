@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import type { Category } from '../../types'
 import type { ActionSheetAction } from '../common/ActionSheet'
 import { formatAmount, formatQuickPickDate, subtractAmounts } from '../../utils/format'
@@ -125,7 +125,7 @@ const fillClassOf = (status: BudgetCategoryCardRow['status']): string =>
 /** Status-word and amount-left text color: negative on over rows, the
  *  warning text token on near-limit rows, muted otherwise. */
 const statusTextClass = (status: BudgetCategoryCardRow['status']): string =>
-  status === 'over' ? 'text-negative' : status === 'near' ? 'text-warning-text' : 'text-text-muted'
+  status === 'over' ? 'text-negative-text' : status === 'near' ? 'text-warning-text' : 'text-text-muted'
 
 /** Trailing-chevron Activity link: >=44x44 on coarse pointers via padding +
  *  pointer-coarse floors, modeled on the page's custom-cadence header
@@ -323,7 +323,13 @@ export default function BudgetCategoryList({
                                 onClick={() => onDraftChange(cellKey, scheduledOffers[cellKey])}
                                 className={`${secondaryButtonClass} whitespace-nowrap mt-1 font-sans`}
                               >
-                                {t('detail.useScheduled', { amount: formatAmount(scheduledOffers[cellKey]) })}
+                                {/* The amount rides a mono span: Geist never renders a currency amount. */}
+                                <Trans
+                                  i18nKey="detail.useScheduled"
+                                  t={t}
+                                  values={{ amount: formatAmount(scheduledOffers[cellKey]) }}
+                                  components={{ amount: <span className="font-mono tabular-nums" /> }}
+                                />
                               </button>
                             )}
                             {rowErrors[cellKey] && <span className="text-negative text-xs mt-0.5 text-right">{rowErrors[cellKey]}</span>}

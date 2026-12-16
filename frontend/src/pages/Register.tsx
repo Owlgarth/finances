@@ -309,7 +309,7 @@ export default function Register() {
           <form className="space-y-6" onSubmit={handleNext}>
             <div>
               <label htmlFor="email" className={labelClass}>
-                {t('registerForm.emailLabel')}
+                {t('registerForm.emailLabel')} <span className="text-negative">*</span>
               </label>
               <input
                 id="email"

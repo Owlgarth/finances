@@ -17,9 +17,9 @@ export const OVERFLOW_TRIGGER_CLASS =
 
 // Menu-row twin of the filter bar's private menuRowClass (which keeps its
 // own copy; this module is the shared piece). Diverges in one way: no color
-// class in the base, so a destructive row selects text-negative without
+// class in the base, so a destructive row selects text-negative-text without
 // fighting a text-text append (Tailwind v4 emits utilities alphabetically,
-// so .text-text would out-cascade .text-negative; the touch ActionSheet
+// so .text-text would out-cascade .text-negative-text; the touch ActionSheet
 // resolves the same pair with a ternary).
 const MENU_ROW_CLASS =
   'w-full flex items-center gap-2.5 px-3 text-left text-[13px] ' +
@@ -145,7 +145,7 @@ export default function OverflowMenu({ label, actions, floating = false, trigger
         setOpen(false)
         action.onSelect()
       }}
-      className={`${MENU_ROW_CLASS} ${action.destructive ? 'text-negative' : 'text-text'}`}
+      className={`${MENU_ROW_CLASS} ${action.destructive ? 'text-negative-text' : 'text-text'}`}
     >
       {action.icon && <action.icon size={14} strokeWidth={1.5} className="text-text-muted shrink-0" aria-hidden="true" />}
       <span className="truncate">{action.label}</span>

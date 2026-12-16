@@ -7,7 +7,7 @@ export interface ActionSheetAction {
   /** Lucide icon component (rendered at 16px — mobile-nav scale). */
   icon?: LucideIcon
   onSelect: () => void
-  /** Renders the row in text-negative (delete, remove, archive-with-loss). */
+  /** Renders the row in text-negative-text (delete, remove, archive-with-loss). */
   destructive?: boolean
   disabled?: boolean
 }
@@ -54,7 +54,7 @@ export default function ActionSheet({ open, onClose, title, actions }: ActionShe
               action.onSelect()
             }}
             className={`w-full min-h-[44px] pointer-coarse:min-h-[52px] px-4 flex items-center gap-3 text-sm text-left transition-colors active:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed ${
-              action.destructive ? 'text-negative' : 'text-text'
+              action.destructive ? 'text-negative-text' : 'text-text'
             }`}
           >
             {action.icon && <action.icon size={16} strokeWidth={1.5} className="shrink-0" />}

@@ -385,7 +385,7 @@ function MemberCard({ member, isCurrentUser, tappable, onTap }: MemberCardProps)
             className={`inline-flex px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider rounded-sm border ${
               member.is_active
                 ? 'bg-positive-bg text-positive-text border-positive/30'
-                : 'bg-negative-bg text-negative border-negative/30'
+                : 'bg-negative-bg text-negative-text border-negative/30'
             }`}
           >
             {member.is_active ? t('badges.active') : t('badges.inactive')}
@@ -447,7 +447,7 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
       </td>
       <td className="px-6 py-4 whitespace-nowrap">
         <span className={`inline-flex px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-wider rounded-sm border ${
-          member.is_active ? 'bg-positive-bg text-positive-text border-positive/30' : 'bg-negative-bg text-negative border-negative/30'
+          member.is_active ? 'bg-positive-bg text-positive-text border-positive/30' : 'bg-negative-bg text-negative-text border-negative/30'
         }`}>
           {member.is_active ? t('badges.active') : t('badges.inactive')}
         </span>

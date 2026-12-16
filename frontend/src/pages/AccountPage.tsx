@@ -374,7 +374,7 @@ export default function AccountPage() {
             workspaces only - the Sidebar/Dashboard idiom, not the Accounts
             card ternary (which shows the code in single-currency
             workspaces). */}
-        <div className="mt-3 font-mono text-xl text-text">
+        <div className="mt-3 font-mono text-base text-text">
           {formatAmount(balance)} {multiCurrency ? account.currency_code : ''}
         </div>
         {/* In/out in normal text color - color-positive/negative are

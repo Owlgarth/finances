@@ -37,7 +37,7 @@ export default function PasswordField({
   return (
     <div>
       <label htmlFor={id} className={labelClass}>
-        {label}
+        {label} {required && <span className="text-negative">*</span>}
       </label>
       <div className="relative">
         <input

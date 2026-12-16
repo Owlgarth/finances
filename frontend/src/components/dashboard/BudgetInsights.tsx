@@ -14,11 +14,11 @@ import Columns, { withMonthGaps } from '../charts/Columns'
 import Select from '../common/Select'
 
 function StatTile({ label, value, sub, subTone }: { label: string; value: string; sub?: React.ReactNode; subTone?: 'good' | 'bad' | 'muted' }) {
-  const subClass = subTone === 'good' ? 'text-positive-text' : subTone === 'bad' ? 'text-negative' : 'text-text-muted'
+  const subClass = subTone === 'good' ? 'text-positive-text' : subTone === 'bad' ? 'text-negative-text' : 'text-text-muted'
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
       <p className="text-[10px] font-mono uppercase tracking-widest text-text-muted mb-1">{label}</p>
-      <p className="text-xl font-semibold text-text">{value}</p>
+      <p className="text-base font-semibold text-text">{value}</p>
       {sub && <p className={`text-xs mt-0.5 ${subClass}`}>{sub}</p>}
     </div>
   )

@@ -186,7 +186,7 @@ export default function Login() {
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
               <label htmlFor="email" className={labelClass}>
-                {t('loginForm.emailLabel')}
+                {t('loginForm.emailLabel')} <span className="text-negative">*</span>
               </label>
               <input
                 id="email"
@@ -281,7 +281,7 @@ export default function Login() {
           <form className="space-y-6" onSubmit={handle2FAFormSubmit}>
             <div>
               <label htmlFor="2fa-code" className={labelClass}>
-                {useRecoveryCode ? t('twoFactor.recoveryLabel') : t('twoFactor.codeLabel')}
+                {useRecoveryCode ? t('twoFactor.recoveryLabel') : t('twoFactor.codeLabel')} <span className="text-negative">*</span>
               </label>
               <input
                 id="2fa-code"

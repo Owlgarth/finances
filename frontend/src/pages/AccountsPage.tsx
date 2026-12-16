@@ -356,7 +356,7 @@ export default function AccountsPage() {
                     </div>
                     {/* Currency renders as the amount SUFFIX in multi-currency
                         workspaces only - the Sidebar/Dashboard idiom. */}
-                    <div className="mt-3 font-mono text-xl text-text whitespace-nowrap">
+                    <div className="mt-3 font-mono text-base text-text whitespace-nowrap">
                       {formatAmount(balance)} {multiCurrency ? account.currency_code : ''}
                     </div>
                   </Link>
