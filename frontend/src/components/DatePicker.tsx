@@ -165,10 +165,14 @@ export default function DatePicker({
         </div>
       )}
 
-      {/* Mobile: calendar in a bottom sheet with 44px day targets (rdp-sheet scope). */}
+      {/* Mobile: calendar in a bottom sheet with 44px day targets (rdp-sheet scope).
+          Seven 44px day columns need 308px of row width; below 360px the side
+          padding steps down to 6px per side because a 320px phone cannot fit
+          the default 16px padding alongside the 44px floor (320 - 12 = 308px,
+          exactly seven 44px columns). */}
       {isMobile && (
         <BottomSheet open={isOpen} onClose={() => setOpen(false)} aria-label={t('datePicker.selectDate')}>
-          <div className="rdp-inline rdp-sheet px-4 pb-2">
+          <div className="rdp-inline rdp-sheet px-4 pb-2 max-[360px]:px-1.5">
             <DayPicker
               mode="single"
               selected={selectedDate}
