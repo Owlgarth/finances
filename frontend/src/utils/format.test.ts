@@ -246,6 +246,38 @@ describe('displayPeriodName', () => {
     )
   })
 
+  it('keeps an app-named weeks period in English', () => {
+    expect(
+      displayPeriodName({
+        name: '04 Sep – 03 Oct 2026',
+        start_date: '2026-09-04',
+        end_date: '2026-10-03',
+      }),
+    ).toBe('04 Sep – 03 Oct 2026')
+  })
+
+  it('localizes an app-named weeks period in Polish', () => {
+    useDateLocale(pl, 'pl')
+    expect(
+      displayPeriodName({
+        name: '04 Sep – 03 Oct 2026',
+        start_date: '2026-09-04',
+        end_date: '2026-10-03',
+      }),
+    ).toBe('04 wrz – 03 paź 2026')
+  })
+
+  it('localizes an app-named weeks period in Ukrainian', () => {
+    useDateLocale(uk, 'uk')
+    expect(
+      displayPeriodName({
+        name: '04 Sep – 03 Oct 2026',
+        start_date: '2026-09-04',
+        end_date: '2026-10-03',
+      }),
+    ).toBe('04 верес. – 03 жовт. 2026')
+  })
+
   it('keeps a name that is not the English monthly name of its own start', () => {
     useDateLocale(pl, 'pl')
     expect(displayPeriodName({ name: 'November 2026', start_date: '2026-10-01' })).toBe(
@@ -256,6 +288,24 @@ describe('displayPeriodName', () => {
   it('keeps a typed custom name', () => {
     useDateLocale(pl, 'pl')
     expect(displayPeriodName({ name: 'Wakacje', start_date: '2026-07-01' })).toBe('Wakacje')
+  })
+
+  it('keeps a renamed weeks period', () => {
+    useDateLocale(pl, 'pl')
+    expect(
+      displayPeriodName({ name: 'Wakacje', start_date: '2026-09-04', end_date: '2026-10-03' }),
+    ).toBe('Wakacje')
+  })
+
+  it('keeps a weeks name stored before its range was clamped', () => {
+    useDateLocale(pl, 'pl')
+    expect(
+      displayPeriodName({
+        name: '04 Sep – 03 Oct 2026',
+        start_date: '2026-09-28',
+        end_date: '2026-10-03',
+      }),
+    ).toBe('04 Sep – 03 Oct 2026')
   })
 })
 
@@ -352,12 +402,12 @@ describe('formatFullDate', () => {
 
   it('localizes the month in Polish', () => {
     useDateLocale(pl, 'pl')
-    expect(formatFullDate('2026-11-17')).toBe('lis 17 2026')
+    expect(formatFullDate('2026-11-17')).toBe('17 lis 2026')
   })
 
   it('localizes the month in Ukrainian', () => {
     useDateLocale(uk, 'uk')
-    expect(formatFullDate('2026-11-17')).toBe('листоп. 17 2026')
+    expect(formatFullDate('2026-11-17')).toBe('17 листоп. 2026')
   })
 })
 

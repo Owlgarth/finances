@@ -53,6 +53,7 @@
     "accountsTitle": "Рахунки",
     "noDescription": "Немає опису",
     "savesHint": "Зміни зберігаються під час редагування",
+    "saveAndAddAnother": "Зберегти та додати ще один",
     "openAccountAria": "Відкрити рахунок {{name}}"
   },
   "validation": {

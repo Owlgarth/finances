@@ -200,6 +200,10 @@
     "closePreviewAria": "Close preview",
     "downloaded": "Receipt downloaded",
     "startExtractionFailed": "Failed to start extraction",
+    "added": "Attachment added",
+    "removed": "Attachment removed",
+    "uploadFailed": "Failed to upload",
+    "removeFailed": "Failed to remove",
     "extractionFailed": "Extraction failed"
   },
   "record": {

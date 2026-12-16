@@ -204,6 +204,10 @@
     "closePreviewAria": "Zamknij podgląd",
     "downloaded": "Paragon pobrany",
     "startExtractionFailed": "Nie udało się rozpocząć rozpoznawania",
+    "added": "Załącznik dodany",
+    "removed": "Załącznik usunięty",
+    "uploadFailed": "Nie udało się przesłać",
+    "removeFailed": "Nie udało się usunąć",
     "extractionFailed": "Rozpoznawanie nie powiodło się"
   },
   "record": {
