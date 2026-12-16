@@ -133,6 +133,15 @@ Part of the `frontend-live-stack-probing` skill. Read when choosing how to repro
   must exercise the real `overflow-x-auto` + sticky-column mechanics pins
   `table.style.minWidth` first; without the pin the scroll machinery legitimately never
   engages and a "sticky column" probe proves nothing.
+- A live sw>cw flag on an element hosting an OPEN absolutely-positioned overlay
+  (popover, menu, calendar) is structural geometry, not a fixable regression: the open
+  child contributes to its containing block's scrollable overflow, so the anchor reports
+  sw>cw while open no matter what wrapper classes it carries - a class fix either does
+  nothing or clips the panel. Exempt such a flag in the probe rule (or re-read with the
+  overlay closed: a clean read proves the geometry), and pin anchor identity by matching
+  the probe numbers against known component min-widths before touching classes
+  (cw=128 named the stepper label's `min-w-[128px]`, sw=336 the date editor's
+  `min-w-[336px]`).
 - Environmental defects (error-gate bugs): a clean run on a healthy stack proves nothing -
   "cannot reproduce" means the trigger is environmental (a failed request), not absent.
   Intercept and force-fail the dependency (request interception blocking the endpoint the
