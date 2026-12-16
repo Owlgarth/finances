@@ -721,7 +721,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         date_to: dateTo || undefined,
         ordering: ordering || undefined,
       }),
-    // Previous page stays rendered while the next one loads — no skeleton
+    // Previous page stays rendered while the next one loads - no skeleton
     // flash on page/filter changes (v5 placeholderData pattern).
     placeholderData: keepPreviousData,
   })
@@ -1150,7 +1150,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                         <span title={t('autoBadgeTitle')} className="text-[9px] font-mono uppercase tracking-wider text-text-muted border border-border rounded-sm px-1">{t('autoBadge')}</span>
                       )}
                     </div>
-                    {/* Single truncating string — a flex row here would wrap on long
+                    {/* Single truncating string - a flex row here would wrap on long
                         category/account names and grow the row past spec height.
                         Tag names ride after the other segments; an empty list
                         adds nothing. */}

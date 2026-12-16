@@ -18,18 +18,7 @@ import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
 import { ACCOUNT_KINDS } from '../components/accounts/accountKinds'
 import SplitView from '../components/layout/SplitView'
 import PageHeader from '../components/layout/PageHeader'
-import { primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
-
-// Reorder-row chevrons: adjacent icon buttons with real padded hit areas -
-// the shared hit-area utility's expanded areas would overlap the neighbor.
-// Coarse pointers grow them to the 44px floor and the negative vertical
-// margin keeps the row height unchanged. Keep in sync with the identical
-// chevronButtonClass in pages/BookmarksPage.tsx (the second copy of this
-// recipe; promote to a shared module at the third).
-const chevronButtonClass =
-  'flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 ' +
-  'text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
+import { chevronButtonClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 // Icon action inside the card's Link: the handler preventDefaults and
 // stops propagation so the click never triggers the card's navigation.

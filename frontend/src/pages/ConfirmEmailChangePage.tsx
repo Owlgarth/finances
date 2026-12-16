@@ -33,7 +33,7 @@ export default function ConfirmEmailChangePage() {
 
       try {
         await authApi.confirmEmailChange(token)
-        // Only refresh the user context when actually logged in — an
+        // Only refresh the user context when actually logged in - an
         // anonymous visitor has no token and getCurrentUser() would 401 and
         // redirect to /login via the interceptor, hiding the success screen.
         if (getAuthToken()) {

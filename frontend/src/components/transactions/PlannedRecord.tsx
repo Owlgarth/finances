@@ -56,8 +56,9 @@ const ageMs = (iso: string | null): number => {
 
 /**
  * The planned item's record: one content component rendered by two hosts -
- * the full-page route at every width for now (the side panel beside the
- * list replaces the 1024+ case later). The HOSTS own data loading (the item
+ * the full-page route below 1024 (PlannedRecordPage), the side panel
+ * beside the list at 1024+ (the planned list page's DetailPanel). The
+ * HOSTS own data loading (the item
  * query, loading and not-found states) and navigation; the record owns the
  * field rows with their one-field saves and the pay, unpay, skip, restore and
  * delete mutations (skip and unpay ask first, restore does not). Every save flows through

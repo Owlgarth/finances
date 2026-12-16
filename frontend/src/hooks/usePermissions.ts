@@ -43,7 +43,7 @@ export function usePermissions() {
     };
 
     // Resetting a member's password follows the same permission rules as editing
-    // that member — one predicate, two intents, so the rules can never drift apart.
+    // that member - one predicate, two intents, so the rules can never drift apart.
     const canResetPasswordFor = canEditMember;
 
     return {

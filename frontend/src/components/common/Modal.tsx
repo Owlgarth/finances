@@ -50,7 +50,7 @@ export default function Modal({
 }: ModalProps) {
   const { isMobile } = useBreakpoint()
   const { t } = useTranslation('common')
-  // Desktop-only wiring — BottomSheet runs its own useOverlay on mobile.
+  // Desktop-only wiring - BottomSheet runs its own useOverlay on mobile.
   const panelRef = useOverlay(open && !isMobile, onClose)
   const hasFooter = footer != null && footer !== false
 
@@ -98,14 +98,14 @@ export default function Modal({
 
   return (
     <>
-      {/* Backdrop — visual scrim only (dismiss-on-outside-click is owned by the wrapper below,
+      {/* Backdrop - visual scrim only (dismiss-on-outside-click is owned by the wrapper below,
           which sits above this at z-modal and would otherwise intercept the click). */}
       <div
         className="fixed inset-0 z-modal-backdrop bg-scrim backdrop-blur-sm"
         aria-hidden="true"
       />
 
-      {/* Panel wrapper — centers the panel; sits above the backdrop. Clicking the dimmed area
+      {/* Panel wrapper - centers the panel; sits above the backdrop. Clicking the dimmed area
           (i.e. the wrapper, NOT the panel) dismisses; the panel stops propagation so clicks
           inside the body/buttons don't bubble up and close the modal. */}
       <div

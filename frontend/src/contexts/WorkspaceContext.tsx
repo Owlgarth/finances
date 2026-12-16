@@ -32,7 +32,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefi
 
 // Queries that are NOT workspace-scoped: the signed-in user and the parser
 // deployment do not change on a workspace switch, so their caches stay valid.
-// `user-preferences` must specifically NOT be removed — it is observed at the
+// `user-preferences` must specifically NOT be removed - it is observed at the
 // app root and its fallback would flash the font (UserPreferencesContext).
 // Exported: a workspace LEAVE reuses the same keep-set predicate (the
 // workspace-scoped cache is equally stale after leaving), and the set must
@@ -94,7 +94,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // Every data query is workspace-scoped but keyed without the workspace id
     // (the API always serves the *current* workspace), so a switch/create/
     // delete makes them all stale at once. Drop the whole workspace cache
-    // instead of invalidating a hardcoded key list — that list had already
+    // instead of invalidating a hardcoded key list - that list had already
     // drifted (six dead keys, a dozen missing ones) and re-drifts whenever a
     // query is added. Removal refetches mounted queries immediately and
     // remounts the rest fresh. Forgetting a future *user-scoped* key in the
@@ -188,7 +188,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const refetch = () => {
     refetchWorkspace();
     refetchWorkspaces();
-    // refetch() bypasses `enabled` — calling it without a workspace would run
+    // refetch() bypasses `enabled` - calling it without a workspace would run
     // the queryFn and dereference `workspace!.id` on null (TypeError).
     if (workspace?.id) {
       refetchMembers();

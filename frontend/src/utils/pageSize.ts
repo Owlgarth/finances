@@ -1,4 +1,4 @@
-// Rows-per-page is a local (per-browser) preference, like utils/zoomLock —
+// Rows-per-page is a local (per-browser) preference, like utils/zoomLock -
 // one shared value for every paginated table.
 
 /** Rows-per-page choices sent as `page_size` on list requests. Synced with backend core/schemas/pagination.py ALLOWED_PAGE_SIZES. */

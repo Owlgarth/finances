@@ -14,8 +14,9 @@ import NotFoundState from '../components/common/NotFoundState'
 import { destructiveButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 /** Full-page host for a single transfer's record: the below-1024
- *  destination of a list row tap and (until the 1024+ side panel host
- *  lands) of every tier, so deep links work at any width. Owns the
+ *  destination of a list row tap, and the deep-link target at every
+ *  width (at 1024+ the transfers list page's side panel hosts the record
+ *  instead). Owns the
  *  transfer query plus loading and not-found states, the header with
  *  back + Repeat/Delete actions (Delete arms the deferred-delete window
  *  and returns to the list at once - the Undo toast outlives the route

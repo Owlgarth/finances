@@ -4,7 +4,7 @@ import BottomSheet from './BottomSheet'
 
 export interface ActionSheetAction {
   label: string
-  /** Lucide icon component (rendered at 16px — mobile-nav scale). */
+  /** Lucide icon component (rendered at 16px - mobile-nav scale). */
   icon?: LucideIcon
   onSelect: () => void
   /** Renders the row in text-negative-text (delete, remove, archive-with-loss). */

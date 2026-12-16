@@ -62,8 +62,10 @@ export function regionFromLocale(): string | null {
  *      defaults follow without duplicates)
  *    en-GB browser, lang 'en': suggestedCurrencies('en', 5)
  *      === ['GBP', 'EUR', 'USD']
- *    any browser, lang 'de' (no language defaults):
- *      suggestedCurrencies('de', 5) === [regionCurrency] or []
+ *    pl-PL browser, lang 'de' (no language defaults of its own; the
+ *      English defaults stand in): suggestedCurrencies('de', 5)
+ *      === ['PLN', 'EUR', 'USD', 'GBP']  (the region currency leads; the
+ *      English defaults follow without duplicates)
  *    slice cap: suggestedCurrencies('uk', 3) has at most 3 entries
  */
 export function suggestedCurrencies(lang: string, max: number): string[] {

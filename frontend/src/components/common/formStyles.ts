@@ -1,11 +1,11 @@
 // Shared Tailwind class strings for form primitives, matching design/components.md
 // (§3 Buttons, §4 Form Inputs). These are the single source of truth for the
-// redesign's forms — audited against the spec in U1.
+// redesign's forms - audited against the spec in U1.
 
 // Shared control height: 32px (§4 input height, matching §9 table rows), with
-// a 44px floor on coarse pointers — keyed on the pointer, not viewport width,
+// a 44px floor on coarse pointers - keyed on the pointer, not viewport width,
 // so tablets above `sm` keep full touch targets. Composed into every control
-// that can share a row — inputs, selects, buttons, pickers — so they always align.
+// that can share a row - inputs, selects, buttons, pickers - so they always align.
 export const controlHeightClass = 'min-h-8 pointer-coarse:min-h-[44px]'
 
 // §4 Standard Text Input: bg-surface, rounded-none, px-2 py-1.5, mono text-xs,
@@ -25,7 +25,7 @@ export const primaryButtonClass =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
   'disabled:opacity-50 disabled:cursor-not-allowed'
 
-// Outline-destructive variant of the secondary button — footer Delete actions
+// Outline-destructive variant of the secondary button - footer Delete actions
 // that chain into a confirm dialog (not the solid-negative confirm button).
 export const destructiveButtonClass =
   'bg-surface border border-border text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors ' +
@@ -40,7 +40,7 @@ export const secondaryButtonClass =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
   'disabled:opacity-50 disabled:cursor-not-allowed'
 
-// §3 Solid-negative confirm button — the destructive action INSIDE a confirm
+// §3 Solid-negative confirm button - the destructive action INSIDE a confirm
 // dialog (ConfirmDialog). destructiveButtonClass above is the outline variant
 // for footer actions that chain into that dialog.
 export const solidNegativeButtonClass =
@@ -57,4 +57,13 @@ export const iconButtonClass =
   'shrink-0 flex items-center justify-center rounded-sm text-text-muted hover:text-text hover:bg-surface-hover ' +
   'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
   `${controlHeightClass} pointer-coarse:min-w-[44px]`
+
+// Chevron move buttons that sit in adjacent pairs (reorder rows, the period
+// tools): real padded hit areas - .touch-hit's expanded absolute hit area
+// would overlap the neighboring button - with pointer-coarse 44px floors and
+// a negative vertical margin that keeps the row height unchanged.
+export const chevronButtonClass =
+  'flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 ' +
+  'text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed ' +
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
 

@@ -97,7 +97,7 @@ export function formatAmount(value: string | number, currency?: string): string 
 
 /**
  * Parse a money string into signed integer cents (BigInt), rounding half-up
- * beyond 2 decimals — the same 3rd-digit rule formatAmount applies for
+ * beyond 2 decimals - the same 3rd-digit rule formatAmount applies for
  * display. String/BigInt only, no parseFloat: backend Decimals up to 17
  * digits (see formatAmount's doc comment) keep exact cents.
  */
@@ -118,7 +118,7 @@ function toCents(value: string | number): bigint {
  * Exact decimal subtraction of two money strings: a - b, as a 2-decimal
  * string. e.g. subtractAmounts('10.00', '12.50') === '-2.50',
  * subtractAmounts('10', '10') === '0.00'. For persisted deltas computed from
- * backend Decimal strings — never parseFloat (money rule, see formatAmount).
+ * backend Decimal strings - never parseFloat (money rule, see formatAmount).
  * Inputs with more than 2 decimals round half-up via toCents.
  */
 export function subtractAmounts(a: string, b: string): string {
@@ -211,11 +211,11 @@ export function exceedsShare(part: string, whole: string, shareBps: number): boo
 
 /**
  * Name a custom budget period from its ISO date range (yyyy-MM-dd):
- * "04 Sep – 03 Oct 2026" — zero-padded days, abbreviated months, en dash.
+ * "04 Sep – 03 Oct 2026" - zero-padded days, abbreviated months, en dash.
  * Mirrors the backend's derived-period naming (budgeting/services.py,
  * PeriodService.compute_range: f'{start:%d %b} – {end:%d %b %Y}') so
  * hand-created custom periods read like derived weeks-cadence ones.
- * parseISO reads date-only strings as local time — no UTC-midnight day
+ * parseISO reads date-only strings as local time - no UTC-midnight day
  * shift in negative-offset zones (unlike new Date('yyyy-mm-dd')).
  *
  * configureFormatting deliberately has no effect on this function: its

@@ -1069,7 +1069,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
         ordering: ordering || undefined,
         include_overdue: foldActive || undefined,
       }),
-    // Previous page stays rendered while the next one loads — no skeleton
+    // Previous page stays rendered while the next one loads - no skeleton
     // flash on page/filter changes (v5 placeholderData pattern).
     placeholderData: keepPreviousData,
   })

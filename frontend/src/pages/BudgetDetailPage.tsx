@@ -43,7 +43,7 @@ import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
 import BudgetSummaryCard from '../components/budgets/BudgetSummaryCard'
 import PeriodPicker from '../components/budgets/PeriodPicker'
 import PageHeader from '../components/layout/PageHeader'
-import { controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
+import { chevronButtonClass, controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 /** The day after an ISO date, as an ISO date (local, no TZ shifts). */
 function nextDayIso(isoDate: string): string {
@@ -203,7 +203,7 @@ export default function BudgetDetailPage() {
   const { data: periods = [], isSuccess: periodsLoaded } = useQuery({
     queryKey: ['periods', budgetId],
     queryFn: () => budgetsApi.listPeriods(budgetId),
-    // Cross-tab convergence — same rationale as the useDomain list hooks.
+    // Cross-tab convergence - same rationale as the useDomain list hooks.
     refetchOnWindowFocus: 'always',
   })
   const { data: bookmarks = [] } = useBookmarks()
@@ -750,7 +750,7 @@ export default function BudgetDetailPage() {
   })
 
   // Custom-cadence period management. `nonce` forces a keyed remount of
-  // PeriodFormModal per open session so its lazy state initializers re-run —
+  // PeriodFormModal per open session so its lazy state initializers re-run -
   // edit prefill and add-mode defaults with zero open-effects.
   const [periodModal, setPeriodModal] = useState<{ mode: 'add' | 'edit'; period: Period | null; nonce: number } | null>(null)
   const [deletingPeriod, setDeletingPeriod] = useState<Period | null>(null)
@@ -770,7 +770,7 @@ export default function BudgetDetailPage() {
     mutationFn: (id: number) => budgetsApi.deletePeriod(budgetId, id),
     onSuccess: async (_result, deletedId) => {
       // Await the periods refetch BEFORE clearing the selection: the null-picker
-      // render-adjust (above) picks from whatever list it sees — picking
+      // render-adjust (above) picks from whatever list it sees - picking
       // from a stale list could re-select the just-deleted id (ghost periodId →
       // selectedPeriod null → dead page). After the await, the re-render reads
       // the fresh cache.
@@ -908,7 +908,7 @@ export default function BudgetDetailPage() {
   // budgetId. Reset the other per-budget state too, or the summary query runs
   // budgetSummary(B, A_period) → 404 → every row silently renders 0s. Kept in
   // this same effect (not a new one) so the set-state-in-effect warning count
-  // stays put — the rule flags once per effect, not per call.
+  // stays put - the rule flags once per effect, not per call.
   useEffect(() => {
     // Re-open the budget on the ?currency= deep-link seed (budget bookmark),
     // else its last-viewed currency. The seed writes neither the URL nor
@@ -1582,7 +1582,7 @@ export default function BudgetDetailPage() {
   const uncategorizedUrl = `/transactions?type=expense&uncategorized=1${activityPeriodSearch}`
 
   // Phone category cards: the table rows enriched with display-only status,
-  // spend ratio (bar width + attention ordering) and the Activity deep link
+  // spend ratio (attention ordering) and the Activity deep link
   // for the viewed period. Persisted amounts stay exact strings;
   // parseAmountNumber math is display-only and never sent back.
   const phoneCards = rows.map((row) => {
@@ -1678,7 +1678,7 @@ export default function BudgetDetailPage() {
                   onClick={() => goToPeriod(-1)}
                   disabled={!hasPrev}
                   aria-label={t('detail.previousPeriod')}
-                  className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  className={chevronButtonClass}
                 >
                   <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1697,7 +1697,7 @@ export default function BudgetDetailPage() {
                   disabled={!hasNext || isPlanningNext || nextPreview != null}
                   aria-label={t('detail.nextPeriod')}
                   title={selectedIdx === ascPeriods.length - 1 && canPlanAhead ? t('detail.planNextPeriod') : undefined}
-                  className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  className={chevronButtonClass}
                 >
                   <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1718,7 +1718,7 @@ export default function BudgetDetailPage() {
                       disabled={!selectedPeriod}
                       title={t('detail.copyFromAnotherPeriod')}
                       aria-label={t('detail.copyFromAnotherPeriod')}
-                      className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                      className={chevronButtonClass}
                     >
                       <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
                     </button>
@@ -1750,7 +1750,7 @@ export default function BudgetDetailPage() {
                       disabled={!selectedPeriod}
                       title={selectedPeriod ? t('detail.editPeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.editPeriod')}
                       aria-label={selectedPeriod ? t('detail.editPeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.editPeriod')}
-                      className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                      className={chevronButtonClass}
                     >
                       <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
                     </button>
@@ -1888,7 +1888,7 @@ export default function BudgetDetailPage() {
           )}
         </div>
       ) : budget?.cadence === 'custom' && periods.length === 0 ? (
-        /* Custom budget with no periods: nothing to summarize or plan — the
+        /* Custom budget with no periods: nothing to summarize or plan - the
            designed empty state (patterns.md §2 "Periods" row) replaces the
            ledger. Non-admins see the message without the CTA. */
         <EmptyState

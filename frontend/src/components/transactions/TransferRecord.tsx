@@ -16,8 +16,9 @@ import { destructiveButtonClass, inputClass, secondaryButtonClass } from '../com
 
 /**
  * The transfer record: one content component rendered by two hosts - the
- * full-page route at every width for now (the side panel beside the list
- * replaces the 1024+ case later). The HOSTS own data loading (the
+ * full-page route below 1024 (TransferRecordPage), the side panel beside
+ * the list at 1024+ (the transfers list page's DetailPanel). The HOSTS
+ * own data loading (the
  * transfer query, loading and not-found states), confirm chrome (the
  * delete confirm dialog), and navigation; the record owns the field rows
  * and their one-field saves. Every save flows through

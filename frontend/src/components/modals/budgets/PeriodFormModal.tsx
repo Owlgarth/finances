@@ -31,7 +31,7 @@ function plusDaysIso(isoDate: string, days: number): string {
  * Add/edit form for a custom budget period. Mount-per-use modal shape:
  * fields seed from `mode`/`period` in the
  * useState initializers, so the caller must render this component ONLY while
- * the form is open (unmount on close, per-session `key`) — that remount is
+ * the form is open (unmount on close, per-session `key`) - that remount is
  * what re-seeds state for the next session, with zero open-effects.
  */
 export default function PeriodFormModal({ mode, budgetId, period, onClose }: Props) {
@@ -40,9 +40,9 @@ export default function PeriodFormModal({ mode, budgetId, period, onClose }: Pro
   const isEdit = mode === 'edit' && !!period
 
   // Prefill via lazy initializers, NOT an open-effect: mount-per-use (see
-  // docblock) — the caller's conditional render remounts this component per
+  // docblock) - the caller's conditional render remounts this component per
   // open session, so these re-run every time and state can never leak across
-  // sessions — and the react-hooks/set-state-in-effect budget stays frozen.
+  // sessions - and the react-hooks/set-state-in-effect budget stays frozen.
   const [start, setStart] = useState(() =>
     isEdit ? period!.start_date : todayIsoDate(),
   )
@@ -79,7 +79,7 @@ export default function PeriodFormModal({ mode, budgetId, period, onClose }: Pro
       queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
       // BudgetInsights history is period-keyed: ['budget-history', budgetId, periodId|null].
       queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
-      // ['current-period', budgetId] never fires for custom budgets — leave it alone.
+      // ['current-period', budgetId] never fires for custom budgets - leave it alone.
       toast.success(isEdit ? t('periodForm.updated') : t('periodForm.created'))
       onClose()
     },
@@ -94,7 +94,7 @@ export default function PeriodFormModal({ mode, budgetId, period, onClose }: Pro
   }
 
   return (
-    // size="md" per components.md §11 — sm is reserved for confirms/prompts.
+    // size="md" per components.md §11 - sm is reserved for confirms/prompts.
     // `open` hardcoded: mount-per-use, the caller's render IS the open state.
     <Modal
       open
@@ -127,7 +127,7 @@ export default function PeriodFormModal({ mode, budgetId, period, onClose }: Pro
         <div>
           <label htmlFor="period-name" className={labelClass}>{t('periodForm.nameLabel')}</label>
           {/* Backend PeriodCreate caps names at 100 chars. No autoFocus: the
-              first field is a read-only date input — focusing it would pop the
+              first field is a read-only date input - focusing it would pop the
               calendar open over a freshly mounted modal. */}
           <input
             id="period-name"
