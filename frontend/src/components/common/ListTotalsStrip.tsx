@@ -36,7 +36,23 @@ export default function ListTotalsStrip({ caption, items, groupLabel, tone, help
   return (
     <div className="mb-4 text-xs">
       {isLoading ? (
-        <div className="h-4 w-64 bg-surface-muted rounded-sm animate-pulse" />
+        // The skeleton mirrors the loaded line's structure (same baseline
+        // aligned flex, one sans box, one mono box) so the strip holds the
+        // loaded line's exact height while totals load and rows below it do
+        // not jump when the real line lands. The nbsp gives the amount bar
+        // the mono font's baseline metrics; a bare fixed-height bar is
+        // shorter than the loaded line. Totals that wrap onto several lines
+        // (several currencies or groups on narrow widths) still add their
+        // extra lines on arrival - the loading state cannot know the line
+        // count.
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1" aria-hidden="true">
+          <span className="text-text-muted">
+            <span className="inline-block h-2 w-40 rounded-sm bg-surface-muted animate-pulse" />
+          </span>
+          <span className="whitespace-nowrap">
+            <span className="inline-block h-4 w-24 rounded-sm bg-surface-muted animate-pulse font-mono">{'\u00A0'}</span>
+          </span>
+        </p>
       ) : (
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="text-text-muted">{caption}</span>

@@ -425,10 +425,14 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   const params = useParams()
   const recordId = params.id && /^\d+$/.test(params.id) ? Number(params.id) : null
   // The create panel opens on the exact ?new=transfer value at 1024+
-  // (garbage reads as unset). Precedence: the create panel wins the panel
-  // slot over a selected record - every create-open write drops the
-  // selection path, so the two states are never both visible.
-  const createOpen = isDesktop && searchParams.get('new') === 'transfer'
+  // (garbage reads as unset). Viewers never create, so their ?new= is
+  // inert: the panel never opens for them and the first row open strips
+  // the param from the URL. The below-1024 wrapper redirect lands on
+  // /new, which redirects non-writers on its own. Precedence: the create
+  // panel wins the panel slot over a selected record - every create-open
+  // write drops the selection path, so the two states are never both
+  // visible.
+  const createOpen = canWrite && isDesktop && searchParams.get('new') === 'transfer'
   // Detail query keyed INSIDE the ['transfers'] family so every
   // family-wide invalidation refetches it - the same cache entry the
   // full-page record host and /new's repeat seed read (id-null key +
@@ -649,7 +653,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                         <span className="font-mono text-text text-right">
                           <span className="whitespace-nowrap">{formatAmount(row.from_amount)} {row.from_currency_code}</span>
                           {row.from_currency_code !== row.to_currency_code && (
-                            <span className="block text-[10px] text-text-muted whitespace-nowrap">
+                            <span className="block text-[10px] text-text-muted whitespace-nowrap density-compact:hidden">
                               → {formatAmount(row.to_amount)} {row.to_currency_code}
                             </span>
                           )}
