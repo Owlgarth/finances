@@ -413,7 +413,7 @@ export default function TransactionItemsList({
         <button
           type="button"
           onClick={handleAdd}
-          className="text-xs text-primary hover:text-primary-hover inline-flex items-center gap-1"
+          className="text-xs text-primary hover:text-primary-hover inline-flex items-center gap-1 touch-hit"
         >
           <Plus size={14} strokeWidth={1.5} /> {t('items.addItem')}
         </button>
