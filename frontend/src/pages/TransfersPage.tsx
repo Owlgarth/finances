@@ -649,7 +649,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                         <span className="font-mono text-text text-right">
                           <span className="whitespace-nowrap">{formatAmount(row.from_amount)} {row.from_currency_code}</span>
                           {row.from_currency_code !== row.to_currency_code && (
-                            <span className="block text-[10px] text-text-muted whitespace-nowrap">
+                            <span className="block text-[10px] text-text-muted whitespace-nowrap density-compact:hidden">
                               → {formatAmount(row.to_amount)} {row.to_currency_code}
                             </span>
                           )}

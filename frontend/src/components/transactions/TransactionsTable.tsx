@@ -164,7 +164,16 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                   ? `${ROW_FLOOR} border-b border-border border-l-2 border-l-primary bg-surface-hover transition-colors`
                   : `${ROW_FLOOR} border-b border-border border-l-2 border-l-transparent transition-colors ${auto ? '' : 'cursor-pointer odd:bg-surface even:bg-background hover:bg-surface-hover'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus`}
               >
-                <td className="px-3 py-1 font-mono text-xs text-text-muted whitespace-nowrap">
+                <td className="min-w-[104px] px-3 py-1 font-mono text-xs text-text-muted whitespace-nowrap">
+                  {/* Column floor: when the list slot narrows beside the open
+                      record panel, Chrome's table layout used to shrink this
+                      nowrap column below the date text and clip it. 104px
+                      covers the fixed forms (the 10-glyph ISO date in the
+                      widest set; the localized short form below 760 is
+                      narrower), so the squeeze lands on the description
+                      column first (its floor is zero) and on the
+                      account/category cells the container bands hide, never
+                      on the date. */}
                   {/* Short form (locale-aware, auto-year for far dates) in
                       A/B; the raw ISO in C - the header labels both. */}
                   <span className="@min-[760px]:hidden">{formatQuickPickDate(tx.date, SHORT_DATE_VARIANT)}</span>
@@ -184,7 +193,7 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                       up the table has room and the div goes back to a
                       plain filling block (w-auto), byte-identical to the
                       old proportions. */}
-                  <div className="flex items-center gap-2 min-w-0 w-0 min-w-full @min-[760px]:w-auto @min-[760px]:min-w-0">
+                  <div className="flex items-center gap-2 w-0 min-w-full @min-[760px]:w-auto @min-[760px]:min-w-0">
                     <span className="truncate">{tx.description}</span>
                     {tx.type === 'adjustment' && (
                       <span className="text-[9px] font-mono uppercase tracking-wider text-warning-text border border-warning/40 rounded-sm px-1">{t('adjBadge')}</span>
@@ -227,7 +236,11 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                     {formatAmount(tx.amount)}{multiCurrency ? ' ' + tx.currency_code : ''}
                   </span>
                   {tx.original_amount && tx.original_currency_code && (
-                    <div className="text-[10px] font-mono text-text-muted">
+                    // Under the compact density the row is pinned to one
+                    // 32px line (the ROW_FLOOR compact variant), so the
+                    // original-currency facet goes the way of the left-side
+                    // meta line above.
+                    <div className="text-[10px] font-mono text-text-muted density-compact:hidden">
                       {formatAmount(tx.original_amount)} {tx.original_currency_code}
                     </div>
                   )}

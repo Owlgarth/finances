@@ -1162,7 +1162,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                         {formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
                       </span>
                       {tx.original_amount && tx.original_currency_code && (
-                        <div className="text-[10px] font-mono text-text-muted">
+                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">
                           {formatAmount(tx.original_amount)} {tx.original_currency_code}
                         </div>
                       )}
