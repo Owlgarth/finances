@@ -1998,7 +1998,7 @@ export default function BudgetDetailPage() {
                     </td>
                     <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-planned'}`}>
                       {draft !== undefined ? (
-                        <span className="inline-flex flex-col items-end">
+                        <span className="inline-flex flex-col items-end font-sans">
                           {/* text (not number): comma-decimal typing must reach JS as text;
                               savePlan normalizes at the commit boundary. */}
                           <input
