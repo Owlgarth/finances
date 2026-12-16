@@ -229,7 +229,9 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
                   (i === highlight ? 'bg-surface-hover ' : 'hover:bg-surface-hover ')
                 }
               >
-                <span className="truncate">{tag.name}</span>
+                {/* Wraps instead of truncating: a tag option label clipped
+                    mid-name is unreadable, and the row floor holds. */}
+                <span className="min-w-0 break-words">{tag.name}</span>
               </button>
             ))}
             {tags.length === 0 && <div className="px-2 py-1.5 text-xs text-text-muted">{t('tags.empty')}</div>}
