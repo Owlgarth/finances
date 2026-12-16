@@ -91,6 +91,12 @@ export default function SegmentedControl<T extends string | number>({
       {options.map((opt, i) => {
         const selected = opt.value === value
         const tone = opt.tone ?? DEFAULT_TONE
+        // The keyboard-focus ring draws inside the segment (-outline-offset-2):
+        // the container clips at its own edge, so an outset ring would be cut
+        // off. A focused active segment adds a 4px surface-colored inner band
+        // for that ring to ride on: the primary fill is the same ink as the
+        // ring color, and the positive fill sits too close to it in dark
+        // mode - without the band the ring would vanish into the fill.
         return (
           <button
             key={String(opt.value)}
@@ -106,10 +112,11 @@ export default function SegmentedControl<T extends string | number>({
             onKeyDown={(e) => handleKeyDown(e, i)}
             className={
               'flex-1 py-1.5 max-sm:min-h-[44px] text-xs font-medium transition-colors ' +
+              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ' +
               (selected
                 ? tone === 'positive'
-                  ? 'bg-positive text-white '
-                  : 'bg-primary text-white '
+                  ? 'bg-positive text-white focus-visible:border-4 focus-visible:border-surface '
+                  : 'bg-primary text-white focus-visible:border-4 focus-visible:border-surface '
                 : 'bg-surface text-text-muted hover:text-text hover:bg-surface-hover ') +
               (i > 0 ? 'border-l border-border ' : '')
             }

@@ -599,10 +599,25 @@ button {
   font-family: inherit;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-border-focus);
-  outline-offset: 2px;
-  border-radius: inherit;
+/* Global keyboard-focus ring. Lives in @layer base, never unlayered: unlayered
+   author rules form an implicit final layer that shadows every named layer, so
+   an unlayered rule here would beat the focus-visible utilities components
+   declare (focus-visible:-outline-offset-2 on full-bleed tiles and segment
+   rows) and their rings would be clipped or invisible. Layered, the utilities
+   win where they apply and this stays the default everywhere else.
+
+   The border-radius declaration is scoped away from the day-picker day and nav
+   buttons: inherit takes the parent's (zero) radius and would square them over
+   their own var-driven shape. Outlines follow the element's own radius, so
+   their rings keep that shape without this declaration. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-border-focus);
+    outline-offset: 2px;
+  }
+  :focus-visible:not(.rdp-day_button):not(.rdp-button_previous):not(.rdp-button_next) {
+    border-radius: inherit;
+  }
 }
 
 @media (forced-colors: active) {

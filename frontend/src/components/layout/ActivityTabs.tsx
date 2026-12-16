@@ -8,6 +8,12 @@ import ActivityReceiptsButton from './ActivityReceiptsButton'
 // Below 360px the labels' side padding steps down one notch: the row's
 // trailing buttons share the line with this control, and the full padding
 // is the first thing a narrow viewport cannot afford.
+//
+// The keyboard-focus ring draws inside the segment (-outline-offset-2): the
+// container clips at its own edge, so an outset ring would be cut off. The
+// focused active segment adds a 4px surface-colored inner band for that ring
+// to ride on - its own fill is the same ink as the ring color, and without
+// the band the ring would vanish into the fill.
 const SEGMENT_CLASS =
   'flex flex-1 items-center justify-center px-3 max-[360px]:px-2 py-1.5 max-sm:min-h-[44px] text-xs font-medium transition-colors ' +
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus '
@@ -67,7 +73,7 @@ export default function ActivityTabs() {
             className={({ isActive }) =>
               SEGMENT_CLASS +
               (isActive
-                ? 'bg-primary text-white '
+                ? 'bg-primary text-white focus-visible:border-4 focus-visible:border-surface '
                 : 'bg-surface text-text-muted hover:text-text hover:bg-surface-hover ') +
               (i > 0 ? 'border-l border-border ' : '')
             }
