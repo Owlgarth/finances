@@ -18,7 +18,7 @@ import type { WorkspaceMember } from '../../types'
 // Shared destructive-button register for this section's rows (the negative
 // outline look the old workspace sheet's delete button wore).
 const dangerButtonClass =
-  'flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-sm border border-negative/30 text-negative hover:bg-negative-bg transition-colors disabled:opacity-50'
+  'flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-sm border border-negative/30 text-negative-text hover:bg-negative-bg transition-colors disabled:opacity-50'
 
 // One action row: what the action does on the left, its button on the right
 // (stacked on phones).

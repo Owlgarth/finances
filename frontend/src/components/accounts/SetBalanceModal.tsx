@@ -121,7 +121,7 @@ export default function SetBalanceModal({ open, onClose, account }: Props) {
               }}
               components={{
                 amount: (
-                  <span className={`font-mono ${delta.startsWith('-') ? 'text-negative' : 'text-positive-text'}`} />
+                  <span className={`font-mono ${delta.startsWith('-') ? 'text-negative-text' : 'text-positive-text'}`} />
                 ),
               }}
             />

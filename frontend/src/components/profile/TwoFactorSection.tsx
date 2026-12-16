@@ -228,7 +228,7 @@ export default function TwoFactorSection() {
             <button
               type="submit"
               disabled={disableMutation.isPending || !password}
-              className="bg-surface border border-negative/30 text-negative px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-surface border border-negative/30 text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {disableMutation.isPending ? t('twoFactor.disabling') : t('twoFactor.disable')}
             </button>
@@ -333,7 +333,7 @@ export default function TwoFactorSection() {
               setPassword('')
               setState('disabling')
             }}
-            className="bg-surface border border-negative/30 text-negative px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors"
+            className="bg-surface border border-negative/30 text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors"
           >
             {t('twoFactor.disable')}
           </button>

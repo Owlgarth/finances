@@ -21,7 +21,7 @@ interface ListTotalsStripProps {
 
 const TONE_CLASS: Record<TotalsTone, string> = {
   positive: 'text-positive-text',
-  negative: 'text-negative',
+  negative: 'text-negative-text',
   neutral: 'text-text',
 }
 

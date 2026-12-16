@@ -125,7 +125,7 @@ const fillClassOf = (status: BudgetCategoryCardRow['status']): string =>
 /** Status-word and amount-left text color: negative on over rows, the
  *  warning text token on near-limit rows, muted otherwise. */
 const statusTextClass = (status: BudgetCategoryCardRow['status']): string =>
-  status === 'over' ? 'text-negative' : status === 'near' ? 'text-warning-text' : 'text-text-muted'
+  status === 'over' ? 'text-negative-text' : status === 'near' ? 'text-warning-text' : 'text-text-muted'
 
 /** Trailing-chevron Activity link: >=44x44 on coarse pointers via padding +
  *  pointer-coarse floors, modeled on the page's custom-cadence header

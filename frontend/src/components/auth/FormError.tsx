@@ -21,7 +21,7 @@ export default function FormError({ message, action }: FormErrorProps) {
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-negative/30 bg-negative-bg px-3 py-2 text-xs text-negative"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-negative/30 bg-negative-bg px-3 py-2 text-xs text-negative-text"
     >
       <span className="min-w-0">{message}</span>
       {action && (

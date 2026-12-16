@@ -116,7 +116,7 @@ export default function DeleteAccountSection() {
         <button
           type="submit"
           disabled={isDeleting || !check?.can_delete || !password}
-          className="bg-surface border border-negative/30 text-negative px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="bg-surface border border-negative/30 text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isDeleting ? t('deleteAccount.deleting') : t('deleteAccount.submit')}
         </button>

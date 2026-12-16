@@ -53,7 +53,7 @@ export default function RecentActivityWidget() {
                   {tx.category_name != null && ` · ${tx.category_name}`}
                 </span>
               </span>
-              <span className={`shrink-0 font-mono whitespace-nowrap ${tx.type === 'income' ? 'text-positive-text' : tx.type === 'expense' ? 'text-negative' : 'text-text'}`}>
+              <span className={`shrink-0 font-mono whitespace-nowrap ${tx.type === 'income' ? 'text-positive-text' : tx.type === 'expense' ? 'text-negative-text' : 'text-text'}`}>
                 {tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''}{formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
               </span>
             </Link>

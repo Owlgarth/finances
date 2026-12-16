@@ -18,7 +18,7 @@
  */
 export const TYPE_STYLE: Record<string, string> = {
   income: 'text-positive-text',
-  expense: 'text-negative',
+  expense: 'text-negative-text',
   adjustment: 'text-warning-text',
 }
 

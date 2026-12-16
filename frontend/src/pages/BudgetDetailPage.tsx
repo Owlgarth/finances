@@ -138,13 +138,13 @@ const ATTENTION_RANK: Record<RowStatus, number> = { over: 0, near: 1, ok: 2 }
 
 /** Status chips in the sticky category cell: status never relies on color
  *  alone - the word carries it. Bordered rectangular shape per the page's
- *  own currency chip, never a pill. Over = text-negative; Near limit wears
+ *  own currency chip, never a pill. Over = text-negative-text; Near limit wears
  *  the warning text token. whitespace-nowrap keeps the chip's sentence on
  *  one line inside its border - the ledger scrolls horizontally instead of
  *  wrapping mid-phrase. */
 const statusChipBase =
   'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none whitespace-nowrap shrink-0'
-const statusOverChipClass = `${statusChipBase} text-negative border-negative/20 bg-negative-bg`
+const statusOverChipClass = `${statusChipBase} text-negative-text border-negative/20 bg-negative-bg`
 const statusNearChipClass = `${statusChipBase} text-warning-text bg-surface border-border`
 
 /** Link-register action button for the provenance line and the future-
@@ -2082,7 +2082,7 @@ export default function BudgetDetailPage() {
                       )}
                     </td>
                     <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-actual'}`}>{formatAmount(actual)}</td>
-                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : (parseAmountNumber(remaining) ?? 0) < 0 ? 'text-negative' : 'text-remaining'}`}>
+                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : (parseAmountNumber(remaining) ?? 0) < 0 ? 'text-negative-text' : 'text-remaining'}`}>
                       {formatAmount(remaining)}
                     </td>
                   </tr>
@@ -2173,7 +2173,7 @@ export default function BudgetDetailPage() {
                     </span>
                   </td>
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-actual">{formatAmount(totalActual)}</td>
-                  <td className={`px-4 py-2 text-right font-mono font-medium tabular-nums ${totalRemainingNegative ? 'text-negative' : 'text-remaining'}`}>
+                  <td className={`px-4 py-2 text-right font-mono font-medium tabular-nums ${totalRemainingNegative ? 'text-negative-text' : 'text-remaining'}`}>
                     {formatAmount(totalRemaining)}
                   </td>
                 </tr>
