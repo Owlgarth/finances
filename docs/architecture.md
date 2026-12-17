@@ -456,11 +456,15 @@ Period selection lives inside the Budget detail page.
 ### Data Fetching
 
 TanStack Query manages server state; mutations invalidate the affected queries
-(no optimistic writes, so computed balances stay honest).
+(no optimistic writes, so computed balances stay honest). Workspace-scoped
+cache keys carry the workspace id first (`wsKey(workspaceId, family)` in
+`frontend/src/api/queryKeys.ts`), so a workspace switch can never serve the
+previous workspace's cached rows; `wsPlaceholder(workspaceId)` gates
+previous-data queries by the same id.
 
 ```typescript
 const { data } = useQuery({
-  queryKey: ['transactions', page, filters],
+  queryKey: wsKey(workspaceId, ['transactions', page, filters]),
   queryFn: () => transactionsApi.getAll(params),
 })
 ```

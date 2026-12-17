@@ -20,7 +20,8 @@ This file holds the rules every frontend task needs. The detailed patterns live 
 | `useState`/`useEffect`, seeding or resetting state, contexts | `references/state-and-effects.md` |
 | form hooks, host-controlled fields, localStorage drafts, multi-step submits | `references/forms.md` |
 | URL search params, cross-route query carries, stored page defaults | `references/url-state.md` |
-| `api/client.ts`, queries and invalidation, widgets, downloads, money math, runtime config | `references/data-and-api.md` |
+| `api/client.ts`, queries and invalidation, widgets, downloads | `references/data-and-api.md` |
+| money math (`utils/format.ts`, `utils/amountInput.ts`), runtime config, build-arg env values | `references/money-and-runtime.md` |
 | API error messages, error toasts in catch blocks | `references/errors-and-toasts.md` |
 | login, token storage, 401 refresh, return navigation, verification pages | `references/auth.md` |
 | any user-visible string, plurals, registry-driven labels | `references/i18n-text.md` (toolchain scripts: `i18n-tooling` skill) |
@@ -60,7 +61,7 @@ Rules cited elsewhere as "§Section Name" keep their original headings inside th
 
 ### Data
 - All HTTP goes through `api/client.ts`. Write payloads declare a dedicated `XInput` interface, never `Partial<Entity>`.
-- Workspace-scoped query keys do not encode the workspace id. On a workspace change `WorkspaceContext` removes every query except its `userScopedQueryKeys` keep-set, so a new USER-scoped query key must be added to that set.
+- Workspace-scoped query keys carry the workspace id first (`wsKey(workspaceId, family)` in `api/queryKeys.ts`); every invalidation or cache access on the family repeats that shape. On a workspace change `WorkspaceContext` removes every query except its `userScopedQueryKeys` keep-set, so a new USER-scoped query key must be added to that set (keep-set families stay unprefixed - the purge predicate reads `queryKey[0]`).
 - Backend Decimals cross the wire as strings. Anything persisted, sent back, or deciding a categorical claim (over/not over budget) uses the exact helpers in `utils/format.ts`; floats are for display and validation only.
 - Backend error messages arrive already translated; display them as-is. Before toasting in a `catch`, check whether the callee already toasted.
 
