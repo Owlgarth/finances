@@ -17,7 +17,7 @@ import FormPage from '../layout/FormPage'
 import TransactionFormFields from '../transactions/TransactionFormFields'
 import { destructiveButtonClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 import ReceiptImage from './ReceiptImage'
-import { useReceiptPaneGuard } from './ReceiptPaneGuardContext'
+import { leaveThroughPaneGuard, useReceiptPaneGuard } from './ReceiptPaneGuardContext'
 
 interface Props {
   receipt: ReceiptDetail
@@ -68,15 +68,21 @@ export default function ReceiptManual({ receipt, onShowCheck, onSaved }: Props) 
   // heading once the form arrives. A second frame mounted in its place would
   // take the focus with it.
   const listsReady = accounts.data !== undefined && budgets.data !== undefined && currencies.data !== undefined
+  const paneGuard = useReceiptPaneGuard()
   // The footer's buttons save through the form, so the footer is the form's own
   // and is rendered by it, into the node below. The node is read once it is in
   // the document (the callback ref hands it to state), never in the render that
   // creates it.
   const [footerHost, setFooterHost] = useState<HTMLDivElement | null>(null)
+  // The back chevron asks before it abandons typed values, as the check
+  // screen's does: the three-pane host's guard holds the form's unsaved-edits
+  // state. On the receipt's full page the guard is null and Back goes straight
+  // to the list, without asking.
+  const handleClose = () => leaveThroughPaneGuard(paneGuard, () => navigate('/receipts'))
   return (
     <FormPage
       title={t('receipts.title')}
-      onClose={() => navigate('/receipts')}
+      onClose={handleClose}
       footer={listsReady ? <div ref={setFooterHost} /> : undefined}
     >
       <div className="flex flex-col gap-4">
