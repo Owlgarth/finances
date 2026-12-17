@@ -71,6 +71,7 @@
   "movedToast": "Przeniesiono {{name}} na {{date}}",
   "moveFailed": "Nie udało się przenieść pozycji",
   "payFailed": "Nie udało się oznaczyć jako opłaconą",
+  "payFailedIncome": "Nie udało się oznaczyć jako otrzymanej",
   "overdueMore_one": "Jeszcze {{count}} zaległa",
   "overdueMore_few": "Jeszcze {{count}} zaległe",
   "overdueMore_many": "Jeszcze {{count}} zaległych",

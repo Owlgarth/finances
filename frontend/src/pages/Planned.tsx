@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -510,6 +510,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   const { t: tTx } = useTranslation('transactions')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const location = useLocation()
   const { canWrite } = usePermissions()
   // The role is unknown until the workspace loads: the pay path must not
   // bounce a member whose role has not resolved yet.
@@ -672,7 +673,14 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
     if (isDesktop) {
       const next = new URLSearchParams(searchParams)
       next.delete('copy')
-      navigate({ pathname: `/planned/${p.id}/pay`, search: next.toString() }, { replace: itemPanelOpen })
+      // payType seeds the panel's title while the item query holds ("Received
+      // differently" on income): the route swap remounts this page, so click
+      // context only survives the navigation itself. A cold deep link
+      // carries no state and keeps the expense wording as the hold fallback.
+      navigate(
+        { pathname: `/planned/${p.id}/pay`, search: next.toString() },
+        { replace: itemPanelOpen, state: { payType: p.type } },
+      )
       return
     }
     navigate(`/planned/${p.id}/pay`, { state: { search: searchParams.toString() } })
@@ -1410,6 +1418,13 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   const payable =
     record && record.status === 'pending' && canWrite && !workspaceLoading ? record : null
 
+  // The pay panel's title type: the item's own once loaded; while the item
+  // query holds, the type the row click carried in the pay navigation's
+  // state (openPay above). A cold deep link carries no state and keeps the
+  // expense wording - the hold fallback as before.
+  const payTitleType: PlannedTransaction['type'] =
+    payable?.type ?? (location.state?.payType === 'income' ? 'income' : 'expense')
+
   return (
     <>
       {/* View switch for 640px and up, above the status control: it swaps
@@ -1700,9 +1715,11 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               // Hold, never flash: the form needs an item it can pay, and
               // anything else swaps to the record or closes through the
               // reconcile above.
-              // The title follows the item's type once it is loaded ("Received
-              // differently" on income); the hold window has no item to name.
-              <DetailPanel title={t(payable?.type === 'income' ? 'pay.titleIncome' : 'pay.title')} onClose={handleClosePanel}>
+              // The title follows the item's type once it is loaded, and
+              // while it holds the type seeded by the row click
+              // ("Received differently" on income); a cold deep link keeps
+              // the expense wording.
+              <DetailPanel title={t(payTitleType === 'income' ? 'pay.titleIncome' : 'pay.title')} onClose={handleClosePanel}>
                 {payable ? (
                   <PlannedPayBody planned={payable} onClose={handleClosePanel} />
                 ) : (

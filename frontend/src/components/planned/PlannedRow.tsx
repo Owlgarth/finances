@@ -5,7 +5,7 @@ import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useMultiCurrency } from '../../hooks/useDomain'
 import { usePermissions } from '../../hooks/usePermissions'
 import { signedAmountClass } from '../../utils/amountStyle'
-import { formatAmount, formatWeekdayDate } from '../../utils/format'
+import { formatAmount, formatWeekdayDate, subtractAmounts } from '../../utils/format'
 import { stopActivationKeys, tappableProps } from '../../utils/tappable'
 import type { ActionSheetAction } from '../common/ActionSheet'
 import OverflowMenu from '../common/OverflowMenu'
@@ -72,7 +72,14 @@ export default function PlannedRow({
   const displayAccountName = planned.paid_account_name ?? planned.account_name
   const displayAmount = planned.paid_amount ?? planned.amount
   const displayCurrency = planned.paid_currency_code ?? planned.currency_code
-  const paidDiffers = planned.paid_amount != null && planned.paid_amount !== planned.amount
+  // What booked differs from the plan in amount or currency, and the note
+  // under the paid amount names the planned one with its code (the code
+  // rides along even where only one currency is enabled: the two amounts
+  // must read apart). Exact cents, like the record: comparing the strings
+  // would call "100.0" and "100.00" different amounts.
+  const paidDiffers =
+    planned.paid_amount != null &&
+    (planned.paid_currency_code !== planned.currency_code || subtractAmounts(planned.paid_amount, planned.amount) !== '0.00')
   const markPaidLabel = t(planned.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')
 
   // Menu order is fixed: the primary pay actions first, Delete always last.
@@ -154,7 +161,7 @@ export default function PlannedRow({
             </span>
             {paidDiffers && (
               <div className="text-[10px] font-mono text-text-muted whitespace-nowrap density-compact:hidden">
-                {t('record.plannedValue', { value: formatAmount(planned.amount) })}
+                {t('record.plannedValue', { value: formatAmount(planned.amount, planned.currency_code) })}
               </div>
             )}
           </div>
