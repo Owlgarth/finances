@@ -497,15 +497,22 @@ class WorkspaceService:
         """Set (or clear with None) the workspace's default budget.
 
         Caller is responsible for role authorization. The budget must belong
-        to the workspace and be active.
+        to the workspace and be active. The budget row is locked before it is
+        validated: the archive path holds the same lock from its write until
+        commit and then clears the pointer conditionally, so the two cannot
+        interleave validate-then-write - either the pointer write commits
+        first and the conditional clear removes it, or the locked read
+        already sees an archived budget and rejects. Both paths take the
+        budget lock before the workspace row, one uniform order.
         """
         workspace = Workspace.objects.filter(id=workspace_id).first()
         if not workspace:
             raise WorkspaceNotFoundError()
         budget = None
         if budget_id is not None:
-            budget = Budget.objects.filter(id=budget_id, workspace_id=workspace_id, is_active=True).first()
-            if not budget:
+            try:
+                budget = Budget.objects.select_for_update().get(id=budget_id, workspace_id=workspace_id, is_active=True)
+            except Budget.DoesNotExist:
                 raise ValidationError(_('Budget not found in this workspace'))
         workspace.default_budget = budget
         workspace.save(update_fields=['default_budget'])
