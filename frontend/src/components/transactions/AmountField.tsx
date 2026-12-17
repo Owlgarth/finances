@@ -87,7 +87,7 @@ export default function AmountField({
   hint,
 }: Props) {
   return (
-    <>
+    <div>
       <div className="flex items-end gap-2">
         <div className="flex-1 min-w-0">
           <label htmlFor={id} className={labelClass}>
@@ -156,7 +156,10 @@ export default function AmountField({
           the button and eats the click. Only error-capable callers
           reserve the space (they pass an onBlur for the display gate, or
           an error); display-only editors render no slot. One line of 11px
-          text at the app's 1.5 leading fills the slot. */}
+          text at the app's 1.5 leading fills the slot. Row and slot share
+          one wrapper element: as fragment children they became direct
+          siblings in the caller's spaced container, whose sibling gap
+          outweighed the slot's own margin and rendered the error low. */}
       {(onBlur !== undefined || error !== undefined) && (
         <div className="mt-1 min-h-[17px]">
           {error && (
@@ -167,6 +170,6 @@ export default function AmountField({
           )}
         </div>
       )}
-    </>
+    </div>
   )
 }

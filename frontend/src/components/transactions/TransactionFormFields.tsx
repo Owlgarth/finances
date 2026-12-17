@@ -270,6 +270,12 @@ export default function TransactionFormFields({
   // rows in the body and the JSX embeds the result.
   const amountError = showError('amount')
   const currencyError = showError('currencyCode')
+  // The currency-as-text row's slot: with the currency rendered as plain
+  // text there is no control to focus or style, so without a row a null
+  // currency on submit surfaces nowhere (the focus lands on the account
+  // select instead and /new suppresses the validation toast). The picker
+  // branch carries its message through CurrencyPicker's own error row.
+  const currencyTextError = fieldError('currencyCode')
   const descriptionError = fieldError('description')
   const originalAmountError = fieldError('originalAmount')
   // The currency-as-text row: with a real account picked, the currency
@@ -473,9 +479,12 @@ export default function TransactionFormFields({
       <div>
         <label htmlFor="tx-amount-currency" className={labelClass}>{t('form.currencyLabel')}</label>
         {currencyAsText ? (
-          <p className="py-1.5 text-sm font-mono text-text">
-            {currencyLocked ? currencyText : form.currencies[0].code}
-          </p>
+          <>
+            <p className="py-1.5 text-sm font-mono text-text">
+              {currencyLocked ? currencyText : form.currencies[0].code}
+            </p>
+            {currencyTextError}
+          </>
         ) : (
           <CurrencyPicker
             id="tx-amount-currency"

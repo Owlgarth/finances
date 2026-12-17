@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle } from 'lucide-react'
 import Select from '../common/Select'
 import Disclosure from '../common/Disclosure'
 import type { UseTransferFormReturn } from '../../hooks/useTransferForm'
 import { useAccountOptions } from '../accounts/accountOptions'
+import { useButtonBlurGuard } from '../../hooks/useButtonBlurGuard'
 import { inputClass, labelClass } from '../common/formStyles'
 
 interface Props {
@@ -55,6 +56,40 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
   if (consumedResetCount !== form.resetCount) {
     setConsumedResetCount(form.resetCount)
     setTouched({ from: false, to: false, toAmount: false })
+  }
+
+  // The received amount is the only blur-latched field here (From and To
+  // latch on their picks, which a window switch cannot fire). Only a real
+  // USER blur latches it. Three blurs are not that:
+  // - one a form button caused: pressing Save or Cancel is the button's
+  //   own action, and an error row raised by it would move the button
+  //   between the press and the release;
+  // - one that lands while the document has lost focus: a window or
+  //   browser-chrome switch blurs the field without the user doing
+  //   anything here (hasFocus is false exactly while focus sits outside
+  //   the document);
+  // - one the page's own focus moves fire before any user input: a
+  //   failed submit can drop focus into this input programmatically (the
+  //   focus-first-invalid effect), and a blur that precedes any user
+  //   input is a machinery blur, not a field exit.
+  const isButtonBlur = useButtonBlurGuard()
+  const userInteractedRef = useRef(false)
+  useEffect(() => {
+    const mark = () => {
+      userInteractedRef.current = true
+    }
+    document.addEventListener('pointerdown', mark, true)
+    document.addEventListener('keydown', mark, true)
+    return () => {
+      document.removeEventListener('pointerdown', mark, true)
+      document.removeEventListener('keydown', mark, true)
+    }
+  }, [])
+  const markTouched = (key: 'toAmount', e: FocusEvent<HTMLElement>) => {
+    if (!document.hasFocus()) return
+    if (!userInteractedRef.current) return
+    if (isButtonBlur(e)) return
+    setTouched((prev) => ({ ...prev, [key]: true }))
   }
 
   const showFrom = touched.from || showAllErrors
@@ -178,15 +213,20 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
                 inputMode="decimal"
                 value={form.toAmount}
                 onChange={(e) => form.setToAmount(e.target.value)}
-                onBlur={() => setTouched((p) => ({ ...p, toAmount: true }))}
+                onBlur={(e) => markTouched('toAmount', e)}
                 className={inputClass}
               />
-              {toAmountError && (
-                <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
-                  <AlertCircle size={12} className="shrink-0" />
-                  <span>{toAmountError}</span>
-                </div>
-              )}
+              {/* Reserved slot: the error's place exists before the error
+                  can, so a failed submit never pushes the implied-rate
+                  line down. */}
+              <div className="mt-1 min-h-[17px]">
+                {toAmountError && (
+                  <div role="alert" className="flex items-center gap-1 text-[11px] text-negative font-medium">
+                    <AlertCircle size={12} className="shrink-0" />
+                    <span>{toAmountError}</span>
+                  </div>
+                )}
+              </div>
             </div>
           )}
           {form.impliedRate && (
