@@ -667,11 +667,19 @@ export default function BudgetDetailPage() {
               onSelect: () => moveCategory.mutate({ id: category.id, direction: 'down' }),
             },
           ]),
-      {
-        label: t('detail.rowMergeInto'),
-        icon: Merge,
-        onSelect: () => setMerging(category),
-      },
+      // Merge into: offered only while another active category exists to
+      // receive the rows (the delete sheet's hasMoveTargets predicate) -
+      // with no other active category the sheet would open an empty
+      // target list.
+      ...(activeCategories.some((c) => c.id !== category.id)
+        ? [
+            {
+              label: t('detail.rowMergeInto'),
+              icon: Merge,
+              onSelect: () => setMerging(category),
+            },
+          ]
+        : []),
       ...undoMergeActions(category.id),
       {
         label: category.is_archived ? t('detail.rowRestore') : t('detail.rowArchive'),

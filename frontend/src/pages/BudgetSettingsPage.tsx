@@ -472,12 +472,6 @@ function DangerZoneSection({ budget, onDeleted }: { budget: Budget; onDeleted: (
   const invalidateAfterArchive = () => {
     queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budgets']) })
     queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget', budget.id]) })
-    // Archiving the main budget clears the workspace's default_budget
-    // server-side, so the workspace query refetches too and every "main"
-    // surface (the detail page's main-only lines, the list's first-active
-    // auto-save) drops the stale pointer. Unarchive never restores the
-    // pointer, so its shared call here only re-reads unchanged data.
-    queryClient.invalidateQueries({ queryKey: ['workspace-current'] })
   }
 
   // Archive is reversible while its toast is up, so no confirm - the Undo
@@ -487,6 +481,13 @@ function DangerZoneSection({ budget, onDeleted }: { budget: Budget; onDeleted: (
     mutationFn: () => budgetsApi.setArchive(budget.id, false),
     onSuccess: () => {
       invalidateAfterArchive()
+      // Archiving the main budget clears the workspace's default_budget
+      // server-side, so the workspace query refetches and every "main"
+      // surface (the detail page's main-only lines, the list's
+      // first-active auto-save) drops the stale pointer. This sits on the
+      // archive path, not the shared helper above: unarchive never
+      // restores the pointer, so it must not refetch the workspace.
+      queryClient.invalidateQueries({ queryKey: ['workspace-current'] })
       const toastId = `budget-archived-${budget.id}`
       toast.success(
         <UndoToast
