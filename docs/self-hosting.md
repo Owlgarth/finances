@@ -162,7 +162,12 @@ network the backend containers do not share. In the dev stack, set
 `PARSER_NETWORK` in the root `.env` (next to `PARSER_URL`; documented in
 `example.env`) and the dev compose attaches `api`, `worker` and `beat`
 to that external network at their next recreate - no manual `docker
-network connect`, and the join survives later recreates. The prod compose
+network connect`, and the join survives later recreates. This works
+because `./dev.sh` derives the compose external-network flag from the
+setting: run `docker compose up` directly with `PARSER_NETWORK` set and
+that flag is never exported, so compose creates a local network of that
+name instead of joining the parser's network and the backend silently
+cannot reach the parser - start the stack through `./dev.sh`. The prod compose
 declares no parser network: there, connect the running backend container
 by hand (`docker network connect <network> <container>`) or through a
 compose override file - a manual connect survives restarts but is lost
