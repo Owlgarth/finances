@@ -85,10 +85,11 @@ class AccountResetTests(AuthMixin, TestCase):
         self.assertIsNotNone(main)
         self.assertEqual(main.currency.code, 'EUR')
 
-    def test_reset_wrong_password_returns_401(self):
+    def test_reset_wrong_password_returns_400(self):
         response = self._reset(password='wrongpassword')
 
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['code'], 'invalid_password')
         self.assertTrue(Workspace.objects.filter(id=self.workspace.id).exists())
 
     def test_reset_deletes_shared_owned_workspace_but_keeps_member_users(self):

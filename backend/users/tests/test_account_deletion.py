@@ -32,7 +32,7 @@ class AccountDeletionTests(AuthMixin, TestCase):
         self.assertFalse(Workspace.objects.filter(id=workspace_id).exists())
 
     def test_delete_account_wrong_password(self):
-        """Deletion with wrong password should return 401 (authentication error)."""
+        """Deletion with wrong password is a business failure: 400 with the stable invalid_password code."""
         response = self.client.delete(
             '/api/users/me',
             {'password': 'wrongpassword'},
@@ -40,7 +40,8 @@ class AccountDeletionTests(AuthMixin, TestCase):
             **self.auth_headers(),
         )
 
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['code'], 'invalid_password')
         self.assertEqual(len(mail.outbox), 0)
         self.assertTrue(User.objects.filter(id=self.user.id).exists())
 

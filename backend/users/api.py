@@ -61,7 +61,7 @@ def update_me(request, data: UserUpdate):
     return Status(200, user_to_schema(user))
 
 
-@router.put('/me/password', auth=JWTAuth(), response={200: MessageOut, 401: DetailOut})
+@router.put('/me/password', auth=JWTAuth(), response={200: MessageOut, 400: DetailOut, 401: DetailOut})
 def update_my_password(request, data: UserPasswordUpdate):
     """
     Change current user's password.
@@ -283,20 +283,26 @@ def setup_2fa(request):
 
 
 @router.post(
-    '/me/2fa/verify-setup', auth=JWTAuth(), response={200: TwoFAVerifySetupOut, 401: DetailOut, 404: DetailOut}
+    '/me/2fa/verify-setup',
+    auth=JWTAuth(),
+    response={200: TwoFAVerifySetupOut, 400: DetailOut, 401: DetailOut, 404: DetailOut},
 )
 def verify_setup_2fa(request, data: TwoFAVerifySetupIn):
     return Status(200, TwoFactorService.verify_and_enable(request.auth, data.code))
 
 
-@router.post('/me/2fa/disable', auth=JWTAuth(), response={200: MessageOut, 401: DetailOut, 404: DetailOut})
+@router.post(
+    '/me/2fa/disable', auth=JWTAuth(), response={200: MessageOut, 400: DetailOut, 401: DetailOut, 404: DetailOut}
+)
 def disable_2fa(request, data: TwoFADisableIn):
     TwoFactorService.disable(request.auth, data.password)
     return Status(200, {'message': _('Two-factor authentication has been disabled')})
 
 
 @router.post(
-    '/me/2fa/regenerate-codes', auth=JWTAuth(), response={200: TwoFARegenerateOut, 401: DetailOut, 404: DetailOut}
+    '/me/2fa/regenerate-codes',
+    auth=JWTAuth(),
+    response={200: TwoFARegenerateOut, 400: DetailOut, 401: DetailOut, 404: DetailOut},
 )
 def regenerate_2fa_codes(request, data: TwoFARegenerateIn):
     return Status(200, TwoFactorService.regenerate_codes(request.auth, data.password))

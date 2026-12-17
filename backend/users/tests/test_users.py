@@ -85,10 +85,10 @@ class TestPasswordChange(AuthTestCase):
         self.assertStatus(200)
 
     def test_change_password_wrong_current(self):
-        """Test password change with incorrect current password returns 401 (authentication error)."""
+        """Wrong current password is a business failure: 400 with the stable invalid_password code."""
         token = self.register_and_login('wrong_current@example.com', 'correctpassword', 'Password Test')
 
-        self.put(
+        data = self.put(
             '/api/users/me/password',
             {
                 'current_password': 'wrongpassword',
@@ -96,7 +96,8 @@ class TestPasswordChange(AuthTestCase):
             },
             **self.auth_headers(token),
         )
-        self.assertStatus(401)
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'invalid_password')
 
     def test_change_password_without_auth(self):
         """Test that password change requires authentication."""

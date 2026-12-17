@@ -14,8 +14,8 @@ from django.utils.translation import gettext as _
 
 from common.crypto import decrypt_secret, encrypt_secret
 from common.email import EmailService
-from common.exceptions import AuthenticationError, NotFoundError, ValidationError
-from users.exceptions import TwoFactorNotEnabledError, UserInvalidPasswordError
+from common.exceptions import NotFoundError, ValidationError
+from users.exceptions import TwoFactorInvalidCodeError, TwoFactorNotEnabledError, UserInvalidPasswordError
 from users.models import User, UserTwoFactor
 from workspaces.exceptions import (
     WorkspaceMemberAdminInsufficientError,
@@ -95,7 +95,7 @@ class TwoFactorService:
         secret = decrypt_secret(twofa.encrypted_secret)
         totp = pyotp.TOTP(secret)
         if not totp.verify(code, valid_window=1):
-            raise AuthenticationError('Invalid verification code')
+            raise TwoFactorInvalidCodeError()
 
         recovery_codes = _generate_recovery_codes()
         twofa.backup_codes = [_hash_code(c) for c in recovery_codes]

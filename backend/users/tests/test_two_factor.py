@@ -52,8 +52,9 @@ class TestTwoFASetup(_Base):
     def test_verify_setup_with_invalid_code(self):
         TwoFactorService.setup(self.user)
 
-        self.post('/api/users/me/2fa/verify-setup', {'code': '000000'}, **self.auth_headers())
-        self.assertStatus(401)
+        data = self.post('/api/users/me/2fa/verify-setup', {'code': '000000'}, **self.auth_headers())
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'invalid_verification_code')
 
     def test_verify_setup_without_prior_setup(self):
         self.post('/api/users/me/2fa/verify-setup', {'code': '000000'}, **self.auth_headers())
@@ -79,8 +80,9 @@ class TestTwoFADisable(_Base):
     def test_disable_with_wrong_password(self):
         self._enable_2fa(self.user)
 
-        self.post('/api/users/me/2fa/disable', {'password': 'wrongpassword'}, **self.auth_headers())
-        self.assertStatus(401)
+        data = self.post('/api/users/me/2fa/disable', {'password': 'wrongpassword'}, **self.auth_headers())
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'invalid_password')
 
     def test_disable_when_not_enabled(self):
         self.post('/api/users/me/2fa/disable', {'password': self.user_password}, **self.auth_headers())
@@ -126,8 +128,9 @@ class TestTwoFARegenerateCodes(_Base):
     def test_regenerate_with_wrong_password(self):
         self._enable_2fa(self.user)
 
-        self.post('/api/users/me/2fa/regenerate-codes', {'password': 'wrongpassword'}, **self.auth_headers())
-        self.assertStatus(401)
+        data = self.post('/api/users/me/2fa/regenerate-codes', {'password': 'wrongpassword'}, **self.auth_headers())
+        self.assertStatus(400)
+        self.assertEqual(data['code'], 'invalid_password')
 
     def test_regenerate_when_not_enabled(self):
         self.post('/api/users/me/2fa/regenerate-codes', {'password': self.user_password}, **self.auth_headers())
