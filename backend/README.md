@@ -460,6 +460,11 @@ result - are recreated when object storage is configured; a restored receipt is
   category budget row whose `code`/`currency_code` is missing or empty is skipped with
   a per-row error in the response (the rest of the import proceeds) instead of failing
   the whole import.
+- **Malformed transaction and recurring rows**: a transaction whose `type` is missing
+  or not a valid choice, or a recurring rule whose `interval_count` is not an integer
+  in 1-32767, whose `upfront_count` is not an integer in 1-24, or whose `end_date` is
+  before its `start_date`, is skipped with a per-row error in the response (the rest
+  of the import proceeds) instead of failing the whole import.
 
 ### Legacy Import (pre-redesign data)
 
