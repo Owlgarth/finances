@@ -222,16 +222,26 @@ export default function TransactionAttachments({ transaction, save, isSaving }: 
                       )}
                     </span>
                   ) : (
-                    // This queues work: the worker retries until the scanner
-                    // is back, so it stays clickable while offline.
+                    // Queues work: the worker retries until the scanner is
+                    // back, so the button stays clickable while offline and
+                    // says so in visible text (the title only repeats the
+                    // queueing detail for hover pointers).
                     <button
                       type="button"
                       onClick={() => startExtraction.mutate(a.id)}
                       title={extractionReachable ? undefined : t('attachments.scannerOfflineTitle')}
                       className="flex items-center justify-center gap-1 w-full bg-surface/90 border border-border rounded-sm py-1 text-[10px] font-mono text-primary hover:bg-surface opacity-0 group-hover:opacity-100 touch-reveal transition-opacity"
                     >
-                      {a.extraction_status === 'failed' ? <RotateCw size={11} /> : <Sparkles size={11} />}
-                      {a.extraction_status === 'failed' ? t('attachments.retry') : t('attachments.extractItems')}
+                      {extractionReachable ? (
+                        <>
+                          {a.extraction_status === 'failed' ? <RotateCw size={11} /> : <Sparkles size={11} />}
+                          {a.extraction_status === 'failed' ? t('attachments.retry') : t('attachments.extractItems')}
+                        </>
+                      ) : (
+                        <>
+                          <CloudOff size={11} strokeWidth={1.5} aria-hidden="true" /> {t('receipts.scanScannerOff')}
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
