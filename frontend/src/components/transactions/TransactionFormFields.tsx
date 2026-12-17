@@ -220,6 +220,12 @@ export default function TransactionFormFields({
   // event, so every blur that can follow one is a user blur, while the
   // mount-time steals precede any input. One-way ref, no re-render; the
   // sessionKey remount re-arms it per open.
+  //
+  // A window or browser-chrome switch also blurs the focused field
+  // without the user doing anything here, and after the arm is set that
+  // blur would pass the check above. hasFocus gates it: it is false
+  // exactly while focus sits outside the document, so a blur received
+  // then is never one the user made inside the form.
   const userInteractedRef = useRef(false)
   useEffect(() => {
     const mark = () => {
@@ -233,6 +239,7 @@ export default function TransactionFormFields({
     }
   }, [])
   const markTouched = (key: FieldKey) => {
+    if (!document.hasFocus()) return
     if (!userInteractedRef.current) return
     setTouched((prev) => ({ ...prev, [key]: true }))
   }
