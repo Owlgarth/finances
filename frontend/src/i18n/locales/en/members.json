@@ -55,6 +55,7 @@
   },
   "addModal": {
     "title": "Add Member",
+    "open": "Add Member",
     "emailLabel": "Email Address *",
     "emailPlaceholder": "user@example.com",
     "inviteHelper": "They will get an email invitation to set their own password.",
@@ -69,6 +70,7 @@
   },
   "editRoleModal": {
     "title": "Change Role",
+    "open": "Change Role",
     "updateFor": "Update role for",
     "roleLabel": "Role",
     "roleAria": "Role",

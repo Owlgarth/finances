@@ -180,7 +180,7 @@ export default function AccountsPage() {
               )}
               {canManageAccounts && (
                 <button type="button" onClick={openNew} className={primaryButtonClass}>
-                  <Plus size={13} className="inline mr-1" /> {t('form.titleCreate')}
+                  <Plus size={13} className="inline mr-1" /> {t('form.openCreate')}
                 </button>
               )}
               {canManageAccounts && activeAccounts.length > 1 && (

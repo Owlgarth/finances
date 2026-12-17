@@ -55,6 +55,7 @@
   },
   "addModal": {
     "title": "Dodawanie użytkownika",
+    "open": "Dodaj użytkownika",
     "emailLabel": "Adres e-mail *",
     "emailPlaceholder": "jan@example.com",
     "inviteHelper": "Ta osoba otrzyma zaproszenie e-mail i ustawi własne hasło.",
@@ -69,6 +70,7 @@
   },
   "editRoleModal": {
     "title": "Zmiana roli",
+    "open": "Zmień rolę",
     "updateFor": "Aktualizacja roli dla",
     "roleLabel": "Rola",
     "roleAria": "Rola",

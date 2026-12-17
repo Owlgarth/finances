@@ -55,6 +55,7 @@
   },
   "addModal": {
     "title": "Додавання учасника",
+    "open": "Додати учасника",
     "emailLabel": "Адреса електронної пошти *",
     "emailPlaceholder": "ivan@example.com",
     "inviteHelper": "Ця людина отримає запрошення електронною поштою та встановить власний пароль.",
@@ -69,6 +70,7 @@
   },
   "editRoleModal": {
     "title": "Зміна ролі",
+    "open": "Змінити роль",
     "updateFor": "Оновлення ролі для",
     "roleLabel": "Роль",
     "roleAria": "Роль",
