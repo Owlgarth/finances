@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { usePermissions } from '../../hooks/usePermissions'
 import { receiptDetailKey, useReceiptsList } from '../../hooks/useReceipts'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { getActivePaneGuard, leaveThroughPaneGuard } from './ReceiptPaneGuardContext'
 import ToastActions from '../common/ToastActions'
 
@@ -22,6 +23,7 @@ export default function ReceiptReadyNotice() {
   const { canWrite } = usePermissions()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   const { pathname } = useLocation()
   const { data } = useReceiptsList(canWrite)
   const knownReadyRef = useRef<Set<number> | null>(null)
@@ -67,7 +69,7 @@ export default function ReceiptReadyNotice() {
                     // The user may already be on this receipt's page while its row still
                     // reads `waiting` in the cache: a same-route navigate refetches
                     // nothing, so the detail is marked stale first.
-                    queryClient.invalidateQueries({ queryKey: receiptDetailKey(id) })
+                    queryClient.invalidateQueries({ queryKey: receiptDetailKey(workspace?.id, id) })
                     navigate(`/receipts/${id}`, { replace: paneGuard !== null })
                   })
                 },
@@ -78,7 +80,7 @@ export default function ReceiptReadyNotice() {
         { id: toastId },
       )
     }
-  }, [data, navigate, pathname, t, queryClient])
+  }, [data, navigate, pathname, t, queryClient, workspace?.id])
 
   return null
 }

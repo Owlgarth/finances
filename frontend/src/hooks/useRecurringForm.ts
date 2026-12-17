@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { recurringTransactionsApi, type RecurringInput } from '../api/client'
 import type { PlannedTransaction, RecurringTransaction } from '../types'
 import { useAccounts, useEnabledCurrencies } from './useDomain'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
@@ -71,6 +73,7 @@ interface ValidatedValues {
  * owns all DOM and closes after submit() resolves ok.
  */
 export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }: Options) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('planned')
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
@@ -409,9 +412,9 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     },
     onSuccess: () => {
       // Adoption rewrites a planned row; both lists refetch.
-      queryClient.invalidateQueries({ queryKey: ['recurring'] })
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['recurring']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
       toast.success(isEdit ? t('form.updated') : t('recurring.form.added'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('form.saveFailed'))),

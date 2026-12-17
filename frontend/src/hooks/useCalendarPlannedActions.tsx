@@ -10,6 +10,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi, type PlannedInput } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { CalendarEntry } from '../types'
 import UndoToast from '../components/common/UndoToast'
 import { usePlannedPayment } from './usePlannedPayment'
@@ -48,12 +50,13 @@ export interface CalendarEntryActions {
 export function useCalendarPlannedActions() {
   const { t } = useTranslation('calendar')
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   // markPaid resolves to null after its own error toast; the pay/unpay
   // mutations inside already refresh their families.
   const payment = usePlannedPayment()
 
   const invalidateCalendar = () => {
-    queryClient.invalidateQueries({ queryKey: ['calendar'] })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['calendar']) })
   }
 
   // Paying as planned is id-keyed, so the entry is enough to start - the
@@ -83,8 +86,8 @@ export function useCalendarPlannedActions() {
       plannedTransactionsApi.update(commit.id, { ...commit.payload, planned_date: commit.fromDate }),
     onSuccess: () => {
       invalidateCalendar()
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('moveFailed'))),
   })
@@ -114,8 +117,8 @@ export function useCalendarPlannedActions() {
     onSuccess: (commit) => {
       if (commit === null) return
       invalidateCalendar()
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
       const toastId = `calendar-moved-${commit.id}`
       toast.success(
         <UndoToast

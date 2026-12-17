@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { accountsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { usePermissions } from '../hooks/usePermissions'
 import { useAccountForm } from '../hooks/useAccountForm'
@@ -45,7 +46,7 @@ export default function AccountFormPage() {
   // Edit seed - the same ['accounts', 'detail', id] cache entry the
   // account page reads, so every ['accounts'] invalidation refetches it.
   const accountQuery = useQuery({
-    queryKey: ['accounts', 'detail', accountId],
+    queryKey: wsKey(workspace?.id, ['accounts', 'detail', accountId]),
     queryFn: () => accountsApi.get(accountId),
     enabled: mode === 'edit' && validId,
   })

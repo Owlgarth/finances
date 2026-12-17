@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { currenciesApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { CurrencyUsage } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { getApiErrorMessage } from '../../utils/errors'
@@ -55,6 +57,7 @@ function usagePhrases(usage: CurrencyUsage) {
  * open/close mechanism, so the usage fetch re-seeds on every open.
  */
 export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveSheetProps) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   // The pre-remove arrangement for the undo's reorder, and the row's name
@@ -65,7 +68,7 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
   // What references the code. Keyed inside the ['enabled-currencies']
   // family so the section's mutations refresh it too.
   const { data: usage } = useQuery({
-    queryKey: ['enabled-currencies', 'usage', code],
+    queryKey: wsKey(workspace?.id, ['enabled-currencies', 'usage', code]),
     queryFn: () => currenciesApi.usage(code),
   })
 
@@ -90,10 +93,10 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
       currenciesApi.disable(code, input.removeFromBudgets),
     onSuccess: (_result, input) => {
       // Drop the sheet's own usage entry - the code is no longer enabled.
-      queryClient.removeQueries({ queryKey: ['enabled-currencies', 'usage', code] })
+      queryClient.removeQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies', 'usage', code]) })
       // Set-changing removal refreshes both the enabled set and the
       // catalog view (a removed workspace custom becomes addable again).
-      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
       queryClient.invalidateQueries({ queryKey: ['currency-catalog'] })
       onClose()
       if (input.removeFromBudgets) return
@@ -113,7 +116,7 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
               .enable(code)
               .then(() => currenciesApi.reorder(input.codesBefore))
               .then(() => {
-                queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+                queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
                 queryClient.invalidateQueries({ queryKey: ['currency-catalog'] })
               })
               .catch((error) => toast.error(getApiErrorMessage(error, t('currencies.undoFailed', { code }))))
@@ -130,7 +133,7 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
     onSuccess: () => {
       // Set- and order-preserving: only the list refetches, and the row's
       // hidden chip is the whole feedback - no success toast.
-      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
       onClose()
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('currencies.hideFailed'))),

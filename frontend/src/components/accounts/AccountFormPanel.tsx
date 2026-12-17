@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { accountsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAccountForm } from '../../hooks/useAccountForm'
 import DetailPanel from '../layout/DetailPanel'
 import ConfirmDialog from '../common/ConfirmDialog'
@@ -27,6 +29,7 @@ interface AccountFormPanelProps {
  *  for a member who cannot manage accounts. */
 export default function AccountFormPanel({ mode, accountId, onClose }: AccountFormPanelProps) {
   const { t } = useTranslation('accounts')
+  const { workspace } = useWorkspace()
   // The shared unsaved-changes strings live in the transactions namespace
   // (every form's shared home); aliased-t calls are hoisted per the lint
   // rule.
@@ -38,7 +41,7 @@ export default function AccountFormPanel({ mode, accountId, onClose }: AccountFo
   // flag to close an unloadable edit.
   const editId = mode === 'edit' ? accountId : null
   const accountQuery = useQuery({
-    queryKey: ['accounts', 'detail', editId],
+    queryKey: wsKey(workspace?.id, ['accounts', 'detail', editId]),
     queryFn: () => accountsApi.get(editId!),
     enabled: editId !== null,
   })

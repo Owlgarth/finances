@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { CalendarClock, Download, Loader2, Pause, Play, Plus, Pencil, Repeat, Trash2 } from 'lucide-react'
 import { plannedTransactionsApi, recurringTransactionsApi, type PlannedTransactionOrdering } from '../api/client'
@@ -14,6 +14,7 @@ import { usePayPlannedForm, usePlannedPayment } from '../hooks/usePlannedPayment
 import { usePermissions } from '../hooks/usePermissions'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
+import { wsKey, wsPlaceholder } from '../api/queryKeys'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
 import { signedAmountClass } from '../utils/amountStyle'
@@ -239,6 +240,7 @@ function listViewUrl(searchParams: URLSearchParams, view: 'planned' | 'recurring
 // blocking the page.
 export default function Planned() {
   const { t } = useTranslation('planned')
+  const { workspace } = useWorkspace()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const { canWrite } = usePermissions()
@@ -275,7 +277,7 @@ export default function Planned() {
   // deduped - but unconditional, so the active-rule count is derivable
   // above the arrival gate where the button lives.
   const { data: recurringRules = [] } = useQuery({
-    queryKey: ['recurring'],
+    queryKey: wsKey(workspace?.id, ['recurring']),
     queryFn: () => recurringTransactionsApi.getAll(true),
   })
   const activeRuleCount = recurringRules.filter((r) => r.is_active).length
@@ -495,7 +497,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   const { canWrite } = usePermissions()
   // The role is unknown until the workspace loads: the pay path must not
   // bounce a member whose role has not resolved yet.
-  const { isLoading: workspaceLoading } = useWorkspace()
+  const { workspace, isLoading: workspaceLoading } = useWorkspace()
   const multiCurrency = useMultiCurrency()
   const { data: accounts = [] } = useAccounts(false)
   const { data: currencies = [] } = useEnabledCurrencies()
@@ -1050,7 +1052,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
     }))
 
   const { data, isLoading } = useQuery({
-    queryKey: ['planned', statusFilter, page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
+    queryKey: wsKey(workspace?.id, ['planned', statusFilter, page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive]),
     queryFn: () =>
       plannedTransactionsApi.getAll({
         status: statusFilter === 'all' ? undefined : statusFilter,
@@ -1070,8 +1072,10 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
         include_overdue: foldActive || undefined,
       }),
     // Previous page stays rendered while the next one loads - no skeleton
-    // flash on page/filter changes (v5 placeholderData pattern).
-    placeholderData: keepPreviousData,
+    // flash on page/filter changes (v5 placeholderData pattern). The
+    // workspace check keeps a switch from showing the previous workspace's
+    // rows while the new workspace's page loads.
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // A stale ?page= beyond the (possibly shrunken) range resets to page 1 once
@@ -1089,7 +1093,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // ['planned'] family so every existing invalidation of that prefix
   // (pay, unpay, skip, delete, create) refetches the fold too.
   const { data: paidFold } = useQuery({
-    queryKey: ['planned', 'paid-fold', dateFrom, dateTo],
+    queryKey: wsKey(workspace?.id, ['planned', 'paid-fold', dateFrom, dateTo]),
     queryFn: async () => {
       const [page, totals] = await Promise.all([
         plannedTransactionsApi.getAll({
@@ -1109,7 +1113,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
       return { count: page.total, totals: totals.totals }
     },
     enabled: foldActive,
-    placeholderData: keepPreviousData,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // The list's two groups on the fold view: pulled pending rows dated
@@ -1137,7 +1141,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // the list request, so the strip stays in filter parity with the rows it
   // sits above.
   const { data: totalsData, isLoading: totalsIsLoading } = useQuery({
-    queryKey: ['planned', 'totals', statusFilter, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive],
+    queryKey: wsKey(workspace?.id, ['planned', 'totals', statusFilter, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), amountMin, amountMax, dateFrom, dateTo, foldActive]),
     queryFn: () =>
       plannedTransactionsApi.getTotals({
         status: statusFilter === 'all' ? undefined : statusFilter,
@@ -1160,7 +1164,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // the list always requests include_inactive. Fetched only in the recurring
   // view: the planned view needs no rule data (recurring_id drives the badge).
   const { data: recurringRules = [], isLoading: recurringIsLoading } = useQuery({
-    queryKey: ['recurring'],
+    queryKey: wsKey(workspace?.id, ['recurring']),
     queryFn: () => recurringTransactionsApi.getAll(true),
     enabled: view === 'recurring',
   })
@@ -1275,9 +1279,9 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
       // observer off the dead key, and the deferred cleanup removes the
       // dead entry once that unmount has committed.
       if (panelId === id) handleClosePanel()
-      invalidateFamilyAfterDelete(['planned'], [['planned', 'detail', id]])
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
-      deferDeleteCleanup([['planned', 'detail', id]])
+      invalidateFamilyAfterDelete(wsKey(workspace?.id, ['planned']), [wsKey(workspace?.id, ['planned', 'detail', id])])
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
+      deferDeleteCleanup([wsKey(workspace?.id, ['planned', 'detail', id])])
     },
     onError: (error) => { toast.error(getApiErrorMessage(error, t('deleteFailed'))); setDeleting(null) },
   })
@@ -1303,7 +1307,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
         is_active: !r.is_active,
       }),
     onSuccess: (_, r) => {
-      queryClient.invalidateQueries({ queryKey: ['recurring'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['recurring']) })
       toast.success(r.is_active ? t('recurring.pausedToast') : t('recurring.resumedToast'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('recurring.updateFailed'))),

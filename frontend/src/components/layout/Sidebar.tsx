@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { reportsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useVisibleBookmarks } from '../../hooks/useBookmarks'
@@ -75,6 +76,7 @@ function subRowClass(active: boolean): string {
 // here are workspace-scoped GETs with no enabled flag, and the domain-hook
 // precedent gates them at the mount instead.
 function SidebarNav({ collapsed }: { collapsed: boolean }) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('nav')
   // The bookmarks-ns translator feeds the plain-words summaries (it is
   // never called in JSX directly - the linter only recognizes the
@@ -89,7 +91,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
   // the app invalidate the ['current-balances'] prefix, so this entry
   // refreshes with zero extra wiring.
   const { data: balances } = useQuery({
-    queryKey: ['current-balances', false],
+    queryKey: wsKey(workspace?.id, ['current-balances', false]),
     queryFn: () => reportsApi.currentBalances(false),
   })
   const { data: budgets = [] } = useBudgets(false)

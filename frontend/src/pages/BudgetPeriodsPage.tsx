@@ -5,8 +5,10 @@ import toast from 'react-hot-toast'
 import { CalendarRange, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import type { Period } from '../types'
 import { usePermissions } from '../hooks/usePermissions'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { displayPeriodName } from '../utils/format'
 import ConfirmDialog from '../components/common/ConfirmDialog'
@@ -53,6 +55,7 @@ function groupPeriodsByYear(periods: Period[]): PeriodGroup[] {
  */
 export default function BudgetPeriodsPage() {
   const { t } = useTranslation('budgets')
+  const { workspace } = useWorkspace()
   const { id } = useParams<{ id: string }>()
   const budgetId = Number(id)
   const queryClient = useQueryClient()
@@ -62,12 +65,12 @@ export default function BudgetPeriodsPage() {
   // below covers it.
   const validId = Number.isInteger(budgetId) && budgetId > 0
   const { data: budget, isError: budgetError } = useQuery({
-    queryKey: ['budget', budgetId],
+    queryKey: wsKey(workspace?.id, ['budget', budgetId]),
     queryFn: () => budgetsApi.get(budgetId),
     enabled: validId,
   })
   const { data: periods = [], isLoading } = useQuery({
-    queryKey: ['periods', budgetId],
+    queryKey: wsKey(workspace?.id, ['periods', budgetId]),
     queryFn: () => budgetsApi.listPeriods(budgetId),
     // Cross-tab convergence - same rationale as BudgetDetailPage and the
     // useDomain list hooks (staleTime would otherwise mask other-tab deletes).
@@ -82,7 +85,7 @@ export default function BudgetPeriodsPage() {
   // period-keyed entries over the same data (different limit, different
   // lifetime). Cross-tab convergence, same rationale as the periods list.
   const { data: history } = useQuery({
-    queryKey: ['budget-history', budgetId, 'cards'],
+    queryKey: wsKey(workspace?.id, ['budget-history', budgetId, 'cards']),
     queryFn: () => reportsApi.budgetHistory(budgetId, 24),
     refetchOnWindowFocus: 'always',
   })
@@ -114,11 +117,11 @@ export default function BudgetPeriodsPage() {
   const deletePeriod = useMutation({
     mutationFn: (periodId: number) => budgetsApi.deletePeriod(budgetId, periodId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
+      await queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
       // Prefix without periodId: date edits move actuals between periods.
-      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
       // BudgetInsights history is period-keyed: ['budget-history', budgetId, periodId|null].
-      queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
       toast.success(t('detail.periodDeleted'))
       setDeletingPeriod(null)
     },

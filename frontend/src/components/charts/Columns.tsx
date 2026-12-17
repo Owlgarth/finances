@@ -220,6 +220,9 @@ export default function Columns({ periods, currency, currentPeriodId, cadence, l
 
   if (!hasColumns) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noPeriodsYet')}</p>
 
+  // The peak covers the shown window only: at a narrow width the cap can
+  // cut columns that carry figures, so the empty-window sentence names the
+  // periods shown rather than claiming the budget has no figures at all.
   if (!hasFigures) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noFigures')}</p>
 
   const max = niceMax(Math.max(peak, 1))

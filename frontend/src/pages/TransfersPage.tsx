@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { ArrowLeftRight, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { transfersApi } from '../api/client'
+import { wsKey, wsPlaceholder } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { Bookmark, Transfer, UserWorkspaceSettings } from '../types'
 import { useAccounts } from '../hooks/useDomain'
 import { useBookmarks } from '../hooks/useBookmarks'
@@ -233,6 +235,7 @@ interface TransfersContentProps {
 
 function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefaultsPending }: TransfersContentProps) {
   const { t } = useTranslation('transfers')
+  const { workspace } = useWorkspace()
   // Shared filter strings live in the transactions namespace (the
   // established cross-page home); all namespaces are eagerly loaded, so a
   // second translator here is safe (the shared filter components'
@@ -400,7 +403,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   }, [defaultsLatch, updateParams])
 
   const { data, isLoading } = useQuery({
-    queryKey: ['transfers', page, pageSize, account, dateFrom, dateTo],
+    queryKey: wsKey(workspace?.id, ['transfers', page, pageSize, account, dateFrom, dateTo]),
     queryFn: () =>
       transfersApi.getAll({
         page,
@@ -411,8 +414,10 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
         date_to: dateTo || undefined,
       }),
     // Previous page stays rendered while the next one loads - no skeleton
-    // flash on page/filter changes (v5 placeholderData pattern).
-    placeholderData: keepPreviousData,
+    // flash on page/filter changes (v5 placeholderData pattern). The
+    // workspace check keeps a switch from showing the previous workspace's
+    // rows while the new workspace's page loads.
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // A stale ?page= beyond the (possibly shrunken) range resets to page 1 once
@@ -438,7 +443,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   // full-page record host and /new's repeat seed read (id-null key +
   // enabled gate, the useTransaction shape).
   const { data: record, isLoading: recordLoading, isError: recordError } = useQuery({
-    queryKey: ['transfers', 'detail', recordId],
+    queryKey: wsKey(workspace?.id, ['transfers', 'detail', recordId]),
     queryFn: () => transfersApi.get(recordId!),
     enabled: recordId != null,
   })

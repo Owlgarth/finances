@@ -4,6 +4,8 @@ import { ArrowRight } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { Category, CategoryMergeResult } from '../../types'
 import { formatAmount } from '../../utils/format'
 import { getApiErrorMessage } from '../../utils/errors'
@@ -46,6 +48,7 @@ function joinWithAnd(parts: string[], and: string): string {
  * selection and the preview re-seed on every open with zero open-effects.
  */
 export default function CategoryMergeSheet({ budgetId, source, targets, onMerged, onClose }: CategoryMergeSheetProps) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('budgets')
   const [targetId, setTargetId] = useState<number | null>(null)
   // Settled once the merge succeeds: the preview query disables and the
@@ -69,7 +72,7 @@ export default function CategoryMergeSheet({ budgetId, source, targets, onMerged
   // target's numbers must not render (the confirm button disables on the
   // switch until the numbers for the new target are in).
   const { data: preview } = useQuery({
-    queryKey: ['category-merge-preview', budgetId, source.id, targetId],
+    queryKey: wsKey(workspace?.id, ['category-merge-preview', budgetId, source.id, targetId]),
     queryFn: () => budgetsApi.categoryMergePreview(budgetId, source.id, targetId!),
     enabled: targetId != null && !merged,
     staleTime: 0,

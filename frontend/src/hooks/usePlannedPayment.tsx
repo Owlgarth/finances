@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { plannedTransactionsApi, type PlannedExecuteInput } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { PlannedTransaction } from '../types'
 import { useAccounts } from './useDomain'
 import { normalizeAmountInput } from '../utils/amountInput'
@@ -19,6 +21,7 @@ import ToastActions from '../components/common/ToastActions'
  *  and the item returns to To pay) and Open transaction. */
 function usePaidEffects() {
   const { t } = useTranslation('planned')
+  const { workspace } = useWorkspace()
   // The Undo label is the common namespace's own (the same word the
   // UndoToast component renders); an aliased translator never renders
   // inline, so it resolves once per render.
@@ -38,22 +41,22 @@ function usePaidEffects() {
   const unpayMutation = useMutation({
     mutationFn: (p: PlannedTransaction) => plannedTransactionsApi.unpay(p.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['calendar'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
-      queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['calendar']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('unpayFailed'))),
   })
 
   const onPaid = (updated: PlannedTransaction) => {
-    queryClient.invalidateQueries({ queryKey: ['planned'] })
-    queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-    queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
-    queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
     // The response proves the transaction exists only when it carries its
     // id: then the notice carries the ways onward - Undo, one tap unpaying
     // for real, and Open transaction, one tap opening the created
@@ -112,6 +115,7 @@ function usePaidEffects() {
  *  never sees a rejection. */
 export function usePlannedPayment() {
   const { t } = useTranslation('planned')
+  const { workspace } = useWorkspace()
   const queryClient = useQueryClient()
   const { onPaid, onPayFailed, unpay, isUnpaying } = usePaidEffects()
 
@@ -139,8 +143,8 @@ export function usePlannedPayment() {
         status: 'cancelled',
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
       toast.success(t('skippedToast'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('skipFailed'))),
@@ -151,8 +155,8 @@ export function usePlannedPayment() {
   const restoreMutation = useMutation({
     mutationFn: (p: PlannedTransaction) => plannedTransactionsApi.restore(p.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
       toast.success(t('restoredToast'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('restoreFailed'))),

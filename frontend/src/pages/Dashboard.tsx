@@ -12,6 +12,7 @@ import RecentActivityWidget from '../components/dashboard/RecentActivityWidget'
 import SetupChecklist from '../components/dashboard/SetupChecklist'
 import AttentionStrip from '../components/dashboard/AttentionStrip'
 import CustomizeHomeSheet from '../components/dashboard/CustomizeHomeSheet'
+import WidgetErrorBoundary from '../components/dashboard/WidgetErrorBoundary'
 import PageHeader from '../components/layout/PageHeader'
 import { iconButtonClass } from '../components/common/formStyles'
 import { useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
@@ -69,7 +70,11 @@ export default function Dashboard() {
           const width = settings?.home?.charts?.[key]?.width
           return (
             <div key={key} className={width === 'full' ? 'md:col-span-2' : undefined}>
-              <Widget />
+              {/* A throwing widget shows the slot's error state instead of
+                  blanking the whole Home page. */}
+              <WidgetErrorBoundary>
+                <Widget />
+              </WidgetErrorBoundary>
             </div>
           )
         })}

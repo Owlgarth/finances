@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Copy, Download, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { transactionsApi, type TransactionOrdering } from '../api/client'
+import { wsKey, wsPlaceholder } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { Bookmark, Transaction, UserWorkspaceSettings } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, useTransaction, useWorkspaceCategories } from '../hooks/useDomain'
 import { useBookmarks } from '../hooks/useBookmarks'
@@ -376,6 +378,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const { t } = useTranslation('transactions')
   const { t: tCommon } = useTranslation('common')
   const { canWrite } = usePermissions()
+  const { workspace } = useWorkspace()
   const multiCurrency = useMultiCurrency()
   const { data: accounts = [] } = useAccounts(false)
   const { data: currencies = [] } = useEnabledCurrencies()
@@ -702,7 +705,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const openedFromBookmark = useOpenedFromBookmark(bookmarks)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: wsKey(workspace?.id, ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo]),
     queryFn: () =>
       transactionsApi.getAll({
         page,
@@ -722,8 +725,10 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         ordering: ordering || undefined,
       }),
     // Previous page stays rendered while the next one loads - no skeleton
-    // flash on page/filter changes (v5 placeholderData pattern).
-    placeholderData: keepPreviousData,
+    // flash on page/filter changes (v5 placeholderData pattern). The
+    // workspace check keeps a switch from showing the previous workspace's
+    // rows while the new workspace's page loads.
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // A stale ?page= beyond the (possibly shrunken) range resets to page 1 once
@@ -735,7 +740,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // Same dependency values as the list query minus page/pageSize/ordering -
   // totals do not depend on pagination or sort.
   const { data: totalsData, isLoading: totalsIsLoading } = useQuery({
-    queryKey: ['transactions', 'totals', search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: wsKey(workspace?.id, ['transactions', 'totals', search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo]),
     queryFn: () =>
       transactionsApi.getTotals({
         search: search || undefined,
@@ -1301,6 +1306,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
  *  upload of its own (its More-details disclosure is the note and the
  *  tags), so the panel needs no receipt wiring either. */
 function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('transactions')
   const [searchParams] = useSearchParams()
 
@@ -1315,7 +1321,7 @@ function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
   // terminal error counts as known - a failed copy fetch degrades to plain
   // create mode (the URL keeps ?copy=; the user can retry by reloading).
   const copyQuery = useQuery({
-    queryKey: ['transactions', 'detail', copyId],
+    queryKey: wsKey(workspace?.id, ['transactions', 'detail', copyId]),
     queryFn: () => transactionsApi.get(copyId!),
     enabled: copyId !== null,
   })

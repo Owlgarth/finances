@@ -10,6 +10,7 @@ import AddCurrenciesSheet from '../components/currencies/AddCurrenciesSheet'
 import Select from '../components/common/Select'
 import DatePicker from '../components/DatePicker'
 import { budgetsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import type { BudgetCreateInput } from '../api/client'
 import type { Budget, Cadence } from '../types'
 import { useBudgets, useEnabledCurrencies } from '../hooks/useDomain'
@@ -160,7 +161,7 @@ export default function NewBudgetPage() {
       return budget
     },
     onSuccess: (budget) => {
-      queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budgets']) })
       toast.success(t('createForm.created'))
       // Open the new budget with its categories ready for a plan - the
       // invalidation rides the query cache, so the detail page mounts on

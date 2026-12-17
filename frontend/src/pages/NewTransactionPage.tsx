@@ -5,6 +5,7 @@ import { Info, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { transactionsApi, transfersApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import type { Transaction } from '../types'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useAuth } from '../contexts/AuthContext'
@@ -107,7 +108,7 @@ export default function NewTransactionPage() {
   // family's existing invalidation calls (create/edit/delete in the form hook
   // and the list pages) refetch it, like TransfersPage's edit-prefill query.
   const copyQuery = useQuery({
-    queryKey: ['transactions', 'detail', copyId],
+    queryKey: wsKey(workspace?.id, ['transactions', 'detail', copyId]),
     queryFn: () => transactionsApi.get(copyId!),
     enabled: copyId !== null,
   })
@@ -130,7 +131,7 @@ export default function NewTransactionPage() {
   // silent degradation to plain create, the ?copy= contract.
   const [copyTransferId] = useState(() => intParam(searchParams, 'copy_transfer'))
   const copyTransferQuery = useQuery({
-    queryKey: ['transfers', 'detail', copyTransferId],
+    queryKey: wsKey(workspace?.id, ['transfers', 'detail', copyTransferId]),
     queryFn: () => transfersApi.get(copyTransferId!),
     enabled: copyTransferId !== null,
   })

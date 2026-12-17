@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 
 import { recurringTransactionsApi } from '../api/client'
 import { deferDeleteCleanup, invalidateFamilyAfterDelete } from '../api/queryClient'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 
 /** Deletes a recurring rule, optionally with its pending planned rows. Every
@@ -14,6 +16,7 @@ import { getApiErrorMessage } from '../utils/errors'
 export function useRecurringRuleDelete() {
   const { t } = useTranslation('planned')
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   return useMutation({
     mutationFn: (input: { id: number; deletePending: boolean }) =>
       recurringTransactionsApi.delete(input.id, input.deletePending),
@@ -27,11 +30,11 @@ export function useRecurringRuleDelete() {
       // (invalidateFamilyAfterDelete's docblock), and the deferred batch
       // drops the dead entry once the hosts really unmounted
       // (deferDeleteCleanup's docblock).
-      invalidateFamilyAfterDelete(['recurring'], [['recurring', 'detail', input.id]])
+      invalidateFamilyAfterDelete(wsKey(workspace?.id, ['recurring']), [wsKey(workspace?.id, ['recurring', 'detail', input.id])])
       // delete_pending can remove planned rows, so both lists refetch.
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
-      deferDeleteCleanup([['recurring', 'detail', input.id]])
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
+      deferDeleteCleanup([wsKey(workspace?.id, ['recurring', 'detail', input.id])])
     },
     onError: (error) => { toast.error(getApiErrorMessage(error, t('recurring.deleteFailed'))) },
   })

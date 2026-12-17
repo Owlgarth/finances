@@ -5,6 +5,7 @@ import { ArrowLeftRight, Calendar, CornerDownLeft, Home, PieChart, Receipt, Sear
 import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi, transactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAccounts, useBudgets } from '../../hooks/useDomain'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
@@ -164,12 +165,12 @@ export default function CommandPalette() {
   // client-side slice in the items memo below, matching the Accounts
   // section's cap.
   const txSearch = useQuery({
-    queryKey: ['palette-transactions', q],
+    queryKey: wsKey(workspace?.id, ['palette-transactions', q]),
     queryFn: () => transactionsApi.getAll({ search: q, page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: asyncEnabled,
   })
   const plannedSearch = useQuery({
-    queryKey: ['palette-planned', q],
+    queryKey: wsKey(workspace?.id, ['palette-planned', q]),
     queryFn: () => plannedTransactionsApi.getAll({ search: q, page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: asyncEnabled,
   })

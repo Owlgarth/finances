@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { transactionsApi, type TransactionInput } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { Transaction } from '../types'
 import { useAccounts } from './useDomain'
 
@@ -40,6 +42,7 @@ export function useTransactionFieldSave(transaction: Transaction): {
   isSaving: boolean
 } {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   // Active accounts resolve the coupled account -> currency rule (the
   // record's account picker offers no archived accounts either).
   const { data: accounts = [] } = useAccounts(false)
@@ -89,9 +92,9 @@ export function useTransactionFieldSave(transaction: Transaction): {
       // issues. The ['transactions'] prefix also refetches this record's
       // own ['transactions', 'detail', id] entry (TanStack prefix match),
       // which is what re-renders the record with the saved row.
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
     },
   })
 

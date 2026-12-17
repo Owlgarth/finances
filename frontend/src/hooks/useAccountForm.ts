@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { accountsApi } from '../api/client'
 import type { Account, AccountType } from '../types'
 import { useAccounts, useEnabledCurrencies } from './useDomain'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 
@@ -45,6 +47,7 @@ interface SeedSnapshot {
  * submit() resolves ok.
  */
 export function useAccountForm({ open, account = null }: Options) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('accounts')
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
@@ -198,8 +201,8 @@ export function useAccountForm({ open, account = null }: Options) {
       // The detail read (same family prefix) refetches for free; the
       // sidebar, Home and every account picker read the same ['accounts']
       // entries.
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['accounts']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
       toast.success(isEdit ? t('toast.updated') : t('toast.created'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('toast.saveFailed'))),

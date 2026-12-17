@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { addDays, format, parseISO } from 'date-fns'
 import { Trans, useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { displayPeriodName, formatAmount, formatMonthYear, subtractAmounts } from '../../utils/format'
 import { activeCurrencyCodes } from '../../utils/currencies'
@@ -46,20 +48,21 @@ function SpendMeter({ planned, actual }: { planned: number; actual: number }) {
 }
 
 export default function BudgetInsights({ budgetId }: { budgetId: number }) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('numbers')
   // The host page owns WHICH budget this view renders (its route param); the
   // ['budget', budgetId] entry is the same one the periods page queries, so
   // the shared cache serves both and archived budgets (absent from the
   // active-budgets list) still resolve here.
   const { data: budget } = useQuery({
-    queryKey: ['budget', budgetId],
+    queryKey: wsKey(workspace?.id, ['budget', budgetId]),
     queryFn: () => budgetsApi.get(budgetId),
   })
   const { data: currencies = [] } = useEnabledCurrencies()
 
   // Materialize + fetch the current period for monthly/N-week budgets.
   const { data: currentPeriod } = useQuery({
-    queryKey: ['current-period', budgetId],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId]),
     queryFn: () => budgetsApi.currentPeriod(budgetId!),
     enabled: !!budgetId && budget?.cadence !== 'custom',
     retry: false,
@@ -67,20 +70,20 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
 
   const historyEnabled = !!budgetId && (budget?.cadence === 'custom' || !!currentPeriod)
   const { data: history, isPlaceholderData } = useQuery({
-    queryKey: ['budget-history', budgetId, currentPeriod?.id ?? null],
+    queryKey: wsKey(workspace?.id, ['budget-history', budgetId, currentPeriod?.id ?? null]),
     queryFn: () => reportsApi.budgetHistory(budgetId!, 6),
     enabled: historyEnabled,
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   const periods = useMemo(() => history?.periods ?? [], [history])
   const currentPeriodId = currentPeriod?.id ?? periods[periods.length - 1]?.id ?? null
 
   const { data: summary } = useQuery({
-    queryKey: ['budget-summary', budgetId, currentPeriodId],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, currentPeriodId]),
     queryFn: () => reportsApi.budgetSummary(budgetId!, currentPeriodId!),
     enabled: !!budgetId && !!currentPeriodId,
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // First-load pendings - true from budget selection until the query chain

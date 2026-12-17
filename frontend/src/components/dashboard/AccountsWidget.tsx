@@ -3,18 +3,21 @@ import { useQuery } from '@tanstack/react-query'
 import { Wallet } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { reportsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAccounts, useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
 import { formatAmount, sumAmounts } from '../../utils/format'
 import { recordGlyph } from '../common/IconColorPicker'
 
 export default function AccountsWidget() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   const { data: currencies = [] } = useEnabledCurrencies()
   const { data: accountsList = [] } = useAccounts()
   const accountsById = new Map(accountsList.map((a) => [a.id, a]))
   const { data, isLoading } = useQuery({
-    queryKey: ['current-balances', false],
+    queryKey: wsKey(workspace?.id, ['current-balances', false]),
     queryFn: () => reportsApi.currentBalances(false),
   })
   // Enabled-currency creation order (the workspace's primary first), stable

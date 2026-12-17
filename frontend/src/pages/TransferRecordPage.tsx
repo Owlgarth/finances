@@ -4,6 +4,8 @@ import { Repeat, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { transfersApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { usePermissions } from '../hooks/usePermissions'
 import { useBreakpoint } from '../hooks/useBreakpoint'
 import { useTransferDeferredDelete } from '../hooks/useDeferredDelete'
@@ -23,6 +25,7 @@ import { destructiveButtonClass, secondaryButtonClass } from '../components/comm
  *  change), and the not-found state for foreign, deleted or garbage
  *  ids - never an empty page with working fields. */
 export default function TransferRecordPage() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('transfers')
   const { id: idParam } = useParams<{ id: string }>()
   const location = useLocation()
@@ -59,7 +62,7 @@ export default function TransferRecordPage() {
   // useTransaction shape (id-null key + enabled gate; no retry override -
   // the family's detail queries keep the app defaults).
   const record = useQuery({
-    queryKey: ['transfers', 'detail', validId ? transferId : null],
+    queryKey: wsKey(workspace?.id, ['transfers', 'detail', validId ? transferId : null]),
     queryFn: () => transfersApi.get(transferId),
     enabled: validId,
   })

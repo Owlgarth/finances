@@ -163,7 +163,7 @@ export default function WorkspaceDefaultsSection() {
       // The blob is composed from the cache entry at request time, never
       // the render closure: two saves landing in one render gap must not
       // echo each other's stale facets.
-      const stored = queryClient.getQueryData<UserWorkspaceSettings>(workspaceSettingsKey)
+      const stored = queryClient.getQueryData<UserWorkspaceSettings>(workspaceSettingsKey(workspace?.id))
       if (stored == null) {
         // The cache entry is gone (a workspace switch purged it): refuse
         // the write rather than PATCH normalized nulls over facets that

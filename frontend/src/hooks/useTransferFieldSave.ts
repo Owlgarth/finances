@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { transfersApi, type TransferInput } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { Transfer } from '../types'
 import { useAccounts } from './useDomain'
 
@@ -36,6 +38,7 @@ export function useTransferFieldSave(transfer: Transfer): {
   isSaving: boolean
 } {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   // Active accounts resolve the effective pair's currencies for the
   // to_amount rule below (the record's pickers offer active accounts
   // either). An id missing from the active list (archived since - the
@@ -74,9 +77,9 @@ export function useTransferFieldSave(transfer: Transfer): {
       // issues. The ['transfers'] prefix also refetches this record's own
       // ['transfers', 'detail', id] entry (TanStack prefix match), which
       // is what re-renders the record with the saved row.
-      queryClient.invalidateQueries({ queryKey: ['transfers'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transfers']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
     },
   })
 

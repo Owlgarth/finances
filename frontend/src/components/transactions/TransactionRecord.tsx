@@ -17,6 +17,7 @@ import TransactionAttachments from './TransactionAttachments'
 import TransactionItemsEditor from './TransactionItemsEditor'
 import { FieldEditorShell, Section } from './recordParts'
 import { budgetsApi, reportsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
 import { NO_ADJUSTMENT } from '../../hooks/useTransactionForm'
 import { useTransactionFieldSave, type TransactionFieldPatch } from '../../hooks/useTransactionFieldSave'
@@ -96,6 +97,7 @@ export interface TransactionRecordProps {
 }
 
 export default function TransactionRecord({ transaction, canWrite, detailFetching = false, onDuplicate, onDelete }: TransactionRecordProps) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('transactions')
   const { save, isSaving } = useTransactionFieldSave(transaction)
   const { data: accounts = [] } = useAccounts(false)
@@ -136,7 +138,7 @@ export default function TransactionRecord({ transaction, canWrite, detailFetchin
   // the budgets list before deciding, so a custom budget never fires the
   // doomed request).
   const { data: period } = useQuery({
-    queryKey: ['current-period', budgetId, transaction.date],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId, transaction.date]),
     queryFn: () => budgetsApi.currentPeriod(budgetId!, transaction.date),
     enabled: budgetId != null && budget != null && budget.cadence !== 'custom',
     retry: false,
@@ -147,7 +149,7 @@ export default function TransactionRecord({ transaction, canWrite, detailFetchin
   // category's item. Prefer the item in the transaction's own currency when
   // a category is budgeted in several - deterministic and never converted.
   const { data: summaryItem } = useQuery({
-    queryKey: ['budget-summary', budgetId, period?.id],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, period?.id]),
     queryFn: () => reportsApi.budgetSummary(budgetId!, period!.id),
     enabled: budgetId != null && period != null && transaction.category_id != null,
     select: (summary) =>
@@ -563,7 +565,7 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
     : budgets.find((b) => b.id === workspace?.default_budget_id)?.id ?? null
   const [sessionBudgetId, setSessionBudgetId] = useState<number | null>(currentBudgetId ?? defaultBudgetId)
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', sessionBudgetId], // same key family as the budget page and items editor
+    queryKey: wsKey(workspace?.id, ['categories', sessionBudgetId]), // same key family as the budget page and items editor
     queryFn: () => budgetsApi.listCategories(sessionBudgetId!),
     enabled: sessionBudgetId != null,
   })

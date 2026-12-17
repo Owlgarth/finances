@@ -206,6 +206,10 @@
     "pickerAtCap": "Osiągnięto limit - odepnij jedną, aby dodać inną.",
     "pickerSaveFailed": "Nie udało się zapisać przypięć. Spróbuj ponownie."
   },
+  "widgetError": {
+    "message": "Nie udało się pokazać tego widżetu.",
+    "retry": "Spróbuj ponownie"
+  },
   "receipts": {
     "toCheck_one": "{{count}} paragon do sprawdzenia",
     "toCheck_few": "{{count}} paragony do sprawdzenia",

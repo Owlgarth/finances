@@ -15,6 +15,8 @@ import Lines, { type LinePoint } from '../charts/Lines'
 import { ChartDetails, Tooltip, useChartDetails, useTip, type DetailRow } from '../charts/ChartDetails'
 import { axisTicks, compact, niceMax } from '../charts/ticks'
 import { reportsApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { useIsTouch } from '../../hooks/useBreakpoint'
@@ -222,6 +224,7 @@ function BalanceTrendChart({ months, series, hidden, loading }: {
 }
 
 export default function BalanceTrendWidget() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
   const { data: enabledCurrencies } = useEnabledCurrencies()
   const chartSettings = useChartSettings('balance-trend')
@@ -239,9 +242,9 @@ export default function BalanceTrendWidget() {
   // chart too. The months param rides the key so a range change can
   // never serve the other window's entry.
   const { data } = useQuery({
-    queryKey: ['current-balances', 'history', monthCount],
+    queryKey: wsKey(workspace?.id, ['current-balances', 'history', monthCount]),
     queryFn: () => reportsApi.balanceHistory(monthCount),
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // One currency per chart, never converted: the stored pick when the

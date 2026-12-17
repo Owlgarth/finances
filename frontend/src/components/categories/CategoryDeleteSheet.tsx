@@ -2,6 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { Category } from '../../types'
 import { formatAmount } from '../../utils/format'
 import { getApiErrorMessage } from '../../utils/errors'
@@ -52,12 +54,13 @@ function joinWithAnd(parts: string[], and: string): string {
  * open-effects.
  */
 export default function CategoryDeleteSheet({ budgetId, category, hasMoveTargets, onMoveThemTo, onDeleted, onClose }: CategoryDeleteSheetProps) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('budgets')
 
   // What the delete would touch. Mounted only while the sheet is open, so
   // the fetch runs once per open session.
   const { data: usage } = useQuery({
-    queryKey: ['category-usage', budgetId, category.id],
+    queryKey: wsKey(workspace?.id, ['category-usage', budgetId, category.id]),
     queryFn: () => budgetsApi.categoryUsage(budgetId, category.id),
   })
 

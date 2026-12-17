@@ -14,6 +14,8 @@ import type { EditorBag } from '../common/EditableField'
 import LinkedRow from '../common/LinkedRow'
 import Select from '../common/Select'
 import { plannedTransactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { deferDeleteCleanup, invalidateFamilyAfterDelete } from '../../api/queryClient'
 import { useMultiCurrency, useTransaction } from '../../hooks/useDomain'
 import { usePlannedFieldOptions } from '../../hooks/usePlannedForm'
@@ -84,6 +86,7 @@ export interface PlannedRecordProps {
 
 export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDifferently, onMakeRecurring, onCopy }: PlannedRecordProps) {
   const { t } = useTranslation('planned')
+  const { workspace } = useWorkspace()
   // Section titles, the autosave line, the link labels, the Category row's
   // label and the invalid-amount message share the transactions wording:
   // one label per concept, read from its owning namespace.
@@ -261,9 +264,9 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
       // changed: the family refresh must not match the deleted id
       // (invalidateFamilyAfterDelete's docblock). The deferred batch drops
       // the dead entry once the hosts really unmounted.
-      invalidateFamilyAfterDelete(['planned'], [['planned', 'detail', planned.id]])
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
-      deferDeleteCleanup([['planned', 'detail', planned.id]])
+      invalidateFamilyAfterDelete(wsKey(workspace?.id, ['planned']), [wsKey(workspace?.id, ['planned', 'detail', planned.id])])
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
+      deferDeleteCleanup([wsKey(workspace?.id, ['planned', 'detail', planned.id])])
     },
     // A delete confirm has nothing to correct, so it closes on an error
     // too; the toast carries the server's message.

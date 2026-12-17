@@ -23,7 +23,8 @@ export interface ChartSettingsGroup {
   key: string
   label: string
   /** The value on display: the stored one, or the built-in default when
-   *  nothing is stored. Always one of the options - its row checks. */
+   *  nothing is stored. Usually one of the options, so its row checks -
+   *  a stale stored code that matches no option checks no row at all. */
   value: string | number
   /** The option that resets the field: choosing it writes null (no
    *  preference - the widget follows its built-in again). */
