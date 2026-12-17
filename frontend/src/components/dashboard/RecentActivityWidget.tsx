@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Receipt } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { transactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useMultiCurrency } from '../../hooks/useDomain'
 import { formatAmount, formatQuickPickDate } from '../../utils/format'
 import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
@@ -13,6 +15,7 @@ import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
 const SHORT_DATE_VARIANT = 'date' as const
 
 export default function RecentActivityWidget() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   // Same family entry the old Home card used: every transaction save's
@@ -21,7 +24,7 @@ export default function RecentActivityWidget() {
   // silently falls back to a full default page), so the request takes the
   // floor and the six-row cap is a client-side slice.
   const { data, isLoading } = useQuery({
-    queryKey: ['transactions', 'recent'],
+    queryKey: wsKey(workspace?.id, ['transactions', 'recent']),
     queryFn: () => transactionsApi.getAll({ ordering: '-date', page_size: PAGE_SIZE_OPTIONS[0] }),
   })
   const items = (data?.items ?? []).slice(0, 6)

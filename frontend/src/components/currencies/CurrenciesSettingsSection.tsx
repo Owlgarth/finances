@@ -8,6 +8,8 @@ import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../common/OverflowMenu'
 import AddCurrenciesSheet from './AddCurrenciesSheet'
 import CurrencyRemoveSheet from './CurrencyRemoveSheet'
 import { currenciesApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { CurrencyUsage, EnabledCurrencyRow } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { useIsTouch } from '../../hooks/useBreakpoint'
@@ -65,6 +67,7 @@ const chipClass =
  *  canManageCurrencies. The add and remove flows live in their own sheets;
  *  this component owns the reorder and hide mutations. */
 export default function CurrenciesSettingsSection() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const isTouch = useIsTouch()
@@ -91,7 +94,7 @@ export default function CurrenciesSettingsSection() {
       // lookup hits; the filter keeps the cached entry's type honest.
       const reordered = codes.map((code) => enabled.find((c) => c.code === code))
       queryClient.setQueryData<EnabledCurrencyRow[]>(
-        ['enabled-currencies'],
+        wsKey(workspace?.id, ['enabled-currencies']),
         reordered.filter((c): c is EnabledCurrencyRow => c !== undefined),
       )
       return { previous: enabled }
@@ -99,7 +102,7 @@ export default function CurrenciesSettingsSection() {
     onError: (error, _codes, context) => {
       // Snap the rows back to the pre-click arrangement, then say why.
       if (context?.previous) {
-        queryClient.setQueryData<EnabledCurrencyRow[]>(['enabled-currencies'], context.previous)
+        queryClient.setQueryData<EnabledCurrencyRow[]>(wsKey(workspace?.id, ['enabled-currencies']), context.previous)
       }
       toast.error(getApiErrorMessage(error, t('currencies.reorderFailed')))
     },
@@ -107,7 +110,7 @@ export default function CurrenciesSettingsSection() {
       // A reorder changes neither the enabled set nor the catalog - only
       // the list refetches, reconciling the optimistic write with the
       // stored server order (usage lines, hidden chips included).
-      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
     },
   })
 
@@ -118,7 +121,7 @@ export default function CurrenciesSettingsSection() {
     mutationFn: (input: { code: string; isHidden: boolean }) =>
       currenciesApi.setHidden(input.code, input.isHidden),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('currencies.hideFailed'))),
   })

@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { addDays, differenceInCalendarDays, parseISO } from 'date-fns'
 import { useTranslation } from 'react-i18next'
 import { reportsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useReceiptEntryPoints } from '../../hooks/useReceipts'
 import { monthRange, toIsoDate } from '../../utils/dates'
 
@@ -33,6 +35,7 @@ const partLinkClass =
  * report's receipts_to_check.
  */
 export default function AttentionStrip() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
   const { visible: receiptsVisible, readyCount } = useReceiptEntryPoints()
   // Nested under the 'transactions' family: the strip aggregates the rows
@@ -40,7 +43,7 @@ export default function AttentionStrip() {
   // it too. Planned and receipt corrections ride the window-focus refetch
   // and the shared receipts cache (the receipts list's cadence).
   const { data } = useQuery({
-    queryKey: ['transactions', 'home-attention'],
+    queryKey: wsKey(workspace?.id, ['transactions', 'home-attention']),
     queryFn: () => reportsApi.homeAttention(),
     refetchOnWindowFocus: 'always',
   })

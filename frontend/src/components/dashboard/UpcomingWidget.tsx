@@ -4,6 +4,8 @@ import { addDays } from 'date-fns'
 import { CalendarClock, CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useMultiCurrency } from '../../hooks/useDomain'
 import { SIGN_PREFIX, signedAmountClass } from '../../utils/amountStyle'
 import { formatAmount, formatQuickPickDate } from '../../utils/format'
@@ -16,6 +18,7 @@ import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
 const SHORT_DATE_VARIANT = 'date' as const
 
 export default function UpcomingWidget() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   // Local dates (toIsoDate, never toISOString: the UTC day can sit a day off
@@ -23,7 +26,7 @@ export default function UpcomingWidget() {
   const to = toIsoDate(addDays(new Date(), 14))
   const from = toIsoDate(new Date())
   const { data, isLoading } = useQuery({
-    queryKey: ['planned', 'upcoming', to],
+    queryKey: wsKey(workspace?.id, ['planned', 'upcoming', to]),
     // No start_date on purpose: overdue pending items are exactly what this
     // widget exists to surface. Ordering does the sort server-side; the
     // backend page-size allowlist starts at PAGE_SIZE_OPTIONS[0] (a

@@ -9,6 +9,7 @@ import ChartCard, { DataTable, SERIES_1, type TableCell } from '../charts/ChartC
 import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import Lines, { type LinePoint, type NeutralLine } from '../charts/Lines'
 import { budgetsApi, reportsApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
 import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -59,7 +60,7 @@ export default function BudgetWidget() {
   const budget = budgets.find((b) => b.id === budgetId) ?? null
 
   const { data: currentPeriod } = useQuery({
-    queryKey: ['current-period', budgetId],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId]),
     queryFn: () => budgetsApi.currentPeriod(budgetId!),
     // Data-presence gate: `budget?.cadence !== 'custom'` alone is TRUE while
     // budget is undefined and fires a doomed GET on every visit.
@@ -70,17 +71,19 @@ export default function BudgetWidget() {
   // Same family key as the detail page and the history view, so the periods
   // page's delete invalidations and every save refresh this widget too.
   const { data: summary } = useQuery({
-    queryKey: ['budget-summary', budgetId, currentPeriod?.id ?? null],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, currentPeriod?.id ?? null]),
     queryFn: () => reportsApi.budgetSummary(budgetId!, currentPeriod!.id),
     enabled: budgetId != null && currentPeriod != null,
-    placeholderData: (prev) => prev,
+    // The workspace check keeps a switch from showing the previous
+    // workspace's figures while the new workspace's summary loads.
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // The budget's active categories in display order - the input for the
   // item re-sort below. Same family key as the detail page's list, so the
   // manager's move invalidation refetches this query too.
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', budgetId],
+    queryKey: wsKey(workspace?.id, ['categories', budgetId]),
     queryFn: () => budgetsApi.listCategories(budgetId),
     enabled: budgetId != null,
   })
@@ -117,10 +120,10 @@ export default function BudgetWidget() {
   // cache entry, and the param mirrors the query (the derived-query
   // rule).
   const { data: paceData } = useQuery({
-    queryKey: ['budget-summary', budgetId, currentPeriod?.id ?? null, 'pace', compare],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, currentPeriod?.id ?? null, 'pace', compare]),
     queryFn: () => reportsApi.periodPace(budgetId!, currentPeriod!.id, compare),
     enabled: budgetId != null && currentPeriod != null,
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // One currency per chart, never converted: the stored pick when the

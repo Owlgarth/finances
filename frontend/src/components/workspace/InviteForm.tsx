@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { workspaceMembersApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import Modal from '../common/Modal'
 import Select from '../common/Select'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
@@ -36,8 +37,8 @@ export default function InviteForm({ workspaceId, onClose }: InviteFormProps) {
     onSuccess: () => {
       // Both lists refetch: a known address joined the member list at once,
       // an unknown one created a pending invitation.
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
-      queryClient.invalidateQueries({ queryKey: ['workspace-invitations'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-members']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-invitations']) })
       // The backend answers the same either way (anti-enumeration parity),
       // so the invite is out no matter which branch ran.
       toast.success(t('toasts.invitationSent'))

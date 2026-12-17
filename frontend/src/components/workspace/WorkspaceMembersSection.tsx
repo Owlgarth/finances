@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { workspaceMembersApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -53,7 +54,7 @@ export default function WorkspaceMembersSection() {
 
   // Get workspace members (the same cache entry the workspace context reads)
   const { data: members, isLoading: membersLoading, error } = useQuery({
-    queryKey: ['workspace-members', workspaceId],
+    queryKey: wsKey(workspaceId, ['workspace-members']),
     queryFn: () => workspaceMembersApi.list(workspaceId!),
     enabled: !!workspaceId,
   })
@@ -71,7 +72,7 @@ export default function WorkspaceMembersSection() {
     mutationFn: ({ userId, role }: { userId: number; role: string }) =>
       workspaceMembersApi.updateRole(workspaceId!, userId, role),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-members']) })
       toast.success(t('toasts.roleUpdated'))
       setEditingMember(null)
     },
@@ -81,7 +82,7 @@ export default function WorkspaceMembersSection() {
   const removeMutation = useMutation({
     mutationFn: (userId: number) => workspaceMembersApi.remove(workspaceId!, userId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-members']) })
       toast.success(t('toasts.memberRemoved'))
       setRemovingMember(null)
     },
@@ -106,7 +107,7 @@ export default function WorkspaceMembersSection() {
   const reset2FAMutation = useMutation({
     mutationFn: (userId: number) => workspaceMembersApi.reset2FA(workspaceId!, userId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-members']) })
       toast.success(t('toasts.twoFactorReset'))
       setResetting2FA(null)
     },

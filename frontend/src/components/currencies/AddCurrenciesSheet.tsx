@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import CurrencyPicker from './CurrencyPicker'
 import CustomCurrencyForm from './CustomCurrencyForm'
 import { currenciesApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { getApiErrorMessage } from '../../utils/errors'
 import Modal from '../common/Modal'
@@ -41,6 +43,7 @@ interface AddCurrenciesSheetProps {
  * sheet closes only when every pick succeeded.
  */
 export default function AddCurrenciesSheet({ mode = 'multi', onPicked, onClose }: AddCurrenciesSheetProps) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const { data: enabled = [] } = useEnabledCurrencies()
@@ -82,7 +85,7 @@ export default function AddCurrenciesSheet({ mode = 'multi', onPicked, onClose }
       if (added.length > 0) {
         // One invalidation after the loop: the set-changing enables
         // refresh both the enabled set and the catalog view.
-        queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+        queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
         queryClient.invalidateQueries({ queryKey: ['currency-catalog'] })
         setValues((prev) => prev.filter((v) => !added.includes(v)))
       }
@@ -102,7 +105,7 @@ export default function AddCurrenciesSheet({ mode = 'multi', onPicked, onClose }
   const pickMutation = useMutation({
     mutationFn: (code: string) => currenciesApi.enable(code),
     onSuccess: (_data, code) => {
-      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
       queryClient.invalidateQueries({ queryKey: ['currency-catalog'] })
       onPicked?.(code)
       onClose()

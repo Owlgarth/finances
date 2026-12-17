@@ -8,6 +8,7 @@ import UndoToast from '../common/UndoToast'
 import BudgetBar from './BudgetBar'
 import type { Budget, Cadence } from '../../types'
 import { budgetsApi, reportsApi, workspacesApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useMultiCurrency } from '../../hooks/useDomain'
@@ -90,21 +91,23 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
   // disabled there - the same gate as the detail page and the Home widget -
   // and those cards render without figures.
   const { data: currentPeriod } = useQuery({
-    queryKey: ['current-period', budget.id],
+    queryKey: wsKey(workspace?.id, ['current-period', budget.id]),
     queryFn: () => budgetsApi.currentPeriod(budget.id),
     enabled: budget.cadence !== 'custom',
     retry: false,
   })
 
   const { data: summary } = useQuery({
-    queryKey: ['budget-summary', budget.id, currentPeriod?.id ?? null],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budget.id, currentPeriod?.id ?? null]),
     queryFn: () => reportsApi.budgetSummary(budget.id, currentPeriod!.id),
     enabled: budget.cadence !== 'custom' && currentPeriod != null,
-    placeholderData: (prev) => prev,
+    // The workspace check keeps a switch from showing the previous
+    // workspace's figures while the new workspace's summary loads.
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   const { data: categories } = useQuery({
-    queryKey: ['categories', budget.id],
+    queryKey: wsKey(workspace?.id, ['categories', budget.id]),
     queryFn: () => budgetsApi.listCategories(budget.id),
   })
 
@@ -129,7 +132,7 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
   const archiveMutation = useMutation({
     mutationFn: () => budgetsApi.setArchive(budget.id, false),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budgets']) })
       // Archiving the main budget clears the workspace's default_budget
       // server-side - refetch it so this card's Main chip and the list's
       // first-active auto-save drop the stale pointer instead of waiting
@@ -154,7 +157,7 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
   const unarchiveMutation = useMutation({
     mutationFn: () => budgetsApi.setArchive(budget.id, true),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budgets']) })
       toast.success(t('unarchived'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('unarchiveFailed'))),

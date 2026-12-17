@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import Modal from '../../common/Modal'
 import DatePicker from '../../DatePicker'
 import { budgetsApi } from '../../../api/client'
+import { wsKey } from '../../../api/queryKeys'
+import { useWorkspace } from '../../../contexts/WorkspaceContext'
 import type { Period } from '../../../types'
 import { formatPeriodName } from '../../../utils/format'
 import { todayIsoDate } from '../../../utils/dates'
@@ -36,6 +38,7 @@ function plusDaysIso(isoDate: string, days: number): string {
  */
 export default function PeriodFormModal({ mode, budgetId, period, onClose }: Props) {
   const { t } = useTranslation('budgets')
+  const { workspace } = useWorkspace()
   const queryClient = useQueryClient()
   const isEdit = mode === 'edit' && !!period
 
@@ -74,11 +77,11 @@ export default function PeriodFormModal({ mode, budgetId, period, onClose }: Pro
         : budgetsApi.createPeriod(budgetId, payload)
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
       // Prefix without periodId: date edits move actuals between periods.
-      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
       // BudgetInsights history is period-keyed: ['budget-history', budgetId, periodId|null].
-      queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
       // ['current-period', budgetId] never fires for custom budgets - leave it alone.
       toast.success(isEdit ? t('periodForm.updated') : t('periodForm.created'))
       onClose()

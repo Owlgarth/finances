@@ -1,16 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { bookmarksApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import type { BookmarkCreateInput, BookmarkInput } from '../api/client'
 import type { Bookmark } from '../types'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 
 // Cache key for the bookmark list. The API is workspace-scoped (rows are
-// personal per workspace), so this is a workspace-scoped key: WorkspaceContext's
-// switch purge removes it with the other workspace keys. It must NOT join
-// userScopedQueryKeys in WorkspaceContext.tsx.
+// personal per workspace), so this is a workspace-scoped key: it carries the
+// workspace id (wsKey), so a switch can never serve another workspace's
+// list, and WorkspaceContext's switch purge drops the left workspace's
+// entry. It must NOT join userScopedQueryKeys in WorkspaceContext.tsx.
 
-/** Query key for the user's bookmark list in the current workspace. */
-export const bookmarksKey = ['bookmarks'] as const
+/** Query key for the user's bookmark list in one workspace. */
+export const bookmarksKey = (workspaceId: number | undefined) => wsKey(workspaceId, ['bookmarks'])
 
 /**
  * The user's bookmarks in the current workspace, ordered by position (the
@@ -24,8 +26,9 @@ export const bookmarksKey = ['bookmarks'] as const
  * workspace-gated site.
  */
 export function useBookmarks(enabled = true) {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: bookmarksKey,
+    queryKey: bookmarksKey(workspace?.id),
     queryFn: () => bookmarksApi.list(),
     refetchOnWindowFocus: 'always',
     enabled,
@@ -55,10 +58,11 @@ export function useVisibleBookmarks(): { any: boolean; visible: Bookmark[] } {
 /** Create a bookmark; refetches the list on success. */
 export function useCreateBookmark() {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   return useMutation({
     mutationFn: (data: BookmarkCreateInput) => bookmarksApi.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: bookmarksKey })
+      queryClient.invalidateQueries({ queryKey: bookmarksKey(workspace?.id) })
     },
   })
 }
@@ -67,10 +71,11 @@ export function useCreateBookmark() {
     full replace - see BookmarkInput); refetches. */
 export function useUpdateBookmark() {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: BookmarkInput }) => bookmarksApi.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: bookmarksKey })
+      queryClient.invalidateQueries({ queryKey: bookmarksKey(workspace?.id) })
     },
   })
 }
@@ -78,11 +83,12 @@ export function useUpdateBookmark() {
 /** Toggle pinned (the one visibility setting); refetches. */
 export function useSetBookmarkVisibility() {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   return useMutation({
     mutationFn: ({ id, ...data }: { id: number; is_pinned?: boolean }) =>
       bookmarksApi.setVisibility(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: bookmarksKey })
+      queryClient.invalidateQueries({ queryKey: bookmarksKey(workspace?.id) })
     },
   })
 }
@@ -90,11 +96,12 @@ export function useSetBookmarkVisibility() {
 /** Swap a bookmark with its neighbor (manage-page reorder); refetches. */
 export function useMoveBookmark() {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   return useMutation({
     mutationFn: ({ id, direction }: { id: number; direction: 'up' | 'down' }) =>
       bookmarksApi.move(id, direction),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: bookmarksKey })
+      queryClient.invalidateQueries({ queryKey: bookmarksKey(workspace?.id) })
     },
   })
 }
@@ -105,11 +112,12 @@ export function useMoveBookmark() {
     can offer Undo with the row's exact place (useUndoBookmarkDelete). */
 export function useDeleteBookmark() {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   return useMutation({
     mutationFn: ({ bookmark }: { bookmark: Bookmark; orderIds: number[] }) =>
       bookmarksApi.delete(bookmark.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: bookmarksKey })
+      queryClient.invalidateQueries({ queryKey: bookmarksKey(workspace?.id) })
     },
   })
 }
@@ -125,6 +133,7 @@ export function useDeleteBookmark() {
     reappearing row is the feedback. */
 export function useUndoBookmarkDelete() {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   return useMutation({
     mutationFn: async ({ bookmark, orderIds }: { bookmark: Bookmark; orderIds: number[] }) => {
       // Create payload per kind, exactly the fields the kind carries:
@@ -159,7 +168,7 @@ export function useUndoBookmarkDelete() {
       return created
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: bookmarksKey })
+      queryClient.invalidateQueries({ queryKey: bookmarksKey(workspace?.id) })
     },
   })
 }

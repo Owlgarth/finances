@@ -5,18 +5,24 @@ import axios from 'axios'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { receiptsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { Receipt, ReceiptDetail, ReceiptListResponse, ReceiptState } from '../types'
 import { usePermissions } from './usePermissions'
 import { useExtractionConfig } from './useDomain'
 import { getApiErrorMessage } from '../utils/errors'
 import { reduceReceiptPhoto } from '../utils/imageResize'
 
-/** Query key of the open-receipts list. The family prefix is ['receipts']. */
-export const receiptsListKey = ['receipts', 'list'] as const
+/** Query key of the open-receipts list. The family prefix is
+ *  [workspaceId, 'receipts']. */
+export const receiptsListKey = (workspaceId: number | undefined) =>
+  wsKey(workspaceId, ['receipts', 'list'])
 
-export const receiptDetailKey = (id: number | null) => ['receipts', 'detail', id] as const
+export const receiptDetailKey = (workspaceId: number | undefined, id: number | null) =>
+  wsKey(workspaceId, ['receipts', 'detail', id])
 
-export const receiptFileKey = (id: number | null) => ['receipts', 'file', id] as const
+export const receiptFileKey = (workspaceId: number | undefined, id: number | null) =>
+  wsKey(workspaceId, ['receipts', 'file', id])
 
 const RECEIPT_POLL_MS = 5000
 const RECEIPT_WAITING_POLL_MS = 30000
@@ -50,18 +56,19 @@ function pollMs(error: unknown, reading: boolean, waiting: boolean): number | fa
  * Marks the receipts queries stale, except the photo bytes: a receipt's file
  * never changes under one id, so a family refetch would only download it again.
  */
-export function invalidateReceipts(queryClient: QueryClient) {
+export function invalidateReceipts(queryClient: QueryClient, workspaceId: number | undefined) {
   return queryClient.invalidateQueries({
-    queryKey: ['receipts'],
-    predicate: (query) => query.queryKey[1] !== 'file',
+    queryKey: wsKey(workspaceId, ['receipts']),
+    predicate: (query) => query.queryKey[2] !== 'file',
   })
 }
 
 /** Open receipts with per-state counts. Polls every 5 s while any item is queued or
  *  reading, and every 30 s while any item is only waiting. */
 export function useReceiptsList(enabled = true): UseQueryResult<ReceiptListResponse> {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: receiptsListKey,
+    queryKey: receiptsListKey(workspace?.id),
     queryFn: () => receiptsApi.list(),
     enabled,
     refetchOnWindowFocus: 'always',
@@ -83,6 +90,7 @@ export function useReceiptsList(enabled = true): UseQueryResult<ReceiptListRespo
  */
 export function useReceipt(id: number | null): UseQueryResult<ReceiptDetail> {
   const { canWrite } = usePermissions()
+  const { workspace } = useWorkspace()
   // Subscribes to the shared list cache (no request of its own while another
   // observer already polls it): a read running anywhere keeps this detail fresh,
   // so a page left open on a waiting receipt switches by itself once it is read.
@@ -90,7 +98,7 @@ export function useReceipt(id: number | null): UseQueryResult<ReceiptDetail> {
   const listBusy = list.data?.items.some((r) => isReading(r.state)) ?? false
   const listWaiting = list.data?.items.some((r) => isWaiting(r.state)) ?? false
   return useQuery({
-    queryKey: receiptDetailKey(id),
+    queryKey: receiptDetailKey(workspace?.id, id),
     queryFn: () => receiptsApi.get(id!),
     enabled: canWrite && id != null,
     refetchOnWindowFocus: 'always',
@@ -110,8 +118,9 @@ export function useReceipt(id: number | null): UseQueryResult<ReceiptDetail> {
  * applies so a dropped Blob can be collected.
  */
 export function useReceiptFile(id: number | null, enabled = true): UseQueryResult<Blob> {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: receiptFileKey(id),
+    queryKey: receiptFileKey(workspace?.id, id),
     queryFn: () => receiptsApi.file(id!),
     enabled: enabled && id != null,
     staleTime: Infinity,
@@ -148,6 +157,7 @@ export function useUploadReceipts(): {
   reset: () => void
 } {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('transactions')
   const [items, setItems] = useState<UploadItem[]>([])
   // Running-batch count, not a boolean: the first batch to settle must not
@@ -199,10 +209,10 @@ export function useUploadReceipts(): {
     } finally {
       runningBatchesRef.current -= 1
       setRunningBatches(runningBatchesRef.current)
-      await invalidateReceipts(queryClient)
+      await invalidateReceipts(queryClient, workspace?.id)
     }
     return saved
-  }, [queryClient, t])
+  }, [queryClient, workspace?.id, t])
 
   const reset = useCallback(() => setItems([]), [])
 
@@ -212,9 +222,10 @@ export function useUploadReceipts(): {
 /** Queues another read; the receipt comes back through the refetch. */
 export function useRetryReceipt() {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   return useMutation({
     mutationFn: (receiptId: number) => receiptsApi.retry(receiptId),
-    onSuccess: () => invalidateReceipts(queryClient),
+    onSuccess: () => invalidateReceipts(queryClient, workspace?.id),
   })
 }
 

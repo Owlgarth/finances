@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { workspacesApi, workspaceMembersApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWorkspace, userScopedQueryKeys } from '../../contexts/WorkspaceContext'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -51,7 +52,7 @@ export default function WorkspaceDangerSection() {
   // The picker and the can-anyone-else-take-over check read the same cache
   // entry the Members section uses, so the two sections never disagree.
   const { data: members } = useQuery({
-    queryKey: ['workspace-members', workspaceId],
+    queryKey: wsKey(workspaceId, ['workspace-members']),
     queryFn: () => workspaceMembersApi.list(workspaceId!),
     enabled: !!workspaceId,
   })
@@ -183,7 +184,7 @@ function TransferOwnershipModal({ workspaceId, workspaceName, members, onClose }
       // Two memberships changed roles and the workspace changed owner, so
       // the member list, the current workspace (its role badge) and the
       // workspace list (each entry's role) all refetch.
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-members']) })
       queryClient.invalidateQueries({ queryKey: ['workspace-current'] })
       queryClient.invalidateQueries({ queryKey: ['workspaces'] })
       toast.success(t('workspaceSettings.transferSuccess'))
@@ -256,7 +257,7 @@ function DeleteWorkspaceDialog({ workspaceId, workspaceName, onClose }: DeleteWo
   const [isDeleting, setIsDeleting] = useState(false)
   // Shared cache entry with the overview; a failure just hides the figures.
   const { data: summary } = useQuery({
-    queryKey: ['workspaces', 'current-summary'],
+    queryKey: wsKey(workspaceId, ['workspaces', 'current-summary']),
     queryFn: workspacesApi.currentSummary,
   })
 

@@ -4,6 +4,8 @@ import toast from 'react-hot-toast'
 import { AlertTriangle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, transactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { ParsedReceipt, Transaction, TransactionItemInput } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import type { TransactionFieldPatch } from '../../hooks/useTransactionFieldSave'
@@ -79,6 +81,7 @@ export default function AttachmentReadResult({
   onClose,
 }: AttachmentReadResultProps) {
   const { t } = useTranslation('transactions')
+  const { workspace } = useWorkspace()
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
   const { data: enabledCurrencies } = useEnabledCurrencies()
@@ -89,7 +92,7 @@ export default function AttachmentReadResult({
   // warm entries are shared. A null budget id (uncategorized transaction)
   // leaves the list empty, which disables the per-item selects.
   const { data: budgetCategories = [] } = useQuery({
-    queryKey: ['categories', transaction.category_budget_id],
+    queryKey: wsKey(workspace?.id, ['categories', transaction.category_budget_id]),
     queryFn: () => budgetsApi.listCategories(transaction.category_budget_id!),
     enabled: transaction.category_budget_id != null,
   })
@@ -237,7 +240,7 @@ export default function AttachmentReadResult({
       return saved
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['transaction-items', transaction.id] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transaction-items', transaction.id]) })
       toast.success(t('receipts.attachmentRead.saved'))
       onClose()
     },

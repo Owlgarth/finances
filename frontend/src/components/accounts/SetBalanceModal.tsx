@@ -4,6 +4,8 @@ import toast from 'react-hot-toast'
 import { Trans, useTranslation } from 'react-i18next'
 import Modal from '../common/Modal'
 import { accountsApi, transactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { Account } from '../../types'
 import { getApiErrorMessage } from '../../utils/errors'
 import { normalizeAmountInput } from '../../utils/amountInput'
@@ -21,6 +23,7 @@ interface Props {
 /** Sets the account balance to a target - records an adjustment transaction for the computed delta. */
 export default function SetBalanceModal({ open, onClose, account }: Props) {
   const { t } = useTranslation('accounts')
+  const { workspace } = useWorkspace()
   const queryClient = useQueryClient()
   // No autofocus on touch - don't yank the keyboard up over a fresh modal.
   const isTouch = useIsTouch()
@@ -31,7 +34,7 @@ export default function SetBalanceModal({ open, onClose, account }: Props) {
   const formId = useId()
 
   const { data: balance } = useQuery({
-    queryKey: ['account-balance', account.id],
+    queryKey: wsKey(workspace?.id, ['account-balance', account.id]),
     queryFn: () => accountsApi.balance(account.id),
     enabled: open,
   })
@@ -56,9 +59,9 @@ export default function SetBalanceModal({ open, onClose, account }: Props) {
         account_id: account.id,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account-balance', account.id] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance', account.id]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
       toast.success(t('setBalance.updated'))
       onClose()
     },

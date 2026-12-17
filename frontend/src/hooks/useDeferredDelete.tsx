@@ -3,6 +3,8 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { getApiBaseUrl, getAuthToken, favoritesApi, receiptsApi, transactionsApi, transfersApi } from '../api/client'
 import { queryClient } from '../api/queryClient'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { Favorite, Receipt, Transaction, Transfer } from '../types'
 import { invalidateReceipts, receiptDetailKey, receiptFileKey } from './useReceipts'
 import { getApiErrorMessage } from '../utils/errors'
@@ -18,7 +20,7 @@ export interface DeferredDeleteConfig<T extends { id: number }> {
   /** Sends the real DELETE (axios). */
   commit: (item: T) => Promise<unknown>
   /** Query keys invalidated once the commit succeeds. */
-  invalidationKeys: string[][]
+  invalidationKeys: Array<readonly unknown[]>
   /** Toast copy: title and restore-on-reject fallback. */
   messages: { deleted: string; rejected: string }
   /** Path appended to getApiBaseUrl() for the pagehide keepalive flush. */
@@ -46,7 +48,7 @@ interface DeferredDeleteStore<T extends { id: number }> {
  *  A second request flushes the first, so a single slot - never a set. */
 function createDeferredDeleteStore<T extends { id: number }>(): DeferredDeleteStore<T> {
   let pending: PendingEntry<T> | null = null
-  let flushedKeys: string[][] | null = null
+  let flushedKeys: Array<readonly unknown[]> | null = null
   const listeners = new Set<() => void>()
   const notify = () => listeners.forEach((l) => l())
   const subscribe = (l: () => void) => {
@@ -163,9 +165,14 @@ function useDeferredDelete<T extends { id: number }>(
  *  current balances, per-account balance) refetch on commit. */
 export function useTransactionDeferredDelete() {
   const { t } = useTranslation('transactions')
+  const { workspace } = useWorkspace()
   return useDeferredDelete(transactionStore, {
     commit: (tx) => transactionsApi.delete(tx.id),
-    invalidationKeys: [['transactions'], ['current-balances'], ['account-balance']],
+    invalidationKeys: [
+      wsKey(workspace?.id, ['transactions']),
+      wsKey(workspace?.id, ['current-balances']),
+      wsKey(workspace?.id, ['account-balance']),
+    ],
     messages: { deleted: t('deleted'), rejected: t('deleteRejected') },
     keepalivePath: (tx) => `/transactions/${tx.id}`,
   })
@@ -174,9 +181,14 @@ export function useTransactionDeferredDelete() {
 /** Transfers: the same three-key set (both balance ends move on delete). */
 export function useTransferDeferredDelete() {
   const { t } = useTranslation('transfers')
+  const { workspace } = useWorkspace()
   return useDeferredDelete(transferStore, {
     commit: (tr) => transfersApi.delete(tr.id),
-    invalidationKeys: [['transfers'], ['current-balances'], ['account-balance']],
+    invalidationKeys: [
+      wsKey(workspace?.id, ['transfers']),
+      wsKey(workspace?.id, ['current-balances']),
+      wsKey(workspace?.id, ['account-balance']),
+    ],
     messages: { deleted: t('toast.deleted'), rejected: t('toast.deleteRejected') },
     keepalivePath: (tr) => `/transfers/${tr.id}`,
   })
@@ -188,17 +200,18 @@ export function useTransferDeferredDelete() {
  *  invalidate a second time and restart the refetch the first call began. */
 export function useReceiptDeferredDelete() {
   const { t } = useTranslation('transactions')
+  const { workspace } = useWorkspace()
   return useDeferredDelete(receiptStore, {
     commit: async (receipt) => {
       await receiptsApi.remove(receipt.id)
       // Dropped only after the DELETE succeeded, so a revisit of the
       // receipt's URL never renders a deleted receipt from cache.
-      queryClient.removeQueries({ queryKey: receiptDetailKey(receipt.id) })
-      queryClient.removeQueries({ queryKey: receiptFileKey(receipt.id) })
+      queryClient.removeQueries({ queryKey: receiptDetailKey(workspace?.id, receipt.id) })
+      queryClient.removeQueries({ queryKey: receiptFileKey(workspace?.id, receipt.id) })
       // Every receipts family except the photo bytes, which never change
       // under one id. Not awaited: a slow refetch must never turn a done
       // DELETE into the "could not delete" toast.
-      void invalidateReceipts(queryClient)
+      void invalidateReceipts(queryClient, workspace?.id)
     },
     invalidationKeys: [],
     messages: { deleted: t('receipts.check.deleted'), rejected: t('receipts.check.deleteRejected') },
@@ -212,9 +225,10 @@ export function useReceiptDeferredDelete() {
  *  only surface. */
 export function useFavoriteDeferredDelete() {
   const { t } = useTranslation('settings')
+  const { workspace } = useWorkspace()
   return useDeferredDelete(favoriteStore, {
     commit: (favorite) => favoritesApi.delete(favorite.id),
-    invalidationKeys: [['favorites']],
+    invalidationKeys: [wsKey(workspace?.id, ['favorites'])],
     messages: { deleted: t('favorites.deleted'), rejected: t('favorites.deleteRejected') },
     keepalivePath: (favorite) => `/favorites/${favorite.id}`,
   })

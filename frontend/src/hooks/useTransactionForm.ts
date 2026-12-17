@@ -10,6 +10,7 @@ import type {
   TransactionType,
 } from '../types'
 import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency, useWorkspaceCategories } from './useDomain'
+import { wsKey } from '../api/queryKeys'
 import { invalidateReceipts } from './useReceipts'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
@@ -599,7 +600,7 @@ export function useTransactionForm({
   const isDirty = open && seedSnapshot !== null && !sameSeedSnapshot(currentValues(), seedSnapshot)
 
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', budgetId],
+    queryKey: wsKey(workspace?.id, ['categories', budgetId]),
     queryFn: () => budgetsApi.listCategories(budgetId!),
     enabled: open && !!budgetId && type !== 'adjustment',
   })
@@ -629,7 +630,7 @@ export function useTransactionForm({
   // invalidation (including this form's own save) refetches it - a
   // just-saved description shows up in the next open's suggestions.
   const { data: freq } = useQuery({
-    queryKey: ['transactions', 'frequent-descriptions', type],
+    queryKey: wsKey(workspace?.id, ['transactions', 'frequent-descriptions', type]),
     queryFn: () => transactionsApi.getFrequentDescriptions({ transaction_type: [type], limit: 6 }),
     enabled: open && description.trim().length >= 2,
     staleTime: 60_000,
@@ -690,19 +691,19 @@ export function useTransactionForm({
       return { trans, viaReceipt: receiptSave !== null }
     },
     onSuccess: ({ viaReceipt }) => {
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
       // The calendar's range windows aggregate these rows in a separate
       // family (see useCalendar), so a save booked from /calendar - its
       // add affordance opens this form with ?date= - refetches them on
       // return.
-      queryClient.invalidateQueries({ queryKey: ['calendar'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['calendar']) })
       // A confirmed receipt leaves the queue: its list and detail entries sit
-      // under the receipts family (queryKey: ['receipts']). invalidateReceipts
+      // under the receipts family (prefixed 'receipts'). invalidateReceipts
       // leaves the photo bytes alone (a family-wide refetch would download
       // every mounted photo).
-      if (viaReceipt) invalidateReceipts(queryClient)
+      if (viaReceipt) invalidateReceipts(queryClient, workspace?.id)
       toast.success(t('form.added'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('form.saveFailed'))),

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Copy, Merge, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
 import { Trans, useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import type { Category, CategoryMergeRecord, CategoryMergeResult, Period, PeriodRange } from '../types'
 import type { Bookmark as BookmarkModel } from '../types'
 import { useBookmarks } from '../hooks/useBookmarks'
@@ -196,12 +197,12 @@ export default function BudgetDetailPage() {
   // below covers it.
   const validId = Number.isInteger(budgetId) && budgetId > 0
   const { data: budget, isError: budgetError } = useQuery({
-    queryKey: ['budget', budgetId],
+    queryKey: wsKey(workspace?.id, ['budget', budgetId]),
     queryFn: () => budgetsApi.get(budgetId),
     enabled: validId,
   })
   const { data: periods = [], isSuccess: periodsLoaded } = useQuery({
-    queryKey: ['periods', budgetId],
+    queryKey: wsKey(workspace?.id, ['periods', budgetId]),
     queryFn: () => budgetsApi.listPeriods(budgetId),
     // Cross-tab convergence - same rationale as the useDomain list hooks.
     refetchOnWindowFocus: 'always',
@@ -240,7 +241,7 @@ export default function BudgetDetailPage() {
   // true, and custom-cadence budgets fire a doomed GET periods/current ->
   // 400 -> console error noise on every visit to an empty custom budget.
   const { data: currentPeriod, isSuccess: currentPeriodLoaded, isError: currentPeriodError } = useQuery({
-    queryKey: ['current-period', budgetId],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId]),
     queryFn: () => budgetsApi.currentPeriod(budgetId),
     enabled: budget != null && budget.cadence !== 'custom',
     retry: false,
@@ -260,7 +261,7 @@ export default function BudgetDetailPage() {
   // invalidation of the key keeps working. Active-only consumers filter
   // is_archived at their own derivation.
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', budgetId],
+    queryKey: wsKey(workspace?.id, ['categories', budgetId]),
     queryFn: () => budgetsApi.listCategories(budgetId, true),
   })
   const activeCategories = useMemo(() => categories.filter((c) => !c.is_archived), [categories])
@@ -297,7 +298,7 @@ export default function BudgetDetailPage() {
   // A derived const, not state: zero set-state-in-effect cost.
   const summaryPeriodId = allPeriods.some((p) => p.id === periodId) ? periodId : undefined
   const { data: summary, isLoading: summaryLoading } = useQuery({
-    queryKey: ['budget-summary', budgetId, summaryPeriodId],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, summaryPeriodId]),
     queryFn: () => reportsApi.budgetSummary(budgetId, summaryPeriodId!),
     enabled: summaryPeriodId != null,
   })
@@ -383,12 +384,12 @@ export default function BudgetDetailPage() {
   // ledger, every category picker, transaction and planned rows and
   // reports.
   const invalidateCategories = () => {
-    queryClient.invalidateQueries({ queryKey: ['categories', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['workspace-categories'] })
-    queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    queryClient.invalidateQueries({ queryKey: ['planned'] })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['categories', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['workspace-categories']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
   }
 
   const archiveCategory = useMutation({
@@ -500,7 +501,7 @@ export default function BudgetDetailPage() {
     onSuccess: (restored) => {
       invalidateCategories()
       // The consumed record must leave the kept category's menu listing.
-      queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['category-merges', budgetId]) })
       toast.success(t('detail.mergeUndone', { name: restored.name }))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeUndoFailed'))),
@@ -521,7 +522,7 @@ export default function BudgetDetailPage() {
     // onSuccess invalidates the whole family, refreshing the fresh listing.
     categories.forEach((c) => {
       if (c.id === source.id) return
-      queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId, c.id] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['category-merges', budgetId, c.id]) })
     })
     // The source category stops existing - drop its Home pin with it.
     removeCategoryPins(source.id)
@@ -547,7 +548,7 @@ export default function BudgetDetailPage() {
   // fetch the listings.
   const mergeListings = useQueries({
     queries: categories.map((c) => ({
-      queryKey: ['category-merges', budgetId, c.id],
+      queryKey: wsKey(workspace?.id, ['category-merges', budgetId, c.id]),
       queryFn: () => budgetsApi.listCategoryMerges(budgetId, c.id),
       enabled: canWrite,
     })),
@@ -720,10 +721,10 @@ export default function BudgetDetailPage() {
     // The period list and the lazily materialized current period BOTH feed
     // allPeriods (the current-period cache entry wins for its id), so both
     // must refetch for the provenance fields to update.
-    queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['current-period', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-period', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
   }
   const clearPlan = useMutation({
     mutationFn: () => budgetsApi.clearPlan(budgetId, periodId!),
@@ -774,9 +775,9 @@ export default function BudgetDetailPage() {
       // from a stale list could re-select the just-deleted id (ghost periodId →
       // selectedPeriod null → dead page). After the await, the re-render reads
       // the fresh cache.
-      await queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+      await queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
       toast.success(t('detail.periodDeleted'))
       if (deletedId === periodId) {
         // Param clear is safe here: mutation onSuccess is a callback, not an
@@ -802,9 +803,9 @@ export default function BudgetDetailPage() {
     onSuccess: () => {
       // Later periods' plans and provenance changed: the family-prefix
       // summary invalidation covers every period's summary entry.
-      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
       toast.success(t('detail.appliedForward'))
       setApplyForwardAsk(null)
     },
@@ -1265,7 +1266,7 @@ export default function BudgetDetailPage() {
     setIsPlanningNext(true)
     try {
       const next = await budgetsApi.currentPeriod(budgetId, nextDayIso(selectedPeriod.end_date))
-      await queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
+      await queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
       setNextPreview(null)
       setPeriodId(next.id)
       writePeriodParam(next.id)
@@ -1342,12 +1343,12 @@ export default function BudgetDetailPage() {
         savedKeys.forEach((key) => delete next[key])
         return next
       })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId, periodId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, periodId]) })
       // The edit breaks the period's copied-plan provenance server-side
       // (plan_copied_from cleared, plan_edited_at stamped); refetch the two
       // period sources so the provenance line disappears with the save.
-      queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['current-period', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-period', budgetId]) })
     }
     setIsSavingPlan(false)
     if (failed.length > 0) {

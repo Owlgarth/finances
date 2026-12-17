@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../api/client'
 import type { Account, CatalogCurrency, PlannedTransaction } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useWorkspaceCategories } from './useDomain'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
@@ -230,6 +232,7 @@ interface SeedSnapshot {
  * and leaves after submit() resolves ok.
  */
 export function usePlannedForm({ open, copyFrom = null, initialAccountId = null, initialDate = null }: Options) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('planned')
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
@@ -382,12 +385,12 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
       return plannedTransactionsApi.create(payload, { idempotencyKey: idempotencyKey ?? undefined })
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
       // The calendar's range windows aggregate planned rows in a separate
       // family (see useCalendar), so a create booked from /calendar
       // refetches them on return.
-      queryClient.invalidateQueries({ queryKey: ['calendar'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['calendar']) })
       toast.success(t('form.added'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('form.saveFailed'))),

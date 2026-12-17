@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { transfersApi } from '../api/client'
 import type { Account, Transfer } from '../types'
 import { useAccounts } from './useDomain'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput, parseAmountNumber } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
@@ -124,6 +126,7 @@ export function useTransferForm({
   draft = null,
   reseedNonce = 0,
 }: Options) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('transfers')
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
@@ -344,9 +347,9 @@ export function useTransferForm({
       // Only a newly recorded pair is "the last transfer made" - editing an
       // old one must not capture its pair as the next default.
       if (!editFrom) localStorage.setItem(LAST_PAIR_KEY, `${fromId},${toId}`)
-      queryClient.invalidateQueries({ queryKey: ['transfers'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transfers']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
       toast.success(editFrom ? t('toast.updated') : t('toast.recorded'))
     },
     onError: (error) =>

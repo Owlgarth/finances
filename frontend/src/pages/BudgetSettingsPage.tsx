@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, workspacesApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import type { BudgetInput } from '../api/client'
 import type { Budget, BudgetUsage, Cadence } from '../types'
 import { useBudgets, useEnabledCurrencies } from '../hooks/useDomain'
@@ -77,6 +78,7 @@ function useSeedOnce<T>(source: T | undefined, seed: (source: T) => void) {
  *  its own fields - the update endpoint applies just the keys a call sends,
  *  so the periods section's values are never touched by this save. */
 function GeneralSection({ budget }: { budget: Budget }) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('budgets')
   const queryClient = useQueryClient()
   // No autofocus on touch - don't yank the keyboard up over a fresh form.
@@ -117,9 +119,9 @@ function GeneralSection({ budget }: { budget: Budget }) {
       currency_codes: currencyCodes,
     }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budgets']) })
       // The detail page switcher and this page read ['budget', id].
-      queryClient.invalidateQueries({ queryKey: ['budget', budget.id] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget', budget.id]) })
       toast.success(t('settingsPage.saved'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('settingsPage.saveFailed'))),
@@ -183,6 +185,7 @@ function GeneralSection({ budget }: { budget: Budget }) {
  *  starts the day after the newest existing one ends (the note under the
  *  fields). Saves only the cadence keys, so General's values survive. */
 function PeriodsSection({ budget }: { budget: Budget }) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('budgets')
   const queryClient = useQueryClient()
   const [cadence, setCadence] = useState<Cadence>('monthly')
@@ -199,7 +202,7 @@ function PeriodsSection({ budget }: { budget: Budget }) {
   })
 
   const { data: periods = [] } = useQuery({
-    queryKey: ['periods', budget.id],
+    queryKey: wsKey(workspace?.id, ['periods', budget.id]),
     queryFn: () => budgetsApi.listPeriods(budget.id),
     // Cross-tab convergence - same rationale as the detail page.
     refetchOnWindowFocus: 'always',
@@ -222,8 +225,8 @@ function PeriodsSection({ budget }: { budget: Budget }) {
       // The cards' context line and the detail page read these families.
       // Existing periods are untouched by the backend, so the periods list
       // stays as it is.
-      queryClient.invalidateQueries({ queryKey: ['budgets'] })
-      queryClient.invalidateQueries({ queryKey: ['budget', budget.id] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budgets']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget', budget.id]) })
       toast.success(t('settingsPage.saved'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('settingsPage.saveFailed'))),
@@ -358,12 +361,13 @@ function MainBudgetSection({ budget }: { budget: Budget }) {
  *  A fresh mount per open starts every session with an empty input. */
 function DeleteBudgetModal({ budget, onClose, onDeleted }: { budget: Budget; onClose: () => void; onDeleted: () => void }) {
   const { t } = useTranslation('budgets')
+  const { workspace } = useWorkspace()
   const queryClient = useQueryClient()
 
   const { data: usage }: { data: BudgetUsage | undefined } = useQuery({
     // Nested under the ['budget', id] family so budget invalidations refresh
     // it with no extra wiring.
-    queryKey: ['budget', budget.id, 'usage'],
+    queryKey: wsKey(workspace?.id, ['budget', budget.id, 'usage']),
     queryFn: () => budgetsApi.usage(budget.id),
   })
 
@@ -394,8 +398,8 @@ function DeleteBudgetModal({ budget, onClose, onDeleted }: { budget: Budget; onC
   const deleteMutation = useMutation({
     mutationFn: () => budgetsApi.delete(budget.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['budgets'] })
-      queryClient.invalidateQueries({ queryKey: ['workspace-categories'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budgets']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['workspace-categories']) })
       // The workspace's default_budget may point at the deleted budget; the
       // backend clears it, and the refetch repaints the main-budget chip.
       queryClient.invalidateQueries({ queryKey: ['workspace-current'] })
@@ -460,13 +464,14 @@ function DeleteBudgetModal({ budget, onClose, onDeleted }: { budget: Budget; onC
  *  object, so the section flips between archive and unarchive as soon as the
  *  ['budget', id] invalidation refetch lands. */
 function DangerZoneSection({ budget, onDeleted }: { budget: Budget; onDeleted: () => void }) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('budgets')
   const queryClient = useQueryClient()
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const invalidateAfterArchive = () => {
-    queryClient.invalidateQueries({ queryKey: ['budgets'] })
-    queryClient.invalidateQueries({ queryKey: ['budget', budget.id] })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budgets']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget', budget.id]) })
     // Archiving the main budget clears the workspace's default_budget
     // server-side, so the workspace query refetches too and every "main"
     // surface (the detail page's main-only lines, the list's first-active
@@ -565,7 +570,7 @@ export default function BudgetSettingsPage() {
   const { canManageAccounts } = usePermissions()
 
   const { data: budget, isError: budgetError } = useQuery({
-    queryKey: ['budget', budgetId],
+    queryKey: wsKey(workspace?.id, ['budget', budgetId]),
     queryFn: () => budgetsApi.get(budgetId),
   })
 

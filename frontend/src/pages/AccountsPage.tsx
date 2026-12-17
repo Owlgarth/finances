@@ -5,8 +5,10 @@ import toast from 'react-hot-toast'
 import { Plus, ArrowLeftRight, ChevronDown, ChevronRight, ChevronUp, MoreHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountsApi, reportsApi, transfersApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import type { Account } from '../types'
 import { useEnabledCurrencies, useMultiCurrency } from '../hooks/useDomain'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { usePermissions } from '../hooks/usePermissions'
 import { useBreakpoint } from '../hooks/useBreakpoint'
 import { recordGlyph } from '../components/common/IconColorPicker'
@@ -31,6 +33,7 @@ const cardActionButtonClass =
 
 export default function AccountsPage() {
   const { t } = useTranslation('accounts')
+  const { workspace } = useWorkspace()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { canManageAccounts, canWrite } = usePermissions()
@@ -48,15 +51,15 @@ export default function AccountsPage() {
   const [removeTarget, setRemoveTarget] = useState<Account | null>(null)
 
   const { data: accounts = [], isLoading } = useQuery({
-    queryKey: ['accounts', showArchived],
+    queryKey: wsKey(workspace?.id, ['accounts', showArchived]),
     queryFn: () => accountsApi.list(showArchived),
   })
   const { data: balances } = useQuery({
-    queryKey: ['current-balances', showArchived],
+    queryKey: wsKey(workspace?.id, ['current-balances', showArchived]),
     queryFn: () => reportsApi.currentBalances(showArchived),
   })
   const { data: transfers } = useQuery({
-    queryKey: ['transfers'],
+    queryKey: wsKey(workspace?.id, ['transfers']),
     queryFn: () => transfersApi.getAll({ page_size: 10 }),
   })
 
@@ -88,7 +91,7 @@ export default function AccountsPage() {
   // The panel's own cache entry; only its error flag is read here - the
   // panel reads the row through the same ['accounts', 'detail', id] key.
   const editQuery = useQuery({
-    queryKey: ['accounts', 'detail', editId],
+    queryKey: wsKey(workspace?.id, ['accounts', 'detail', editId]),
     queryFn: () => accountsApi.get(editId!),
     enabled: editOpen,
   })
@@ -108,7 +111,7 @@ export default function AccountsPage() {
       // ['accounts'] entries - the invalidation refetch is the whole
       // wiring. The reordered grid returning IS the feedback, so no
       // success toast; the API's message covers the mismatch failure.
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['accounts']) })
       setReordering(false)
       setOrderDraft([])
     },

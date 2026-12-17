@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { transactionsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { ParsedReceipt, TransactionAttachment } from '../types'
 import { transactionAttachmentsKey } from './useAttachments'
 
@@ -30,13 +32,14 @@ export function useExtractionPolling({
   extractionFailedMessage,
 }: UseExtractionPollingOptions) {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   const [pendingId, setPendingId] = useState<number | null>(null)
   const [review, setReview] = useState<{ attachmentId: number; parsed: ParsedReceipt } | null>(null)
   const [seenResult, setSeenResult] = useState<ParsedReceipt | null>(null)
   // Extraction runs update the list (status badges on the tiles), so the
   // extraction flow invalidates the list query itself; the attachment hooks
   // invalidate it for their own mutations.
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: transactionAttachmentsKey(transactionId) })
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: transactionAttachmentsKey(workspace?.id, transactionId) })
   // Poll the extraction state while a job is pending. While the scanner is
   // offline the job can sit queued for hours (the worker retries with backoff),
   // so poll far more slowly rather than hammering the API every 2s.
@@ -50,7 +53,7 @@ export function useExtractionPolling({
   const activePendingId = pendingId ?? serverPendingId
 
   const { data: extraction } = useQuery({
-    queryKey: ['extraction', transactionId, activePendingId],
+    queryKey: wsKey(workspace?.id, ['extraction', transactionId, activePendingId]),
     queryFn: () => transactionsApi.getExtraction(transactionId, activePendingId!),
     enabled: activePendingId !== null,
     refetchInterval: (query) =>

@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { accountsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { deferDeleteCleanup, invalidateFamilyAfterDelete } from '../../api/queryClient'
 import type { Account } from '../../types'
 import { useAccounts } from '../../hooks/useDomain'
@@ -39,6 +41,7 @@ interface AccountRemoveSheetProps {
  */
 export default function AccountRemoveSheet({ account, onDeleted, onClose }: AccountRemoveSheetProps) {
   const { t } = useTranslation('accounts')
+  const { workspace } = useWorkspace()
   const queryClient = useQueryClient()
   const [confirmOpen, setConfirmOpen] = useState(false)
 
@@ -46,7 +49,7 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
   // fetch runs once per open session; keyed inside the ['accounts'] family
   // so account changes refresh it.
   const { data: usage } = useQuery({
-    queryKey: ['accounts', 'usage', account.id],
+    queryKey: wsKey(workspace?.id, ['accounts', 'usage', account.id]),
     queryFn: () => accountsApi.usage(account.id),
   })
   // The default-handover line names the successor, which is an active
@@ -58,8 +61,8 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
   // skip the deleted account's own keys while the hosts unmount, so it
   // calls invalidateFamilyAfterDelete instead.
   const refreshAfterRemoval = () => {
-    queryClient.invalidateQueries({ queryKey: ['accounts'] })
-    queryClient.invalidateQueries({ queryKey: ['current-balances'] })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['accounts']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
   }
 
   const deleteMutation = useMutation({
@@ -78,14 +81,14 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
       // own keys, or a still-subscribed observer refetches the deleted id
       // and logs a 404 (invalidateFamilyAfterDelete's docblock). The
       // deferred batch drops those keys once the hosts really unmounted.
-      invalidateFamilyAfterDelete(['accounts'], [
-        ['accounts', 'usage', account.id],
-        ['accounts', 'detail', account.id],
+      invalidateFamilyAfterDelete(wsKey(workspace?.id, ['accounts']), [
+        wsKey(workspace?.id, ['accounts', 'usage', account.id]),
+        wsKey(workspace?.id, ['accounts', 'detail', account.id]),
       ])
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
       deferDeleteCleanup([
-        ['accounts', 'usage', account.id],
-        ['accounts', 'detail', account.id],
+        wsKey(workspace?.id, ['accounts', 'usage', account.id]),
+        wsKey(workspace?.id, ['accounts', 'detail', account.id]),
       ])
     },
     onError: (error) => {
@@ -125,8 +128,8 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
             accountsApi
               .setArchive(account.id, false)
               .then(() => {
-                queryClient.invalidateQueries({ queryKey: ['accounts'] })
-                queryClient.invalidateQueries({ queryKey: ['current-balances'] })
+                queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['accounts']) })
+                queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
               })
               // The Undo runs the reverse of an archive, so a failure here
               // cannot say "archive" - the copy names the neutral outcome.

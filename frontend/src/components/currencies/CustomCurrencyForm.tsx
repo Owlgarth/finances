@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { currenciesApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../../utils/errors'
 import Modal from '../common/Modal'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
@@ -29,6 +31,7 @@ interface CustomCurrencyFormProps {
  * closes this form first.
  */
 export default function CustomCurrencyForm({ onClose, onCreated }: CustomCurrencyFormProps) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   const [code, setCode] = useState('')
@@ -58,7 +61,7 @@ export default function CustomCurrencyForm({ onClose, onCreated }: CustomCurrenc
       // The set-changing mutations (enable / disable / custom) change both
       // the enabled set and the catalog view (workspace customs
       // appear/disappear), so they invalidate both keys.
-      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
       queryClient.invalidateQueries({ queryKey: ['currency-catalog'] })
       toast.success(t('currencies.addedToast', { code: code.trim() }))
       onCreated?.(code.trim())
