@@ -9,7 +9,7 @@ from django.db import transaction
 from django.test import override_settings
 
 from common.tokens import generate_verification_token, verify_verification_token
-from core.legal import get_privacy
+from core.legal import get_privacy, get_terms
 from core.tests.base import AuthTestCase
 
 User = get_user_model()
@@ -119,7 +119,7 @@ class TestRegistrationEmails(AuthTestCase):
                 'password': 'securepassword123',
                 'full_name': 'New Reg',
                 'workspace_name': 'Reg Workspace',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )

@@ -664,7 +664,7 @@ class TestFavoriteViewerRoleAPI(FavoriteAPITestCase):
 
 
 class TestFavoriteMemberIsolationAPI(FavoriteAPITestCase):
-    """The done criterion: one user's favorites are never visible to another member."""
+    """One user's favorites are never visible to another member of the same workspace."""
 
     def test_other_members_rows_invisible_and_unreachable(self):
         mine = self.post('/api/favorites', self._payload('Mine'), **self.auth_headers())

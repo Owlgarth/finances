@@ -1134,11 +1134,12 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // The month's paid items, counted and summed outside the active status
   // tab: the To pay view holds no done rows to count, and the All view's
   // page may hold only some of them. One cache entry, two cheap requests -
-  // the count rides a smallest-allowlisted page (a sub-floor page_size is
-  // coerced upward server-side) whose total is the only part read, the
-  // totals are the server's exact per-currency sums. Keyed INSIDE the
-  // ['planned'] family so every existing invalidation of that prefix
-  // (pay, unpay, skip, delete, create) refetches the fold too.
+  // the count rides a smallest-allowlisted page (the backend rejects any
+  // page_size outside its allowlist with a 422) whose total is the only
+  // part read, the totals are the server's exact per-currency sums.
+  // Keyed INSIDE the ['planned'] family so every existing invalidation
+  // of that prefix (pay, unpay, skip, delete, create) refetches the
+  // fold too.
   const { data: paidFold } = useQuery({
     queryKey: wsKey(workspace?.id, ['planned', 'paid-fold', dateFrom, dateTo]),
     queryFn: async () => {

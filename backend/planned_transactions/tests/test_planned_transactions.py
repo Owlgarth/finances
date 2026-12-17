@@ -2225,7 +2225,9 @@ class TestIncludeOverdue(PlannedTransactionTestCase):
 
 class TestTotalsSumPaidAmount(PlannedTransactionTestCase):
     """Done items sum EFFECTIVE_AMOUNT - what was paid when recorded,
-    else the planned amount; pending and cancelled are unchanged."""
+    else the planned amount; pending and cancelled items always book
+    their planned amount, even when a stale payment_amount rides along
+    (the data import or a direct write can pair them)."""
 
     def test_paid_amount_wins_over_the_planned_amount(self):
         self.post(
@@ -2269,6 +2271,30 @@ class TestTotalsSumPaidAmount(PlannedTransactionTestCase):
         data = self.get('/api/planned-transactions/totals', **self.auth_headers())
         as_map = {t['currency']: t['total'] for t in data['totals']}
         self.assertEqual(as_map['PLN'], '1350.00')
+
+    def test_pending_row_with_payment_amount_sums_the_planned_amount(self):
+        """A pending row carrying a payment_amount books its PLANNED amount
+        in every group branch - payment_amount resolves only for done rows,
+        so the planned strip never reads an unpaid row as paid."""
+        self.planned1.payment_amount = Decimal('999.99')
+        self.planned1.save()
+
+        data = self.get('/api/planned-transactions/totals', **self.auth_headers())
+        as_map = {t['currency']: t['total'] for t in data['totals']}
+        self.assertEqual(as_map['PLN'], '1350.00')  # 1200 planned (not 999.99 paid) + 150 pending
+
+        data = self.get('/api/planned-transactions/totals?group_by=type', **self.auth_headers())
+        self.assertEqual(
+            data['totals'],
+            [
+                {'group': 'expense', 'currency': 'PLN', 'total': '1350.00'},
+                {'group': 'expense', 'currency': 'USD', 'total': '30.00'},
+            ],
+        )
+
+        data = self.get('/api/planned-transactions/totals?group_by=category', **self.auth_headers())
+        groups = {t['group']: t['total'] for t in data['totals']}
+        self.assertEqual(groups, {'Rent': '1200.00', 'Groceries': '150.00', str(TotalsLabel.UNCATEGORIZED): '30.00'})
 
     def test_cancelled_items_unchanged(self):
         """Unfiltered totals include cancelled rows (as they always have) at

@@ -72,6 +72,14 @@ MAX_FORECAST_RANGE_DAYS = 62
 EFFECTIVE_AMOUNT = Coalesce('payment_amount', 'amount')
 PAID_DATE = Coalesce('payment_date', 'planned_date')
 
+# What a planned row books in a Sum: a done row books what was paid
+# (EFFECTIVE_AMOUNT), else as planned; a pending or cancelled row always
+# books its planned amount even when a stale payment_amount rides along
+# (the data import or a direct write can pair them), so an aggregate never
+# reads an unpaid row as paid. Every planned-amount sum in this module
+# shares the expression so the figures cannot drift.
+BOOKED_AMOUNT = Case(When(status='done', then=EFFECTIVE_AMOUNT), default=F('amount'))
+
 
 class PlannedTransactionService:
     @staticmethod
@@ -453,11 +461,13 @@ class PlannedTransactionService:
         income | expense only - there is no adjustment branch to exclude.
 
         Done items sum EFFECTIVE_AMOUNT: what was paid when recorded,
-        else the planned amount; pending and cancelled are unchanged (their
-        payment_amount is NULL, so the Coalesce falls back to amount). The
-        same seam `scheduled_by_category` sums, so the planned strip and the
-        budget's scheduled figures cannot drift. The type filter and
-        include_overdue match the list endpoint (filter parity).
+        else the planned amount; pending and cancelled items book their
+        planned amount even when a stale payment_amount rides along (the
+        data import or a direct write can pair them), so a sum never
+        reads an unpaid row as paid. The same seam `scheduled_by_category`
+        sums, so the planned strip and the budget's scheduled figures
+        cannot drift. The type filter and include_overdue match the list
+        endpoint (filter parity).
         """
         queryset = PlannedTransactionService._build_filtered_queryset(
             workspace_id,
@@ -482,7 +492,7 @@ class PlannedTransactionService:
                     grouped_category_name=Coalesce('category__name', Value(str(TotalsLabel.UNCATEGORIZED))),
                 )
                 .values('grouped_category_name', 'currency_code')
-                .annotate(total=Sum(EFFECTIVE_AMOUNT))
+                .annotate(total=Sum(BOOKED_AMOUNT))
                 .order_by('grouped_category_name', 'currency_code')
             )
             return [
@@ -493,7 +503,7 @@ class PlannedTransactionService:
             rows = (
                 queryset.annotate(currency_code=F('currency__code'))
                 .values('type', 'currency_code')
-                .annotate(total=Sum(EFFECTIVE_AMOUNT))
+                .annotate(total=Sum(BOOKED_AMOUNT))
                 .order_by('type', 'currency_code')
             )
             return [{'group': r['type'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
@@ -502,7 +512,7 @@ class PlannedTransactionService:
         rows = (
             queryset.annotate(currency_code=F('currency__code'))
             .values('currency_code')
-            .annotate(total=Sum(EFFECTIVE_AMOUNT))
+            .annotate(total=Sum(BOOKED_AMOUNT))
             .order_by('currency_code')
         )
         return [{'group': r['currency_code'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
@@ -545,9 +555,7 @@ class PlannedTransactionService:
             .order_by()
             .values('category_id', 'category_name', 'currency_code', 'type')
             .annotate(
-                # Done rows book EFFECTIVE_AMOUNT (paid, else as planned);
-                # pending rows always book their planned amount.
-                scheduled=Sum(Case(When(status='done', then=EFFECTIVE_AMOUNT), default=F('amount'))),
+                scheduled=Sum(BOOKED_AMOUNT),
                 # A done-only group has no pending row; Coalesce keeps the
                 # contract that scheduled_pending is always a number.
                 scheduled_pending=Coalesce(Sum('amount', filter=Q(status='pending')), Value(Decimal('0'))),

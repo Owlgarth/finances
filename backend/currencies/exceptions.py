@@ -50,10 +50,11 @@ def _reference_label(kind: str, count: int) -> str:
 
     Iteration order of the dict passed to CurrencyInUseError drives the
     sentence order, so a new reference kind appends its branch LAST.
-    There is deliberately no budget_currencies branch: budget-list
-    references no longer block removal with the remove_from_budgets flag
-    (AD-2), and the usage endpoint reports them as budget names instead of
-    a count label - the error summary excludes the kind entirely.
+    There is deliberately no budget_currencies branch: disable() deletes
+    the budget currency-set rows itself when the caller passes
+    remove_from_budgets, so they never block that removal, and the usage
+    endpoint reports them as budget names instead of a count label - the
+    error summary excludes the kind entirely.
     """
     if kind == 'accounts':
         return ngettext('account', 'accounts', count)
