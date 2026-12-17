@@ -541,7 +541,7 @@ function DangerZoneSection({ budget, onDeleted }: { budget: Budget; onDeleted: (
         </div>
         <div className="bg-negative-bg rounded-sm border border-border p-6 max-sm:p-4">
           <p className="text-sm font-medium text-text">{t('settingsPage.deleteTitle')}</p>
-          <p className="text-sm text-text-muted mt-1 mb-3">{t('settingsPage.deleteDesc')}</p>
+          <p className="text-sm text-text mt-1 mb-3">{t('settingsPage.deleteDesc')}</p>
           <button type="button" onClick={() => setDeleteOpen(true)} className={destructiveButtonClass}>
             {t('settingsPage.delete')}
           </button>

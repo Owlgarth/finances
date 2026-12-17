@@ -230,7 +230,7 @@ export default function TransactionAttachments({ transaction, save, isSaving }: 
                       type="button"
                       onClick={() => startExtraction.mutate(a.id)}
                       title={extractionReachable ? undefined : t('attachments.scannerOfflineTitle')}
-                      className="flex items-center justify-center gap-1 w-full bg-surface/90 border border-border rounded-sm py-1 text-[10px] font-mono text-primary hover:bg-surface opacity-0 group-hover:opacity-100 touch-reveal transition-opacity"
+                      className="flex items-center justify-center gap-1 w-full bg-surface/90 border border-border rounded-sm py-1 text-[10px] text-primary hover:bg-surface opacity-0 group-hover:opacity-100 touch-reveal transition-opacity"
                     >
                       {extractionReachable ? (
                         <>
