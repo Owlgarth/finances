@@ -15,7 +15,7 @@ With the default `DEV_TARGET=docker`, run every check through `./dev.sh`: `front
 ```bash
 ./dev.sh npm run build         # tsc + Vite build
 ./dev.sh npm run lint
-./dev.sh npm test              # Vitest: worked examples of the money/date utils
+./dev.sh npm test              # Vitest: money/date utils + component and hook tests
 ./dev.sh npm run i18n:check    # CI runs it
 ./dev.sh test [pytest args]    # needs ./dev.sh up (db)
 ./dev.sh lint                  # WRITES fixes: ruff check --fix + ruff format + eslint (implementers)
@@ -59,7 +59,7 @@ npm install                               # Setup
 npm run dev                               # Runs at http://localhost:5173 (or VITE_PORT)
 npm run build                             # TypeScript check + Vite build
 npm run lint                              # ESLint check
-npm test                                  # Vitest: worked examples of the money/date utils
+npm test                                  # Vitest: money/date utils + component and hook tests
 npm run i18n:check                        # Translation catalog parity (CI runs this too)
 ```
 
