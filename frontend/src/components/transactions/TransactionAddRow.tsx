@@ -150,9 +150,12 @@ export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: T
   // input/textarea/select/contentEditable focused; no blocking overlay;
   // no open listbox panel (Select triggers are buttons with their own
   // type-ahead, so the focused-element gate alone would let N fight an
-  // open dropdown); and the host reports no in-flow panel open.
-  // Mounting already implies the writer role, the desktop tier, and the
-  // list view.
+  // open dropdown); no open calendar popover (the add row's own date
+  // trigger renders its .rdp-popover wrapper only while open, and focus
+  // can sit on a day button or body while it shows - pressing N would
+  // yank focus out from under the open calendar); and the host reports
+  // no in-flow panel open. Mounting already implies the writer role, the
+  // desktop tier, and the list view.
   useEffect(() => {
     if (!hotkeyEnabled) return
     const onKey = (e: KeyboardEvent) => {
@@ -163,7 +166,7 @@ export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: T
         (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
       ) return
       if (hasActiveOverlay()) return
-      if (document.querySelector('[role="listbox"]')) return
+      if (document.querySelector('[role="listbox"], .rdp-popover')) return
       e.preventDefault()
       descRef.current?.focus()
     }

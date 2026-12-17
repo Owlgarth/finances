@@ -149,10 +149,14 @@ export default function DatePicker({
       {/* Desktop: the calendar in an anchored popover, on the same
           `rdp-inline` scope as the inline mode and the phone sheet; the
           extra `rdp-popover` class takes the fill-the-width rules back so
-          the calendar hugs its content instead of the anchor field. */}
+          the calendar hugs its content instead of the anchor field. The
+          popover tier (250) paints over sticky table headers (200): at the
+          dropdown tier the add row's calendar slid under the ledger's
+          sticky THEAD when the page scrolled, leaving the covered band
+          pointer-dead. */}
       {isOpen && !isMobile && (
         <div
-          className={`rdp-inline rdp-popover absolute z-dropdown mt-2 bg-surface rounded-sm border border-border p-4${align === 'right' ? ' right-0' : ''}`}
+          className={`rdp-inline rdp-popover absolute z-popover mt-2 bg-surface rounded-sm border border-border p-4${align === 'right' ? ' right-0' : ''}`}
         >
           <DayPicker
             mode="single"
