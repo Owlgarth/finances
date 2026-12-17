@@ -532,12 +532,18 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
         </div>
       )}
 
-      {error && (
-        <div className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
-          <AlertCircle size={12} className="shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      {/* Reserved-slot error row: the space exists before any error can,
+          so an error appearing after a submit never moves the controls
+          below this picker. The message renders inside the slot only
+          when present. */}
+      <div className="mt-1 min-h-[17px]">
+        {error && (
+          <div role="alert" className="flex items-center gap-1 text-[11px] text-negative font-medium">
+            <AlertCircle size={12} className="shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

@@ -251,6 +251,9 @@ export default function TransactionRecord({ transaction, canWrite, detailFetchin
               value={bag.value}
               onChange={(e) => bag.onChange(e.target.value)}
               {...bag.inputProps} /* Enter=commit, Escape=cancel, blur=commit */
+              /* The row renders its label as a <span>, so the bare input
+                 needs its accessible name spelled out. */
+              aria-label={t('form.descriptionLabel')}
               className={inputClass}
             />
           )}

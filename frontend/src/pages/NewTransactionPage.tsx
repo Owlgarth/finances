@@ -568,6 +568,34 @@ export default function NewTransactionPage() {
     const seeded = favorites.find((f) => f.id === favoriteSeedId)
     if (seeded !== undefined && !isTransfer) {
       applyFavoriteFields(seeded)
+      // The URL-seeded fill is a seeding pass, not user work: re-baseline
+      // the fields it wrote so a pure deep-link open reads clean (Back
+      // closes without the unsaved-changes confirm). The chip-tap path
+      // (applyFavorite) skips this - a tap IS user work and must still
+      // confirm. The patch mirrors exactly what applyFavoriteFields
+      // wrote, guards included (a stale account or category is skipped
+      // by the fill, so that field keeps its baseline) and derived bits
+      // included (the currency follows the account, the budget follows
+      // the category - the same rules the setters apply internally, so
+      // the category's budget wins over the favorite's).
+      const seedAccount =
+        seeded.account_id !== null ? accounts.find((a) => a.id === seeded.account_id) : undefined
+      const seedCategory =
+        seeded.category_id !== null ? workspaceCategories.find((c) => c.id === seeded.category_id) : undefined
+      txForm.rebaselineSeed({
+        type: seeded.type,
+        description: seeded.description,
+        note: seeded.note ?? '',
+        ...(seeded.amount !== null ? { amount: seeded.amount } : {}),
+        ...(seedAccount !== undefined
+          ? { accountId: seedAccount.id, currencyCode: seedAccount.currency_code }
+          : {}),
+        ...(seedCategory !== undefined
+          ? { categoryId: seeded.category_id, budgetId: seedCategory.budget_id }
+          : seeded.budget_id !== null
+            ? { budgetId: seeded.budget_id }
+            : {}),
+      })
       if (seeded.description === '') setFocusTick((n) => n + 1)
       else setSeedFocusAmount(true)
     }
