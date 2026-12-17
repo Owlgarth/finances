@@ -72,6 +72,7 @@ BOOKMARK_VISIBLE_LIMITS = (0, 3, 5, 8)
 _IMPORT_PLANNED_TYPE_VALUES = tuple(value for value, _label in PlannedTransaction.TYPE_CHOICES)
 _IMPORT_PLANNED_STATUS_VALUES = tuple(value for value, _label in PlannedTransaction.STATUS_CHOICES)
 _IMPORT_RECURRING_TYPE_VALUES = tuple(value for value, _label in RecurringTransaction.TYPE_CHOICES)
+_IMPORT_TRANSACTION_TYPE_VALUES = tuple(value for value, _label in Transaction.TYPE_CHOICES)
 
 
 class UserService:
@@ -1380,6 +1381,22 @@ class UserService:
                 counts['imported_tags'] += 1
 
             for tx_data in ws_data.get('transactions', []):
+                # Grammar guard BEFORE the resolvers that write (the planned
+                # and recurring loops guard their own grammar the same way):
+                # Transaction.type has no DB constraint - the choices live
+                # only on the field - so a bogus hand-edited value would
+                # import silently, and a missing or unhashable-shaped value
+                # would fail the INSERT inside this atomic block (500 + full
+                # rollback for one row). Only hand-edited files reach this
+                # (well-formed exports always carry a stored type).
+                # Membership reads the hoisted TUPLE above: tuple membership
+                # compares with == and never hashes the raw value, so a
+                # hand-edited list/dict type skips cleanly instead of
+                # TypeError - and the no-default read also catches a missing
+                # key (None is no valid choice).
+                if tx_data.get('type') not in _IMPORT_TRANSACTION_TYPE_VALUES:
+                    skipped['errors'].append(_('%(name)s: transaction has invalid type') % {'name': original_name})
+                    continue
                 account_name = tx_data.get('account_name')
                 # Null/missing account_name = account-less row carrying its own
                 # currency; a non-null name that resolves to nothing stays a
@@ -1641,16 +1658,54 @@ class UserService:
                 # timedelta(days=interval_count), so 0 never moves), and a
                 # string/float breaks the walk's arithmetic - either way one
                 # hand-edited row would wedge or roll back the WHOLE import,
-                # so it skips with a report line instead. Missing key
-                # defaults to 1 (old v3 exports predate the field), and bool
-                # is excluded explicitly (an int subclass - true would
-                # otherwise pose as 1).
+                # so it skips with a report line instead; a value above 32767
+                # (the PositiveSmallIntegerField ceiling) would fail the
+                # INSERT with an out-of-range error and rides the same guard.
+                # Missing key defaults to 1 (old v3 exports predate the
+                # field), and bool is excluded explicitly (an int subclass -
+                # true would otherwise pose as 1).
                 interval_count = rt_data.get('interval_count', 1)
-                if isinstance(interval_count, bool) or not isinstance(interval_count, int) or interval_count < 1:
+                if (
+                    isinstance(interval_count, bool)
+                    or not isinstance(interval_count, int)
+                    or not 1 <= interval_count <= 32767
+                ):
                     skipped['errors'].append(
                         _('%(name)s: recurring transaction has invalid interval_count') % {'name': original_name}
                     )
                     continue
+                # Same grammar guard for upfront_count: the DB enforces the
+                # 1-24 range (recurring_upfront_count_range) and the
+                # PositiveSmallIntegerField storage only at the INSERT inside
+                # this atomic block, so a hand-edited value outside the range
+                # (or a non-int, which breaks the INSERT typing) skips the
+                # rule with a report line. Missing key defaults to 1 (old v3
+                # exports predate the field); bool excluded as above.
+                upfront_count = rt_data.get('upfront_count', 1)
+                if (
+                    isinstance(upfront_count, bool)
+                    or not isinstance(upfront_count, int)
+                    or not 1 <= upfront_count <= 24
+                ):
+                    skipped['errors'].append(
+                        _('%(name)s: recurring transaction has invalid upfront_count') % {'name': original_name}
+                    )
+                    continue
+                # The date parses are pure, so they live with the grammar
+                # guards: the range check below runs BEFORE the account and
+                # currency resolvers (which write), because an end_date
+                # earlier than start_date would fire the recurring_end_gte_start
+                # check at the INSERT inside this atomic block and roll back
+                # the whole file. A missing end_date stays legal (a rolling
+                # rule).
+                start_date = UserService._parse_import_date(rt_data.get('start_date'))
+                end_date = UserService._parse_import_date(rt_data.get('end_date'))
+                if end_date is not None and end_date < start_date:
+                    skipped['errors'].append(
+                        _('%(name)s: recurring transaction has end_date before start_date') % {'name': original_name}
+                    )
+                    continue
+                last_generated_date = UserService._parse_import_date(rt_data.get('last_generated_date'))
                 account_name = rt_data.get('account_name')
                 # Two-branch contract, same as planned rows: null/missing
                 # account_name = account-less rule with its own currency; a
@@ -1675,11 +1730,8 @@ class UserService:
                 # Unresolvable category imports category-less (the create-path
                 # degradation), mirroring the planned rows - no skip here.
                 category = category_map.get((rt_data.get('budget_name'), rt_data.get('category_name')))
-                start_date = UserService._parse_import_date(rt_data.get('start_date'))
-                end_date = UserService._parse_import_date(rt_data.get('end_date'))
-                last_generated_date = UserService._parse_import_date(rt_data.get('last_generated_date'))
                 # Degradation, not skip (the category-resolution precedent
-                # two lines up): a hand-edited materialize_all=true with a
+                # above): a hand-edited materialize_all=true with a
                 # missing end_date would violate the
                 # recurring_materialize_all_requires_end check inside this
                 # atomic block and roll back the WHOLE import, so the flag
@@ -1723,10 +1775,10 @@ class UserService:
                     interval_kind=rt_data.get('interval_kind', 'monthly'),
                     interval_count=interval_count,
                     start_date=start_date,
+                    upfront_count=upfront_count,
                     # Pre-change v3 files carry lead_days (ignored - the field
-                    # is gone) and lack both new keys, so the .get() defaults
-                    # mirror the model defaults (1 / False).
-                    upfront_count=rt_data.get('upfront_count', 1),
+                    # is gone) and lack both new keys, so the guarded locals
+                    # default to the model values (1 / False).
                     materialize_all=materialize_all,
                     end_date=end_date,
                     is_active=rt_data.get('is_active', True),

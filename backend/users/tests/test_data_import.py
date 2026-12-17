@@ -1971,6 +1971,285 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         self.assertEqual(PlannedTransaction.objects.count(), 0)
 
 
+class V3ImportConstraintGuardTests(AuthMixin, TestCase):
+    """Hand-edited rows violating a model-level rule the import loop guards
+    (recurring check-constraint values, Transaction.type choices) skip with
+    one report line while the rest of the file imports - each guard mirrors
+    one DB-side rule the INSERT would otherwise trip inside the atomic
+    import."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _v3(self, **ws_extra):
+        ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
+        ws.update(ws_extra)
+        return {'export_version': '3.0', 'workspaces': [ws]}
+
+    def test_end_date_before_start_date_skips_rule_and_imports_the_rest(self):
+        """A hand-edited end_date earlier than start_date would fire the
+        recurring_end_gte_start check at the INSERT inside the atomic import
+        (500 + full rollback) - the rule skips with one report line while a
+        same-day boundary (end_date == start_date) and a normal rule import."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Ghost rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-06-01',
+                    'upfront_count': 2,
+                    'end_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Boundary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 2,
+                    'end_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 2,
+                    'end_date': '2027-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 2)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('end_date before start_date', result['skipped']['errors'][0])
+        self.assertIn('Imported Workspace', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        boundary = RecurringTransaction.objects.get(workspace=ws, name='Boundary rule')
+        self.assertEqual(boundary.start_date, date(2026, 1, 5))
+        self.assertEqual(boundary.end_date, date(2026, 1, 5))
+        salary = RecurringTransaction.objects.get(workspace=ws, name='Salary rule')
+        self.assertEqual(salary.end_date, date(2027, 1, 5))
+
+    def test_upfront_count_out_of_range_skips_rule_and_imports_the_rest(self):
+        """A hand-edited upfront_count outside the DB's 1-24 range
+        (recurring_upfront_count_range), or a non-int that breaks the INSERT
+        typing, skips the rule with one report line; the range's upper
+        boundary (24) still imports."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Zero rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 0,
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Big rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 25,
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Text rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': '2',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Boundary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 24,
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 3)
+        for error in result['skipped']['errors']:
+            self.assertIn('invalid upfront_count', error)
+            self.assertIn('Imported Workspace', error)
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        for name in ('Zero rule', 'Big rule', 'Text rule'):
+            self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name=name).exists())
+        self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Boundary rule').upfront_count, 24)
+
+    def test_interval_count_above_smallint_ceiling_skips_rule_and_imports_the_rest(self):
+        """A hand-edited interval_count above 32767 (the
+        PositiveSmallIntegerField ceiling) would fail the INSERT with an
+        out-of-range error inside the atomic import - the same guard that
+        rejects 0/negative/string values skips it with one report line, and
+        the ceiling value itself still imports."""
+        export = self._v3(
+            recurring_transactions=[
+                {
+                    'name': 'Ghost rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': 32768,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Boundary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': 32767,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid interval_count', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Boundary rule').interval_count, 32767)
+
+    def test_bogus_or_missing_transaction_type_skips_row_and_imports_the_rest(self):
+        """Transaction.type has no DB constraint - the choices live only on
+        the field - so a hand-edited bogus value imports silently without
+        the guard, and a missing key would fail the NOT NULL INSERT. Both
+        skip with one report line each; the non-default adjustment type
+        still imports."""
+        export = self._v3(
+            transactions=[
+                {
+                    'name': 'Ghost tx',
+                    'date': '2026-01-05',
+                    'description': 'Bogus type',
+                    'amount': '10.00',
+                    'type': 'bonus',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Keyless tx',
+                    'date': '2026-01-05',
+                    'description': 'Type key missing',
+                    'amount': '10.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Fee tx',
+                    'date': '2026-01-05',
+                    'description': 'Bank fee',
+                    'amount': '3.00',
+                    'type': 'adjustment',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 2)
+        for error in result['skipped']['errors']:
+            self.assertIn('invalid type', error)
+            self.assertIn('Imported Workspace', error)
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(Transaction.objects.filter(workspace=ws, description='Bogus type').exists())
+        self.assertFalse(Transaction.objects.filter(workspace=ws, description='Type key missing').exists())
+        self.assertEqual(Transaction.objects.get(workspace=ws, description='Bank fee').type, 'adjustment')
+
+    def test_unhashable_transaction_type_list_skips_row_and_imports_the_rest(self):
+        """A hand-edited transaction type of an unhashable shape (JSON list)
+        skips like a bogus string: one report line, no 500, no rollback
+        (set/dict membership would hash the value and TypeError inside the
+        atomic import)."""
+        export = self._v3(
+            transactions=[
+                {
+                    'name': 'List tx',
+                    'date': '2026-01-05',
+                    'description': 'List type',
+                    'amount': '10.00',
+                    'type': ['income'],
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Rent tx',
+                    'date': '2026-01-05',
+                    'description': 'Rent',
+                    'amount': '800.00',
+                    'type': 'expense',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(Transaction.objects.filter(workspace=ws, description='List type').exists())
+        self.assertEqual(Transaction.objects.get(workspace=ws, description='Rent').type, 'expense')
+
+
 class V3RoundTripTests(AuthMixin, TestCase):
     """Export → wipe → import reproduces the full hierarchy and balances."""
 
