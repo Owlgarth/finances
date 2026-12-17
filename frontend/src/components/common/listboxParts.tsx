@@ -140,8 +140,8 @@ export function SheetOptionRow({ label, secondary, leading, selected, mono = fal
       {secondary != null && (
         // font-normal holds against a selected row's font-medium. The colour
         // is the row's own (muted while unselected); a caller that wraps its
-        // value in a colour class (text-negative for a negative amount) wins
-        // over it.
+        // value in a colour class (text-negative-text for a negative amount)
+        // wins over it.
         <span className={optionSecondaryClass + (selected ? 'text-text' : 'text-text-muted')}>{secondary}</span>
       )}
     </button>
