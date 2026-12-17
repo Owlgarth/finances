@@ -74,10 +74,11 @@ function computeTotal(rows: Row[]): number {
 const cardShell = (isOpen: boolean): string =>
   'bg-surface border rounded-sm p-3 ' + (isOpen ? 'border-primary ring-1 ring-primary' : 'border-border')
 
-// Action icon buttons: real 44×44 boxes on mobile (NOT .touch-hit - adjacent expanded
-// hit areas of neighboring buttons would overlap).
+// Action icon buttons: real 44×44 boxes on coarse pointers (NOT .touch-hit - adjacent expanded
+// hit areas of neighboring buttons would overlap). Keyed on the pointer, not viewport width,
+// so a touch tablet above `sm` keeps full-size targets.
 const actionBtn =
-  'inline-flex items-center justify-center p-1.5 text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus max-sm:min-h-[44px] max-sm:min-w-[44px]'
+  'inline-flex items-center justify-center p-1.5 text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]'
 
 /** DOM ids wiring one item row's expandable region and inputs together
  *  (the aria-controls / htmlFor / id triplets). Internal identifiers,
