@@ -14,6 +14,8 @@ description: Owlgarth Finances' security model and auth patterns - JWT auth clas
 
 `WorkspaceJWTAuth` returns 400 (not 401) if no workspace is selected, because the token is valid - the workspace state is missing.
 
+**A valid token turns every failure into a business 400; 401 is for authentication failures only.** Partition every 401 by "did the request hold a valid token": when it did, a failure such as a wrong current password or a wrong 2FA setup code is a `ValidationError` subclass (400) carrying a stable snake_case code (`UserInvalidPasswordError`, `TwoFactorInvalidCodeError` in `users/exceptions.py`), with the status encoded in the exception's base class so every raise site changes at once - reserve `AuthenticationError` (401) for the token-issuing flows (`/login`, `/verify-2fa`, `/refresh`), and update the endpoint response maps the change makes newly truthful. A business 401 is indistinguishable from token expiry for the client, which refreshes and retries it in an infinite loop; per-site status edits drift, and response maps silently disagree with what services raise.
+
 ## List Endpoints Return Empty Arrays for Cross-Workspace Resources
 
 When a list endpoint receives an `account_id`, `budget_id`, or similar filter referencing a resource in another workspace, it returns `[]` rather than 404. This is a deliberate security choice to prevent leaking whether resource IDs exist in other workspaces. Do not "fix" these to return 404 - the empty array behavior is intentional.
