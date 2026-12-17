@@ -1665,9 +1665,9 @@ class TestItemCategoryTotalsAndFilters(TransactionAPITestCase):
         self.assertEqual(data['total_pages'], 1)
 
         # Page-boundary count: one row per transaction even across pages.
-        # (page_size=1 is not an ALLOWED_PAGE_SIZE - paginate_queryset would
-        # silently coerce it to the default - so the boundary is crossed at
-        # the minimum allowed size, 10, with 9 more item-duplicated rows.)
+        # (page_size=1 is not an ALLOWED_PAGE_SIZE - request validation
+        # rejects it with a 422 - so the boundary is crossed at the
+        # minimum allowed size, 10, with 9 more item-duplicated rows.)
         for i in range(9):
             extra = TransactionFactory(
                 account=self.account,
