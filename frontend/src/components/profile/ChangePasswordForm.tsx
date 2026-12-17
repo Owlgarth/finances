@@ -26,7 +26,9 @@ export default function ChangePasswordForm() {
         confirmPassword: ''
       })
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('changePassword.failed')))
+    // Server errors (e.g. a wrong current password) land in the form's
+    // error box, not a toast that disappears.
+    onError: (error) => setError(getApiErrorMessage(error, t('changePassword.failed')))
   })
 
   const handleSubmit = (e: React.FormEvent) => {
