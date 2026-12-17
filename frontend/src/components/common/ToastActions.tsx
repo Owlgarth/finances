@@ -21,9 +21,11 @@ interface ToastActionsProps {
 export default function ToastActions({ actions }: ToastActionsProps) {
   return (
     <>
-      {actions.map((action) => (
+      {/* Keyed by position, not label: two actions of one toast can share a
+          label, and this list is fixed per toast (never reordered). */}
+      {actions.map((action, index) => (
         <button
-          key={action.label}
+          key={index}
           type="button"
           onClick={action.onClick}
           className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
