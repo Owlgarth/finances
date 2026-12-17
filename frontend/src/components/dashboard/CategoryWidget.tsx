@@ -209,7 +209,7 @@ function CategoryDrilldown({ category, period, multiCurrency }: {
                 {formatQuickPickDate(tx.date, SHORT_DATE_VARIANT)}
                 {tx.description !== '' && ` · ${tx.description}`}
               </span>
-              <span className="font-mono tabular-nums text-text whitespace-nowrap">
+              <span className="shrink-0 font-mono tabular-nums text-text whitespace-nowrap">
                 {formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
               </span>
             </li>
