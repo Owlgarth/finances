@@ -1062,6 +1062,13 @@ export function useTransactionForm({
     // Suggestion prefill (choosing a suggestion fills untouched fields;
     // the Last-amount hint value and its never-automatic fill contract)
     lastAmountHint, applySuggestion, markPrefillTouched,
+    // Seed seam for a page-side machinery fill (the ?favorite= deep
+    // link): re-baselines the given fields of the isDirty snapshot so a
+    // machinery write that lands after the snapshot reads as the clean
+    // baseline, not user work. The patch must cover exactly the fields
+    // the fill wrote, never anything the user typed, and it is never
+    // called from a user seam.
+    rebaselineSeed,
     // Field-change handlers (sentinel mapping + currency re-pick logic)
     handleAccountChange, handleOriginalCurrencyChange, handleAdjustmentAccountChange,
     handleDescriptionKeyDown,

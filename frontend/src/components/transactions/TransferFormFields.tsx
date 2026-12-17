@@ -41,6 +41,22 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
   // the user closed it on purpose.
   const [userClosedDetails, setUserClosedDetails] = useState(false)
   const [touched, setTouched] = useState({ from: false, to: false, toAmount: false })
+
+  // Save-and-add-another clears the form without a remount (the page keys
+  // this component on sessionKey, which a reset does not change), so the
+  // touched map follows the hook's reset tick: the fresh form's errors
+  // wait for their own picks and blurs, exactly like the host's
+  // showAllErrors reset. Render-adjust (setState during render, the
+  // sanctioned shape for resets no single event handler observes): the
+  // write lands on the consumed tick, so it disproves its own guard on
+  // the re-render and StrictMode is idempotent for free; a sessionKey
+  // remount re-initializes both states.
+  const [consumedResetCount, setConsumedResetCount] = useState(form.resetCount)
+  if (consumedResetCount !== form.resetCount) {
+    setConsumedResetCount(form.resetCount)
+    setTouched({ from: false, to: false, toAmount: false })
+  }
+
   const showFrom = touched.from || showAllErrors
   const showTo = touched.to || showAllErrors
   const showToAmount = touched.toAmount || showAllErrors
