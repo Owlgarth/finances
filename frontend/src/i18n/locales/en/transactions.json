@@ -204,6 +204,9 @@
     "removed": "Attachment removed",
     "uploadFailed": "Failed to upload",
     "removeFailed": "Failed to remove",
+    "receiptGone": "This receipt is no longer available on the server.",
+    "storageUnavailable": "File storage is temporarily unavailable.",
+    "downloadFailed": "Failed to download receipt",
     "extractionFailed": "Extraction failed"
   },
   "record": {
