@@ -93,7 +93,10 @@ export default function AccountsPage() {
   const editQuery = useQuery({
     queryKey: wsKey(workspace?.id, ['accounts', 'detail', editId]),
     queryFn: () => accountsApi.get(editId!),
-    enabled: editOpen,
+    // The null-id arm keeps a garbage route id (/accounts/abc/edit) from
+    // firing the fetch; the unloadable redirect below still closes the
+    // panel for it.
+    enabled: editOpen && editId !== null,
   })
   // An edit account that cannot load (garbage, foreign or deleted id) has
   // no form to show: the list closes the panel. Below 1024 the full-page
@@ -176,7 +179,7 @@ export default function AccountsPage() {
                 </button>
               )}
               {canManageAccounts && (
-                <button onClick={openNew} className={primaryButtonClass}>
+                <button type="button" onClick={openNew} className={primaryButtonClass}>
                   <Plus size={13} className="inline mr-1" /> {t('form.titleCreate')}
                 </button>
               )}

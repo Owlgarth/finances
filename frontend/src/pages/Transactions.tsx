@@ -1109,6 +1109,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
           tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           help={t('totals.help')}
           isLoading={totalsIsLoading || pendingId != null}
+          lineCountHint={currencies.length}
         />
       )}
 

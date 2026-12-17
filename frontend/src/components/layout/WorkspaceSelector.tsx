@@ -86,7 +86,7 @@ export default function WorkspaceSelector({ collapsed = false }: WorkspaceSelect
               type="button"
               onClick={() => switchTo(ws, () => setIsOpen(false))}
               disabled={switchingToId !== null}
-              className={`flex items-center gap-2 w-full px-3 py-2 text-sm hover:bg-surface-hover transition-colors ${
+              className={`flex items-center gap-2 w-full px-3 py-2 text-sm ${controlHeightClass} hover:bg-surface-hover transition-colors ${
                 ws.id === workspace?.id ? 'bg-surface-hover' : ''
               }`}
             >
@@ -114,7 +114,7 @@ export default function WorkspaceSelector({ collapsed = false }: WorkspaceSelect
                 setIsOpen(false)
                 setCreateOpen(true)
               }}
-              className="flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted hover:bg-surface-hover transition-colors"
+              className={`flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted ${controlHeightClass} hover:bg-surface-hover transition-colors`}
             >
               <Plus size={14} />
               {t('createWorkspace.title')}
@@ -124,7 +124,7 @@ export default function WorkspaceSelector({ collapsed = false }: WorkspaceSelect
                 setIsOpen(false)
                 navigate('/workspace')
               }}
-              className="flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted hover:bg-surface-hover transition-colors"
+              className={`flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted ${controlHeightClass} hover:bg-surface-hover transition-colors`}
             >
               <Settings size={14} />
               {t('workspaceSelector.workspaceSettings')}
