@@ -67,8 +67,10 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
   // with workspace == null is unreachable).
   const [startFrom, setStartFrom] = useState<'empty' | 'copy'>('empty')
   // Workspace appearance keys; a null pair creates the workspace without one
-  // (the update path has no clear-to-null either, so the picker never offers
-  // an unset choice - picking a key is the only way a value appears).
+  // (nothing is stored yet to clear - clearing happens on the update wire
+  // via an explicit null - so the picker offers no unset choice: a new
+  // workspace starts unset, and picking a key is the only way a value
+  // appears).
   const [icon, setIcon] = useState<string | null>(null)
   const [color, setColor] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)

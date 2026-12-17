@@ -707,7 +707,7 @@ body {
 /* --- Scrollbar styling (§9) ---
    These globals live in @layer base, never unlayered: unlayered author rules
    form an implicit final layer that shadows every named layer at equal
-   importance (utilities declared last by @import "tailwindcss), so an
+   importance (utilities declared last by @import "tailwindcss"), so an
    unlayered `* { scrollbar-width: thin }` here would silence the
    scrollbar-none utility everywhere it is used. Layered, the global thin
    stays the default and loses only where a scrollbar-none variant applies. */

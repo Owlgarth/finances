@@ -15,8 +15,8 @@ function idColorKey(id: number): string {
  * A workspace's own mark: a square tile with its initial and color, or the
  * registry icon the workspace chose - never the accounts icon. A stored icon
  * renders through the shared RecordGlyph (the account/budget row idiom); a
- * stored color wins over the id-derived pick; null icon (the common stored
- * state, since the update wire has no clear-to-null) renders the fallback
+ * stored color wins over the id-derived pick; null icon (the unset state,
+ * clearable by an explicit null on the update wire) renders the fallback
  * tile. A null workspace renders an empty muted tile so host surfaces keep
  * their footprint while no workspace is loaded. Decorative: every host
  * carries the workspace's name as text or an aria-label.
