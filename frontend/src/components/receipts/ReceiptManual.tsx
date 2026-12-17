@@ -17,6 +17,7 @@ import FormPage from '../layout/FormPage'
 import TransactionFormFields from '../transactions/TransactionFormFields'
 import { destructiveButtonClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 import ReceiptImage from './ReceiptImage'
+import { useReceiptPaneGuard } from './ReceiptPaneGuardContext'
 
 interface Props {
   receipt: ReceiptDetail
@@ -97,6 +98,7 @@ function ManualForm({ receipt, onShowCheck, onSaved, footerHost }: FormProps) {
     // The server takes a hand-entered transaction from every open state.
     saveAsReceipt: { receiptId: receipt.id },
   })
+  const paneGuard = useReceiptPaneGuard()
 
   // The scanner's read arrived while the user held typed values. From then on
   // the offer stays until they choose: a form cleared back to its defaults
@@ -133,6 +135,18 @@ function ManualForm({ receipt, onShowCheck, onSaved, footerHost }: FormProps) {
   useEffect(() => {
     if (readArrived && !readKept && !txForm.isDirty) onShowCheck()
   }, [readArrived, readKept, txForm.isDirty, onShowCheck])
+
+  // Hand entry reports its unsaved edits to the three-pane host, as the check
+  // screen does, so every way out of the pane asks before it abandons typed
+  // values. The guard is null on the receipt's full page: there the form's own
+  // footer actions are the only ways out and they are deliberate choices, so
+  // leaving stays ask-free. The report clears with the form: this component is
+  // keyed per receipt, so a receipt swap unmounts it and the cleanup resets the
+  // host's flag before the next form reports.
+  useEffect(() => {
+    paneGuard?.setDirty(txForm.isDirty)
+    return () => paneGuard?.setDirty(false)
+  }, [paneGuard, txForm.isDirty])
 
   const { request: requestDelete } = useReceiptDeferredDelete()
 
