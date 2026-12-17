@@ -596,8 +596,16 @@ body {
   min-height: 100vh;
 }
 
-button {
-  font-family: inherit;
+/* Buttons inherit the app font so text-only buttons render Geist. Lives in
+   @layer base, never unlayered: unlayered author rules form an implicit final
+   layer that shadows every named layer, so an unlayered rule here would beat
+   the font-mono utility on buttons that show an amount, code, number or date
+   (page numbers, currency codes, month labels). Layered, the utility wins
+   where a button carries one and this stays the default everywhere else. */
+@layer base {
+  button {
+    font-family: inherit;
+  }
 }
 
 /* Global keyboard-focus ring. Lives in @layer base, never unlayered: unlayered
