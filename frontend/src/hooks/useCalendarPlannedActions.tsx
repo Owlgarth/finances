@@ -71,7 +71,9 @@ export function useCalendarPlannedActions() {
         await payment.markPaid(row)
         invalidateCalendar()
       } catch (error) {
-        toast.error(getApiErrorMessage(error, t('payFailed')))
+        // The wording follows the item: "received" on income, "paid"
+        // otherwise - the same split the entry menus' labels use.
+        toast.error(getApiErrorMessage(error, t(entry.type === 'income' ? 'payFailedIncome' : 'payFailed')))
       }
     })()
   }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { Trans, useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -228,6 +228,43 @@ function listViewUrl(searchParams: URLSearchParams, view: 'planned' | 'recurring
   return view === 'recurring'
     ? withSearch('/planned', searchParams, ['adopt', 'page'], { view: 'recurring' })
     : withSearch('/planned', searchParams, ['adopt', 'page', 'view'])
+}
+
+/** Router-state keys a panel close carries its focus target under, one per
+ *  list: a planned-row close and a rule close land on list paths whose view
+ *  can derive either way (a stored recurring default), so the fresh page
+ *  instance cannot tell which list an id belongs to from the URL alone. */
+const PLANNED_FOCUS_STATE_KEY = 'focusPlannedId'
+const RULE_FOCUS_STATE_KEY = 'focusRuleId'
+
+/** Router state for a panel close that returns focus to its planned row;
+ *  the destination page reads it back with panelCloseFocusSelector. */
+function panelCloseFocusState(plannedId: number): Record<string, number> {
+  return { [PLANNED_FOCUS_STATE_KEY]: plannedId }
+}
+
+/** Router state for a rule panel close that returns focus to its rule row;
+ *  read back with panelCloseFocusSelector. */
+function ruleCloseFocusState(ruleId: number): Record<string, number> {
+  return { [RULE_FOCUS_STATE_KEY]: ruleId }
+}
+
+/** The row a freshly mounted list page should focus after a panel close, as
+ *  a DOM selector - or null when the location carries no such state: router
+ *  state is untyped across navigations, so the shape is verified rather
+ *  than trusted (openedFromBookmarkId's idiom). */
+function panelCloseFocusSelector(state: unknown): string | null {
+  if (state === null || typeof state !== 'object') return null
+  const carried = state as Record<string, unknown>
+  const plannedId = carried[PLANNED_FOCUS_STATE_KEY]
+  const ruleId = carried[RULE_FOCUS_STATE_KEY]
+  if (typeof plannedId === 'number' && Number.isInteger(plannedId) && plannedId > 0) {
+    return `[data-planned-row-id="${plannedId}"]`
+  }
+  if (typeof ruleId === 'number' && Number.isInteger(ruleId) && ruleId > 0) {
+    return `[data-rule-id="${ruleId}"]`
+  }
+  return null
 }
 
 // Arrival gate + page shell. The per-page defaults must resolve before the
@@ -494,6 +531,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   const { t: tTx } = useTranslation('transactions')
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const location = useLocation()
   const { canWrite } = usePermissions()
   // The role is unknown until the workspace loads: the pay path must not
   // bounce a member whose role has not resolved yet.
@@ -628,22 +666,6 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // item path (the route element renders the page there instead).
   const selectedId = isDesktop ? panelId : null
 
-  // Opening a record or a rule panel swaps the matched route element, which
-  // remounts this page and drops focus to <body>: a keyboard user would have
-  // to Tab back in before the walk continues. Refocus the SELECTED row once
-  // per mount. Each view keeps its own list container ref, so a rule panel
-  // restores its rule row and a record panel its planned row. A bare list
-  // mount finds no selected row, so nothing is focused. DOM-only, and
-  // programmatic focus after a mouse interaction shows no focus ring.
-  const listRef = useRef<HTMLDivElement>(null)
-  const rulesListRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const row =
-      listRef.current?.querySelector<HTMLElement>('[aria-current="true"]') ??
-      rulesListRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
-    row?.focus()
-  }, [])
-
   // "Paid differently" opens the pay form. The tier fork lives INSIDE the
   // handler so the row stays mounted on every tier. At 1024+ the form is a
   // panel beside the list: the list filters travel in the URL so the list
@@ -656,7 +678,14 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
     if (isDesktop) {
       const next = new URLSearchParams(searchParams)
       next.delete('copy')
-      navigate({ pathname: `/planned/${p.id}/pay`, search: next.toString() }, { replace: itemPanelOpen })
+      // payType seeds the panel's title while the item query holds ("Received
+      // differently" on income): the route swap remounts this page, so click
+      // context only survives the navigation itself. A cold deep link
+      // carries no state and keeps the expense wording as the hold fallback.
+      navigate(
+        { pathname: `/planned/${p.id}/pay`, search: next.toString() },
+        { replace: itemPanelOpen, state: { payType: p.type } },
+      )
       return
     }
     navigate(`/planned/${p.id}/pay`, { state: { search: searchParams.toString() } })
@@ -681,9 +710,19 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
 
   // Panel close (X, Escape, a finished pay, a delete, or the reconcile
   // below): replace keeps the closed item's URL out of Back's path; every
-  // list param survives.
-  const handleClosePanel = () =>
-    navigate({ pathname: '/planned', search: searchParams.toString() }, { replace: true })
+  // list param survives. A row-opened panel hands its row id to the fresh
+  // page instance in the navigation's router state - the close remounts
+  // this page (every panel route renders it from its own route element), so
+  // the focus must come from the fresh instance once its list has rendered
+  // the row (the restore effect beside the list queries below), not from
+  // this dying one. The create panel has no row and carries no state,
+  // leaving focus where the remount drops it.
+  const handleClosePanel = () => {
+    navigate(
+      { pathname: '/planned', search: searchParams.toString() },
+      { replace: true, state: panelId !== null ? panelCloseFocusState(panelId) : undefined },
+    )
+  }
   // Copy opens the create form prefilled from the row, with today's date.
   // The tier fork lives INSIDE the handler so the hover button stays
   // mounted on every tier: at 1024+ the form is a panel beside this list
@@ -852,7 +891,15 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // Rule panel close (X, Escape, a saved or deleted rule): replace keeps the
   // closed route out of Back's path. The view is written because the bare
   // list path does not imply it, so the rules stay on screen after the close.
-  const handleCloseRulePanel = () => navigate(recurringListUrl, { replace: true })
+  // The edit panel hands its rule row to the fresh page instance in router
+  // state (the same carrier as handleClosePanel above); the create panel
+  // rides the same close path with no row behind it and restores nothing.
+  const handleCloseRulePanel = () => {
+    navigate(recurringListUrl, {
+      replace: true,
+      state: ruleRecordOpen && validRuleId !== null ? ruleCloseFocusState(validRuleId) : undefined,
+    })
+  }
   // A saved make-recurring lands on the adopted row's record beside the
   // planned list it belongs to: the facets travel, the seed goes, and the
   // view is dropped because the rule route implied the recurring one.
@@ -1169,6 +1216,53 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
     enabled: view === 'recurring',
   })
 
+  // Opening a record, pay or rule panel swaps the matched route element,
+  // which remounts this page and drops focus to <body>: a keyboard user
+  // would have to Tab back in before the walk continues. Two arrivals
+  // restore their row through ONE pass, and both must wait until the row
+  // actually exists - the lists render from query data, so on a cold cache
+  // the row appears only in a later commit:
+  // - a row-opened panel close carries its row id in the close navigation's
+  //   router state (panelCloseFocusState / ruleCloseFocusState above) - the
+  //   close itself remounts this page, so a focus fired from the dying
+  //   instance would land on the DOM the remount discards, and the restore
+  //   can only come from this fresh instance;
+  // - a panel opened from a row, or a cold load of a panel path, marks its
+  //   row with aria-current.
+  // Each view keeps its own list container ref, so a rule panel restores
+  // its rule row and a record panel its planned row; a bare list mount
+  // matches nothing. Focus lands once, then the restore stands down so a
+  // later list refetch never re-grabs it; a target that never renders (a
+  // paid or deleted row, a create panel) writes nothing and the close falls
+  // through to useRouteFocus's heading landing, as before. DOM-only, and
+  // programmatic focus after a mouse interaction shows no focus ring.
+  const listRef = useRef<HTMLDivElement>(null)
+  const rulesListRef = useRef<HTMLDivElement>(null)
+  // Latched at arrival, never re-read: the close is the one navigation this
+  // value must survive, and this page remounts on every panel hop, so the
+  // mount-time read IS the arrival read (the page's own replace-writes drop
+  // router state - by then the restore has fired or will never fire).
+  const closeFocusRef = useRef(panelCloseFocusSelector(location.state))
+  const rowFocusDoneRef = useRef(false)
+  useEffect(() => {
+    if (rowFocusDoneRef.current) return
+    const carried = closeFocusRef.current
+    const row = carried
+      ? document.querySelector<HTMLElement>(carried)
+      : (listRef.current?.querySelector<HTMLElement>('[aria-current="true"]') ??
+        rulesListRef.current?.querySelector<HTMLElement>('[aria-current="true"]'))
+    if (row) {
+      row.focus()
+      rowFocusDoneRef.current = true
+      return
+    }
+    // Both list sources settled without rendering the target: stand down.
+    // The loading flags flip when their query resolves (or start false on a
+    // cache hit); the rules query reports not-loading outright in the
+    // planned view, where it is disabled.
+    if (!isLoading && !recurringIsLoading) rowFocusDoneRef.current = true
+  }, [isLoading, recurringIsLoading])
+
   const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name, leading: recordGlyph(a) }))
   const currencyOptions = currencies.map((c) => ({ value: c.code, label: currencyLabel(c.code, c.name) }))
   // Editor option lists for the phone filter sheet, mirroring the panel
@@ -1386,6 +1480,13 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   const payable =
     record && record.status === 'pending' && canWrite && !workspaceLoading ? record : null
 
+  // The pay panel's title type: the item's own once loaded; while the item
+  // query holds, the type the row click carried in the pay navigation's
+  // state (openPay above). A cold deep link carries no state and keeps the
+  // expense wording - the hold fallback as before.
+  const payTitleType: PlannedTransaction['type'] =
+    payable?.type ?? (location.state?.payType === 'income' ? 'income' : 'expense')
+
   return (
     <>
       {/* View switch for 640px and up, above the status control: it swaps
@@ -1598,8 +1699,12 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           ) : (
             <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
               {recurringRules.map((r) => (
+                // data-rule-id is the row's address for the panel close's
+                // focus return: the close carries the id in router state and
+                // the fresh page instance looks the row up by it.
                 <div
                   key={r.id}
+                  data-rule-id={r.id}
                   {...(canWrite ? tappableProps(() => handleOpenRule(r)) : {})}
                   aria-current={r.id === selectedRuleId ? 'true' : undefined}
                   className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 density-compact:h-8 ${
@@ -1673,9 +1778,11 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               // Hold, never flash: the form needs an item it can pay, and
               // anything else swaps to the record or closes through the
               // reconcile above.
-              // The title follows the item's type once it is loaded ("Received
-              // differently" on income); the hold window has no item to name.
-              <DetailPanel title={t(payable?.type === 'income' ? 'pay.titleIncome' : 'pay.title')} onClose={handleClosePanel}>
+              // The title follows the item's type once it is loaded, and
+              // while it holds the type seeded by the row click
+              // ("Received differently" on income); a cold deep link keeps
+              // the expense wording.
+              <DetailPanel title={t(payTitleType === 'income' ? 'pay.titleIncome' : 'pay.title')} onClose={handleClosePanel}>
                 {payable ? (
                   <PlannedPayBody planned={payable} onClose={handleClosePanel} />
                 ) : (
@@ -1710,6 +1817,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               key={`rule-${validRuleId}`}
               mode="edit"
               ruleId={validRuleId}
+              focusNameOnMount={false}
               onClose={handleCloseRulePanel}
               onAdopted={handleAdopted}
             />
