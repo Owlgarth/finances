@@ -101,6 +101,9 @@ export default function PlannedRow({
     >
       <div
         {...tappableProps(() => onOpen(planned))}
+        // data-planned-row-id is the row's address for the planned page's
+        // panel-close focus return.
+        data-planned-row-id={planned.id}
         aria-current={selected ? 'true' : undefined}
         className={`flex items-center gap-3 px-4 py-3 text-sm border-l-2 density-compact:h-8 active:bg-surface-hover transition-colors cursor-pointer ${
           selected ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'

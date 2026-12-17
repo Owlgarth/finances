@@ -230,6 +230,22 @@ function listViewUrl(searchParams: URLSearchParams, view: 'planned' | 'recurring
     : withSearch('/planned', searchParams, ['adopt', 'page', 'view'])
 }
 
+/** Return focus to the row a closed panel was opened from. Every panel
+ *  route renders <Planned /> from its own route element, so the close
+ *  navigation remounts this page and the row that receives the focus
+ *  belongs to the fresh list DOM - the call waits one macrotask so the
+ *  remount has committed before the lookup runs. The row id travels in
+ *  the panel's own path, so the close derives it from the same route
+ *  derivations the panel rendered with. A row that has left the list (a
+ *  paid or deleted item) matches nothing and the close falls through to
+ *  the browser default (focus on body), as before. */
+function focusPanelRow(selector: string | null) {
+  if (selector === null) return
+  setTimeout(() => {
+    document.querySelector<HTMLElement>(selector)?.focus()
+  }, 0)
+}
+
 // Arrival gate + page shell. The per-page defaults must resolve before the
 // content mounts: a cold-cache materialization of built-ins would flip every
 // control a moment later. Both gate queries are boot-time fetches with a
@@ -681,9 +697,12 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
 
   // Panel close (X, Escape, a finished pay, a delete, or the reconcile
   // below): replace keeps the closed item's URL out of Back's path; every
-  // list param survives.
-  const handleClosePanel = () =>
+  // list param survives. A row-opened panel hands focus back to its row;
+  // the create panel has no row and leaves focus where the unmount drops it.
+  const handleClosePanel = () => {
     navigate({ pathname: '/planned', search: searchParams.toString() }, { replace: true })
+    focusPanelRow(panelId !== null ? `[data-planned-row-id="${panelId}"]` : null)
+  }
   // Copy opens the create form prefilled from the row, with today's date.
   // The tier fork lives INSIDE the handler so the hover button stays
   // mounted on every tier: at 1024+ the form is a panel beside this list
@@ -852,7 +871,12 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // Rule panel close (X, Escape, a saved or deleted rule): replace keeps the
   // closed route out of Back's path. The view is written because the bare
   // list path does not imply it, so the rules stay on screen after the close.
-  const handleCloseRulePanel = () => navigate(recurringListUrl, { replace: true })
+  // The edit panel hands focus back to its rule row; the create panel rides
+  // the same close path with no row behind it and restores nothing.
+  const handleCloseRulePanel = () => {
+    navigate(recurringListUrl, { replace: true })
+    focusPanelRow(ruleRecordOpen && validRuleId !== null ? `[data-rule-id="${validRuleId}"]` : null)
+  }
   // A saved make-recurring lands on the adopted row's record beside the
   // planned list it belongs to: the facets travel, the seed goes, and the
   // view is dropped because the rule route implied the recurring one.
@@ -1598,8 +1622,11 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           ) : (
             <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
               {recurringRules.map((r) => (
+                // data-rule-id is the row's address for the panel close's
+                // focus return (focusPanelRow above).
                 <div
                   key={r.id}
+                  data-rule-id={r.id}
                   {...(canWrite ? tappableProps(() => handleOpenRule(r)) : {})}
                   aria-current={r.id === selectedRuleId ? 'true' : undefined}
                   className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 density-compact:h-8 ${
@@ -1710,6 +1737,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               key={`rule-${validRuleId}`}
               mode="edit"
               ruleId={validRuleId}
+              focusNameOnMount={false}
               onClose={handleCloseRulePanel}
               onAdopted={handleAdopted}
             />

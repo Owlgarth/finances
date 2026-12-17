@@ -46,6 +46,14 @@ interface Props {
    *  error-display and disclosure latches, and never imports Modal. The
    *  host owns the title, the actions and closing. */
   form: ReturnType<typeof useRecurringForm>
+  /** False leaves the name input without its mount autoFocus: a host that
+   *  keeps the focus somewhere else while the form arrives late passes it
+   *  (the planned list's rule panel - the list refocuses the selected rule
+   *  row when the panel mounts, and the seed resolves a commit later, so
+   *  the autoFocus would steal the row's focus back). True, the name input
+   *  takes the focus on mount at non-touch widths, as before - the
+   *  full-page rule host keeps that. */
+  focusNameOnMount?: boolean
 }
 
 /** The recurring rule form's body: the schedule sentence, then the fields
@@ -57,7 +65,7 @@ interface Props {
  *  Plan ahead and Create all until end date. An error stays hidden until
  *  its field's first blur, then tracks every keystroke; a failed submit
  *  shows every error and focuses the first invalid field. */
-export default function RecurringFormFields({ form }: Props) {
+export default function RecurringFormFields({ form, focusNameOnMount = true }: Props) {
   const { t } = useTranslation('planned')
   // The disclosure label lives in the transactions namespace - the same
   // key the other forms' More-details disclosure uses (one label per
@@ -214,7 +222,7 @@ export default function RecurringFormFields({ form }: Props) {
           value={form.name}
           onChange={(e) => form.setName(e.target.value)}
           onBlur={(e) => markTouched('name', e)}
-          autoFocus={!isTouch}
+          autoFocus={!isTouch && focusNameOnMount}
           className={`${inputClass} ${errorInput('name')}`}
         />
         {nameError}
