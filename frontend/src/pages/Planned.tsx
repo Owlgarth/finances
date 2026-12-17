@@ -1599,6 +1599,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           groupLabel={(group) => typeOptions.find((o) => o.value === group)?.label ?? group}
           tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           isLoading={totalsIsLoading}
+          lineCountHint={currencies.length}
         />
       )}
 
