@@ -65,7 +65,7 @@ npm run i18n:check                        # Translation catalog parity (CI runs 
 
 Always run `npm run lint` after making changes; run `npm run i18n:check` after changing translation catalogs.
 
-The Vitest suite (Vitest 5, Node environment, no DOM) pins the "Worked examples" docblocks of `src/utils/format.ts` and `src/utils/budgetPace.ts` as tests - when changing those helpers, update the docblock and its test together. Verification is `npm run lint` + `npm test` + `npm run build`.
+The Vitest suite (Vitest 5) defaults to the Node environment; DOM component tests opt in per file with a `// @vitest-environment happy-dom` first-line pragma and render through the shared harness in `src/test/testUtils.tsx` (QueryClient, router, i18n providers). The suite pins the "Worked examples" docblocks of `src/utils/format.ts` and `src/utils/budgetPace.ts` as tests - when changing those helpers, update the docblock and its test together. Verification is `npm run lint` + `npm test` + `npm run build`.
 
 ### Full Stack (Docker)
 
