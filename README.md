@@ -328,7 +328,7 @@ pytest
 # Frontend
 cd frontend
 npm run lint
-npm test         # Vitest: worked examples of the money/date utils
+npm test         # Vitest: money/date utils + component and hook tests
 npm run build
 ```
 
