@@ -46,8 +46,13 @@ from transactions.tasks import extract_attachment
 from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
 
 
-class TransactionTestCase(AuthMixin, APIClientMixin, TestCase):
-    """Base: one active PLN account + a budget with categories."""
+class TransactionAPITestCase(AuthMixin, APIClientMixin, TestCase):
+    """Base: one active PLN account + a budget with categories.
+
+    Named to stay distinct from django.test.TransactionTestCase: subclasses
+    run inside TestCase's wrapped transaction, so on_commit callbacks do not
+    fire; use captureOnCommitCallbacks where a test needs them.
+    """
 
     def setUp(self):
         super().setUp()
@@ -68,7 +73,7 @@ class TransactionTestCase(AuthMixin, APIClientMixin, TestCase):
         return payload
 
 
-class TestCreateTransaction(TransactionTestCase):
+class TestCreateTransaction(TransactionAPITestCase):
     def test_create_with_explicit_account(self):
         data = self.post('/api/transactions', self._payload(account_id=self.account.id), **self.auth_headers())
         self.assertStatus(201)
@@ -110,7 +115,7 @@ class TestCreateTransaction(TransactionTestCase):
         self.assertStatus(400)
 
 
-class TestTransactionOwnCurrency(TransactionTestCase):
+class TestTransactionOwnCurrency(TransactionAPITestCase):
     """The own-currency contract: derive from account / match / require / enabled-domain."""
 
     def test_currency_derived_from_account_when_omitted(self):
@@ -148,7 +153,7 @@ class TestTransactionOwnCurrency(TransactionTestCase):
         self.assertEqual(data['currency_code'], 'PLN')
 
 
-class TestCreateTransactionWithItems(TransactionTestCase):
+class TestCreateTransactionWithItems(TransactionAPITestCase):
     """Inline items on POST /transactions (Q1=A: optional, atomic, backward-compatible)."""
 
     def test_create_with_items_persists_them_in_order(self):
@@ -208,7 +213,7 @@ class TestCreateTransactionWithItems(TransactionTestCase):
         self.assertEqual(AccountService.balance(self.account), balance_before)
 
 
-class TestIdempotencyKey(TransactionTestCase):
+class TestIdempotencyKey(TransactionAPITestCase):
     """Idempotency-Key header on POST /transactions - Stripe-style dedup."""
 
     def test_create_with_key_returns_same_transaction_on_replay(self):
@@ -545,7 +550,7 @@ class TestIdempotencyKey(TransactionTestCase):
         self.assertEqual(TransactionIdempotencyKey.objects.filter(key='race-key', user=self.user).count(), 1)
 
 
-class TestAdjustments(TransactionTestCase):
+class TestAdjustments(TransactionAPITestCase):
     def test_negative_adjustment_ok(self):
         data = self.post(
             '/api/transactions',
@@ -579,7 +584,7 @@ class TestAdjustments(TransactionTestCase):
         self.assertEqual(groups, {'income'})
 
 
-class TestOriginalFacet(TransactionTestCase):
+class TestOriginalFacet(TransactionAPITestCase):
     def test_facet_happy_path(self):
         data = self.post(
             '/api/transactions',
@@ -629,7 +634,7 @@ class TestOriginalFacet(TransactionTestCase):
         self.assertEqual(data['original_currency_code'], 'USD')
 
 
-class TestFacetAutoAdjustment(TransactionTestCase):
+class TestFacetAutoAdjustment(TransactionAPITestCase):
     """Facet + original_account_id books the original-currency leg as a linked adjustment."""
 
     def setUp(self):
@@ -741,7 +746,7 @@ class TestFacetAutoAdjustment(TransactionTestCase):
         self.assertIsNone(detail['original_account_id'])
 
 
-class TestAutoAdjustmentLifecycle(TransactionTestCase):
+class TestAutoAdjustmentLifecycle(TransactionAPITestCase):
     """Task 2: the linked adjustment follows the source through edit/delete; managed rows are locked."""
 
     def setUp(self):
@@ -1071,7 +1076,7 @@ class TestAutoAdjustmentLifecycle(TransactionTestCase):
         self.assertEqual(storage.delete_file.call_args[0][1], attachment.file_key)
 
 
-class TestDerivedPeriods(TransactionTestCase):
+class TestDerivedPeriods(TransactionAPITestCase):
     def test_create_with_category_materializes_period(self):
         self.assertEqual(Period.objects.filter(budget=self.budget).count(), 0)
 
@@ -1116,7 +1121,7 @@ class TestDerivedPeriods(TransactionTestCase):
         self.assertStatus(400)
 
 
-class TestFiltersAndTotals(TransactionTestCase):
+class TestFiltersAndTotals(TransactionAPITestCase):
     def setUp(self):
         super().setUp()
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'USD')
@@ -1450,7 +1455,7 @@ class TestFiltersAndTotals(TransactionTestCase):
         self.assertStatus(422)
 
 
-class TestItemCategoryTotalsAndFilters(TransactionTestCase):
+class TestItemCategoryTotalsAndFilters(TransactionAPITestCase):
     """Item-based category attribution (post coverage-invariant).
 
     Totals group by effective category over item rows; category_id/budget_id
@@ -1741,7 +1746,7 @@ class TestItemCategoryTotalsAndFilters(TransactionTestCase):
         self.assertStatus(200)
 
 
-class TestBulkSetAccount(TransactionTestCase):
+class TestBulkSetAccount(TransactionAPITestCase):
     def setUp(self):
         super().setUp()
         self.second = AccountFactory(workspace=self.workspace, name='Second')
@@ -1804,7 +1809,7 @@ class TestBulkSetAccount(TransactionTestCase):
         self.assertIsNone(account_less.account_id)
 
 
-class TestAccountBalanceWithTransactions(TransactionTestCase):
+class TestAccountBalanceWithTransactions(TransactionAPITestCase):
     def test_balance_formula(self):
         """opening 100 + income 50 − expense 30 + adjustment(−20) = 100."""
         TransactionFactory(account=self.account, workspace=self.workspace, amount=Decimal('50.00'), type='income')
@@ -1823,7 +1828,7 @@ class TestAccountBalanceWithTransactions(TransactionTestCase):
         self.assertStatus(200)
 
 
-class TestUpdateDelete(TransactionTestCase):
+class TestUpdateDelete(TransactionAPITestCase):
     def test_update_on_archived_account_allowed(self):
         """Archiving keeps history editable - only retargeting to archived is blocked."""
         created = self.post('/api/transactions', self._payload(account_id=self.account.id), **self.auth_headers())
@@ -1919,7 +1924,7 @@ class TestUpdateDelete(TransactionTestCase):
         self.assertStatus(403)
 
 
-class TestTransactionNote(TransactionTestCase):
+class TestTransactionNote(TransactionAPITestCase):
     """Optional free-text note on POST/PUT /transactions (item G backend half)."""
 
     def test_create_with_note_round_trips(self):
@@ -1979,7 +1984,7 @@ class TestTransactionNote(TransactionTestCase):
         self.assertEqual(AccountService.balance(self.account), balance_before - Decimal('50.00'))
 
 
-class TestExportImport(TransactionTestCase):
+class TestExportImport(TransactionAPITestCase):
     def test_export_includes_account_currency_original(self):
         usd = CurrencyCatalogService.enable(self.user, self.workspace.id, 'USD')
         TransactionFactory(
@@ -2155,7 +2160,7 @@ class TestExportImport(TransactionTestCase):
         return SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
 
 
-class TestFrequentDescriptions(TransactionTestCase):
+class TestFrequentDescriptions(TransactionAPITestCase):
     def test_frequent_descriptions(self):
         for _ in range(3):
             TransactionFactory(
@@ -2190,7 +2195,7 @@ class TestFrequentDescriptions(TransactionTestCase):
         self.assertEqual(by_currency[('Biedronka', 'PLN')], 1)
 
 
-class TestFrequentDescriptionsLastValues(TransactionTestCase):
+class TestFrequentDescriptionsLastValues(TransactionAPITestCase):
     """last_* fields: newest-per-group category/budget/account/amount.
 
     Newest = max(date), tiebreak max(id) - the service's window ordering.
@@ -2418,7 +2423,7 @@ class TestDerivedPeriodServiceLevel(TestCase):
         self.assertEqual(period.start_date, date(2026, 3, 1))
 
 
-class TestTransactionItems(TransactionTestCase):
+class TestTransactionItems(TransactionAPITestCase):
     """Line items: ordered, replace-all semantics; coverage normalization
     appends the system remainder so items always sum to the amount."""
 
@@ -2514,7 +2519,7 @@ class TestTransactionItems(TransactionTestCase):
         self.assertStatus(422)
 
 
-class TestTransactionAttachments(TransactionTestCase):
+class TestTransactionAttachments(TransactionAPITestCase):
     """Attachment endpoints with StorageService mocked."""
 
     def setUp(self):
@@ -2689,7 +2694,7 @@ class TestTransactionAttachments(TransactionTestCase):
         self.storage.save_file.assert_not_called()
 
 
-class TestAttachmentDownload(TransactionTestCase):
+class TestAttachmentDownload(TransactionAPITestCase):
     """Authenticated file download endpoint (bytes streamed via the API)."""
 
     def setUp(self):
@@ -2757,7 +2762,7 @@ class TestAttachmentDownload(TransactionTestCase):
         self.assertEqual(response.status_code, 200)
 
 
-class TestTransactionAttachmentAdmin(TransactionTestCase):
+class TestTransactionAttachmentAdmin(TransactionAPITestCase):
     """Admin presigned download link - the live consumer of get_presigned_url."""
 
     def setUp(self):
@@ -2806,7 +2811,7 @@ CONTRACT_RESULT = {
 }
 
 
-class TestExtraction(TransactionTestCase):
+class TestExtraction(TransactionAPITestCase):
     """Receipt extraction dispatch + polling. Celery runs eager in tests."""
 
     def setUp(self):
@@ -2882,7 +2887,7 @@ class TestExtraction(TransactionTestCase):
         self.assertEqual(listed[0]['extraction_status'], 'done')
 
 
-class TestParserReachability(TransactionTestCase):
+class TestParserReachability(TransactionAPITestCase):
     """Live reachability probing - the parser host is intermittently powered on."""
 
     def setUp(self):
@@ -2983,7 +2988,7 @@ class TestParserClientErrorClassification(TestCase):
         self.assertNotIsInstance(caught.exception, ParserUnavailableError)
 
 
-class TestExtractionRetries(TransactionTestCase):
+class TestExtractionRetries(TransactionAPITestCase):
     """The extraction task must survive the parser host being off for hours."""
 
     def setUp(self):
@@ -3047,7 +3052,7 @@ class TestExtractionTaskConfig(TestCase):
         self.assertTrue(extract_attachment.retry_jitter)
 
 
-class TestAutoFillFromExtraction(TransactionTestCase):
+class TestAutoFillFromExtraction(TransactionAPITestCase):
     """auto_fill_from_extraction - server-side auto-fill from a parsed receipt.
 
     Covers: items created when zero, description filled from merchant, no-clobber
@@ -3198,7 +3203,7 @@ class TestAutoFillFromExtraction(TransactionTestCase):
         self.assertFalse(self.trans.items.filter(is_remainder=True).exists())
 
 
-class TestItemCategoryValidation(TransactionTestCase):
+class TestItemCategoryValidation(TransactionAPITestCase):
     """Write-path gates: item categories are same-budget-only, NULL tx category forbids them."""
 
     def _items(self, **overrides):
@@ -3305,7 +3310,7 @@ class TestItemCategoryValidation(TransactionTestCase):
         self.assertEqual(items_data['items'][0]['category_id'], self.groceries.id)
 
 
-class TestCoverageInvariant(TransactionTestCase):
+class TestCoverageInvariant(TransactionAPITestCase):
     """The materialized remainder: items always sum to the transaction amount."""
 
     def test_update_amount_growth_resizes_remainder(self):
@@ -3488,7 +3493,7 @@ class TestCoverageInvariant(TransactionTestCase):
             self.assertEqual(remainder.line_total, amount)
 
 
-class TestCoverageRepairMigration(TransactionTestCase):
+class TestCoverageRepairMigration(TransactionAPITestCase):
     """Direct-call test for the 0012 coverage repair data pass (PR #142).
 
     The migration function only uses apps.get_model, so calling it with
@@ -3641,7 +3646,7 @@ class TestCoverageRepairMigration(TransactionTestCase):
         self.assertEqual(self._items_snapshot(), before)
 
 
-class TestTransactionPlannedLink(TransactionTestCase):
+class TestTransactionPlannedLink(TransactionAPITestCase):
     """Link back: a transaction carries planned_id/planned_name for
     the planned item it was booked from, and deleting it un-pays that plan
     (back to pending, payment fields cleared) in the same atomic block."""
