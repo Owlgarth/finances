@@ -190,6 +190,10 @@
     "pickerAtCap": "You follow the maximum - unpin one to add another.",
     "pickerSaveFailed": "Could not save the pins. Please try again."
   },
+  "widgetError": {
+    "message": "Could not show this widget.",
+    "retry": "Try again"
+  },
   "receipts": {
     "toCheck_one": "{{count}} receipt to check",
     "toCheck_other": "{{count}} receipts to check"

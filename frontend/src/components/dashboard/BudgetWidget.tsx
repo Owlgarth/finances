@@ -388,40 +388,48 @@ export default function BudgetWidget() {
             )
           })}
           {paceSection}
-          <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{t('budget.attention')}</p>
-          {attention.length === 0 ? (
-            <p className="text-sm text-text-muted">{t('budget.allOnTrack')}</p>
-          ) : (
-            attention.map(({ item, pct, over }) => (
-              <Link
-                key={`${item.category_id}-${item.currency_code}`}
-                to={`/transactions?category=${item.category_id}&from=${currentPeriod!.start_date}&to=${currentPeriod!.end_date}`}
-                className="block rounded-sm hover:bg-surface-hover transition-colors px-1.5 -mx-1.5"
-              >
-                <div className="flex items-baseline justify-between gap-2 mb-1">
-                  <span className="min-w-0 text-xs font-medium text-text truncate">{item.category_name}</span>
-                  <span className="shrink-0 font-mono text-xs tabular-nums text-text whitespace-nowrap">
-                    {formatAmount(item.actual)} <span className="text-[10px] text-text-muted">{t('budget.of')} {formatAmount(item.planned)}</span>
-                    {multiCurrency ? ` ${item.currency_code}` : ''}
-                  </span>
-                </div>
-                {/* Budget category bar: the shared bar owns the period tick,
-                    the pace word and the status row. Severity still lives on
-                    the fill this widget passes - over = bg-negative,
-                    75%+ = bg-warning. */}
-                <BudgetBar
-                  spent={item.actual}
-                  planned={item.planned}
-                  fillClass={over ? 'bg-negative' : 'bg-warning'}
-                  elapsed={paceElapsed}
-                  className="mb-1"
-                  statusWord={over ? t('budget.statusOver') : t('budget.statusNearLimit')}
-                  statusWordClass={over ? 'text-negative-text' : 'text-warning-text'}
-                  trailing={`${Math.round(pct)}%`}
-                  trailingClass="text-text-muted"
-                />
-              </Link>
-            ))
+          {/* The attention rows link into the period's date range, so they
+              render only when a current period is loaded: a stale budget
+              cache during a workspace switch can land here with no period,
+              and the rows would otherwise read dates off nothing. */}
+          {currentPeriod != null && (
+            <>
+              <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{t('budget.attention')}</p>
+              {attention.length === 0 ? (
+                <p className="text-sm text-text-muted">{t('budget.allOnTrack')}</p>
+              ) : (
+                attention.map(({ item, pct, over }) => (
+                  <Link
+                    key={`${item.category_id}-${item.currency_code}`}
+                    to={`/transactions?category=${item.category_id}&from=${currentPeriod!.start_date}&to=${currentPeriod!.end_date}`}
+                    className="block rounded-sm hover:bg-surface-hover transition-colors px-1.5 -mx-1.5"
+                  >
+                    <div className="flex items-baseline justify-between gap-2 mb-1">
+                      <span className="min-w-0 text-xs font-medium text-text truncate">{item.category_name}</span>
+                      <span className="shrink-0 font-mono text-xs tabular-nums text-text whitespace-nowrap">
+                        {formatAmount(item.actual)} <span className="text-[10px] text-text-muted">{t('budget.of')} {formatAmount(item.planned)}</span>
+                        {multiCurrency ? ` ${item.currency_code}` : ''}
+                      </span>
+                    </div>
+                    {/* Budget category bar: the shared bar owns the period tick,
+                        the pace word and the status row. Severity still lives on
+                        the fill this widget passes - over = bg-negative,
+                        75%+ = bg-warning. */}
+                    <BudgetBar
+                      spent={item.actual}
+                      planned={item.planned}
+                      fillClass={over ? 'bg-negative' : 'bg-warning'}
+                      elapsed={paceElapsed}
+                      className="mb-1"
+                      statusWord={over ? t('budget.statusOver') : t('budget.statusNearLimit')}
+                      statusWordClass={over ? 'text-negative-text' : 'text-warning-text'}
+                      trailing={`${Math.round(pct)}%`}
+                      trailingClass="text-text-muted"
+                    />
+                  </Link>
+                ))
+              )}
+            </>
           )}
         </div>
       )}
