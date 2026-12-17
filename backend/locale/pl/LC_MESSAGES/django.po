@@ -632,7 +632,7 @@ msgstr "Przywrócić można tylko anulowaną zaplanowaną transakcję"
 
 #: planned_transactions/exceptions.py:59
 msgid "Recurring transaction not found"
-msgstr "Nie znaleziono transakcji cyklicznej"
+msgstr "Nie znaleziono reguły cyklicznej"
 
 
 #: planned_transactions/exceptions.py:64
@@ -897,7 +897,7 @@ msgstr "Waluta pierwotna musi różnić się od waluty transakcji"
 msgid ""
 "Adjustment for \"%(description)s\" (paid in %(original)s, recorded in "
 "%(recorded)s)"
-msgstr "Korekta dla \"%(description)s\" (zapłacono w %(original)s, zapisano w %(recorded)s)"
+msgstr "Korekta dla „%(description)s” (zapłacono w %(original)s, zapisano w %(recorded)s)"
 
 
 #: transactions/services.py:1379
@@ -1156,6 +1156,12 @@ msgid "%(name)s: account-less transaction missing currency_code"
 msgstr "%(name)s: transakcja bez rachunku nie zawiera currency_code"
 
 
+#: users/services.py:1398
+#, python-format
+msgid "%(name)s: transaction has invalid type"
+msgstr "%(name)s: transakcja ma nieprawidłowy typ"
+
+
 #: users/services.py:1435
 #, python-format
 msgid "%(name)s: transaction item references unknown category"
@@ -1208,44 +1214,56 @@ msgstr ""
 #: users/services.py:1603
 #, python-format
 msgid "%(name)s: recurring transaction missing start_date"
-msgstr "%(name)s: transakcja cykliczna nie zawiera start_date"
+msgstr "%(name)s: reguła cykliczna nie zawiera start_date"
 
 
 #: users/services.py:1608
 #, python-format
 msgid "%(name)s: recurring transaction has invalid interval_kind"
-msgstr "%(name)s: transakcja cykliczna ma nieprawidłową wartość interval_kind"
+msgstr "%(name)s: reguła cykliczna ma nieprawidłową wartość interval_kind"
 
 
 #: users/services.py:1613
 #, python-format
 msgid "%(name)s: recurring transaction has invalid type"
-msgstr "%(name)s: transakcja cykliczna ma nieprawidłowy typ"
+msgstr "%(name)s: reguła cykliczna ma nieprawidłowy typ"
 
 
 #: users/services.py:1631
 #, python-format
 msgid "%(name)s: recurring transaction has invalid interval_count"
-msgstr "%(name)s: transakcja cykliczna ma nieprawidłową wartość interval_count"
+msgstr "%(name)s: reguła cykliczna ma nieprawidłową wartość interval_count"
 
 
 #: users/services.py:1642
 #, python-format
 msgid "%(name)s: recurring transaction references unknown account"
-msgstr "%(name)s: transakcja cykliczna odwołuje się do nieznanego rachunku"
+msgstr "%(name)s: reguła cykliczna odwołuje się do nieznanego rachunku"
 
 
 #: users/services.py:1648
 #, python-format
 msgid "%(name)s: account-less recurring transaction missing currency_code"
-msgstr "%(name)s: transakcja cykliczna bez rachunku nie zawiera currency_code"
+msgstr "%(name)s: reguła cykliczna bez rachunku nie zawiera currency_code"
 
 
 #: users/services.py:1690
 #, python-format
 msgid ""
 "%(name)s: recurring transaction materialize_all exceeds the occurrence cap"
-msgstr "%(name)s: materialize_all transakcji cyklicznej przekracza limit wystąpień"
+msgstr "%(name)s: materialize_all reguły cyklicznej przekracza limit wystąpień"
+
+
+#: users/services.py:1691
+#, python-format
+msgid "%(name)s: recurring transaction has invalid upfront_count"
+msgstr "%(name)s: reguła cykliczna ma nieprawidłową wartość upfront_count"
+
+
+#: users/services.py:1705
+#, python-format
+msgid "%(name)s: recurring transaction has end_date before start_date"
+msgstr "%(name)s: reguła cykliczna ma end_date przed start_date"
 
 
 #: users/services.py:1759
