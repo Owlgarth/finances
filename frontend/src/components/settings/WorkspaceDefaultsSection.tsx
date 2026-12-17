@@ -167,9 +167,9 @@ export default function WorkspaceDefaultsSection() {
       if (stored == null) {
         // The cache entry is gone (a workspace switch purged it): refuse
         // the write rather than PATCH normalized nulls over facets that
-        // were never loaded. EditableField shows the generic failure
-        // message for the rejection.
-        throw new Error('workspace settings blob unavailable')
+        // were never loaded. EditableField renders a plain Error's own
+        // message under the row, so throw it already translated.
+        throw new Error(tCommon('editableField.updateFailed'))
       }
       return updateSettings.mutateAsync(compose(settingsToPatch(stored)))
     })
