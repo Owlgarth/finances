@@ -134,7 +134,7 @@ export default function WorkspaceMembersSection() {
             className={`flex items-center gap-2 ${primaryButtonClass}`}
           >
             <UserPlus size={14} />
-            <span>{t('addModal.title')}</span>
+            <span>{t('addModal.open')}</span>
           </button>
         )}
       </div>
@@ -207,7 +207,7 @@ export default function WorkspaceMembersSection() {
           actionMember
             ? [
                 ...(canEditMember(actionMember)
-                  ? [{ label: t('editRoleModal.title'), icon: Pencil, onSelect: () => setEditingMember(actionMember) }]
+                  ? [{ label: t('editRoleModal.open'), icon: Pencil, onSelect: () => setEditingMember(actionMember) }]
                   : []),
                 ...(canResetPasswordFor(actionMember)
                   ? [{ label: t('sheet.resetPassword'), icon: KeyRound, onSelect: () => setResetPasswordMember(actionMember) }]
@@ -462,8 +462,8 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   type="button"
                   onClick={onEditRole}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
-                  title={t('editRoleModal.title')}
-                  aria-label={t('editRoleModal.title')}
+                  title={t('editRoleModal.open')}
+                  aria-label={t('editRoleModal.open')}
                 >
                   <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>

@@ -339,6 +339,7 @@
   },
   "createWorkspace": {
     "title": "Tworzenie obszaru roboczego",
+    "open": "Utwórz obszar roboczy",
     "explanation": "Obszar roboczy to oddzielna księga: własne konta, budżety, kategorie, waluty i członkowie. Między obszarami roboczymi nic nie jest współdzielone.",
     "whenBudget": "Większości osób wystarcza jeden. Twórz kolejny tylko dla pieniędzy, które trzymasz całkiem osobno, na przykład dla firmy. Dla innego planu w obrębie tych samych pieniędzy utwórz raczej budżet.",
     "nameLabel": "Nazwa",
