@@ -569,8 +569,8 @@ class UserService:
             dict with 'deleted_workspaces' (list of workspace names deleted)
 
         Raises:
-            HttpError(401): Invalid password
-            HttpError(400): User owns workspaces with other members
+            UserInvalidPasswordError (400): Invalid password
+            UserDeletionBlockedError (400): User owns workspaces with other members
         """
         if not user.check_password(password):
             raise UserInvalidPasswordError(_('Invalid password'))

@@ -27,6 +27,9 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     /** Response interceptor must not attempt a token refresh for this request. */
     _skipAuthRefresh?: boolean;
+    /** The interceptor already refreshed and replayed this request once. A
+        second 401 must sign the user out instead of refreshing again. */
+    _retriedAfterRefresh?: boolean;
   }
 }
 
@@ -136,6 +139,18 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
 
+      // One refresh already happened for this request and it still answered
+      // 401, so refreshing again would loop forever: clear the session and
+      // send the user to sign-in instead.
+      if (originalRequest._retriedAfterRefresh) {
+        clearAuthToken();
+        const isAuthRoute = window.location.pathname === '/login' || window.location.pathname === '/register';
+        if (!isAuthRoute) {
+          window.location.href = '/login';
+        }
+        return Promise.reject(error);
+      }
+
       const refreshToken = getRefreshToken();
       if (!refreshToken) {
         clearAuthToken();
@@ -147,6 +162,7 @@ api.interceptors.response.use(
       }
 
       if (isRefreshing) {
+        originalRequest._retriedAfterRefresh = true;
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         }).then(() => {
@@ -164,6 +180,7 @@ api.interceptors.response.use(
             setRefreshToken(response.refresh_token);
           }
           originalRequest.headers.Authorization = `Bearer ${response.access_token}`;
+          originalRequest._retriedAfterRefresh = true;
           processQueue(null);
           return api(originalRequest);
         } else {

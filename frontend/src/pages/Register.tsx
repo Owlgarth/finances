@@ -396,7 +396,9 @@ export default function Register() {
         <>
           {/* The back button rides beside the centered heading instead of its
               own row: step 2 must fit one phone screen (375x667) without
-              scrolling, and a dedicated button row costs its full height. */}
+              scrolling, and a dedicated button row costs its full height.
+              The form's group spacing tightens below 640px for the same
+              reason; the desktop rhythm is unchanged. */}
           <div className="relative text-center mb-4">
             <button
               type="button"
@@ -416,7 +418,7 @@ export default function Register() {
             </h1>
           </div>
 
-          <form className="space-y-4" onSubmit={handleSubmit}>
+          <form className="space-y-4 max-sm:space-y-3" onSubmit={handleSubmit}>
             <MainCurrencyField
               value={currencyChoice}
               onChange={setCurrencyChoice}

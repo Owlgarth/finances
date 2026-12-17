@@ -23,20 +23,24 @@ const languageOptions: SelectOption<string>[] = registry.languages.map((l) => ({
  *  menu performs for a signed-out visitor. It deliberately fires no
  *  preferences PATCH: these pages are only reachable while signed out, so
  *  there is no account to persist the choice to; the stored value rides into
- *  the next sign-in. */
+ *  the next sign-in.
+ *
+ *  The phone presentation keeps the vertical chrome tight (page padding and
+ *  the gaps around the wordmark and footer) so tall forms like the register's
+ *  second step fit a small screen; from 640px the roomier rhythm applies. */
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const { t } = useTranslation('auth')
   const { language, setLanguage } = useLanguage()
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-background px-4 py-10 sm:px-6">
-      <p className="mb-8 font-sans font-semibold text-primary text-base tracking-tight text-center">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-background px-4 py-4 sm:px-6 sm:py-10">
+      <p className="mb-4 sm:mb-8 font-sans font-semibold text-primary text-base tracking-tight text-center">
         Owlgarth Finances
       </p>
       <main className="w-full max-w-md sm:bg-surface sm:border sm:border-border sm:rounded-sm sm:p-8">
         {children}
       </main>
-      <footer className="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-text-muted">
+      <footer className="mt-4 sm:mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-text-muted">
         <div className="flex items-center gap-2">
           <span>{t('layout.language')}</span>
           {/* Pinned width so the footer holds still when a language switch

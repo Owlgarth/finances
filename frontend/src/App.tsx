@@ -115,12 +115,16 @@ function AccountFormRoute() {
  *  `/` - but only on the session's initial history entry (location.key
  *  'default'): the Home link and `/` reached by later navigation must show
  *  Home. Nothing renders while the preferences query loads - painting Home
- *  first would flash the wrong landing before the replace. */
+ *  first would flash the wrong landing before the replace. When the query
+ *  settles without data (the request failed, so no answer is coming), the
+ *  route falls back to Home as well: a blank content area would strand the
+ *  session, and a later successful load applies the stored start page. */
 function StartPageRoute() {
   const location = useLocation()
   const { preferences, isLoading } = useUserPreferences()
   if (location.key !== 'default') return <Dashboard />
-  if (isLoading || !preferences) return null
+  if (isLoading) return null
+  if (!preferences) return <Dashboard />
   if (preferences.start_page !== 'home') {
     return <Navigate to={START_PAGE_PATHS[preferences.start_page]} replace />
   }
