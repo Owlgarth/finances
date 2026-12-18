@@ -29,6 +29,14 @@ an intermediate step:
   floor-bump rule above still governs manual refreshes; it is not a Dependabot-PR triage rule.
 - When the CI audit gate fails, the remediation is this sequence - never loosening the gate flags
   (gate semantics in `ci-releases`).
+- An upstream package whose LATEST line pins a vulnerable transitive EXACTLY makes the tree
+  oscillate under this sequence: `npm update` rides to that pinned-latest and re-dirties the audit
+  every run, while `npm audit fix` settles on the newest clean resolution still inside the
+  manifest range (PR #154: i18next-cli >=1.91.1 pins `minimatch` exactly at the vulnerable
+  11.0.9, so the fix's i18next-cli 1.91.0 - inside `^1.80.5` - is the stable end state until
+  upstream un-pins). Prefer the audit fix resolution there, and add no override forcing the
+  transitive past the upstream exact pin: that buys latest-CLI at compatibility risk for no gate
+  benefit.
 
 ## Single-package range bumps: pin the floor live, prove the diff scope
 
