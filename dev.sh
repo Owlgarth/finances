@@ -44,7 +44,10 @@ Backend
   manage seed_qa_user   Create/reset the QA demo user (idempotent, demo data)
   shell                 Django shell
   psql                  psql session on the dev database
-  test [args]           pytest (each run gets its own test DB)
+  test [args]           pytest (reuses the shared test DB; --create-db or
+                        DEV_TEST_ISOLATED=1 gets a per-run test DB instead,
+                        dropped again on exit)
+  test-db-prune         Drop leftover per-run test databases
   lint                  ruff check --fix + ruff format + eslint
 
 Frontend
@@ -179,6 +182,48 @@ wait_for_db() {
         sleep 1
     done
     die "Error: the database did not become ready in 30s."
+}
+
+# psql against the dev Postgres server through the db service - the db runs
+# in Docker under both DEV_TARGET modes. Connected to the maintenance
+# database postgres, so a DROP never targets the database it is dropping.
+# The statement rides as an argument: compose exec passes no host env into
+# the container.
+db_psql() {
+    docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -Atc "$1"' db_psql "$1"
+}
+
+# Drop one test database by exact name. The charset check mirrors
+# config/test_settings.py's TEST_DB_SUFFIX validation, so the name can only
+# interpolate into the DROP as a plain quoted identifier.
+drop_test_db() {
+    local name=$1
+    if ! [[ $name =~ ^[A-Za-z0-9_-]+$ ]]; then
+        echo "Not dropping '$name': not a plain identifier." >&2
+        return 1
+    fi
+    echo "Dropping test database: $name"
+    db_psql "DROP DATABASE IF EXISTS \"$name\""
+}
+
+# Drop every leftover per-run test database (test_<NAME>_run<PID>). They
+# survive only when an isolated run's exit trap never fired (kill -9, a lost
+# machine); --reuse-db's shared test_<NAME> never matches the pattern.
+# mapfile, not a while-read loop: docker compose exec would eat the loop's
+# stdin and end it after the first drop.
+prune_test_dbs() {
+    local leftovers
+    leftovers=$(db_psql "SELECT datname FROM pg_database WHERE datname LIKE 'test\\_%\\_run%' AND datistemplate = false")
+    if [ -z "$leftovers" ]; then
+        echo "No leftover per-run test databases."
+        return 0
+    fi
+    local dbs=()
+    mapfile -t dbs <<<"$leftovers"
+    local db
+    for db in "${dbs[@]}"; do
+        drop_test_db "$db"
+    done
 }
 
 # Migrations and seeds run first — in Docker that is the image entrypoint's job.
@@ -495,20 +540,42 @@ psql)
     ;;
 test)
     require_service db
-    # Each run gets its own test database: concurrent pytest --create-db runs
-    # share one Postgres and would otherwise drop/recreate the same
-    # test_<NAME>, reading as false regressions in each other. $$ is this
-    # script's PID, unique per invocation; config/test_settings.py names the
-    # run's database from TEST_DB_SUFFIX. docker compose exec/run does not
-    # pass host shell env into the container, so in Docker the assignment
-    # rides the command line via env instead of an export.
-    suffix="run$$"
+    # Default: the shared test database (Django's test_<NAME>, named from
+    # POSTGRES_DB) reused across runs via pytest-django's --reuse-db, so a
+    # run skips the from-scratch drop/migrate. Isolation is opt-in, for
+    # concurrent runs: --create-db in the args or DEV_TEST_ISOLATED=1
+    # applies a per-run suffix (run$$, unique per invocation;
+    # config/test_settings.py names the database from it) and the EXIT trap
+    # drops that database afterwards, so nothing accumulates - prune catches
+    # the ones a killed run leaves behind (./dev.sh test-db-prune).
+    # docker compose exec/run does not pass host shell env into the
+    # container, so in Docker the assignment rides the command line via env
+    # instead of an export.
+    suffix=""
+    isolated=false
+    for arg in "$@"; do
+        [ "$arg" = "--create-db" ] && isolated=true
+    done
+    [ "${DEV_TEST_ISOLATED:-0}" = "1" ] && isolated=true
+    if [ "$isolated" = true ]; then
+        suffix="run$$"
+        suffix_test_db="test_${POSTGRES_DB}_${suffix}"
+        trap 'drop_test_db "$suffix_test_db" || true' EXIT
+    fi
     if on_host; then
-        export TEST_DB_SUFFIX="$suffix"
+        [ "$isolated" = true ] && export TEST_DB_SUFFIX="$suffix"
         backend_run pytest "$@"
     else
-        in_service api env TEST_DB_SUFFIX="$suffix" /venv/bin/pytest "$@"
+        if [ "$isolated" = true ]; then
+            in_service api env TEST_DB_SUFFIX="$suffix" /venv/bin/pytest "$@"
+        else
+            in_service api /venv/bin/pytest "$@"
+        fi
     fi
+    ;;
+test-db-prune)
+    require_service db
+    prune_test_dbs
     ;;
 lint)
     backend_run ruff check --fix .
