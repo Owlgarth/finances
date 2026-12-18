@@ -272,9 +272,10 @@ export interface ItemsReconciliation {
  * ones rowsToItems keeps), in 2-decimal strings from sumAmounts and
  * subtractAmounts. The total compares by magnitude, as the items list does.
  *
- * Worked examples (docblock examples are the contract - the frontend has no
- * test runner, so they are the review reference; keep them in sync if the
- * behavior ever changes). Each `row(x)` is a named row whose line total is x
+ * Worked examples (docblock examples are the contract - no test file
+ * pins these examples, so they are the review reference; keep them in
+ * sync if the behavior ever changes). Each `row(x)` is a named row whose
+ * line total is x
  * and whose category is null:
  *   the fixture rows ['4.97', '15.98', '7.81', '14.69'] against
  *     '48.60' give totals { subtotals: [{ categoryId: null, amount: '43.45' }],

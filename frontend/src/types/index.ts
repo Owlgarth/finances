@@ -869,7 +869,8 @@ export interface Workspace {
   id: number;
   name: string;
   /** Appearance registry key (backend/common/appearance.json) or null.
-   *  The update wire is assign-when-non-null: no clear-to-null path. */
+   *  The update wire clears on an explicit null; an omitted key keeps the
+   *  stored value. */
   icon: string | null;
   color: string | null;
   owner_id?: number;

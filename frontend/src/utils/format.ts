@@ -135,8 +135,8 @@ export function subtractAmounts(a: string, b: string): string {
  * decimals round half-up via toCents; an empty list sums to '0.00', and
  * a zero sum is never '-0.00' (BigInt sums have no negative zero).
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the behavior ever changes):
  *   sumAmounts(['10.00', '20.50', '30.25']) === '60.75'
  *   sumAmounts(['0.10', '0.20']) === '0.30'
@@ -161,8 +161,8 @@ export function sumAmounts(values: string[]): string {
  * error. `denominator` is a positive count (a period's days); a
  * non-positive one has no share to prorate and returns '0.00'.
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the behavior ever changes):
  *   prorateAmount('300.00', 17, 30) === '170.00'
  *   prorateAmount('100.00', 1, 3) === '33.33'
@@ -190,8 +190,8 @@ export function prorateAmount(whole: string, numerator: number, denominator: num
  * zero or less has no share to exceed and returns false; `shareBps` is an
  * integer. Inputs with more than 2 decimals round half-up via toCents.
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the behavior ever changes):
  *   exceedsShare('60.00', '100.00', 5833) === true    // 60% is more than 58.33%
  *   exceedsShare('58.33', '100.00', 5833) === false   // exactly at the share is not more
@@ -238,8 +238,8 @@ export function formatPeriodName(startIso: string, endIso: string): string {
  * with the UI language; eu shapes are numeric).
  *
  * Worked examples (these docblock examples are the contract for the en
- * shapes - the frontend has no test runner, so they are the review
- * reference; keep them in sync if the formats ever change):
+ * shapes - format.test.ts pins them as hand-written tests; keep them in
+ * sync if the formats ever change):
  *   en style (default):
  *     formatPeriodRange('2026-04-01', '2026-04-30') === 'Apr 1 - Apr 30'
  *     formatPeriodRange('2028-02-01', '2028-02-29') === 'Feb 1 - Feb 29'
@@ -304,8 +304,8 @@ export function formatPeriodRange(
  * them. numberStyle deliberately has no effect: this is a label, not a
  * data range, so there are no separators to restyle.
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the format ever changes):
  *   enUS locale (default): formatMonthYear('2026-10-01') === 'October 2026'
  *   pl locale:             formatMonthYear('2026-10-17') === 'październik 2026'
@@ -330,8 +330,8 @@ export function formatMonthYear(isoDate: string): string {
  *
  * Same unconditional `{ locale }` wiring as formatMonthYear.
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the behavior ever changes):
  *   enUS locale (default): formatMonthPhrase('2026-10-01') === 'October 2026'
  *   pl locale:             formatMonthPhrase('2026-10-17') === 'października 2026'
@@ -468,8 +468,8 @@ export function displayPeriodName(period: {
  * Same unconditional `{ locale }` wiring as formatMonthYear. numberStyle
  * deliberately has no effect: an axis label has no separators to restyle.
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the formats ever change):
  *   enUS locale (default): formatMonthShort('2026-11-01', false) === 'Nov'
  *                         formatMonthShort('2026-11-01', true) === 'Nov 26'
@@ -498,9 +498,9 @@ export function formatMonthShort(isoDate: string, withYear: boolean): string {
  * auto-year shape formatPeriodRange applies across new-year boundaries):
  * same-year labels stay short, a far-past or future pick stays unambiguous.
  *
- * Worked examples (docblock examples are the contract - the frontend has no
- * test runner, so they are the review reference; keep them in sync if the
- * formats ever change):
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in sync if the formats
+ * ever change):
  *   'weekday', enUS (default): formatQuickPickDate('2026-11-17', 'weekday') === 'Tuesday'
  *   'weekday', pl locale:      formatQuickPickDate('2026-11-17', 'weekday') === 'wtorek'
  *   'weekday', uk locale:      formatQuickPickDate('2026-11-17', 'weekday') === 'вівторок'
@@ -542,9 +542,9 @@ export function formatQuickPickDate(isoDate: string, variant: 'weekday' | 'date'
  * ("17 lis 2026", "17 листоп. 2026"), and any future language defaults to
  * the same day-first shape (the international norm).
  *
- * Worked examples (docblock examples are the contract - the frontend has no
- * test runner, so they are the review reference; keep them in sync if the
- * format ever changes):
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in sync if the format
+ * ever changes):
  *   en style, enUS locale (default): formatFullDate('2026-11-17') === 'Nov 17 2026'
  *   eu style:                      formatFullDate('2026-11-17') === '17.11.2026'
  *   pl locale, en style:           formatFullDate('2026-11-17') === '17 lis 2026'
@@ -569,8 +569,8 @@ export function formatFullDate(isoDate: string): string {
  * takes the nominative token ('LLLL', see formatMonthYear). Month names
  * come from the configured date-fns locale, never a catalog.
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the format ever changes):
  *   enUS locale (default): formatDayMonth('2026-11-17') === '17 November'
  *   pl locale:             formatDayMonth('2026-11-17') === '17 listopada'
@@ -597,9 +597,9 @@ export function formatDayMonth(isoDate: string): string {
  * effect: this is a month-name shape, not a numeric one (contrast
  * formatFullDate).
  *
- * Worked examples (docblock examples are the contract - the frontend has no
- * test runner, so they are the review reference; keep them in sync if the
- * format ever changes):
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in sync if the format
+ * ever changes):
  *   enUS locale (default, run during 2026): formatShortDate('2026-10-25') === '25 Oct'
  *   pl locale:                              formatShortDate('2026-10-25') === '25 paź'
  *   uk locale:                              formatShortDate('2026-10-25') === '25 жовт.'
@@ -625,9 +625,9 @@ export function formatShortDate(isoDate: string): string {
  * locale; the Slavic dot conventions are the locale's own (pl abbreviates
  * weekdays with a dot and months without, uk the reverse).
  *
- * Worked examples (docblock examples are the contract - the frontend has no
- * test runner, so they are the review reference; keep them in sync if the
- * format ever changes):
+ * Worked examples (docblock examples are the contract - format.test.ts
+ * pins them as hand-written tests; keep them in sync if the format
+ * ever changes):
  *   enUS locale (default, run during 2026): formatWeekdayDate('2026-10-25') === 'Sun 25 Oct'
  *   pl locale:                              formatWeekdayDate('2026-10-25') === 'niedz. 25 paź'
  *   uk locale:                              formatWeekdayDate('2026-10-25') === 'нед 25 жовт.'
