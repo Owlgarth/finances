@@ -168,10 +168,14 @@ setting: run `docker compose up` directly with `PARSER_NETWORK` set and
 that flag is never exported, so compose creates a local network of that
 name instead of joining the parser's network and the backend silently
 cannot reach the parser - start the stack through `./dev.sh`. The prod compose
-declares no parser network: there, connect the running backend container
-by hand (`docker network connect <network> <container>`) or through a
-compose override file - a manual connect survives restarts but is lost
-when the container is recreated.
+carries the same optional network declaratively: set `PARSER_NETWORK` to
+the parser network's name and `PARSER_NETWORK_EXTERNAL=true` in
+`prod/.env` (both documented in `prod/.env.example`) and `docker compose
+up -d` attaches `api`, `worker` and `beat` to it - a join that survives
+later recreates. Unlike the dev stack there is no wrapper deriving the
+external flag, so the two variables must be set together: a name without
+the flag creates a local network of that name that nothing uses. Leave
+both unset and the prod stack behaves exactly as before.
 
 Receipt photos are stored before they are read, so uploading one and saving
 it as a transaction by hand work whether or not a parser is configured: with

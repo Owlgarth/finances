@@ -36,6 +36,13 @@ x-backend: &backend
       condition: service_healthy
     storage:
       condition: service_healthy
+  # default keeps the compose-internal DNS (db, redis, storage) - declaring
+  # any networks drops the implicit default; parser is the optional
+  # receipt-parser network (PARSER_NETWORK / PARSER_NETWORK_EXTERNAL in
+  # .env.example).
+  networks:
+    - default
+    - parser
 
 services:
   db:
@@ -133,3 +140,14 @@ volumes:
   db-data:
   redis-data:
   storage-data:
+
+# Reachability for an optional receipt parser running in its own Docker
+# network: set PARSER_NETWORK to that network's name AND PARSER_NETWORK_EXTERNAL
+# to true (see .env.example) and the backend services join it at their next
+# start. Unset, compose creates a local network of the same name that nothing
+# uses, and the stack starts exactly as before. Unlike dev there is no wrapper
+# deriving the external flag, so the two variables must be set together.
+networks:
+  parser:
+    name: ${PARSER_NETWORK:-parser}
+    external: ${PARSER_NETWORK_EXTERNAL:-false}
