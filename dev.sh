@@ -447,13 +447,17 @@ release() {
 
     # Version sync: pyproject's version is load-bearing - uv.lock pins it and
     # `uv sync --locked` in the image build enforces the match (see the lock
-    # refresh below); package.json's is drift-prevention only. The 0,/re/
-    # address touches only the first matching line of each file.
+    # refresh below); package.json's is drift-prevention only. perl -pi, not
+    # sed: `sed -i "0,/re/s//.../"` is GNU-only (BSD sed, e.g. macOS hosts,
+    # takes the next argument as the -i suffix and has no 0,/re/ address, so
+    # the old form died mid-release). The $done flag keeps the first-matching-
+    # line-only semantics; the version rides the environment so the program
+    # stays single-quoted with no shell/perl interpolation overlap.
     if [ "$dry_run" = true ]; then
         echo "[dry-run] would sync: backend/pyproject.toml, frontend/package.json"
     else
-        sed -i "0,/^version = \".*\"$/s//version = \"$version\"/" backend/pyproject.toml
-        sed -i "0,/^  \"version\": \".*\",$/s//  \"version\": \"$version\",/" frontend/package.json
+        VERSION="$version" perl -pi -e 'if (!$done) { $done = 1 if s/^version = ".*"$/version = "$ENV{VERSION}"/ }' backend/pyproject.toml
+        VERSION="$version" perl -pi -e 'if (!$done) { $done = 1 if s/^  "version": ".*",$/  "version": "$ENV{VERSION}",/ }' frontend/package.json
     fi
 
     # Lock refresh: uv.lock pins the project's own version too, so the bump
