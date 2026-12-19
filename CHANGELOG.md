@@ -2,6 +2,95 @@
 
 All notable changes to Owlgarth Finances will be documented in this file.
 
+## [0.7.1] - 2026-12-19
+
+### Features
+
+- Security, consent and legal (phase 36) (#85)
+- Appearance follow-ups - clear-to-none, picker None cell, workspace glyph, glyph sweep (#111)
+- Design system rulings and tokens (phase 55) (#125)
+- Design rulings - button fonts apply, muted text on negative tint (#146)
+
+
+### Bug Fixes
+
+- Backend integrity and races (phase 31) (#79)
+- Import and export robustness (phase 32) (#81)
+- API contracts, pagination and list filters (phase 33) (#83)
+- Auth, settings and preferences fixes (phase 48) (#95)
+- Transaction forms and dirty state (phase 39) (#97)
+- Receipts follow-ups from the phase 13A/13B review cycles (#99)
+- Records and inline editing (phase 40) (#100)
+- Planned and recurring follow-ups (paid currency, shared amount style, income words, rule panel state) (#102)
+- Calendar forecast follows list filters; viewers keep day totals (#104)
+- Budget detail and ledger polish (#105)
+- Budget periods page empty states, history chart labels, category sheets (#107)
+- Home dashboard widgets - stored-currency radio, account-scope trend, pin picker scroll, sheet gates, amount codes, left-out line, 375 fit (#109)
+- Workspaces, members and navigation follow-ups (phase 47) (#113)
+- Favorites, tags and bookmarks follow-ups (phase 49) (#115)
+- Shared components and stale refetches (phase 52) (#117)
+- Accounts, currencies and sidebar (phase 50) (#119)
+- Lists, filters and the ledger (phase 53) (#121)
+- Accessibility, touch targets and phone widths (phase 54) (#123)
+- Frontend translations - orphaned keys, attachment toasts, weeks period names, pl/uk fluency (#129)
+- Auth and session error handling (#132)
+- Home budgets and workspace data isolation (#134)
+- Planned and calendar follow-ups (rule panel focus, income wording, cross-currency hints) (#136)
+- Backend correctness, imports and tests follow-ups (phase 60) (#138)
+- Form errors, dirty state and inline editors (#140)
+- Receipts and item list follow-ups (phase 64) (#142)
+- Shared components, accessibility and accounts follow-ups (phase 65) (#144)
+- Frontend translations, second pass (phase 70) (#150)
+- Dev.sh release version sync - GNU-only sed form dies on macOS, use perl
+
+
+### Documentation
+
+- Post-merge follow-up for backend-integrity (#80)
+- Post-merge follow-up for import-export-robustness (#82)
+- Post-merge follow-up for api-contracts (#84)
+- Post-merge follow-up for security-consent (#86)
+- Post-merge follow-up for backend-hygiene (#88)
+- Post-merge follow-up for backend-gettext-sweep (#90)
+- Post-merge follow-up for dev-tooling (#93)
+- Post-merge follow-up for toolchain-upgrades (#94)
+- Post-merge follow-up for auth-settings (#96)
+- Post-merge follow-up for form-dirty-state (#98)
+- Post-merge follow-up for records-inline-editing (#101)
+- Post-merge follow-up for planned-followups (#103)
+- Post-merge follow-up for budget-detail-polish (#106)
+- Post-merge follow-up for budget-periods-categories (#108)
+- Post-merge follow-up for home-widgets (#110)
+- Post-merge follow-up for appearance-followups (#112)
+- Post-merge follow-up for workspaces-navigation (#114)
+- Post-merge follow-up for favorites-tags-bookmarks (#116)
+- Post-merge follow-up for shared-components (#118)
+- Post-merge follow-up for accounts-currencies-sidebar (#120)
+- Post-merge follow-up for lists-filters-ledger (#122)
+- Post-merge follow-up for a11y-touch-phone (#124)
+- Post-merge follow-up for design-rulings (#126)
+- Design and docs accuracy sweep (phase 56) (#127)
+- Post-merge follow-up for accuracy-sweep (#128)
+- Post-merge follow-up for frontend-i18n (#130)
+- Post-merge follow-up for shared-a11y-followups (#145)
+- Post-merge follow-up for frontend-component-tests (#149)
+- Post-merge follow-up for frontend-i18n-2 (#151)
+- Phase 69 accuracy sweep - design docs, reference docs and comment wording (#152)
+- Post-merge follow-up for accuracy-sweep-2 (#153)
+- Post-merge follow-up for dev-tooling-2 (#156)
+
+
+### Miscellaneous
+
+- Backend tests, comments and hygiene (phase 34) (#87)
+- Backend gettext sweep - regenerate and translate pl/uk catalogs (#89)
+- Dev environment, CI and tooling (phase 37) (#91)
+- Toolchain upgrades - TypeScript 6.0, Vitest runner, Django MAILERS (#92)
+- Frontend code hygiene - hoist copied helpers, dash-free comments, true comments (#131)
+- Frontend component and hook tests (phase 68) (#147)
+- Dev tooling follow-ups - test DB reuse, prod parser network, npm advisories (phase 71) (#154)
+- Compose-digest refresh (postgres 17-alpine, redis 8-alpine, busybox 1.37) ahead of v0.7.1 cut
+
 ## [0.7.0] - 2026-12-05
 
 ### Features
