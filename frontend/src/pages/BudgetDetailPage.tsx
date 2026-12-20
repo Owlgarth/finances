@@ -2182,7 +2182,13 @@ export default function BudgetDetailPage() {
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-text">
                     <span className="inline-flex flex-col items-end">
                       <span>{formatAmount(totalScheduled)}</span>
-                      <span className="text-xs font-normal text-text-muted whitespace-nowrap">
+                      {/* The sentence wraps inside a width cap: nowrap, its
+                          full length set this column's width floor and the
+                          whole table scrolled horizontally at widths where
+                          all five columns would otherwise fit. The cap is
+                          wide enough that every catalog's sentence wraps to
+                          two full lines, never a lone trailing fragment. */}
+                      <span className="text-xs font-normal text-text-muted max-w-[12rem]">
                         {t('detail.freeAfterScheduled', { amount: formatAmount(freeAfterScheduled) })}
                       </span>
                     </span>
