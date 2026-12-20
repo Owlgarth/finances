@@ -275,3 +275,80 @@ describe('BudgetDetailPage rename prompt', () => {
     expect(screen.getByRole('dialog', { name: 'Rename category' })).toBeTruthy()
   })
 })
+
+describe('BudgetDetailPage ledger footer', () => {
+  it('caps the scheduled footer label so it wraps, and keeps the row-level Scheduled spans single-line', async () => {
+    // A period with scheduled money in both rows: the footer's "free
+    // after scheduled" sentence renders under the scheduled total, both
+    // rows grow a "to pay" line, and Savings' pending money exceeding
+    // its remaining plan renders the "Over by" chip. The scrollbar
+    // defect lived in the footer sentence: nowrap, its full length set
+    // the Scheduled column's width floor.
+    summaryMock.mockResolvedValue({
+      ...SUMMARY,
+      items: [
+        {
+          category_id: 3,
+          category_name: 'Groceries',
+          currency_code: 'USD',
+          planned: '200.00',
+          actual: '80.00',
+          remaining: '120.00',
+          scheduled: '150.00',
+          scheduled_pending: '40.00',
+          scheduled_count: 2,
+          scheduled_pending_count: 1,
+          next_scheduled: null,
+          last_paid_date: null,
+        },
+        {
+          category_id: 4,
+          category_name: 'Savings',
+          currency_code: 'USD',
+          planned: '100.00',
+          actual: '110.00',
+          remaining: '-10.00',
+          scheduled: '5.00',
+          scheduled_pending: '5.00',
+          scheduled_count: 1,
+          scheduled_pending_count: 1,
+          next_scheduled: null,
+          last_paid_date: null,
+        },
+      ],
+    })
+    renderWithProviders(
+      <AccountMenuProvider>
+        <Routes>
+          {/* The page reads its budget id from the route param, so it must
+              mount under a real Route match, not a bare location. */}
+          <Route path="/budgets/:id" element={<BudgetDetailPage />} />
+        </Routes>
+      </AccountMenuProvider>,
+      { route: `/budgets/${BUDGET_ID}` },
+    )
+    // Wait for the settled figures first, then walk to the table from
+    // the label: the page's loading gates replace the table subtree when
+    // the summary lands, so a table reference captured earlier can be a
+    // detached node (re-query after waiting - the harness convention).
+    const label = await screen.findByText('Free after scheduled payments 65.00')
+    const table = label.closest('table') as HTMLTableElement
+    expect(table).not.toBeNull()
+    // The footer label loses its nowrap and gains a width cap, so its
+    // length no longer sets the Scheduled column's floor; the scheduled
+    // total stays stacked above it (sibling order pins amount-on-top).
+    const labelClasses = label.className.split(/\s+/)
+    expect(labelClasses).not.toContain('whitespace-nowrap')
+    expect(labelClasses.some((cls) => cls.startsWith('max-w-'))).toBe(true)
+    expect(label.previousElementSibling?.textContent).toBe('155.00')
+    // The row-level spans stay one-line sentences: both "to pay" lines
+    // and the "Over by" chip keep nowrap - they are short and were never
+    // the column's width problem.
+    const toPaySpans = within(table).getAllByText(/ to pay/)
+    expect(toPaySpans).toHaveLength(2)
+    for (const span of toPaySpans) {
+      expect(span.className.split(/\s+/)).toContain('whitespace-nowrap')
+    }
+    expect(within(table).getByText('Over by 15.00').className.split(/\s+/)).toContain('whitespace-nowrap')
+  })
+})
