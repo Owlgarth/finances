@@ -216,17 +216,16 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
                 onBlur={(e) => markTouched('toAmount', e)}
                 className={inputClass}
               />
-              {/* Reserved slot: the error's place exists before the error
-                  can, so a failed submit never pushes the implied-rate
-                  line down. */}
-              <div className="mt-1 min-h-[17px]">
-                {toAmountError && (
-                  <div role="alert" className="flex items-center gap-1 text-[11px] text-negative font-medium">
-                    <AlertCircle size={12} className="shrink-0" />
-                    <span>{toAmountError}</span>
-                  </div>
-                )}
-              </div>
+              {/* The error row renders only when shown, so the implied-rate
+                  line below sits at the input's natural height until an
+                  error appears - which shifts it down by the row's height,
+                  deliberate, not a slot to re-add. */}
+              {toAmountError && (
+                <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+                  <AlertCircle size={12} className="shrink-0" />
+                  <span>{toAmountError}</span>
+                </div>
+              )}
             </div>
           )}
           {form.impliedRate && (
