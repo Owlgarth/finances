@@ -236,7 +236,15 @@ export default function TransactionRecord({ transaction, canWrite, detailFetchin
           disabled={rowsDisabled}
           renderEditor={(bag) => (
             <FieldEditorShell bag={bag} escapeOnly>
-              <DateQuickPick value={bag.value} onChange={bag.onChange} className="w-full" />
+              {/* A date pick commits in the pick handler itself: the
+                  calendar's focused day button unmounts when the popup
+                  closes, so the blur-commit the other editors rely on never
+                  fires for a calendar pick (focus falls to <body>, the
+                  editor stays open, nothing saves). commitWith carries the
+                  picked value straight to onSave - commit() cannot, because
+                  it reads the draft state, which has not updated yet in the
+                  same handler. */}
+              <DateQuickPick value={bag.value} onChange={(date) => bag.commitWith(date)} className="w-full" />
             </FieldEditorShell>
           )}
           onSave={(date) => save({ date })}
