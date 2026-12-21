@@ -2,6 +2,21 @@
 
 All notable changes to Owlgarth Finances will be documented in this file.
 
+## [0.7.2] - 2026-12-21
+
+
+### Bug Fixes
+
+- Transaction record date edit persists (#158)
+- Let the budget ledger footer label wrap so the Scheduled column keeps a sane width (#160)
+- Render form error rows only when an error exists (toolbar ordering dropdown alignment) (#161)
+
+
+### Documentation
+
+- Post-merge follow-up for transaction-date-edit (#159)
+
+
 ## [0.7.1] - 2026-12-19
 
 ### Features
