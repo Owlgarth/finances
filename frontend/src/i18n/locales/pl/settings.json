@@ -43,37 +43,6 @@
     "planned": "Zaplanowane transakcje: {{count}}",
     "renamed": "Zmieniono nazwy: {{list}}"
   },
-  "legacySection": {
-    "title": "Import ze starszej wersji Denarly",
-    "body": "Przechodzisz z poprzedniej wersji? Wgraj eksport JSON ze starej aplikacji. Zostanie przekonwertowany na nowy model oparty na kontach - wymiany walut staną się przelewami, a raport weryfikacyjny pokaże saldo każdego konta. Uzgodnij ewentualne ostrzeżenia opcją „Ustaw saldo...” na stronie kont.",
-    "open": "Zaimportuj starszy eksport"
-  },
-  "legacyModal": {
-    "intro": "Wgraj eksport JSON ze starej aplikacji. Zostanie przekonwertowany na nowy model oparty na kontach - wymiany walut staną się przelewami, a raport weryfikacyjny pokaże saldo każdego konta. Następnie wybierzesz domyślny budżet dla każdego zaimportowanego obszaru roboczego, dzięki czemu nowe transakcje od razu dostaną budżet i jego kategorie.",
-    "cancel": "Anuluj",
-    "chooseFile": "Wybierz plik eksportu",
-    "importing": "Importowanie twoich danych...",
-    "created": "Utworzono: {{list}}",
-    "skippedLinked_one": "Pominięto {{count}} powiązaną transakcję wymiany, aby uniknąć podwójnego liczenia.",
-    "skippedLinked_few": "Pominięto {{count}} powiązane transakcje wymiany, aby uniknąć podwójnego liczenia.",
-    "skippedLinked_many": "Pominięto {{count}} powiązanych transakcji wymiany, aby uniknąć podwójnego liczenia.",
-    "skippedLinked_other": "Pominięto {{count}} powiązanych transakcji wymiany, aby uniknąć podwójnego liczenia.",
-    "balanceVerification": "Weryfikacja sald:",
-    "expectedReconcile": "(oczekiwano {{amount}} - uzgodnij)",
-    "defaultBudget": "Domyślny budżet",
-    "defaultBudgetHelper": "Wstępnie wybrany w formularzach transakcji, aby jego kategorie były od razu dostępne.",
-    "skippedExisting": "Pominięto (już istnieją): {{list}}",
-    "choosePrompt": "Aby zakończyć, wybierz domyślny budżet dla każdego obszaru roboczego.",
-    "saving": "Zapisywanie...",
-    "finish": "Zakończ",
-    "imported_one": "Zaimportowano {{count}} obszar roboczy.",
-    "imported_few": "Zaimportowano {{count}} obszary robocze.",
-    "imported_many": "Zaimportowano {{count}} obszarów roboczych.",
-    "imported_other": "Zaimportowano {{count}} obszarów roboczych.",
-    "invalidJson": "Nieprawidłowy plik JSON. Wybierz poprawny plik eksportu.",
-    "importFailed": "Nie udało się zaimportować starszych danych. Spróbuj ponownie.",
-    "saveFailed": "Nie udało się zapisać domyślnych budżetów"
-  },
   "exportSection": {
     "title": "Eksportuj swoje dane",
     "body": "Pobierz pełną kopię wszystkich swoich danych osobowych w formacie JSON. Obejmuje to twój profil, preferencje, wszystkie transakcje, budżety i dane obszarów roboczych.",

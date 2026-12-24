@@ -18,7 +18,7 @@ from transactions.attachments import ALLOWED_CONTENT_TYPES, MAX_ATTACHMENT_SIZE_
 from transactions.factories import ReceiptCaptureFactory, TransactionFactory
 from transactions.models import ReceiptCapture
 from transactions.receipts import normalize_merchant
-from users.services import UserService
+from users.services import EXPORT_VERSION, UserService
 from workspaces.factories import WorkspaceMemberFactory
 from workspaces.models import Workspace
 from workspaces.services import WorkspaceService
@@ -155,10 +155,10 @@ class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
 
         return UserService.import_all_data(self.user, FullImportIn(data=export))
 
-    def _v3(self, **ws_extra):
+    def _export(self, **ws_extra):
         ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def _imported_workspace(self) -> Workspace:
         return Workspace.objects.get(owner=self.user, name='Imported Workspace')
@@ -205,7 +205,7 @@ class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
     def test_import_skips_entries_without_content(self):
         no_key = self._entry(filename='no-key.png')
         del no_key['content_b64']
-        export = self._v3(
+        export = self._export(
             receipts=[
                 self._entry(filename='no-bytes.png', content=None),
                 no_key,
@@ -222,18 +222,9 @@ class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
         self.assertEqual(list(rows.values_list('filename', flat=True)), ['kept.png'])
         self.assertEqual(len(self._saved_files()), 1)
 
-    def test_import_tolerates_export_without_receipts_key(self):
-        for export in (self._v3(), self._v3(receipts=None)):
-            result = self._import(export)
-            self.assertEqual(result['imported_receipts'], 0)
-            self.assertEqual(result['skipped']['errors'], [])
-
-        self.assertEqual(ReceiptCapture.objects.count(), 0)
-        self.storage.save_file.assert_not_called()
-
     def test_import_skips_unusable_entries(self):
         over_cap = 'A' * (MAX_ATTACHMENT_SIZE_MB * 1024 * 1024 * 4 // 3 + 5)
-        export = self._v3(
+        export = self._export(
             receipts=[
                 self._entry(filename='html.png', content_type='text/html'),
                 self._entry(filename='corrupt.png', content_b64='not base64!!'),
@@ -252,7 +243,7 @@ class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
         """A truthy non-string content_b64 would TypeError on the length
         check inside the atomic import - the entry skips with one report
         line (the workspace name) and a good entry still imports."""
-        export = self._v3(
+        export = self._export(
             receipts=[
                 self._entry(filename='numeric.png', content_b64=12345),
                 self._entry(filename='kept.png'),
@@ -276,7 +267,7 @@ class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
         """A filename over the 255-character column width would DataError
         inside the atomic import - the entry skips with one report line,
         before any storage write, and a good entry still imports."""
-        export = self._v3(
+        export = self._export(
             receipts=[
                 self._entry(filename='x' * 300),
                 self._entry(filename='kept.png'),
@@ -300,7 +291,7 @@ class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
         inside the atomic import - the receipt still imports (merchant key
         reads as none, the cross-budget self-heal precedent) and the
         malformed value gets its own report line."""
-        export = self._v3(receipts=[self._entry(filename='ready.png', result={'merchant': 12345, 'total': '5.00'})])
+        export = self._export(receipts=[self._entry(filename='ready.png', result={'merchant': 12345, 'total': '5.00'})])
 
         result = self._import(export)
 
@@ -318,7 +309,7 @@ class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
         # save_file returning None makes store_file raise AttachmentStorageUnavailableError.
         self.storage.save_file.side_effect = None
         self.storage.save_file.return_value = None
-        export = self._v3(receipts=[self._entry(filename='refused.png'), self._entry(filename='also-refused.png')])
+        export = self._export(receipts=[self._entry(filename='refused.png'), self._entry(filename='also-refused.png')])
 
         result = self._import(export)
 
