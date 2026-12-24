@@ -1711,7 +1711,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                   aria-current={r.id === selectedRuleId ? 'true' : undefined}
                   className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 density-compact:h-8 ${
                     canWrite ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
-                  }${r.id === selectedRuleId ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'}`}
+                  } ${r.id === selectedRuleId ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'}`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
