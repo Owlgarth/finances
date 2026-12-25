@@ -253,9 +253,9 @@ class TestPatchMemberSettings(MemberSettingsAPITestCase):
         self.assertNotIn('frobnicate', data['home']['charts']['budget'])
 
     def test_patch_fifth_pinned_category_returns_422(self):
-        # The done criterion: a fifth pinned category is rejected with a
-        # field error (max_length=4), straight from Pydantic, no DB hit.
-        # Every id is per-item valid so only the collection cap can fire.
+        # A fifth pinned category is rejected with a field error
+        # (max_length=4), straight from Pydantic, no DB hit. Every id is
+        # per-item valid so only the collection cap can fire.
         self.patch(
             '/api/workspaces/member-settings',
             {'home': {'pinned_category_ids': [11, 12, 13, 14, 15]}},

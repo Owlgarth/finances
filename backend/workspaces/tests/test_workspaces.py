@@ -3,7 +3,9 @@
 from datetime import date  # noqa: F401 (used by rewritten viewer tests)
 
 from django.core import mail
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from accounts.factories import AccountFactory
 from budgeting.factories import BudgetFactory as PlanBudgetFactory
@@ -432,6 +434,43 @@ class TestSetDefaultBudget(WorkspaceTestCase):
     def test_requires_auth(self):
         self.put(f'/api/workspaces/{self.workspace.id}/default-budget', {'budget_id': self.budget.id})
         self.assertStatus(401)
+
+
+class TestSetDefaultBudgetLockOrder(TestCase):
+    """set_default_budget locks the BUDGET row before validating it and
+    before its workspace pointer write. The archive path
+    (BudgetService.set_archive_status) holds the same budget-row lock from
+    its write until commit and then clears the pointer conditionally, so
+    the two transactions serialize: either the pointer write commits first
+    and the conditional clear removes it, or the locked read already sees
+    is_active=False and rejects - the pointer can never survive on an
+    archived budget. Both paths take the budget lock before the workspace
+    row, one uniform order."""
+
+    def setUp(self):
+        self.workspace = WorkspaceFactory(name='Lock Order')
+        self.budget = PlanBudgetFactory(workspace=self.workspace, name='Household')
+
+    def test_set_default_budget_reads_budget_under_lock_before_the_pointer_write(self):
+        with CaptureQueriesContext(connection) as ctx:
+            WorkspaceService.set_default_budget(self.workspace.id, self.budget.id, 'owner')
+
+        queries = [q['sql'] for q in ctx.captured_queries]
+        first_workspace_read = next(sql for sql in queries if '"workspaces"' in sql)
+        budget_locks = [i for i, sql in enumerate(queries) if '"budgets"' in sql and 'FOR UPDATE' in sql]
+        workspace_locks = [i for i, sql in enumerate(queries) if '"workspaces"' in sql and 'FOR UPDATE' in sql]
+        pointer_writes = [i for i, sql in enumerate(queries) if sql.startswith('UPDATE "workspaces"')]
+
+        # The workspace is pre-read unlocked (negative control); the first
+        # and only budget read carries FOR UPDATE with the active filter
+        # inside the locked statement; nothing else locks either row.
+        self.assertNotIn('FOR UPDATE', first_workspace_read)
+        self.assertEqual(len(budget_locks), 1)
+        self.assertIn('is_active', queries[budget_locks[0]])
+        self.assertEqual(workspace_locks, [])
+        # The lock precedes the pointer write - the race-closing order.
+        self.assertEqual(len(pointer_writes), 1)
+        self.assertLess(budget_locks[0], pointer_writes[0])
 
 
 # =============================================================================

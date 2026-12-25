@@ -36,6 +36,20 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         position="bottom-center"
         containerStyle={{ zIndex: 600 }}
         containerClassName={TOASTER_PHONE_BOTTOM_CLASS}
+        toastOptions={{
+          duration: 3000,
+          style: {
+            background: 'var(--color-surface)',
+            color: 'var(--color-text)',
+            border: '1px solid var(--color-border)',
+            borderRadius: '4px',
+            boxShadow: 'none',
+            fontSize: '13px',
+            padding: '12px 16px',
+          },
+          success: { iconTheme: { primary: 'var(--color-positive)', secondary: 'var(--color-surface)' } },
+          error: { iconTheme: { primary: 'var(--color-negative)', secondary: 'var(--color-surface)' } },
+        }}
       />
     </QueryClientProvider>
   </React.StrictMode>,

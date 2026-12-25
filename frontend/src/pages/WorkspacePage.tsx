@@ -49,7 +49,7 @@ export default function WorkspacePage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader
         title={isMobile && shownKey ? sectionLabel(shownKey) : t('workspacePage.title')}
         backTo={isMobile && shownKey ? '/workspace' : undefined}
@@ -62,7 +62,7 @@ export default function WorkspacePage() {
         {t('workspaceSettings.forEveryone', { name: workspace.name })}
       </p>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-[1fr_3fr] sm:gap-8">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-[9rem_minmax(0,1fr)] lg:grid-cols-[1fr_3fr] lg:gap-8">
         {/* The section list: the phone home surface under the overview
             (bordered card of two-line rows), the wide screen's side list
             (plain rows). Order utilities put the overview above the list on
@@ -73,6 +73,17 @@ export default function WorkspacePage() {
             isMobile && shownKey ? 'hidden' : ''
           }`}
         >
+          {!isMobile && (
+            <Link
+              to="/workspace"
+              aria-current={shownKey === null ? 'true' : undefined}
+              className={`flex items-center px-3 py-2 rounded-sm text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ${
+                shownKey === null ? 'bg-surface-hover text-text font-medium' : 'text-text-muted hover:text-text hover:bg-surface-hover'
+              }`}
+            >
+              {t('workspacePage.sections.overview')}
+            </Link>
+          )}
           {sections.map((section) => {
             const active = section.key === shownKey
             return (
@@ -103,7 +114,7 @@ export default function WorkspacePage() {
             on phones). */}
         <div className="min-w-0 max-sm:order-1">
           <h2 className="hidden sm:block text-sm font-medium text-text mb-3">
-            {shownKey ? sectionLabel(shownKey) : ''}
+            {shownKey ? sectionLabel(shownKey) : t('workspacePage.sections.overview')}
           </h2>
 
           {!shownKey && <WorkspaceOverview />}

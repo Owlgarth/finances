@@ -54,9 +54,9 @@ export function regionFromLocale(): string | null {
  *  Codes missing from a caller's list are skipped by the caller, mirroring
  *  the picker's suggested-group contract.
  *
- *  Worked examples (docblock examples are the contract - the frontend has
- *  no test runner, so they are the review reference; region-dependent ones
- *  name the browser locale they assume):
+ *  Worked examples (docblock examples are the contract - no test file
+ *  pins these examples, so they are the review reference;
+ *  region-dependent ones name the browser locale they assume):
  *    pl-PL browser, lang 'pl': suggestedCurrencies('pl', 5)
  *      === ['PLN', 'EUR', 'USD']  (the region currency leads; the language
  *      defaults follow without duplicates)

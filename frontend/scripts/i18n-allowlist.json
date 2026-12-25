@@ -12,6 +12,7 @@
     "budgets.detail.mergePlanLine",
     "budgets.detail.deletePlanLine",
     "accounts.card.kindAndCurrency",
-    "dashboard.balanceTrend.monthAriaLabel"
+    "dashboard.balanceTrend.monthAriaLabel",
+    "budgets.detail.addPlanShort"
   ]
 }

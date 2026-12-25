@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle } from 'lucide-react'
 import SegmentedControl from '../common/SegmentedControl'
@@ -55,15 +55,47 @@ export default function PlannedFormFields({ form }: Props) {
   // the account list (the shared hook's ordering).
   const { accountOptions, currencies } = usePlannedFieldOptions(form.stored, form.currencyCode ?? undefined)
 
-  // Inline-error display gate: an error shows after its field's first blur,
-  // then tracks every keystroke because form.errors re-derives every
-  // render; any submit attempt shows every error. The currency is a
-  // Select-only field - it has no blur, so only a submit attempt shows it.
-  // A blur that a form button caused is not that first blur: pressing Add
-  // or Cancel is the button's own action, and an error row raised by it
-  // would move the button between the press and the release.
+  // Inline-error display gate: an error shows after its field's first
+  // invalid USER blur, then tracks every keystroke because form.errors
+  // re-derives every render; any submit attempt shows every error. The
+  // currency is a Select-only field - it has no blur, so only a submit
+  // attempt shows it. Three blurs are not that first user blur:
+  // - one a form button caused: pressing Add or Cancel is the button's
+  //   own action, and an error row raised by it would move the button
+  //   between the press and the release;
+  // - one that lands while the document has lost focus: a window or
+  //   browser-chrome switch blurs the field without the user doing
+  //   anything here (hasFocus is false exactly while focus sits outside
+  //   the document);
+  // - one the page's own focus moves fire before any user input: the
+  //   name field's mount autofocus is stolen again by the host's focus
+  //   restore right after mount, and latching that programmatic blur
+  //   would greet a fresh open with "Name is required".
   const isButtonBlur = useButtonBlurGuard()
   const [touched, setTouched] = useState({ name: false, amount: false })
+  // The user-input arm for the last case: focusing or leaving a field
+  // always takes a pointer or key event, so every blur that can follow
+  // one is a user blur, while the mount-time steals precede any input.
+  // One-way ref, no re-render; the sessionKey remount re-arms it per
+  // session.
+  const userInteractedRef = useRef(false)
+  useEffect(() => {
+    const mark = () => {
+      userInteractedRef.current = true
+    }
+    document.addEventListener('pointerdown', mark, true)
+    document.addEventListener('keydown', mark, true)
+    return () => {
+      document.removeEventListener('pointerdown', mark, true)
+      document.removeEventListener('keydown', mark, true)
+    }
+  }, [])
+  const markTouched = (key: 'name' | 'amount', e: FocusEvent<HTMLElement>) => {
+    if (!document.hasFocus()) return
+    if (!userInteractedRef.current) return
+    if (isButtonBlur(e)) return
+    setTouched((prev) => ({ ...prev, [key]: true }))
+  }
   const showAll = form.submitCount > 0
   const nameError = touched.name || showAll ? form.errors.name : undefined
   const amountError = touched.amount || showAll ? form.errors.amount : undefined
@@ -104,9 +136,7 @@ export default function PlannedFormFields({ form }: Props) {
           id="planned-name"
           value={form.name}
           onChange={(e) => form.setName(e.target.value)}
-          onBlur={(e) => {
-            if (!isButtonBlur(e)) setTouched((prev) => ({ ...prev, name: true }))
-          }}
+          onBlur={(e) => markTouched('name', e)}
           autoFocus={!isTouch}
           className={nameInput}
         />
@@ -139,9 +169,7 @@ export default function PlannedFormFields({ form }: Props) {
           error: currencyError,
         }}
         error={amountError}
-        onBlur={(e) => {
-          if (!isButtonBlur(e)) setTouched((prev) => ({ ...prev, amount: true }))
-        }}
+        onBlur={(e) => markTouched('amount', e)}
       />
 
       <div>

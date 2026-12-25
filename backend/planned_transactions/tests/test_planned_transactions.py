@@ -5,7 +5,6 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from unittest import mock
 
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
@@ -1442,95 +1441,6 @@ class TestExportImportPlanned(PlannedTransactionTestCase):
         rows = json.loads(response.content)
         self.assertEqual(len(rows), 2)
 
-    def test_import_lands_rows_in_given_account(self):
-        rows = [
-            {'name': 'Imported A', 'amount': '10.00', 'planned_date': '2025-03-01'},
-            {'name': 'Imported B', 'amount': '20.00', 'planned_date': '2025-03-02', 'category_name': 'Groceries'},
-        ]
-        upload = SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
-        response = self.client.post(
-            '/api/planned-transactions/import',
-            {'account_id': self.account.id, 'budget_id': self.budget.id, 'file': upload},
-            **self.auth_headers(),
-        )
-        self.assertEqual(response.status_code, 201)
-
-        imported = PlannedTransaction.objects.filter(account=self.account, name__startswith='Imported')
-        self.assertEqual(imported.count(), 2)
-        self.assertEqual(imported.get(name='Imported B').category_id, self.groceries.id)
-        self.assertTrue(all(pt.status == 'pending' for pt in imported))
-
-    def test_import_invalid_json_returns_400(self):
-        upload = SimpleUploadedFile('rows.json', b'not json', content_type='application/json')
-        response = self.client.post(
-            '/api/planned-transactions/import',
-            {'account_id': self.account.id, 'file': upload},
-            **self.auth_headers(),
-        )
-        self.assertEqual(response.status_code, 400)
-
-    def test_income_type_round_trips_through_export_and_import(self):
-        """The per-app endpoints carry type like the GDPR export does -
-        an income item exports with type income and imports back as income,
-        and an expense item round-trips verbatim too."""
-        PlannedTransactionFactory(
-            workspace=self.workspace,
-            account=self.account,
-            name='Salary',
-            amount=Decimal('5000.00'),
-            planned_date=date(2025, 3, 10),
-            status='pending',
-            type='income',
-        )
-
-        response = self.client.get('/api/planned-transactions/export/', **self.auth_headers())
-        self.assertEqual(response.status_code, 200)
-        rows = json.loads(response.content)
-        self.assertEqual(next(r for r in rows if r['name'] == 'Salary')['type'], 'income')
-        self.assertEqual(next(r for r in rows if r['name'] == 'Grocery Shopping')['type'], 'expense')
-
-        # Import into a wiped state so the surviving rows are unambiguously
-        # the imported ones: the per-app import targets an existing account,
-        # not a fresh workspace like the GDPR importer.
-        PlannedTransaction.objects.all().delete()
-        upload = SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
-        response = self.client.post(
-            '/api/planned-transactions/import',
-            {'account_id': self.account.id, 'budget_id': self.budget.id, 'file': upload},
-            **self.auth_headers(),
-        )
-        self.assertEqual(response.status_code, 201)
-
-        self.assertEqual(PlannedTransaction.objects.count(), 4)
-        self.assertEqual(PlannedTransaction.objects.get(name='Salary').type, 'income')
-        self.assertEqual(PlannedTransaction.objects.get(name='Grocery Shopping').type, 'expense')
-
-    def test_import_without_type_defaults_to_expense(self):
-        """An old file predating the type key imports every row as expense
-        (the model default) - the schema default, same as the GDPR importer."""
-        rows = [{'name': 'Legacy Row', 'amount': '10.00', 'planned_date': '2025-03-01'}]
-        upload = SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
-        response = self.client.post(
-            '/api/planned-transactions/import',
-            {'account_id': self.account.id, 'file': upload},
-            **self.auth_headers(),
-        )
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(PlannedTransaction.objects.get(name='Legacy Row').type, 'expense')
-
-    def test_import_invalid_type_returns_400(self):
-        """A type outside income|expense is rejected straight from the schema
-        pattern - nothing lands (the import is all-or-nothing)."""
-        rows = [{'name': 'Bad Type', 'amount': '10.00', 'planned_date': '2025-03-01', 'type': 'transfer'}]
-        upload = SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
-        response = self.client.post(
-            '/api/planned-transactions/import',
-            {'account_id': self.account.id, 'file': upload},
-            **self.auth_headers(),
-        )
-        self.assertEqual(response.status_code, 400)
-        self.assertFalse(PlannedTransaction.objects.filter(name='Bad Type').exists())
-
 
 class TestPlannedPagination(PlannedTransactionTestCase):
     def test_pagination(self):
@@ -2225,7 +2135,9 @@ class TestIncludeOverdue(PlannedTransactionTestCase):
 
 class TestTotalsSumPaidAmount(PlannedTransactionTestCase):
     """Done items sum EFFECTIVE_AMOUNT - what was paid when recorded,
-    else the planned amount; pending and cancelled are unchanged."""
+    else the planned amount; pending and cancelled items always book
+    their planned amount, even when a stale payment_amount rides along
+    (the data import or a direct write can pair them)."""
 
     def test_paid_amount_wins_over_the_planned_amount(self):
         self.post(
@@ -2269,6 +2181,30 @@ class TestTotalsSumPaidAmount(PlannedTransactionTestCase):
         data = self.get('/api/planned-transactions/totals', **self.auth_headers())
         as_map = {t['currency']: t['total'] for t in data['totals']}
         self.assertEqual(as_map['PLN'], '1350.00')
+
+    def test_pending_row_with_payment_amount_sums_the_planned_amount(self):
+        """A pending row carrying a payment_amount books its PLANNED amount
+        in every group branch - payment_amount resolves only for done rows,
+        so the planned strip never reads an unpaid row as paid."""
+        self.planned1.payment_amount = Decimal('999.99')
+        self.planned1.save()
+
+        data = self.get('/api/planned-transactions/totals', **self.auth_headers())
+        as_map = {t['currency']: t['total'] for t in data['totals']}
+        self.assertEqual(as_map['PLN'], '1350.00')  # 1200 planned (not 999.99 paid) + 150 pending
+
+        data = self.get('/api/planned-transactions/totals?group_by=type', **self.auth_headers())
+        self.assertEqual(
+            data['totals'],
+            [
+                {'group': 'expense', 'currency': 'PLN', 'total': '1350.00'},
+                {'group': 'expense', 'currency': 'USD', 'total': '30.00'},
+            ],
+        )
+
+        data = self.get('/api/planned-transactions/totals?group_by=category', **self.auth_headers())
+        groups = {t['group']: t['total'] for t in data['totals']}
+        self.assertEqual(groups, {'Rent': '1200.00', 'Groceries': '150.00', str(TotalsLabel.UNCATEGORIZED): '30.00'})
 
     def test_cancelled_items_unchanged(self):
         """Unfiltered totals include cancelled rows (as they always have) at

@@ -118,24 +118,6 @@ class TransactionCreate(BaseModel):
         return self
 
 
-class TransactionImport(BaseModel):
-    """Schema for importing a transaction row."""
-
-    date: date
-    description: str = Field(..., max_length=500)
-    note: Optional[str] = Field(None, max_length=2000)
-    category_name: Optional[str] = Field(None, max_length=100)
-    amount: Decimal = Field(..., gt=0)
-    type: str = Field(..., pattern=r'^(income|expense)$')
-
-    @field_validator('description')
-    @classmethod
-    def description_not_empty(cls, v):
-        if not v.strip():
-            raise ValueError(_('Description cannot be empty'))
-        return v.strip()
-
-
 class TransactionBulkAccountIn(BaseModel):
     """Schema for bulk account reassignment."""
 

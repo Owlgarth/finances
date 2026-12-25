@@ -54,13 +54,13 @@ const moreRowClass =
  */
 export default function AccountMenuSheet() {
   const { t } = useTranslation('nav')
-  // The create-workspace opener reads the form modal's title key so the two
-  // can never drift; the settings translator is aliased because nav's t()
-  // does not type-resolve cross-namespace keys, and the label is hoisted to
-  // a const because the literal-string lint only skips the unaliased t in
-  // JSX positions.
+  // The create-workspace row carries its own action key (the modal's title
+  // keeps its noun form in pl and uk); the settings translator is aliased
+  // because nav's t() does not type-resolve cross-namespace keys, and the
+  // label is hoisted to a const because the literal-string lint only skips
+  // the unaliased t in JSX positions.
   const { t: tSettings } = useTranslation('settings')
-  const createWorkspaceLabel = tSettings('createWorkspace.title')
+  const createWorkspaceLabel = tSettings('createWorkspace.open')
   const location = useLocation()
   const navigate = useNavigate()
   const { logout } = useAuth()

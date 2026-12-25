@@ -4,7 +4,7 @@ import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useHorizontalStepDrag } from '../../hooks/useHorizontalStepDrag'
 import { isCalendarMonth } from '../../utils/dates'
 import { formatMonthYear, formatPeriodRange, formatQuickPickDate } from '../../utils/format'
-import { controlHeightClass } from './formStyles'
+import { controlHeightClass, stepButtonClass } from './formStyles'
 
 interface Props {
   /** Pre-formatted range label ("October 2026" / "Dec 28 2025 - Jan 3
@@ -61,7 +61,7 @@ export function stepperRangeLabel(from: string, to: string, allTimeLabel: string
  *  visually-hidden polite sibling region - a live region must never be an
  *  interactive element. Both chevron buttons and the label button carry the
  *  focus-visible ring (a ring on every interactive element) and strokeWidth
- *  1.5 icons; the chevrons are w-8 h-8 with touch-hit; min-w-[128px] keeps
+ *  1.5 icons; the chevrons use stepButtonClass; min-w-[128px] keeps
  *  the chevrons in place across locales' month-name widths, with
  *  max-sm:flex-1 absorbing the full-width mobile row. The monthNav aria
  *  strings live in the planned namespace (they predate the shared stepper)
@@ -107,7 +107,7 @@ export default function MonthStepper({ label, onShift, onOpenEditor, editorOpen,
           type="button"
           onClick={() => onShift(-1)}
           aria-label={prevAria}
-          className="w-8 h-8 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+          className={stepButtonClass}
         >
           <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
         </button>
@@ -132,7 +132,7 @@ export default function MonthStepper({ label, onShift, onOpenEditor, editorOpen,
           type="button"
           onClick={() => onShift(1)}
           aria-label={nextAria}
-          className="w-8 h-8 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+          className={stepButtonClass}
         >
           <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
         </button>

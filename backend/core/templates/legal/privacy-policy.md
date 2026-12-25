@@ -1,5 +1,5 @@
 ---
-version: "2.8"
+version: "2.9"
 effective_date: "2026-12-09"
 ---
 
@@ -46,6 +46,7 @@ By registering for Owlgarth Finances, you agree to the collection and use of inf
 - Per-workspace default view preferences
 - Display preferences (theme, start page and density)
 - Favorites (saved starting points for new transactions)
+- Notification settings (what to be notified about, when and how, your time zone, and the workspaces you muted)
 - Your Home layout (which sections are shown and in what order)
 
 **Security data:**
@@ -60,6 +61,7 @@ By registering for Owlgarth Finances, you agree to the collection and use of inf
 - Rate limiting to prevent abuse and protect the service
 - Maintaining an audit trail of your consent (GDPR compliance)
 - Extracting line items and totals from receipts you upload, when you request it (see Section 7)
+- Creating the notifications you choose, from your planned payments, budgets and account balances, and sending them by email if you switch that on
 
 ## 4. Legal Basis (GDPR Article 6)
 
@@ -71,6 +73,7 @@ By registering for Owlgarth Finances, you agree to the collection and use of inf
 - Account and financial data: retained until you delete your account
 - Receipt photos not saved yet: kept until you delete them, save them to a transaction (the photo then belongs to that transaction), delete that transaction, or delete your account. Nothing is removed automatically.
 - Consent records: retained for legal compliance even after account deletion
+- Notifications: deleted automatically after 90 days
 - Rate limiting data: automatically expires (Redis TTL, typically 60 seconds)
 
 ## 6. Your Rights (GDPR)

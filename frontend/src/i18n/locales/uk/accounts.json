@@ -66,6 +66,7 @@
   },
   "form": {
     "titleCreate": "Новий рахунок",
+    "openCreate": "Додати рахунок",
     "titleEdit": "Редагування рахунку"
   },
   "kindLabels": {

@@ -14,7 +14,7 @@ import { usePermissions } from '../hooks/usePermissions'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
 import { SIGN_PREFIX, signedAmountClass } from '../utils/amountStyle'
-import { formatAmount } from '../utils/format'
+import { formatAmount, formatShortDate } from '../utils/format'
 import { getApiErrorMessage } from '../utils/errors'
 import { monthRange, toIsoDate } from '../utils/dates'
 import { PAGE_SIZE_OPTIONS } from '../utils/pageSize'
@@ -410,10 +410,10 @@ export default function AccountPage() {
           {/* Plain rows - no per-item route exists for planned items. */}
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
             {plannedItems.map((item) => (
-              <div key={item.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+              <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">{item.name}</div>
-                  <div className="text-[10px] font-mono text-text-muted">{item.planned_date}</div>
+                  <div className="text-[10px] font-mono text-text-muted">{formatShortDate(item.planned_date)}</div>
                 </div>
                 <span className={`font-mono whitespace-nowrap ${signedAmountClass(item.type)}`}>
                   {SIGN_PREFIX[item.type]}{formatAmount(item.amount)} {multiCurrency ? item.currency_code : ''}
@@ -438,12 +438,12 @@ export default function AccountPage() {
         ) : (
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
             {transactionItems.map((tx) => (
-              <Link key={tx.id} to={`/transactions/${tx.id}`} className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-surface-hover transition-colors">
+              <Link key={tx.id} to={`/transactions/${tx.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-surface-hover transition-colors">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">{tx.description}</div>
-                  <div className="text-[10px] font-mono text-text-muted">{tx.date}</div>
+                  <div className="text-[10px] font-mono text-text-muted">{formatShortDate(tx.date)}</div>
                 </div>
-                <span className="font-mono text-text whitespace-nowrap">
+                <span className={`font-mono whitespace-nowrap ${signedAmountClass(tx.type)}`}>
                   {tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''}{formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
                 </span>
               </Link>
@@ -465,13 +465,13 @@ export default function AccountPage() {
               recent-transfers row minus the repeat button. */}
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
             {transferItems.map((row) => (
-              <div key={row.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+              <div key={row.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">
                     {row.from_account_name} → {row.to_account_name}
                     {row.description && <span className="text-text-muted"> · {row.description}</span>}
                   </div>
-                  <div className="text-[10px] font-mono text-text-muted">{row.date}</div>
+                  <div className="text-[10px] font-mono text-text-muted">{formatShortDate(row.date)}</div>
                 </div>
                 <span className="font-mono text-text text-right whitespace-nowrap">
                   {formatAmount(row.from_amount)} {row.from_currency_code}

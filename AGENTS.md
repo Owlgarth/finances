@@ -4,7 +4,7 @@ Coding guidelines and commands for agentic coding agents working on the Owlgarth
 
 ## Project Overview
 
-Owlgarth Finances is a personal finance tracking application built with Django 6, Django Ninja, React 19, and PostgreSQL. It uses an account-based model: money-holding accounts (with computed balances), budgets that plan money over derived periods, transfers between accounts, and multi-currency support via a global ISO 4217 catalog. It also supports receipt attachments with optional automated line-item extraction, appearance customization (icons, colors, ordering, home layout), personal favorites and shared transaction tags, and collaborative team features. See `docs/architecture.md`.
+Owlgarth Finances is a personal finance tracking application built with Django 6, Django Ninja, React 19, and PostgreSQL. It uses an account-based model: money-holding accounts (with computed balances), budgets that plan money over derived periods, transfers between accounts, and multi-currency support via a global ISO 4217 catalog. It also supports receipt attachments with optional automated line-item extraction, appearance customization (icons, colors, ordering, home layout), personal favorites and shared transaction tags, reminders about payments, budgets and balances, and collaborative team features. See `docs/architecture.md`.
 
 ## Build/Lint/Test Commands
 
@@ -15,7 +15,7 @@ With the default `DEV_TARGET=docker`, run every check through `./dev.sh`: `front
 ```bash
 ./dev.sh npm run build         # tsc + Vite build
 ./dev.sh npm run lint
-./dev.sh npm test              # Vitest: worked examples of the money/date utils
+./dev.sh npm test              # Vitest: money/date utils + component and hook tests
 ./dev.sh npm run i18n:check    # CI runs it
 ./dev.sh test [pytest args]    # needs ./dev.sh up (db)
 ./dev.sh lint                  # WRITES fixes: ruff check --fix + ruff format + eslint (implementers)
@@ -59,13 +59,13 @@ npm install                               # Setup
 npm run dev                               # Runs at http://localhost:5173 (or VITE_PORT)
 npm run build                             # TypeScript check + Vite build
 npm run lint                              # ESLint check
-npm test                                  # Vitest: worked examples of the money/date utils
+npm test                                  # Vitest: money/date utils + component and hook tests
 npm run i18n:check                        # Translation catalog parity (CI runs this too)
 ```
 
 Always run `npm run lint` after making changes; run `npm run i18n:check` after changing translation catalogs.
 
-The Vitest suite (Vitest 5, Node environment, no DOM) pins the "Worked examples" docblocks of `src/utils/format.ts` and `src/utils/budgetPace.ts` as tests - when changing those helpers, update the docblock and its test together. Verification is `npm run lint` + `npm test` + `npm run build`.
+The Vitest suite (Vitest 5) defaults to the Node environment; DOM component tests opt in per file with a `// @vitest-environment happy-dom` first-line pragma and render through the shared harness in `src/test/testUtils.tsx` (QueryClient, router, i18n providers). The suite pins the "Worked examples" docblocks of `src/utils/format.ts` and `src/utils/budgetPace.ts` as tests - when changing those helpers, update the docblock and its test together. Verification is `npm run lint` + `npm test` + `npm run build`.
 
 ### Full Stack (Docker)
 
@@ -94,7 +94,7 @@ to the published ports; it can also be set per command
 ## Working Rules
 
 - Never stage or commit personal data exports (`*_data_export_*.json`); stage explicit paths only - no `git add -A` / `git add .`.
-- Every published port comes from `.env` (`DB_PORT`, `REDIS_PORT`, `API_PORT`, `UI_PORT`, `STORAGE_PORT`, `STORAGE_CONSOLE_PORT`). Check `docker ps` before starting the stack and shift those values rather than stopping someone else's containers - a shared Postgres/Redis and other checkouts of this repo may already hold the defaults. Backend pytest against a running Postgres is safe: `./dev.sh test` isolates each run via a unique `TEST_DB_SUFFIX` (one `test_*` database per run), but a bare `pytest --create-db` is safe only serially - concurrent runs share one database name and trample each other.
+- Every published port comes from `.env` (`DB_PORT`, `REDIS_PORT`, `API_PORT`, `UI_PORT`, `STORAGE_PORT`, `STORAGE_CONSOLE_PORT`). Check `docker ps` before starting the stack and shift those values rather than stopping someone else's containers - a shared Postgres/Redis and other checkouts of this repo may already hold the defaults. Backend pytest against a running Postgres is safe: `./dev.sh test` defaults to the shared test database with `--reuse-db`, so run it serially - concurrent default runs share one database name and trample each other. `./dev.sh test --create-db` (or `DEV_TEST_ISOLATED=1`) isolates each run via a unique `TEST_DB_SUFFIX` (one `test_*` database per run, dropped on exit; `./dev.sh test-db-prune` clears leftovers from killed runs).
 
 ## Data Model
 
@@ -108,6 +108,8 @@ Workspace → { WorkspaceMember, WorkspaceCurrency, Bookmark, TransactionFavorit
                          PlannedTransaction, RecurringTransaction],
               Budget → [BudgetCurrency, Category, Period → CategoryBudget] }
 ```
+
+User -> NotificationSettings, Notification (personal: the endpoints span all the user's workspaces; each reminder names the workspace it is about).
 
 Currencies come from a global ISO 4217 catalog that each workspace enables a subset of. See `docs/architecture.md`.
 

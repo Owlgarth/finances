@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +19,8 @@ import FavoritesSection from '../components/settings/FavoritesSection'
 import DeleteAccountSection from '../components/profile/DeleteAccountSection'
 import ResetAccountSection from '../components/profile/ResetAccountSection'
 import TwoFactorSection from '../components/profile/TwoFactorSection'
-import LegacyImportModal from '../components/profile/LegacyImportModal'
+import NotificationSettingsSection from '../components/profile/NotificationSettingsSection'
+import ImportSummary from '../components/profile/ImportSummary'
 import PageHeader from '../components/layout/PageHeader'
 import { SETTINGS_SECTIONS, isSettingsSectionKey } from '../components/profile/settingsSections'
 
@@ -27,15 +29,15 @@ import type { SettingsSectionKey } from '../components/profile/settingsSections'
 
 const appVersion = import.meta.env.VITE_APP_VERSION || 'dev'
 
-/** The Data section body: export, import and the legacy import. These flows
+/** The Data section body: export and import. These flows
  *  keep their explicit buttons - only preference fields autosave. */
 function DataSection() {
   const { t } = useTranslation('settings')
+  const queryClient = useQueryClient()
   const [isExporting, setIsExporting] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
   const importFileRef = useRef<HTMLInputElement>(null)
-  const [legacyImportOpen, setLegacyImportOpen] = useState(false)
 
   const handleExportData = async () => {
     setIsExporting(true)
@@ -56,17 +58,14 @@ function DataSection() {
     setIsImporting(true)
     setImportResult(null)
     try {
-      const text = await file.text()
-      const exportData = JSON.parse(text)
-      const result = await authApi.importData(exportData)
+      const result = await authApi.importData(file)
       setImportResult(result)
+      // The import opens the newest restored workspace on the server, so every
+      // list on screen belongs to the workspace before it.
+      queryClient.invalidateQueries()
       toast.success(t('profilePage.importToast', { count: result.imported_workspaces }))
     } catch (error: unknown) {
-      if (error instanceof SyntaxError) {
-        toast.error(t('profilePage.importInvalidJson'))
-      } else {
-        toast.error(getApiErrorMessage(error, t('profilePage.importFailed')))
-      }
+      toast.error(getApiErrorMessage(error, t('profilePage.importFailed')))
     } finally {
       setIsImporting(false)
       if (importFileRef.current) {
@@ -97,40 +96,7 @@ function DataSection() {
         >
           {isImporting ? t('importSection.importing') : t('importSection.submit')}
         </button>
-        {importResult && (
-          <div className="mt-4 p-4 bg-surface-hover rounded-sm border border-border text-sm space-y-1">
-            <p className="font-medium text-text">{t('importSection.summaryTitle')}</p>
-            <p className="text-text-muted">{t('importSection.workspaces', { count: importResult.imported_workspaces })}</p>
-            <p className="text-text-muted">{t('importSection.accounts', { count: importResult.imported_accounts })}</p>
-            <p className="text-text-muted">{t('importSection.budgets', { count: importResult.imported_budgets })}</p>
-            <p className="text-text-muted">{t('importSection.categories', { count: importResult.imported_categories })}</p>
-            <p className="text-text-muted">{t('importSection.transactions', { count: importResult.imported_transactions })}</p>
-            <p className="text-text-muted">{t('importSection.transfers', { count: importResult.imported_transfers })}</p>
-            <p className="text-text-muted">{t('importSection.planned', { count: importResult.imported_planned_transactions })}</p>
-            {Object.keys(importResult.renamed).length > 0 && (
-              <p className="text-text-muted">
-                {t('importSection.renamed', {
-                  list: Object.entries(importResult.renamed).map(([from, to]) => `${from} → ${to}`).join(', '),
-                })}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div>
-        <h3 className="text-sm font-medium text-text mb-2">{t('legacySection.title')}</h3>
-        <p className="text-sm text-text-muted mb-4">
-          {t('legacySection.body')}
-        </p>
-        <button
-          type="button"
-          onClick={() => setLegacyImportOpen(true)}
-          className="bg-surface border border-border text-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-surface-hover transition-colors"
-        >
-          {t('legacySection.open')}
-        </button>
-        <LegacyImportModal open={legacyImportOpen} onClose={() => setLegacyImportOpen(false)} />
+        {importResult && <ImportSummary result={importResult} />}
       </div>
 
       <div>
@@ -201,7 +167,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader
         title={isMobile && shownKey ? sectionLabel(shownKey) : t('profilePage.title')}
         backTo={isMobile && shownKey ? '/settings' : undefined}
@@ -211,7 +177,7 @@ export default function ProfilePage() {
           said under the title like the budget page's definition line. */}
       <p className="text-sm text-text-muted -mt-4 mb-6">{t('profilePage.onlyForYou')}</p>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-[1fr_3fr] sm:gap-8">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-[9rem_minmax(0,1fr)] lg:grid-cols-[1fr_3fr] lg:gap-8">
         {/* The section list: the phone home surface (bordered card of
             two-line rows), the wide screen's side list (plain rows). Both are
             one nav tree; the phone-only summary and chevron ride the JS
@@ -261,11 +227,13 @@ export default function ProfilePage() {
           {/* Recovery codes cannot be re-displayed once acknowledged: the
               2FA section stays mounted across section switches (CSS hidden,
               never the HTML attribute). */}
-          <div className={shownKey === 'security' ? '' : 'hidden'}>
+          <div className={shownKey === 'security' ? 'mt-6 border-t border-border pt-6' : 'hidden'}>
             <TwoFactorSection />
           </div>
 
           {shownKey === 'preferences' && <PreferencesForm />}
+
+          {shownKey === 'notifications' && <NotificationSettingsSection />}
 
           {shownKey === 'lists' && <WorkspaceDefaultsSection />}
 

@@ -124,20 +124,22 @@ export default function WorkspaceMembersSection() {
 
   return (
     <div>
-      <div className="flex items-center justify-end gap-4 mb-4">
-        {/* Labelled at every width: an icon-only button has no accessible name
-            on its own, and the label fits beside the icon down to 320px. */}
-        {canManageMembers && (
+      {/* From sm up the row slides up beside the page's section heading
+          (20px line plus 12px margin). Labelled at every width: an icon-only
+          button has no accessible name on its own, and the label fits beside
+          the icon down to 320px. */}
+      {canManageMembers && (
+        <div className="flex items-center justify-end mb-4 sm:-mt-8">
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
             className={`flex items-center gap-2 ${primaryButtonClass}`}
           >
             <UserPlus size={14} />
-            <span>{t('addModal.title')}</span>
+            <span>{t('addModal.open')}</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {members && members.length === 0 ? (
         <EmptyState
@@ -160,8 +162,8 @@ export default function WorkspaceMembersSection() {
           })}
         </div>
       ) : (
-        <div className="bg-surface rounded-sm overflow-hidden border border-border">
-          <table className="min-w-full">
+        <div className="bg-surface rounded-sm overflow-x-auto border border-border">
+          <table className="min-w-full max-lg:[&_:is(th,td)]:px-2">
             <thead className="bg-surface-hover">
               <tr>
                 <th className="px-6 py-3 text-left font-mono text-[9px] uppercase tracking-widest text-text-muted">
@@ -207,7 +209,7 @@ export default function WorkspaceMembersSection() {
           actionMember
             ? [
                 ...(canEditMember(actionMember)
-                  ? [{ label: t('editRoleModal.title'), icon: Pencil, onSelect: () => setEditingMember(actionMember) }]
+                  ? [{ label: t('editRoleModal.open'), icon: Pencil, onSelect: () => setEditingMember(actionMember) }]
                   : []),
                 ...(canResetPasswordFor(actionMember)
                   ? [{ label: t('sheet.resetPassword'), icon: KeyRound, onSelect: () => setResetPasswordMember(actionMember) }]
@@ -462,8 +464,8 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   type="button"
                   onClick={onEditRole}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
-                  title={t('editRoleModal.title')}
-                  aria-label={t('editRoleModal.title')}
+                  title={t('editRoleModal.open')}
+                  aria-label={t('editRoleModal.open')}
                 >
                   <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -537,11 +539,11 @@ function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModa
       className="p-6"
       title={t('editRoleModal.title')}
       footer={
-        <div className="flex gap-3 pt-4">
+        <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className={`flex-1 ${secondaryButtonClass}`}
+            className={secondaryButtonClass}
             disabled={isSubmitting}
           >
             {t('editRoleModal.cancel')}
@@ -549,7 +551,7 @@ function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModa
           <button
             type="submit"
             form={formId}
-            className={`flex-1 ${primaryButtonClass}`}
+            className={primaryButtonClass}
             disabled={isSubmitting || role === member.role}
           >
             {isSubmitting ? t('editRoleModal.submitting') : t('editRoleModal.submit')}

@@ -25,6 +25,11 @@ export interface RecurringFormPanelProps {
   /** A saved make-recurring: the host replaces to the adopted item's record,
    *  which now links to its rule. Called in no other session. */
   onAdopted: (plannedId: number) => void
+  /** Threads to the form body's focusNameOnMount: the panel host on the
+   *  planned list passes false so the list's restored row focus survives
+   *  the form's late mount (the seed resolves one commit after the panel);
+   *  every other host keeps the default. */
+  focusNameOnMount?: boolean
 }
 
 /** In-flow host of the recurring rule form in the Planned list's panel slot
@@ -34,7 +39,7 @@ export interface RecurringFormPanelProps {
  *  resolve, titles by mode, guards the close against unsaved changes and,
  *  in edit mode, offers Delete with its "also delete pending rows" confirm.
  *  Writers only: the host never mounts it for a viewer. */
-export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }: RecurringFormPanelProps) {
+export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted, focusNameOnMount = true }: RecurringFormPanelProps) {
   const { t } = useTranslation('planned')
   // The shared unsaved-changes strings live in the transactions namespace
   // (the /new page's own keys); all namespaces are eagerly loaded.
@@ -155,7 +160,7 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
             its submit button, associated through the form id. The fields
             stay in the scrolling body. */}
         <form id={formId} onSubmit={(e) => { e.preventDefault(); handleSave() }}>
-          <RecurringFormFields form={form} />
+          <RecurringFormFields form={form} focusNameOnMount={focusNameOnMount} />
         </form>
       </DetailPanel>
       <ConfirmDialog

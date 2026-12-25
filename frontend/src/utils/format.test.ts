@@ -297,7 +297,18 @@ describe('displayPeriodName', () => {
     ).toBe('Wakacje')
   })
 
-  it('keeps a weeks name stored before its range was clamped', () => {
+  it('keeps a name that only nearly matches the weeks template', () => {
+    useDateLocale(pl, 'pl')
+    expect(
+      displayPeriodName({
+        name: '4 Sep – 03 Oct 2026',
+        start_date: '2026-09-04',
+        end_date: '2026-10-03',
+      }),
+    ).toBe('4 Sep – 03 Oct 2026')
+  })
+
+  it('localizes a weeks name stored before its range was clamped', () => {
     useDateLocale(pl, 'pl')
     expect(
       displayPeriodName({
@@ -305,7 +316,7 @@ describe('displayPeriodName', () => {
         start_date: '2026-09-28',
         end_date: '2026-10-03',
       }),
-    ).toBe('04 Sep – 03 Oct 2026')
+    ).toBe('04 wrz – 03 paź 2026')
   })
 })
 

@@ -279,9 +279,9 @@ class TestCalendarFacet(TestCase):
         self.assertEqual(row.settings['calendar'], {'view': 'week', 'layers': ['transactions', 'forecast']})
 
     def test_get_on_v3_row_reads_the_calendar_facet_without_writeback(self):
-        # The done criterion: a blob written before this task reads with
-        # the calendar facet as no preference - the v3 -> v4 upgrade adds
-        # the null facet in memory, and reads never write back.
+        # A v3 blob carries no calendar facet: reading it reports the
+        # facet as no preference - the v3 -> v4 upgrade adds the null
+        # facet in memory, and reads never write back.
         user = UserFactory()
         workspace = WorkspaceFactory()
         row = _make_row(user, workspace, settings={'transfers': {'range': 'week'}}, version=3)
@@ -738,8 +738,8 @@ class TestChartSettingsFacet(TestCase):
             UserWorkspaceSettingsUpdate(home={'charts': {'budget': {'hidden_series': [{'a': 1}]}}})
 
     def test_update_schema_rejects_fifth_pinned_category(self):
-        # The done criterion: at most four pins. Every id is per-item
-        # valid so only the collection cap can fire.
+        # At most four pins. Every id is per-item valid so only the
+        # collection cap can fire.
         with self.assertRaises(PydanticValidationError):
             UserWorkspaceSettingsUpdate(home={'pinned_category_ids': [11, 12, 13, 14, 15]})
 
@@ -842,7 +842,7 @@ class TestChartSettingsFacet(TestCase):
         self.assertEqual(row.settings['home']['pinned_category_ids'], [3, 7])
 
     def test_get_on_v2_row_reads_default_chart_settings_without_writeback(self):
-        # The done criterion: a blob written before this task reads with
+        # A v2 blob carries no chart facets: reading it reports the
         # default chart settings - the v2 -> v3 upgrade adds the null
         # facets in memory, and reads never write back.
         user = UserFactory()
@@ -905,10 +905,10 @@ class TestVersionUpgradePipeline(TestCase):
         self.assertEqual(version, 4)
 
     def test_upgrade_v3_adds_the_calendar_facet_and_reports_current(self):
-        # The done criterion: a blob written before the calendar facet
-        # existed upgrades to the full v4 shape in memory - the saved
-        # view reads as "no preference" (Month + default layers) without
-        # disturbing any stored page.
+        # A blob from before the calendar facet existed upgrades to the
+        # full v4 shape in memory - the saved view reads as "no
+        # preference" (Month + default layers) without disturbing any
+        # stored page.
         blob = {
             'planned': {'status': 'done'},
             'home': {'sections': None, 'charts': {'budget': {'range': 6}}, 'pinned_category_ids': [3]},

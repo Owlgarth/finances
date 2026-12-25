@@ -48,9 +48,9 @@ const PLAN_NEUTRAL = 'var(--color-text-muted)'
 // selector, not UI text).
 const SHORT_DATE_VARIANT = 'date' as const
 
-/** How many expenses the drill-down lists. The request takes the page-size
- *  floor (a disallowed page_size silently falls back to a full default
- *  page) and this cap is a client-side slice. */
+/** How many expenses the drill-down lists. The request takes the smallest
+ *  allowlisted page size (anything off the allowlist is rejected with a
+ *  422) and this cap is a client-side slice. */
 const DRILL_DOWN_COUNT = 3
 
 /** One row the chart draws. The money values stay the exact backend

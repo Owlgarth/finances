@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { AlertCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import Switch from '../common/Switch'
 import IconColorPicker from '../common/IconColorPicker'
@@ -10,6 +11,17 @@ import { usePermissions } from '../../hooks/usePermissions'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { ACCOUNT_KIND_LIST } from './accountKinds'
 import { controlHeightClass, inputClass, labelClass } from '../common/formStyles'
+
+const errorInputClass = `${inputClass} bg-negative-bg border-negative ring-1 ring-negative`
+
+function FieldError({ message }: { message: string }) {
+  return (
+    <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+      <AlertCircle size={12} className="shrink-0" aria-hidden="true" />
+      <span>{message}</span>
+    </div>
+  )
+}
 
 interface Props {
   /** The account form hook's full return value. Host-agnostic: the host
@@ -45,8 +57,20 @@ export default function AccountFormFields({ form, formId, onSubmit }: Props) {
   const idBase = useId()
   const nameId = `${idBase}-name`
   const kindLabelId = `${idBase}-kind-label`
+  const currencyId = `${idBase}-currency`
   const openingId = `${idBase}-opening`
   const noteId = `${idBase}-note`
+
+  // A refused submit moves focus to the first field in error, which also
+  // scrolls it into view. Focus only - the messages render from form.errors.
+  const { errors, failedSubmits } = form
+  const firstErrorId = errors.name ? nameId : errors.currency ? currencyId : errors.openingBalance ? openingId : null
+  const handledSubmits = useRef(failedSubmits)
+  useEffect(() => {
+    if (handledSubmits.current === failedSubmits) return
+    handledSubmits.current = failedSubmits
+    if (firstErrorId !== null) document.getElementById(firstErrorId)?.focus()
+  }, [failedSubmits, firstErrorId])
 
   // The in-form add-currency flow: the picker's action row opens the
   // single-mode sheet; the pick lands back in the currency field.
@@ -99,8 +123,9 @@ export default function AccountFormFields({ form, formId, onSubmit }: Props) {
         )}
 
         <div>
-          <label htmlFor={nameId} className={labelClass}>{t('fields.name')}</label>
-          <input id={nameId} value={form.name} onChange={(e) => form.setName(e.target.value)} className={inputClass} autoFocus={!isTouch} />
+          <label htmlFor={nameId} className={labelClass}>{t('fields.name')} <span className="text-negative">*</span></label>
+          <input id={nameId} value={form.name} onChange={(e) => form.setName(e.target.value)} className={errors.name ? errorInputClass : inputClass} aria-invalid={errors.name !== undefined} autoFocus={!isTouch} />
+          {errors.name && <FieldError message={errors.name} />}
         </div>
 
         <div>
@@ -152,8 +177,10 @@ export default function AccountFormFields({ form, formId, onSubmit }: Props) {
 
         {!form.isEdit && form.shownCurrencies.length !== 1 && (
           <div>
-            <label className={labelClass}>{t('fields.currency')}</label>
+            <label htmlFor={currencyId} className={labelClass}>{t('fields.currency')} <span className="text-negative">*</span></label>
             <CurrencyPicker
+              id={currencyId}
+              error={errors.currency}
               mode="single"
               value={form.currencyCode}
               onChange={form.setCurrencyCode}
@@ -195,8 +222,10 @@ export default function AccountFormFields({ form, formId, onSubmit }: Props) {
               type="text" inputMode="decimal"
               value={form.openingBalance}
               onChange={(e) => form.setOpeningBalance(e.target.value)}
-              className={inputClass}
+              className={errors.openingBalance ? errorInputClass : inputClass}
+              aria-invalid={errors.openingBalance !== undefined}
             />
+            {errors.openingBalance && <FieldError message={errors.openingBalance} />}
           </div>
         )}
 

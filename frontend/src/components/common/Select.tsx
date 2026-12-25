@@ -241,8 +241,13 @@ export default function Select<T extends string | number>({
         </div>
       )}
 
+      {/* The error row renders only when an error exists, so an errorless
+          Select (the toolbar sort, most call sites) ends at the trigger and
+          aligns with its row neighbors. The cost: an error appearing late
+          (a failed submit) shifts the content below this Select down by the
+          row's height - deliberate, not a slot to re-add. */}
       {error && (
-        <div className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+        <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
           <AlertCircle size={12} className="shrink-0" />
           <span>{error}</span>
         </div>

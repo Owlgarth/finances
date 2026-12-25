@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, ChevronDown, Search, User } from 'lucide-react'
+import { Bell, ChevronLeft, ChevronDown, Search, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { controlHeightClass, iconButtonClass } from '../common/formStyles'
 import { openPageSearch } from '../common/CommandPalette'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { useUnreadNotifications } from '../../hooks/useNotifications'
+import NotificationBadge from '../notifications/NotificationBadge'
 import WorkspaceMark from '../workspace/WorkspaceMark'
 import { useAccountMenu } from './AccountMenuContext'
 import WorkspaceSwitcherSheet from './WorkspaceSwitcherSheet'
@@ -24,8 +26,8 @@ interface PageHeaderProps {
   onBack?: () => void
   /** Page-level action buttons, right-aligned on the row. */
   actions?: ReactNode
-  /** Phone-only account actions (search + profile icon buttons, hidden
-      from sm up): open the command palette and the account menu sheet. */
+  /** Phone-only account actions (search, notifications and profile icon
+      buttons, hidden from sm up). */
   showAccountActions?: boolean
 }
 
@@ -44,6 +46,24 @@ const ROW_CLASS =
 const WORKSPACE_STRIP_CLASS =
   `flex items-center gap-2 w-full min-w-0 px-2 rounded-sm text-left text-text hover:bg-surface-hover hover:text-text transition-colors ` +
   `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus sm:hidden ${controlHeightClass}`
+
+/** The phone's way to the notifications: the sidebar row does not exist there. */
+function PhoneBell() {
+  const { t } = useTranslation('nav')
+  const navigate = useNavigate()
+  const count = useUnreadNotifications()
+  return (
+    <button
+      type="button"
+      onClick={() => navigate('/notifications')}
+      aria-label={count > 0 ? t('notificationsWithCount', { count }) : t('notifications')}
+      className={`${iconButtonClass} relative`}
+    >
+      <Bell size={16} strokeWidth={1.5} aria-hidden="true" />
+      <NotificationBadge count={count} className="absolute top-1 right-0" />
+    </button>
+  )
+}
 
 export default function PageHeader({ title, breadcrumb, backTo, onBack, actions, showAccountActions }: PageHeaderProps) {
   const { t } = useTranslation('common')
@@ -88,7 +108,7 @@ export default function PageHeader({ title, breadcrumb, backTo, onBack, actions,
           <h1 tabIndex={-1} className="text-base font-semibold text-text outline-hidden">{title}</h1>
         </div>
         {showAccountActions && (
-          // Phone-only pair (hidden from sm up): same icon-button register
+          // Phone-only group (hidden from sm up): same icon-button register
           // as the back affordance, coarse-pointer width floor included.
           <div className="flex items-center gap-2 sm:hidden">
             <button
@@ -99,6 +119,7 @@ export default function PageHeader({ title, breadcrumb, backTo, onBack, actions,
             >
               <Search size={16} strokeWidth={1.5} aria-hidden="true" />
             </button>
+            <PhoneBell />
             <button
               type="button"
               onClick={openAccountMenu}

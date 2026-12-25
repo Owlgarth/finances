@@ -106,6 +106,13 @@ export function useAttachmentDownload(transactionId: number) {
       URL.revokeObjectURL(url)
     },
     onSuccess: () => toast.success(t('attachments.downloaded')),
-    onError: (error) => toast.error(attachmentDownloadErrorMessage(error)),
+    onError: (error) =>
+      toast.error(
+        attachmentDownloadErrorMessage(error, {
+          receiptGone: t('attachments.receiptGone'),
+          storageUnavailable: t('attachments.storageUnavailable'),
+          downloadFailed: t('attachments.downloadFailed'),
+        }),
+      ),
   })
 }

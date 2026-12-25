@@ -66,6 +66,7 @@
   },
   "form": {
     "titleCreate": "Nowe konto",
+    "openCreate": "Dodaj konto",
     "titleEdit": "Edytuj konto"
   },
   "kindLabels": {

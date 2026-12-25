@@ -90,6 +90,9 @@ interface CurrencyPickerBase {
    *  Form hosts open their add-currency sheet from it; the permission gate
    *  is the caller's (the row renders only for owners and admins). */
   onAdd?: () => void
+  /** The trigger shows the code alone ("PLN"), for a narrow field beside an
+   *  amount. The list keeps the full names. */
+  codeOnly?: boolean
   /** Error message. Applies the error treatment to the trigger + renders the message below. */
   error?: string
   /** Width/layout pass-through. The base carries no width: pass `w-full`
@@ -134,6 +137,7 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
     disabled = false,
     anchored = false,
     onAdd,
+    codeOnly = false,
     error,
     className,
   } = props
@@ -211,7 +215,7 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
           ? (options.find((opt) => opt.value === multi.values[0])?.label ?? countLabel(1))
           : countLabel(multi.values.length)
       : singleCode !== null
-        ? (options.find((opt) => opt.value === singleCode)?.label ?? (placeholder ?? NO_SELECTION_LABEL))
+        ? codeOnly ? singleCode : (options.find((opt) => opt.value === singleCode)?.label ?? (placeholder ?? NO_SELECTION_LABEL))
         : (placeholder ?? NO_SELECTION_LABEL)
   const hasSelection = multi !== null ? multi.values.length > 0 : singleCode !== null
 
@@ -532,8 +536,13 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
         </div>
       )}
 
+      {/* The error row renders only when an error exists, so an errorless
+          picker ends at the trigger and the controls below it sit at their
+          natural height. An error appearing late (a failed submit) shifts
+          the content below down by the row's height - deliberate, not a
+          slot to re-add. */}
       {error && (
-        <div className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+        <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
           <AlertCircle size={12} className="shrink-0" />
           <span>{error}</span>
         </div>

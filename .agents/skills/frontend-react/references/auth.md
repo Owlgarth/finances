@@ -38,15 +38,18 @@ The `if (response.refresh_token)` guard matches the optional `refresh_token` fie
 
 The Axios response interceptor in `api/client.ts` uses a queue-based pattern:
 
-1. On 401, check for a refresh token. If none, clear tokens and redirect to `/login`.
-2. If a refresh is in progress (`isRefreshing`), queue the failed request in `failedQueue` and replay after refresh succeeds.
-3. On refresh success, store the new token pair, replay queued requests, retry the original.
-4. On refresh failure, clear both tokens, reject queued requests, redirect to `/login`.
-5. Auth routes (`/login`, `/register`) are excluded from redirect to avoid loops.
+1. On 401, a request already marked `_retriedAfterRefresh` signs out: clear tokens and redirect to `/login` (auth routes excluded) - it never re-enters refresh.
+2. Otherwise check for a refresh token. If none, clear tokens and redirect to `/login`.
+3. If a refresh is in progress (`isRefreshing`), mark the request `_retriedAfterRefresh`, queue it in `failedQueue`, and replay after refresh succeeds.
+4. On refresh success, store the new token pair, mark the request `_retriedAfterRefresh`, replay queued requests, retry the original.
+5. On refresh failure, clear both tokens, reject queued requests, redirect to `/login`.
+6. Auth routes (`/login`, `/register`) are excluded from redirect to avoid loops.
 
 `authApi.refresh` sends `{ headers: { Authorization: '' } }` to avoid sending the expired access token on the refresh request itself.
 
 Credential endpoints (`login`, `register`, `verify2FA`, `refresh`) mark their requests `_skipAuthRefresh: true` - a wrong-credential 401 must reject immediately instead of entering the refresh path (a stale refresh token in storage would attempt a silent rotation and redirect to `/login`, swallowing the login form's own error toast). New credential-style endpoints (token exchange, magic-link consume) set the flag too.
+
+Mark the request `_retriedAfterRefresh` on BOTH retry paths (direct and queued) - the flag means "this request has used its one refresh", so a second 401 signs the user out instead of refreshing again. Do not reuse `_skipAuthRefresh` for it: that flag means "reject without sign-out". Without the once-only guard, a persistent 401 (a business failure misreported as 401, or a token revoked server-side mid-session) loops refresh-retry forever and the form hangs.
 
 **Post-Sign-In Return Navigation (router state):** an unauthenticated redirect from `ProtectedRoute` carries the protected location through router STATE (`state={{ from: location }}`), never a `?next=` query param - state is unbookmarkable/unshareable, so there is no open-redirect surface to guard. The sign-in page narrows it with a module-level helper (typeof-guarded, `'/'`-prefixed, rejecting protocol-relative `//` - RR7 types `location.state` as `any`) and its ALREADY-AUTHENTICATED guard performs the single post-auth navigation (`to={from ?? START_PAGE_PATHS[preferences?.start_page ?? 'home']}` - the stored start page's route, `/` for the default - with `replace`) for both the login and 2FA success paths: a `setUser` re-render flips `isAuthenticated` and the guard fires, after the preferences query has resolved. When a context's success path and a page's guard both navigate, delete the context's navigation in the same change - two owners of one concern double-fire with conflicting orderings (AuthContext's `navigate('/')` after `setUser` either clobbers or preempts the return navigation) - and funnel every success path through the one navigation owner. Accepted trade-off: post-sign-in navigation is `replace`, so Back no longer returns to the signed-out `/login` entry. Exemplars: `ProtectedRoute.tsx`'s redirect state, `returnToFromState` in `pages/Login.tsx`.
 

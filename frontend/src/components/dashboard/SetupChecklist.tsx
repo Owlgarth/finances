@@ -116,7 +116,7 @@ function SetupChecklistCard({ workspaceId }: { workspaceId: number }) {
       <ul>
         <ChecklistRow
           done={hasAccount}
-          to="/accounts"
+          to={hasAccount ? '/accounts' : '/accounts/new'}
           todoLabel={t('setup.account.todo')}
           doneLabel={t('setup.account.done')}
         />

@@ -94,8 +94,10 @@ export default function ReceiptsPage() {
   const params = useParams()
   const routeId = params.id && /^\d+$/.test(params.id) ? Number(params.id) : null
   // A receipt route whose id carries something the page cannot read (`/receipts/abc`)
-  // shows the record's not-found at every width, not the bare list.
-  const invalidId = params.id !== undefined && routeId === null
+  // or a non-positive number (`/receipts/0`, and `/receipts/00` since `Number("00")`
+  // is 0) is not an open receipt: the record's not-found at every width, the same
+  // view the phone page shows, and never a pane query for an id that cannot exist.
+  const invalidId = params.id !== undefined && (routeId === null || routeId <= 0)
   // A receipt whose delete is armed is not open: no list shows it any more.
   const threePane = isDesktop && routeId !== null && routeId !== pendingId
 

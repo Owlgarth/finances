@@ -13,7 +13,7 @@ import { listboxPanelClass } from './listboxParts'
 export const OVERFLOW_TRIGGER_CLASS =
   'shrink-0 flex items-center justify-center rounded-sm bg-surface border border-border text-text-muted hover:text-text hover:bg-surface-hover ' +
   'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
-  `${controlHeightClass} pointer-coarse:min-w-[44px]`
+  `${controlHeightClass} min-w-8 pointer-coarse:min-w-[44px]`
 
 // Menu-row twin of the filter bar's private menuRowClass (which keeps its
 // own copy; this module is the shared piece). Diverges in one way: no color
