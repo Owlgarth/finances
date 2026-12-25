@@ -1507,3 +1507,14 @@ msgstr "Цей файл створила інша версія застосун�
 #, python-format
 msgid "Invalid time in import data: %(value)r"
 msgstr "Недійсний час у даних імпорту: %(value)r"
+
+
+#: notifications/schemas.py:31
+msgid "Unknown time zone"
+msgstr "Невідомий часовий пояс"
+
+
+#: notifications/schemas.py:41
+#, python-format
+msgid "Choose 1 to %(count)s values between %(min)s and %(max)s"
+msgstr "Виберіть від 1 до %(count)s значень у межах від %(min)s до %(max)s"

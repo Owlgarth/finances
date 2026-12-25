@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     'planned_transactions',
     'bookmarks',
     'favorites',
+    'notifications',
     'reports',
     'core',
 ]
@@ -376,6 +377,12 @@ CELERY_BEAT_SCHEDULE = {
     'cleanup-category-merges': {
         'task': 'categories.tasks.cleanup_category_merges',
         'schedule': crontab(hour=0, minute=30),
+    },
+    # Reminders about payments, budgets and balances. A reminder arrives at most
+    # this long after its moment; a run that was missed is caught up by the next.
+    'send-notifications': {
+        'task': 'notifications.tasks.send_notifications',
+        'schedule': crontab(minute='*/15'),
     },
 }
 
