@@ -174,9 +174,9 @@ currency-exchange records.
   budget as year-sectioned cards, newest first - a CURRENT chip on the active
   period, past periods muted. A card opens the budget detail page on that period
   via the same `?period=` param. It is reachable from the switcher's "View all
-  periods" row and from the view-periods icon on a budget card (all roles);
-  add-period (the budget card icon and the page button) is custom-cadence and
-  admin-only, and the card edit/delete icons appear only on custom periods
+  periods" row and from the budget card's action menu (all roles); add-period
+  (the budget card's menu and the page button) is custom-cadence and admin-only,
+  and the card edit/delete icons appear only on custom periods
   (admin). Below the card grid, the budget's history data view renders the
   planned-versus-spent charts (scoped to this budget - the view Home used to
   carry, re-homed here).
