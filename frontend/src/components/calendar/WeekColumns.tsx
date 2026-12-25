@@ -285,7 +285,7 @@ export default function WeekColumns({ date, daysByDate, onOpenDay, onShift, isEr
                 (iso === date ? 'bg-surface-hover' : 'bg-surface')
               }
             >
-              <div className="flex flex-col gap-0.5 min-w-0">
+              <div className="@container flex flex-col gap-1 min-w-0">
                 {chips.map((entry) => (
                   <EntryChip key={`${entry.kind}-${entry.id}`} entry={entry} actions={actions} />
                 ))}
