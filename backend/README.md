@@ -17,7 +17,7 @@ backend/
 ├── categories/             # Budget-scoped categories
 │   └── tasks.py            # Celery task: cleanup_category_merges (daily beat)
 ├── transactions/           # Transactions, line items, attachments, extraction, receipts
-├── transfers/              # Transfers between accounts, or with a person
+├── transfers/              # Transfers between accounts, workspaces, or with a person
 ├── planned_transactions/   # Scheduled + recurring transactions
 └── reports/                # Budget summaries, balances, cash flow, pace, home attention, calendar
 ```
@@ -34,7 +34,7 @@ backend/
 | `budgeting` | `Budget` (plan + cadence), `BudgetCurrency` (ordered per-budget currency set), derived `Period`, `CategoryBudget` (planned amount per period) |
 | `categories` | Persistent, budget-scoped categories; `CategoryMerge` (a merge's transient undo record, deleted after its 24-hour window by a daily beat) |
 | `transactions` | Income/expense/adjustment records; `TransactionItem` (line items carrying category spending); `TransactionAttachment` (+ receipt extraction); `ReceiptCapture` (a receipt photo stored and read in the background before it becomes a transaction); `Tag` (workspace-shared transaction labels, M2M to transactions) |
-| `transfers` | Money moved between accounts or with a person (`counterparty`), incl. cross-currency with implied rate |
+| `transfers` | Money moved between accounts, with a person (`counterparty`) or between two of a user's workspaces (two linked rows, one per workspace), incl. cross-currency with implied rate |
 | `planned_transactions` | Scheduled transactions with status tracking (pending/done/cancelled); `RecurringTransaction` rules that materialize planned rows ahead of their due date |
 | `favorites` | Personal transaction favorites - one user's saved create-form quick fills per workspace, position-ordered |
 | `notifications` | Reminder settings (`NotificationSettings`: per-kind in-app/email rules, remind-at time, timezone, muted workspaces) and derived `Notification` rows (pending payments, budget limits, low balances; deduplicated per user, swept after 90 days); management command `check_notifications` |
@@ -390,7 +390,10 @@ can still be saved by hand.
 |--------|----------|--------------|-------------|
 | GET | `/api/transfers` | `date_from`, `date_to`, `account_id`, `counterparty`, `page`, `page_size` | List transfers (paginated; `account_id` matches either side, `counterparty` a person) |
 | GET | `/api/transfers/people` | - | Everyone money was sent to or received from, latest first - one row per person and currency with all-time `sent`/`received` totals and `last_date` |
-| GET/POST/PUT/DELETE | `/api/transfers[/{id}]` | - | Get / create / update / delete transfer (create/update take one null account side + `counterparty` for a person) |
+| GET | `/api/transfers/destinations` | - | Active accounts in the user's other workspaces where they may record money (write role there) - `account_id`, `account_name`, `currency_code`, `workspace_id`, `workspace_name`; ordered by workspace name then account |
+| POST | `/api/transfers/between-workspaces` | - | Move money to an account in another workspace (write access in both): one row per workspace, linked; body `from_account_id` (here) + `to_account_id` (a destination) + `from_amount`/`to_amount`/`date`/`description` - `to_amount` follows the same rule as a plain transfer |
+| PATCH | `/api/transfers/between-workspaces/{id}` | - | Change both halves at once (write access in both; the accounts stay): optional `from_amount`/`to_amount`/`date`/`description`; both amounts must agree when the halves share one currency |
+| GET/POST/PUT/DELETE | `/api/transfers[/{id}]` | - | Get / create / update / delete transfer (create/update take one null account side + `counterparty` for a person); a `PUT` on a between-workspaces transfer is rejected (use the PATCH above), and a `DELETE` takes both halves unless the user lacks write access in the other workspace - then only this half goes |
 
 ### Planned Transactions (write / member+)
 
