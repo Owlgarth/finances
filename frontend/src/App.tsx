@@ -11,6 +11,7 @@ import AccountsPage from './pages/AccountsPage'
 import AccountPage from './pages/AccountPage'
 import AccountFormPage from './pages/AccountFormPage'
 import BookmarksPage from './pages/BookmarksPage'
+import NotificationsPage from './pages/NotificationsPage'
 import BudgetsPage from './pages/BudgetsPage'
 import NewBudgetPage from './pages/NewBudgetPage'
 import BudgetDetailPage from './pages/BudgetDetailPage'
@@ -165,6 +166,7 @@ function AppContent() {
         <Route path="/workspace" element={<WorkspacePage />} />
         <Route path="/members" element={<Navigate to="/workspace?section=members" replace />} />
         <Route path="/bookmarks" element={<BookmarksPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/settings" element={<ProfilePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

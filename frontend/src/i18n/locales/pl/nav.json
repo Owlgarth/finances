@@ -35,5 +35,7 @@
   "leftOut": "Poza sumą",
   "favoritesTitle": "Ulubione",
   "calendar": "Kalendarz",
-  "receiptsWithCount": "Paragony (gotowe do sprawdzenia: {{count}})"
+  "receiptsWithCount": "Paragony (gotowe do sprawdzenia: {{count}})",
+  "notifications": "Powiadomienia",
+  "notificationsWithCount": "Powiadomienia, nowe: {{count}}"
 }
