@@ -20,6 +20,10 @@ description: Owlgarth Finances' security model and auth patterns - JWT auth clas
 
 When a list endpoint receives an `account_id`, `budget_id`, or similar filter referencing a resource in another workspace, it returns `[]` rather than 404. This is a deliberate security choice to prevent leaking whether resource IDs exist in other workspaces. Do not "fix" these to return 404 - the empty array behavior is intentional.
 
+## Transfers Between Workspaces: the Other Half Leaves Only Through `for_viewer`
+
+A transfer between two of a user's workspaces is two `Transfer` rows, one per workspace, each with only its own account and amount, joined by `linked_transfer` (OneToOne, `SET_NULL`). Names, currency and amount of the other side leave the server only through `TransferService.for_viewer`, which checks the user's membership role in the linked row's workspace: any role fills `visible_link` (the response then carries the real "Workspace: Account" names and amounts), a read-only role also sets `locked` (delete removes this half only), and no role leaves the placeholder "Another workspace". Never read `linked_transfer` in a response in another way - a new response shape derives the other side through `visible_link`, never by walking the relation itself.
+
 ## Rate Limiting
 
 Three decorators in `common/throttle.py`:
