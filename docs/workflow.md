@@ -400,7 +400,9 @@ its own.
 ## Data Export / Import
 
 - **Export** (`GET /users/me/export`): a JSON of all workspaces, including line
-  items, base64 receipt attachments and unsaved receipts with their photos.
+  items, base64 receipt attachments and unsaved receipts with their photos, plus
+  the reminder settings (the reminders themselves are not exported - the app
+  makes them again while their condition still holds).
 - **Import** (`POST /users/me/import`): restores a file made by the same app version,
   unsaved receipts included; `rename`/`skip` conflict strategies.
 
