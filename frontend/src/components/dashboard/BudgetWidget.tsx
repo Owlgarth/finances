@@ -210,15 +210,15 @@ export default function BudgetWidget() {
   // The chart's points: one per day of data. The axis spans the period's
   // full length, so today sits where it belongs in the period and the
   // dashed plan line runs past it to the planned total. Labels are bare
-  // day numbers at a weekly stride (the period name above carries the
-  // month); every point's tooltip and screen-reader label carries the
-  // full date.
+  // day numbers at a weekly stride plus today, minus a weekly one that
+  // would touch today's (the period name above carries the month);
+  // every point's tooltip and screen-reader label carries the full date.
   const pacePoints: LinePoint[] =
     paceData != null && pace != null
       ? pace.cumulative.map((value, i) => {
           const dayIso = toIsoDate(addDays(parseISO(paceData.period.start_date), i))
           return {
-            label: i === 0 || i === elapsedDays - 1 || i % 7 === 0 ? dayIso.slice(8) : '',
+            label: i === elapsedDays - 1 || (i % 7 === 0 && elapsedDays - 1 - i >= 3) ? dayIso.slice(8) : '',
             ariaLabel: formatDayMonth(dayIso),
             value,
           }
@@ -334,7 +334,7 @@ export default function BudgetWidget() {
 
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center justify-between min-h-8 pointer-coarse:min-h-[44px] mb-3">
         <h3 className="min-w-0 text-sm font-medium text-text flex items-center gap-2">
           {recordGlyph(budget ?? { icon: null, color: null }) ?? <PieChart size={14} strokeWidth={1.5} />}
           {budget ? budget.name : t('budget.title')}

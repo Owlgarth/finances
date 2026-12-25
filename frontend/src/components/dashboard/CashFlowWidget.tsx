@@ -12,7 +12,8 @@ import ChartCard, {
 } from '../charts/ChartCard'
 import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import { ChartDetails, Tooltip, useChartDetails, useTip, type DetailRow } from '../charts/ChartDetails'
-import { axisTicks, compact, niceMax } from '../charts/ticks'
+import { axisScale, compact, scaleY } from '../charts/ticks'
+import { useAxisLabels } from '../charts/useAxisLabels'
 import { reportsApi } from '../../api/client'
 import { wsKey, wsPlaceholder } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -104,6 +105,7 @@ function CashFlowChart({ rows, currency, legend, summary, hidden, loading, curre
   const { selected, activate, scopeId, marksAttr } = useChartDetails()
   const showIncome = !hidden.has('income')
   const showSpending = !hidden.has('spending')
+  const { labelRef, showsLabel, labelClass } = useAxisLabels(rows.length)
 
   // A label carries its year only when its month is not in the current
   // one, and only on a chart of more than one month.
@@ -131,26 +133,29 @@ function CashFlowChart({ rows, currency, legend, summary, hidden, loading, curre
   if (rows.length === 0 || currency == null || current == null)
     return <p className="text-sm text-text-muted py-6 text-center">{t('cashflow.noFigures')}</p>
 
-  // Only the visible series scale the chart (a hidden series does not);
-  // the net line's magnitude rides the same scale, so its absolute value
-  // joins the peak - a no-op while both series show (net is bounded by the
-  // pair) and the guard that keeps the line inside the plot when one
-  // series is hidden.
+  // Only the visible series scale the chart (a hidden series does not). The
+  // net line rides the same scale, and it can fall below zero, so its lowest
+  // value opens the axis downwards.
+  const netValues = rows.map((r) => parseFloat(r.net))
   const peak = Math.max(
     ...rows.flatMap((r) => [
       ...(showIncome ? [parseFloat(r.income)] : []),
       ...(showSpending ? [parseFloat(r.spending)] : []),
-      Math.abs(parseFloat(r.net)),
     ]),
+    ...netValues,
   )
-  if (peak <= 0) return <p className="text-sm text-text-muted py-6 text-center">{t('cashflow.noFigures')}</p>
+  const low = Math.min(0, ...netValues)
+  if (peak <= 0 && low === 0) return <p className="text-sm text-text-muted py-6 text-center">{t('cashflow.noFigures')}</p>
 
-  const max = niceMax(Math.max(peak, 1))
-  const ticks = axisTicks(max)
-  const slotX = (i: number) => (rows.length === 1 ? 50 : (i / (rows.length - 1)) * 100)
-  const netValues = rows.map((r) => parseFloat(r.net))
-  const netY = (v: number) => PLOT_H - (v / max) * PLOT_H
-  const linePoints = (values: number[]) => values.map((v, i) => `${slotX(i)},${netY(v)}`).join(' ')
+  const scale = axisScale(low, peak)
+  const { ticks } = scale
+  const zeroY = scaleY(scale, 0, PLOT_H)
+  // A column stands on the zero line: its box keeps the space below zero as
+  // padding, and its height is a share of the space above.
+  const columnHeight = (value: string) => `${scale.max > 0 ? (parseFloat(value) / scale.max) * 100 : 0}%`
+  // Each point sits in the middle of its month's box, above the label.
+  const slotX = (i: number) => ((i + 0.5) / rows.length) * 100
+  const linePoints = (values: number[]) => values.map((v, i) => `${slotX(i)},${scaleY(scale, v, PLOT_H)}`).join(' ')
 
   const detailRows = (r: MonthRow): DetailRow[] => [
     ...(showIncome ? [{ label: legend[0].label, value: formatAmount(r.income), color: SERIES_1 }] : []),
@@ -176,7 +181,7 @@ function CashFlowChart({ rows, currency, legend, summary, hidden, loading, curre
               <span
                 key={tick}
                 className="absolute right-1.5 -translate-y-1/2 text-[9px] font-mono tabular-nums text-text-muted"
-                style={{ top: PLOT_H - (tick / max) * PLOT_H }}
+                style={{ top: scaleY(scale, tick, PLOT_H) }}
               >
                 {compact(tick)}
               </span>
@@ -188,26 +193,10 @@ function CashFlowChart({ rows, currency, legend, summary, hidden, loading, curre
               <div
                 key={tick}
                 className="absolute left-0 right-0 border-t border-border/60"
-                style={{ top: PLOT_H - (tick / max) * PLOT_H }}
+                style={{ top: scaleY(scale, tick, PLOT_H) }}
               />
             ))}
-            {/* Net rides as a dashed neutral line - a derived value, never
-                a third series. */}
-            <svg
-              className="absolute inset-0 h-full w-full overflow-visible"
-              viewBox={VIEW_BOX}
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <polyline
-                points={linePoints(netValues)}
-                fill="none"
-                stroke={NEUTRAL}
-                strokeWidth={1.5}
-                strokeDasharray="4 3"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
+            {scale.min < 0 && <div className="absolute left-0 right-0 border-t border-text-muted/60" style={{ top: zeroY }} />}
             {/* One box per month, as wide as its label's box below, so
                 every label sits under its own columns. */}
             <div className="absolute inset-0 grid" style={monthGrid(rows.length)}>
@@ -216,7 +205,8 @@ function CashFlowChart({ rows, currency, legend, summary, hidden, loading, curre
                   key={r.month}
                   tabIndex={0}
                   aria-label={monthAria(r)}
-                  className="flex items-end justify-center gap-[2px] h-full outline-hidden hover:bg-surface-hover focus-visible:bg-surface-hover transition-colors cursor-pointer"
+                  className="flex items-end justify-center gap-[2px] h-full min-w-0 outline-hidden hover:bg-surface-hover focus-visible:bg-surface-hover transition-colors cursor-pointer"
+                  style={{ paddingBottom: PLOT_H - zeroY }}
                   onClick={() => openMonth(r)}
                   onKeyDown={(e) => {
                     if (e.target !== e.currentTarget) return
@@ -232,32 +222,49 @@ function CashFlowChart({ rows, currency, legend, summary, hidden, loading, curre
                 >
                   {showIncome && (
                     <div
-                      className="w-[14px] rounded-t-sm"
-                      style={{ height: `${(parseFloat(r.income) / max) * 100}%`, background: SERIES_1 }}
+                      className="w-[14px] max-w-[38%] rounded-t-sm"
+                      style={{ height: columnHeight(r.income), background: SERIES_1 }}
                     />
                   )}
                   {showSpending && (
                     <div
-                      className="w-[14px] rounded-t-sm"
-                      style={{ height: `${(parseFloat(r.spending) / max) * 100}%`, background: SERIES_2 }}
+                      className="w-[14px] max-w-[38%] rounded-t-sm"
+                      style={{ height: columnHeight(r.spending), background: SERIES_2 }}
                     />
                   )}
                 </div>
               ))}
             </div>
+            {/* Net rides as a dashed neutral line - a derived value, never
+                a third series. */}
+            <svg
+              className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+              viewBox={VIEW_BOX}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <polyline
+                points={linePoints(netValues)}
+                fill="none"
+                stroke={NEUTRAL}
+                strokeWidth={1.5}
+                strokeDasharray="4 3"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
           </div>
         </div>
         {/* x labels; the month in progress reads darker than the finished
             ones */}
         <div className="flex">
           <div className="w-10 shrink-0" />
-          <div className="grid flex-1 mt-1" style={monthGrid(rows.length)}>
-            {rows.map((r) => (
+          <div ref={labelRef} className="grid flex-1 mt-1" style={monthGrid(rows.length)}>
+            {rows.map((r, i) => (
               <div
                 key={r.month}
-                className={`min-w-0 text-center text-[10px] font-mono whitespace-normal break-words ${r === current ? 'text-text' : 'text-text-muted'}`}
+                className={`min-w-0 text-center text-[10px] font-mono ${labelClass} ${r === current ? 'text-text' : 'text-text-muted'}`}
               >
-                {formatMonthShort(r.month, withYear(r.month))}
+                {showsLabel(i) ? formatMonthShort(r.month, withYear(r.month)) : null}
               </div>
             ))}
           </div>

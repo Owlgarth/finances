@@ -101,7 +101,7 @@ function attentionShare(row: DisplayRow): number {
  *  extent as a dashed marker when one sits on this scale. */
 function RowBar({ fill, tick }: { fill: number; tick: number | null }) {
   return (
-    <div className="flex-1 border-l border-border pl-px py-0.5 rounded-r-sm">
+    <div className="border-l border-border pl-px py-0.5 rounded-r-sm">
       <div className="relative h-[7px]">
         <div className="h-full rounded-r-sm" style={{ width: `${fill}%`, background: SERIES_1 }} />
         {tick != null && (
@@ -142,7 +142,7 @@ function CategoryRow({ row, fill, tick, selected, onOpen, currency }: {
     <div
       tabIndex={0}
       aria-label={t('category.rowAriaLabel', { name: row.name, spent: formatAmount(row.actual), planned: formatAmount(row.planned), currency })}
-      className={`flex items-center gap-2 rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 -mx-1.5 ${selected ? 'bg-surface-hover' : ''}`}
+      className={`rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 py-1 -mx-1.5 ${selected ? 'bg-surface-hover' : ''}`}
       onClick={() => onOpen(row)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
@@ -152,10 +152,12 @@ function CategoryRow({ row, fill, tick, selected, onOpen, currency }: {
         }
       }}
     >
-      <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: bookmarkColorVar(row.color) }} aria-hidden="true" />
-      <span className="w-20 shrink-0 text-xs text-text truncate">{row.name}</span>
+      <div className="flex items-center gap-2">
+        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: bookmarkColorVar(row.color) }} aria-hidden="true" />
+        <span className="min-w-0 flex-1 text-xs text-text truncate">{row.name}</span>
+        <RowLabel row={row} />
+      </div>
       <RowBar fill={fill} tick={tick} />
-      <RowLabel row={row} />
     </div>
   )
 }
@@ -503,20 +505,22 @@ export default function CategoryWidget() {
                   aria-expanded={otherOpen}
                   aria-controls={otherRegionId}
                   onClick={() => setOtherOpen((v) => !v)}
-                  className="flex w-full items-center gap-2 rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 -mx-1.5 text-left"
+                  className="block w-full rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 py-1 -mx-1.5 text-left"
                 >
-                  <span className="w-2 shrink-0" aria-hidden="true" />
-                  <span className="w-20 shrink-0 text-xs text-text-muted flex items-center gap-1 min-w-0">
-                    <span className="truncate">{t('category.other')}</span>
-                    <ChevronDown
-                      size={12}
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                      className={`shrink-0 transition-transform ${otherOpen ? 'rotate-180' : ''}`}
-                    />
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 text-xs text-text-muted flex items-center gap-1">
+                      <span className="truncate">{t('category.other')}</span>
+                      <ChevronDown
+                        size={12}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                        className={`shrink-0 transition-transform ${otherOpen ? 'rotate-180' : ''}`}
+                      />
+                    </span>
+                    <RowLabel row={other} />
+                  </div>
                   <RowBar fill={fillPct(other)} tick={planPct(other)} />
-                  <RowLabel row={other} />
                 </button>
               )}
               <div

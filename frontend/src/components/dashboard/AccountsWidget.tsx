@@ -43,7 +43,7 @@ export default function AccountsWidget() {
 
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center justify-between min-h-8 pointer-coarse:min-h-[44px] mb-3">
         <h3 className="min-w-0 text-sm font-medium text-text flex items-center gap-2">
           <Wallet size={14} strokeWidth={1.5} /> {t('balances.title')}
         </h3>
