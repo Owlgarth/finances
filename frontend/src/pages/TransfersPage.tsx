@@ -683,19 +683,16 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                     </SwipeRow>
                   )
                 })}
-              </div>
-            )}
-
-            {data && data.total > 0 && (
-              <div className="mt-4">
-                <Pagination
-                  page={data.page}
-                  total_pages={data.total_pages}
-                  total={data.total}
-                  page_size={data.page_size}
-                  onPageChange={(p) => updateParams({ page: p })}
-                  onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
-                />
+                {data && data.total > 0 && (
+                  <Pagination
+                    page={data.page}
+                    total_pages={data.total_pages}
+                    total={data.total}
+                    page_size={data.page_size}
+                    onPageChange={(p) => updateParams({ page: p })}
+                    onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
+                  />
+                )}
               </div>
             )}
           </>

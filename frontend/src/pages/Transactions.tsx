@@ -1012,16 +1012,14 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // inside the split view's list slot - at 1024+ the strip must sit under
   // the table, not span the panel too).
   const pagination = data && data.total > 0 ? (
-    <div className="mt-4">
-      <Pagination
-        page={data.page}
-        total_pages={data.total_pages}
-        total={data.total}
-        page_size={data.page_size}
-        onPageChange={(p) => updateParams({ page: p })}
-        onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
-      />
-    </div>
+    <Pagination
+      page={data.page}
+      total_pages={data.total_pages}
+      total={data.total}
+      page_size={data.page_size}
+      onPageChange={(p) => updateParams({ page: p })}
+      onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
+    />
   ) : null
 
   return (
@@ -1194,8 +1192,8 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                 </SwipeRow>
               )
             })}
+            {pagination}
           </div>
-          {pagination}
         </>
       ) : (
         <SplitView
@@ -1222,8 +1220,8 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                     hotkeyEnabled={recordId == null && !searchParams.has('new')}
                   />
                 ) : null}
+                footer={pagination}
               />
-              {pagination}
             </>
           }
           panel={createOpen ? (
