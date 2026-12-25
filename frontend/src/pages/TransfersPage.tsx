@@ -25,9 +25,10 @@ import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
 import { activeFilterCount, buildTransfersFilters, clearAllFilters, type FilterDef, type TransfersFilterLookups, type TransfersFilterValues } from '../utils/listFilters'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useTransferDeferredDelete } from '../hooks/useDeferredDelete'
-import { tappableProps } from '../utils/tappable'
+import { stopActivationKeys, tappableProps } from '../utils/tappable'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
+import OverflowMenu from '../components/common/OverflowMenu'
 import Pagination from '../components/common/Pagination'
 import SwipeRow from '../components/common/SwipeRow'
 import { type AppliedFilterChip } from '../components/common/AppliedFilters'
@@ -664,18 +665,20 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                             </span>
                           )}
                         </span>
-                        {/* Hover reveals are pointer-fine only - on touch the
-                            row itself opens the record (repeat and delete
-                            live in the record). The wrapper stops the click
-                            before it bubbles into the row's open handler:
-                            the action must run alone, never double-fire. */}
+                        {/* Fine pointers only - on touch the row itself opens
+                            the record (repeat and delete live in the record).
+                            The wrapper stops the click before it bubbles into
+                            the row's open handler: the action must run alone,
+                            never double-fire. */}
                         {canWrite && !isTouch && (
-                          <div
-                            className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button type="button" onClick={() => navigate(`/new?type=transfer&copy_transfer=${row.id}`)} title={t('row.repeat')} aria-label={t('row.repeatAria')} className="text-text-muted hover:text-text p-1"><Repeat size={13} /></button>
-                            <button type="button" onClick={() => requestDelete(row)} title={t('row.delete')} aria-label={t('row.deleteAria')} className="text-text-muted hover:text-negative p-1"><Trash2 size={13} /></button>
+                          <div onClick={(e) => e.stopPropagation()} onKeyDown={stopActivationKeys}>
+                            <OverflowMenu
+                              label={t('row.moreAria', { name: `${row.from_account_name} → ${row.to_account_name}` })}
+                              actions={[
+                                { label: t('row.repeat'), icon: Repeat, onSelect: () => navigate(`/new?type=transfer&copy_transfer=${row.id}`) },
+                                { label: t('row.delete'), icon: Trash2, destructive: true, onSelect: () => requestDelete(row) },
+                              ]}
+                            />
                           </div>
                         )}
                       </div>

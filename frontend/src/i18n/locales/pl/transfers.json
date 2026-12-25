@@ -22,9 +22,8 @@
   "emptyMessage": "Zarejestruj przelew z poziomu kont lub z menu tworzenia; pojawi się tutaj.",
   "row": {
     "repeat": "Powtórz",
-    "repeatAria": "Powtórz przelew",
     "delete": "Usuń",
-    "deleteAria": "Usuń przelew"
+    "moreAria": "Akcje dla {{name}}"
   },
   "toast": {
     "deleted": "Przelew usunięty",
