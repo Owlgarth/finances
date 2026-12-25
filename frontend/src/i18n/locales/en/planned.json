@@ -14,7 +14,6 @@
   "saveDefaultsFailed": "Failed to save defaults",
   "searchPlaceholder": "Search names…",
   "searchAria": "Search planned transactions",
-  "sortAria": "Sort",
   "status": {
     "all": "All",
     "pending": "To pay",
@@ -137,7 +136,6 @@
   "recurring": {
     "tabPlanned": "Planned",
     "tabRecurring": "Recurring",
-    "viewAria": "Switch between planned and recurring",
     "rulesButton_one": "Recurring rules ({{count}} active)",
     "rulesButton_other": "Recurring rules ({{count}} active)",
     "ruleTitle": "Recurring rule",

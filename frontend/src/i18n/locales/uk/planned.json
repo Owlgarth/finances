@@ -16,7 +16,6 @@
   "saveDefaultsFailed": "Не вдалося зберегти типові налаштування",
   "searchPlaceholder": "Пошук за назвами…",
   "searchAria": "Пошук планованих транзакцій",
-  "sortAria": "Сортування",
   "status": {
     "all": "Усі",
     "pending": "До сплати",
@@ -145,7 +144,6 @@
   "recurring": {
     "tabPlanned": "Планові",
     "tabRecurring": "Регулярні",
-    "viewAria": "Переключити між плановими та регулярними",
     "rulesButton_one": "Правила повторення ({{count}} активне правило)",
     "rulesButton_few": "Правила повторення ({{count}} активні правила)",
     "rulesButton_many": "Правила повторення ({{count}} активних правил)",
