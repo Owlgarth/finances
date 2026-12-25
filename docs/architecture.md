@@ -522,6 +522,8 @@ do not change to 404.
 | `USE_S3_STORAGE`, `S3_*` | Object storage for attachments, stored receipts and static files; browser-facing URLs follow `S3_EXTERNAL_URL` |
 | `PARSER_URL`, `PARSER_API_TOKEN` | Receipt parser (empty `PARSER_URL` disables extraction everywhere) |
 | `RECEIPT_RESUME_BATCH_SIZE` | Receipts re-queued per run of the `resume-waiting-receipts` beat job (default 50) |
+| `DATA_IMPORT_MAX_MB` | Max data-import upload size in MB (the export file; default 200) |
+| `APP_VERSION` | Released version this build came from (set by the image build; exported as `app_version` and reported in the import's version-mismatch error) |
 | `EMAIL_MODE`, `EMAIL_FILE_PATH` | Email backend: `console`, `file`, or `smtp` - empty = legacy auto (`EMAIL_HOST` set -> smtp, else console); `file` writes one .log file per email under `EMAIL_FILE_PATH` (default `backend/sent-emails/`, gitignored) |
 | `DEMO_MODE` | Disable registration when true |
 | `DEFAULT_LANGUAGE`, `DEFAULT_NUMBER_FORMAT` | Default UI language / number-format style for new users (registry-validated; see [i18n.md](i18n.md)) |

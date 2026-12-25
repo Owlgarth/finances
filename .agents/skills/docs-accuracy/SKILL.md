@@ -1,6 +1,6 @@
 ---
 name: docs-accuracy
-description: Documentation editing conventions for Owlgarth Finances - accuracy sweeps (verify claims against source, census before editing, grep-gated done criteria, dead names to zero) and markdown mechanics (code-fenced trees, verbatim transcription, glyph preservation). Use when editing any README.md, docs/ or design/ markdown, or running a documentation audit.
+description: Documentation editing conventions for Owlgarth Finances - accuracy sweeps (verify claims against source, census before editing, grep-gated done criteria, dead names to zero) and markdown mechanics (code-fenced trees, verbatim transcription, glyphs). Use when editing any README.md, docs/ or design/ markdown, running a documentation audit, or verifying a deletion left no dead references.
 ---
 
 # Documentation Accuracy
@@ -26,6 +26,7 @@ Components with zero imports, dead endpoints, and removed helpers are grep-gated
 ### Census Before Edit, Grep-Gated Done
 
 - Run every done-criterion grep BEFORE editing: it catches occurrences the spec's line numbers missed, proves which sections are already clean, and separates real work from already-done work.
+- A "no remaining references to X" claim is verified with ONE repo-wide grep over every file type (code, all markdown trees, translation catalogs) - never by enumerating the references you already know and checking each is covered: an enumerated cross-reference check pronounced full legacy-import coverage while two dead mentions survived in `frontend/README.md`, caught only by a repo-wide census after the deletion had run.
 - An edit that corrects a table's measured values (contrast figures, ratios, computed totals) re-derives every cell computed from those inputs - verdict columns, pairings, classifications - in the same edit: a contrast-table fix that left "AA ✓" verdicts true of the old, since-corrected figures cost a review cycle to catch.
 - Done criteria are greps over the final file: required strings present, dead names to zero, em-dash count unchanged from baseline.
 - `grep -c` counts lines; when the criterion is "zero refs", count occurrences (`grep -o ... | wc -l`) - one line can carry two tokens of the dead name. The same line-vs-token split resolves pin discrepancies the other way: when a gate pins a token COUNT (`grep -c EMAIL_MODE` = 3), a paragraph carrying two tokens on one physical line legitimately soft-wraps to meet it (single newlines are still one Markdown paragraph, sentence count intact). Wrapping to satisfy a line-count gate is mechanical; rewording content to inflate a count is gaming - never edit meaning to satisfy a gate.
