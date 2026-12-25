@@ -357,9 +357,12 @@ prefilled content survives toggling), `EditableField` (click-to-edit row field:
 the idle row renders `display`, clicking swaps in the caller-rendered editor -
 `renderEditor` receives the draft, commit/cancel, and `inputProps` with
 Enter=commit / Escape=cancel / blur=commit on single-line inputs; opening an
-edit session focuses the editor's first control (text inputs get their content
-selected) and closing returns focus to the display button unless the user
-already moved it (a blur-commit click); `onSave` drives the saving state and a
+edit session focuses the editor's first text-like control - an input or
+textarea, so editors whose removable controls sit before the input in DOM
+order (TagInput's chips) open on the input - falling back to the first
+tabbable control when there is none (text inputs get their content selected),
+and closing returns focus to the display button unless the user already moved
+it (a blur-commit click); `onSave` drives the saving state and a
 rejection shows its message under the row - the server's detail for an API
 failure, a plain thrown Error's own already-translated text for a local
 validation rejection (the records' amount checks); mobile renders the editor
