@@ -44,6 +44,7 @@
     "countRecurring_one": "{{count}} recurring rule",
     "countRecurring_other": "{{count}} recurring rules",
     "leftOutOfTotals": "{{amount}} will be left out of the totals",
+    "rulesWait": "Recurring rules on this account wait until you unarchive it.",
     "defaultMoved": "{{name}} is now the default for {{code}}"
   },
   "toast": {
@@ -93,6 +94,7 @@
     "useFirstFor": "Use first for new {{code}} transactions",
     "defaultHint": "Each currency has one default; the first account in a currency becomes it on its own",
     "willBeDefault": "This will be the default for {{code}}",
+    "isDefault": "This is the default for {{code}}. To change it, choose another account as the default.",
     "hintAria": "About {{field}}"
   },
   "formActions": {

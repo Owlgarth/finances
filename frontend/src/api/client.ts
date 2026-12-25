@@ -583,8 +583,6 @@ export const transactionsApi = {
   update: (id: number, data: TransactionInput): Promise<Transaction> =>
     api.put<Transaction>(`/transactions/${id}`, data).then(res => res.data),
   delete: (id: number) => api.delete(`/transactions/${id}`),
-  bulkSetAccount: (transactionIds: number[], accountId: number): Promise<{ updated: number }> =>
-    api.post<{ updated: number }>('/transactions/bulk-account', { transaction_ids: transactionIds, account_id: accountId }).then(res => res.data),
   getFrequentDescriptions: (params?: { transaction_type?: string[]; limit?: number }): Promise<FrequentDescriptionsResponse> =>
     api.get<FrequentDescriptionsResponse>('/transactions/frequent-descriptions', { params }).then(res => res.data),
 

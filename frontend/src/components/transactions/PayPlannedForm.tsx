@@ -77,6 +77,11 @@ export default function PayPlannedForm({ form, planned }: Props) {
           if (!isButtonBlur(e)) form.onAmountBlur()
         }}
       />
+      {form.currencyCode !== planned.currency_code && (
+        <p role="status" className="text-xs text-text-muted">
+          {t('pay.otherCurrency', { planned: planned.currency_code, code: form.currencyCode })}
+        </p>
+      )}
       <div>
         <label htmlFor="pay-planned-date" className={labelClass}>{t('form.dateLabel')}</label>
         <DatePicker id="pay-planned-date" value={form.date} onChange={form.setDate} />

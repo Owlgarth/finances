@@ -532,6 +532,8 @@ export interface RecurringTransaction {
   workspace_id: number;
   account_id: number | null;
   account_name: string | null;
+  /** The rule waits: nothing is created while its account is archived. */
+  account_is_archived: boolean;
   currency_code: string;
   name: string;
   amount: string;

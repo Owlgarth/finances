@@ -114,6 +114,7 @@
     "title": "Zapłać inaczej",
     "titleIncome": "Otrzymaj inaczej",
     "context": "Zaplanowano: {{amount}} {{date}}",
+    "otherCurrency": "Plan jest w {{planned}}. Wpisz, ile zapłacono w {{code}}.",
     "submit": "Oznacz jako opłaconą",
     "submitIncome": "Oznacz jako otrzymaną",
     "submitting": "Oznaczanie jako opłaconej…",
@@ -156,6 +157,7 @@
     "empty": "Brak reguł cyklicznych.",
     "activeChip": "Aktywna",
     "pausedChip": "Wstrzymana",
+    "accountArchivedChip": "Konto w archiwum",
     "badge": "Cykliczna",
     "makeRecurring": "Uczyń cykliczną",
     "rowActions": {
@@ -237,7 +239,7 @@
       "intervalCountInvalid": "Interwał musi być liczbą całkowitą od 1 do 365",
       "hintAria": "Pomoc: {{field}}",
       "upfrontCountHint": "Ile nadchodzących planowanych transakcji ta reguła utrzymuje naraz. Gdy nadejdzie termin najwcześniejszej z nich, tworzona jest następna.",
-      "activeHint": "Wstrzymuje regułę bez jej usuwania: historia jest zachowana, a nowe planowane transakcje nie są generowane, dopóki reguła nie zostanie ponownie włączona.",
+      "activeHint": "Wstrzymuje regułę bez jej usuwania: historia jest zachowana, a nowe planowane transakcje nie są generowane, dopóki reguła nie zostanie ponownie włączona. Po włączeniu reguła działa dalej od dzisiaj: płatności z czasu wstrzymania nie są tworzone.",
       "upfrontCountInvalid": "Planowanie z wyprzedzeniem musi być liczbą całkowitą od 1 do 24",
       "materializeAllHint": "Tworzy od razu wszystkie wystąpienia między datą rozpoczęcia a datą końcową, zamiast po jednym, gdy zbliża się ich termin."
     }

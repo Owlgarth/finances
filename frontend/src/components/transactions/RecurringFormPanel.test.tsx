@@ -150,6 +150,7 @@ const CREATED_RULE: RecurringTransaction = {
   workspace_id: 1,
   account_id: null,
   account_name: null,
+  account_is_archived: false,
   currency_code: 'USD',
   name: 'Rent',
   amount: '12.50',
