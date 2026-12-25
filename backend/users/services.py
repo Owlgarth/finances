@@ -72,7 +72,7 @@ BOOKMARK_VISIBLE_LIMITS = (0, 3, 5, 8)
 # The one export format this build writes and reads. Raise it with every change
 # to the exported keys or their meaning: import_all_data accepts exactly this
 # number, so the importer never carries fallbacks for older files.
-EXPORT_VERSION = 6
+EXPORT_VERSION = 7
 
 # Valid enum values for the import's planned/recurring guards. Plain
 # tuples on purpose: tuple membership scans with ==, so a hand-edited
@@ -996,6 +996,9 @@ class UserService:
                     'date': tr.date.isoformat(),
                     'description': tr.description,
                     'counterparty': tr.counterparty,
+                    'is_cross_workspace': tr.is_cross_workspace,
+                    # Equal on the two halves of a transfer between workspaces.
+                    'link_ref': min(tr.id, tr.linked_transfer_id) if tr.linked_transfer_id else None,
                     'from_account_name': tr.from_account.name if tr.from_account else None,
                     'from_amount': tr.from_amount,
                     'to_account_name': tr.to_account.name if tr.to_account else None,
@@ -1157,6 +1160,7 @@ class UserService:
         ) or []
         muted_workspaces: list[Workspace] = []
 
+        cross_halves: dict[int, Transfer] = {}
         for ws_data in export_data.get('workspaces', []):
             original_name = ws_data.get('workspace_name')
 
@@ -1528,29 +1532,43 @@ class UserService:
             for tr_data in ws_data.get('transfers', []):
                 from_name, to_name = tr_data.get('from_account_name'), tr_data.get('to_account_name')
                 from_account, to_account = account_map.get(from_name), account_map.get(to_name)
-                # The person's name, only on a transfer that lacks an account on purpose.
-                counterparty = '' if from_account and to_account else str(tr_data.get('counterparty') or '')[:120]
+                # A side may lack an account on purpose: a person or another workspace.
+                one_sided = not (from_account and to_account)
+                is_cross = one_sided and tr_data.get('is_cross_workspace') is True
+                counterparty = str(tr_data.get('counterparty') or '')[:120] if one_sided and not is_cross else ''
                 unknown = (from_name and not from_account) or (to_name and not to_account)
                 incomplete = not from_account and not to_account
-                unnamed = not (from_account and to_account) and not counterparty
+                unnamed = one_sided and not is_cross and not counterparty
                 if unknown or incomplete or unnamed or from_account == to_account:
                     skipped['errors'].append(
                         _('%(name)s: transfer references unknown account') % {'name': original_name}
                     )
                     continue
-                Transfer.objects.create(
+                transfer = Transfer.objects.create(
                     workspace=workspace,
                     from_account=from_account,
                     to_account=to_account,
                     from_amount=tr_data.get('from_amount'),
                     to_amount=tr_data.get('to_amount'),
                     counterparty=counterparty,
+                    is_cross_workspace=is_cross,
                     date=UserService._parse_import_date(tr_data.get('date')),
                     description=tr_data.get('description', ''),
                     created_by=user,
                     updated_by=user,
                 )
                 counts['imported_transfers'] += 1
+                link_ref = tr_data.get('link_ref')
+                if is_cross and isinstance(link_ref, int):
+                    # The first half waits for the second, which comes with another workspace.
+                    other_half = cross_halves.pop(link_ref, None)
+                    if other_half is None:
+                        cross_halves[link_ref] = transfer
+                    elif other_half.workspace_id != workspace.id and bool(other_half.from_account_id) != bool(
+                        from_account
+                    ):
+                        Transfer.objects.filter(id=other_half.id).update(linked_transfer=transfer)
+                        Transfer.objects.filter(id=transfer.id).update(linked_transfer=other_half)
 
             planned_by_rule: list[tuple[PlannedTransaction, object]] = []
             for pt_data in ws_data.get('planned_transactions', []):

@@ -3376,3 +3376,33 @@ class PersonTransferRoundTripTests(AuthMixin, TestCase):
         result = self._import(data)
 
         self.assertEqual((result['imported_transfers'], len(result['skipped']['errors'])), (0, 3))
+
+    def test_halves_in_two_workspaces_find_each_other_again(self):
+        other = WorkspaceMemberFactory(user=self.user, role='owner').workspace
+        here = AccountFactory(workspace=self.workspace, name='Here')
+        there = AccountFactory(workspace=other, name='There')
+        sent = TransferFactory(from_account=here, to_account=None, is_cross_workspace=True)
+        TransferFactory(
+            from_account=None, to_account=there, workspace=other, is_cross_workspace=True, linked_transfer=sent
+        )
+        Transfer.objects.filter(id=sent.id).update(linked_transfer=Transfer.objects.get(workspace=other))
+        data = json.loads(json.dumps(UserService.export_all_data(self.user), default=str))
+
+        result = self._import(data)
+
+        self.assertEqual((result['imported_transfers'], result['skipped']['errors']), (2, []))
+        copies = Transfer.objects.exclude(workspace_id__in=[self.workspace.id, other.id])
+        first, second = copies
+        self.assertEqual((first.linked_transfer_id, second.linked_transfer_id), (second.id, first.id))
+
+    def test_a_half_without_its_other_half_is_kept_on_its_own(self):
+        here = AccountFactory(workspace=self.workspace, name='Here')
+        TransferFactory(from_account=here, to_account=None, is_cross_workspace=True)
+        data = json.loads(json.dumps(UserService.export_all_data(self.user), default=str))
+        data['workspaces'][0]['transfers'][0]['link_ref'] = 7
+
+        result = self._import(data)
+
+        self.assertEqual(result['imported_transfers'], 1)
+        copy = Transfer.objects.exclude(workspace_id=self.workspace.id).get()
+        self.assertEqual((copy.is_cross_workspace, copy.linked_transfer_id), (True, None))

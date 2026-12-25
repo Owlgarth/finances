@@ -66,6 +66,10 @@ Users can restore data from a previously exported JSON file:
   not a valid choice, or a recurring rule with an `interval_count` outside 1-32767, an
   `upfront_count` outside 1-24, or an `end_date` before its `start_date`, is skipped with
   a per-row error in `skipped.errors` - the rest of the import proceeds
+- **Transfers between workspaces:** each half of a cross-workspace transfer exports as
+  its own one-sided row carrying a `link_ref` that is equal on both halves; the import
+  connects the two sides again when both workspaces are in the file. A half whose other
+  workspace is not in the file still imports, unlinked, and keeps `is_cross_workspace`
 - **Reminder settings:** the export's `notification_settings` block restores with the
   import (timezone, remind-at time, per-kind rules, muted workspaces by name); the
   reminders themselves are never imported - the app makes them again from the restored

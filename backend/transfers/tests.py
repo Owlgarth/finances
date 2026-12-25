@@ -8,12 +8,16 @@ from django.test import TestCase
 
 from accounts.factories import AccountFactory
 from accounts.services import AccountService
+from common.auth import create_access_token
+from common.services.base import delete_workspace_financial_records
 from common.tests.mixins import APIClientMixin, AuthMixin
 from core.schemas.pagination import ALLOWED_PAGE_SIZES
 from currencies.services import CurrencyCatalogService
 from transactions.factories import TransactionFactory
 from transfers.factories import TransferFactory
 from transfers.models import Transfer
+from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
+from workspaces.models import Role, WorkspaceMember
 
 
 class TransferTestCase(AuthMixin, APIClientMixin, TestCase):
@@ -381,3 +385,195 @@ class TestTransfersWithPeople(TransferTestCase):
             [(e['name'], e['account_name'], e['currency_code'], e['amount']) for e in entries],
             [('Mom', 'Checking', 'PLN', '40.00'), ('Mom', 'Dollars', 'USD', '15.00')],
         )
+
+
+class TestTransfersBetweenWorkspaces(TransferTestCase):
+    """Two linked halves, one per workspace, for people who may see one of them only."""
+
+    def setUp(self):
+        super().setUp()
+        self.family = WorkspaceFactory(name='Family')
+        self.membership = WorkspaceMemberFactory(workspace=self.family, user=self.user, role=Role.MEMBER)
+        self.shared = AccountFactory(workspace=self.family, name='Shared', currency=self.checking.currency)
+        usd = self.dollars.currency
+        self.travel = AccountFactory(workspace=self.family, name='Travel', currency=usd)
+
+    def _move(self, **overrides):
+        payload = self._payload(**{'to_account_id': self.shared.id, 'description': 'Rent', **overrides})
+        return self.post('/api/transfers/between-workspaces', payload, **self.auth_headers())
+
+    def _other_half(self):
+        return Transfer.objects.get(workspace=self.family)
+
+    def _patch(self, transfer_id, **changes):
+        return self.patch(f'/api/transfers/between-workspaces/{transfer_id}', changes, **self.auth_headers())
+
+    def _set_role(self, role):
+        WorkspaceMember.objects.filter(id=self.membership.id).update(role=role)
+
+    def test_moves_the_money_in_both_workspaces(self):
+        data = self._move()
+
+        self.assertStatus(201)
+        self.assertEqual((data['from_account_name'], data['to_account_name']), ('Checking', 'Family: Shared'))
+        self.assertEqual((data['to_account_id'], data['other_account_id']), (None, self.shared.id))
+        self.assertEqual((data['is_cross_workspace'], data['locked']), (True, False))
+        self.assertEqual(AccountService.balance(self.checking), Decimal('60.00'))
+        self.assertEqual(AccountService.balance(self.shared), self.shared.opening_balance + Decimal('40.00'))
+        half = self._other_half()
+        self.assertEqual((half.description, str(half.date)), ('Rent', '2026-07-15'))
+        self.assertEqual(half.linked_transfer_id, data['id'])
+
+    def test_two_currencies_need_both_amounts(self):
+        self._move(to_account_id=self.travel.id)
+        self.assertStatus(400)
+
+        data = self._move(to_account_id=self.travel.id, to_amount='10.00')
+
+        self.assertStatus(201)
+        self.assertEqual((data['from_amount'], data['to_amount'], data['to_currency_code']), ('40.00', '10.00', 'USD'))
+        self.assertEqual(data['rate'], '0.250000')
+        self.assertEqual(self._other_half().to_amount, Decimal('10.00'))
+
+    def test_a_member_of_one_workspace_sees_no_names_of_the_other(self):
+        transfer_id = self._move(to_account_id=self.travel.id, to_amount='10.00')['id']
+        self.membership.delete()
+
+        listed = self.get('/api/transfers', **self.auth_headers())['items'][0]
+        single = self.get(f'/api/transfers/{transfer_id}', **self.auth_headers())
+
+        for data in (listed, single):
+            self.assertEqual((data['to_account_name'], data['other_account_id']), ('Another workspace', None))
+            self.assertEqual((data['to_amount'], data['to_currency_code'], data['rate']), ('40.00', 'PLN', None))
+            self.assertTrue(data['locked'])
+            for secret in ('Family', 'Travel', 'USD', '10.00'):
+                self.assertNotIn(secret, str(data))
+
+    def test_the_other_workspace_sees_no_names_of_this_one(self):
+        self._move()
+        stranger = WorkspaceMemberFactory(workspace=self.family, role=Role.MEMBER).user
+        stranger.current_workspace = self.family
+        stranger.save()
+
+        data = self.get('/api/transfers', HTTP_AUTHORIZATION=f'Bearer {create_access_token(stranger)}')
+
+        self.assertStatus(200)
+        self.assertEqual(
+            [(t['from_account_name'], t['to_account_name'], t['locked']) for t in data['items']],
+            [('Another workspace', 'Shared', True)],
+        )
+        self.assertNotIn('Checking', str(data))
+
+    def test_destinations_are_writable_active_accounts_of_other_workspaces(self):
+        AccountFactory(workspace=self.family, name='Old', is_archived=True)
+        AccountFactory(name='Unrelated')
+        readonly = WorkspaceMemberFactory(user=self.user, role=Role.VIEWER).workspace
+        AccountFactory(workspace=readonly, name='Read only')
+
+        data = self.get('/api/transfers/destinations', **self.auth_headers())
+
+        self.assertStatus(200)
+        self.assertEqual(
+            sorted((d['workspace_name'], d['account_name'], d['currency_code']) for d in data),
+            [('Family', 'Shared', 'PLN'), ('Family', 'Travel', 'USD')],
+        )
+
+    def test_refuses_accounts_the_user_cannot_use(self):
+        archived = AccountFactory(workspace=self.family, name='Old', is_archived=True)
+        cases = [
+            ({'to_account_id': AccountFactory(name='Unrelated').id}, 404),
+            ({'to_account_id': archived.id}, 404),
+            ({'to_account_id': self.savings.id}, 404),
+            ({'from_account_id': self.shared.id}, 404),
+        ]
+        for overrides, status in cases:
+            with self.subTest(overrides=overrides):
+                self._move(**overrides)
+                self.assertStatus(status)
+        self._set_role(Role.VIEWER)
+        self._move()
+        self.assertStatus(404)
+        self.assertEqual(Transfer.objects.count(), 0)
+
+    def test_an_edit_changes_both_halves(self):
+        transfer_id = self._move()['id']
+
+        data = self._patch(transfer_id, from_amount='55.00', date='2026-08-01', description='August')
+
+        self.assertStatus(200)
+        self.assertEqual((data['from_amount'], data['to_amount'], data['date']), ('55.00', '55.00', '2026-08-01'))
+        half = self._other_half()
+        self.assertEqual((half.to_amount, str(half.date), half.description), (Decimal('55.00'), '2026-08-01', 'August'))
+
+    def test_two_currencies_change_one_amount_at_a_time(self):
+        transfer_id = self._move(to_account_id=self.travel.id, to_amount='10.00')['id']
+
+        data = self._patch(transfer_id, to_amount='11.00')
+
+        self.assertEqual((data['from_amount'], data['to_amount']), ('40.00', '11.00'))
+        self.assertEqual(self._other_half().from_amount, Decimal('11.00'))
+
+    def test_an_edit_needs_write_access_in_both(self):
+        transfer_id = self._move()['id']
+        self._set_role(Role.VIEWER)
+
+        self._patch(transfer_id, description='Changed')
+
+        self.assertStatus(403)
+        self.assertEqual(self._other_half().description, 'Rent')
+
+    def test_the_ordinary_edit_refuses_it_and_the_other_way_round(self):
+        moved = self._move()['id']
+        self.put(f'/api/transfers/{moved}', self._payload(), **self.auth_headers())
+        self.assertStatus(400)
+        ordinary = self.post('/api/transfers', self._payload(), **self.auth_headers())['id']
+        self._patch(ordinary, description='x')
+        self.assertStatus(404)
+
+    def test_deleting_removes_both_halves_with_access_to_both(self):
+        transfer_id = self._move()['id']
+
+        self.delete(f'/api/transfers/{transfer_id}', **self.auth_headers())
+
+        self.assertStatus(204)
+        self.assertEqual(Transfer.objects.count(), 0)
+
+    def test_deleting_without_access_leaves_the_other_half(self):
+        transfer_id = self._move()['id']
+        self._set_role(Role.VIEWER)
+
+        self.delete(f'/api/transfers/{transfer_id}', **self.auth_headers())
+
+        self.assertStatus(204)
+        half = self._other_half()
+        self.assertEqual((half.linked_transfer_id, half.is_cross_workspace), (None, True))
+        self.assertEqual(half.from_name, 'Another workspace')
+
+    def test_a_half_on_its_own_can_still_be_changed(self):
+        transfer_id = self._move()['id']
+        self._other_half().delete()
+
+        data = self._patch(transfer_id, from_amount='41.00')
+
+        self.assertStatus(200)
+        self.assertEqual(
+            (data['from_amount'], data['to_account_name'], data['locked']), ('41.00', 'Another workspace', False)
+        )
+
+    def test_deleting_the_other_workspace_leaves_this_half(self):
+        self._move()
+
+        delete_workspace_financial_records(self.family.id)
+
+        half = Transfer.objects.get(workspace=self.workspace)
+        self.assertIsNone(half.linked_transfer_id)
+        self.assertEqual(AccountService.balance(self.checking), Decimal('60.00'))
+
+    def test_the_calendar_names_the_other_side_without_its_names(self):
+        self._move(description='')
+
+        data = self.get(
+            '/api/reports/calendar?start_date=2026-07-15&end_date=2026-07-15&layers=transfers', **self.auth_headers()
+        )
+
+        self.assertEqual([e['name'] for d in data['days'] for e in d['entries']], ['Another workspace'])
