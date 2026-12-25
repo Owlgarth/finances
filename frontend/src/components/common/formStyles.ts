@@ -15,6 +15,12 @@ export const inputClass =
   'placeholder:text-text-muted focus:border-border-focus focus:outline-hidden focus:ring-1 focus:ring-border-focus ' +
   'transition-colors disabled:bg-surface-muted disabled:opacity-50'
 
+// Plan amount input in the budget table and cards: the standard input look at
+// a fixed width, right-aligned like the figures it stands in for.
+export const planInputClass =
+  `w-28 bg-surface border border-border rounded-none px-2 py-1.5 font-mono text-xs tabular-nums text-right text-text ${controlHeightClass} ` +
+  'placeholder:text-text-muted focus:border-border-focus focus:outline-hidden focus:ring-1 focus:ring-border-focus transition-colors'
+
 // §4 Labels: Geist 11px, uppercase, tracking-wider, muted, 4px below.
 export const labelClass = 'block text-[11px] font-medium uppercase tracking-wider text-text-muted mb-1'
 

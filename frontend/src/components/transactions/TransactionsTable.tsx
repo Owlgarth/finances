@@ -37,6 +37,8 @@ interface TransactionsTableProps {
   /** Create-row seam: rendered as the first tbody row. The row's own form
       inputs own their arrow/Enter keys (see the keyboard handler guard). */
   leadRow?: ReactNode
+  /** Rendered inside the card, under the table (the pagination strip). */
+  footer?: ReactNode
 }
 
 /**
@@ -65,7 +67,7 @@ interface TransactionsTableProps {
  * Auto-created facet adjustments are skipped by navigation but can still be
  * the deep-linked selected row - the record renders them read-only.
  */
-export default function TransactionsTable({ items, selectedId, showAccountColumn, multiCurrency, onOpen, leadRow }: TransactionsTableProps) {
+export default function TransactionsTable({ items, selectedId, showAccountColumn, multiCurrency, onOpen, leadRow, footer }: TransactionsTableProps) {
   const { t } = useTranslation('transactions')
   const tableRef = useRef<HTMLTableSectionElement>(null)
 
@@ -122,18 +124,19 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
     // color-invisible (bg-background header on the bg-background page); the
     // tbody corner rounding below patches the bottom zebra corners. min-w-0
     // is defense-in-depth: the card can never push past its list slot.
-    <div className="w-full min-w-0 border border-border rounded-sm">
+    <div className="w-full min-w-0 border border-border rounded-sm full-bleed:border-x-0 full-bleed:rounded-none">
       <table className="w-full border-collapse" aria-label={t('table.ariaLabel')}>
         <thead className="sticky top-0 z-sticky">
           <tr className="bg-background border-b border-border h-8">
             <th scope="col" className="text-[10px] font-medium uppercase tracking-wider text-text-muted px-3 py-1 text-left">{t('table.date')}</th>
-            <th scope="col" className="text-[10px] font-medium uppercase tracking-wider text-text-muted px-3 py-1 text-left">{t('table.description')}</th>
-            <th scope="col" className="text-[10px] font-medium uppercase tracking-wider text-text-muted px-3 py-1 text-left hidden @min-[760px]:table-cell">{t('table.account')}</th>
-            <th scope="col" className="text-[10px] font-medium uppercase tracking-wider text-text-muted px-3 py-1 text-left hidden @min-[560px]:table-cell">{t('table.category')}</th>
-            <th scope="col" className="text-[10px] font-medium uppercase tracking-wider text-text-muted px-3 py-1 text-right">{t('table.amount')}</th>
+            <th scope="col" className="text-[10px] font-medium uppercase tracking-wider text-text-muted px-3 py-1 text-left w-full">{t('table.description')}</th>
+            <th scope="col" className="text-[10px] font-medium uppercase tracking-wider text-text-muted px-3 py-1 text-left min-w-[9rem] hidden @min-[760px]:table-cell">{t('table.account')}</th>
+            <th scope="col" className="text-[10px] font-medium uppercase tracking-wider text-text-muted px-3 py-1 text-left min-w-[9rem] hidden @min-[560px]:table-cell">{t('table.category')}</th>
+            {/* The quick-add row needs room for an amount and its button. */}
+            <th scope="col" className={`text-[10px] font-medium uppercase tracking-wider text-text-muted px-3 py-1 text-right ${leadRow ? 'min-w-[11rem]' : ''}`}>{t('table.amount')}</th>
           </tr>
         </thead>
-        <tbody ref={tableRef} onKeyDown={handleTableKeyDown} className="[&_tr:last-child>td:first-child]:rounded-bl-sm [&_tr:last-child>td:last-child]:rounded-br-sm">
+        <tbody ref={tableRef} onKeyDown={handleTableKeyDown} className={footer ? undefined : '[&_tr:last-child>td:first-child]:rounded-bl-sm [&_tr:last-child>td:last-child]:rounded-br-sm'}>
           {leadRow}
           {items.map((tx) => {
             // Auto-created facet adjustments are managed by their source
@@ -179,7 +182,7 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                   <span className="@min-[760px]:hidden">{formatQuickPickDate(tx.date, SHORT_DATE_VARIANT)}</span>
                   <span className="hidden @min-[760px]:inline">{tx.date}</span>
                 </td>
-                <td className="px-3 py-1 text-[13px] text-text min-w-0">
+                <td className="px-3 py-1 text-[13px] text-text min-w-0 @min-[560px]:min-w-[10rem]">
                   {/* The description column must not feed the table's
                       minimum width: a nowrap truncate span still counts its
                       full text into the column floor, so with the record
@@ -188,12 +191,11 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                       at 412px). width 0 plus min-width 100% removes the
                       div from the floor computation (a definite width wins
                       over content) while its used width still fills the
-                      cell, so rendering is unchanged wherever the column
-                      fits. Scoped to the squeezed column sets: at 760 and
-                      up the table has room and the div goes back to a
-                      plain filling block (w-auto), byte-identical to the
-                      old proportions. */}
-                  <div className="flex items-center gap-2 w-0 min-w-full @min-[760px]:w-auto @min-[760px]:min-w-0">
+                      cell. It applies at every width: one long description
+                      can push the table past its card on a desktop too.
+                      The header cell's w-full hands this column all the
+                      spare width instead. */}
+                  <div className="flex items-center gap-2 w-0 min-w-full">
                     <span className="truncate">{tx.description}</span>
                     {tx.type === 'adjustment' && (
                       <span className="text-[9px] font-mono uppercase tracking-wider text-warning-text border border-warning/40 rounded-sm px-1">{t('adjBadge')}</span>
@@ -224,10 +226,10 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                     {tx.tags.length > 0 && <span>{tx.tags.map((tag) => tag.name).join(' · ')}</span>}
                   </div>
                 </td>
-                <td className="px-3 py-1 text-[13px] text-text truncate hidden @min-[760px]:table-cell">
+                <td className="px-3 py-1 text-[13px] text-text truncate max-w-[12rem] hidden @min-[760px]:table-cell">
                   {tx.account_name ?? t('noAccount')}
                 </td>
-                <td className="px-3 py-1 text-[13px] text-text truncate hidden @min-[560px]:table-cell">
+                <td className="px-3 py-1 text-[13px] text-text truncate max-w-[12rem] hidden @min-[560px]:table-cell">
                   {tx.category_name ?? ''}
                 </td>
                 <td className="px-3 py-1 text-right">
@@ -250,6 +252,7 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
           })}
         </tbody>
       </table>
+      {footer && <div className="rounded-b-sm bg-surface">{footer}</div>}
     </div>
   )
 }

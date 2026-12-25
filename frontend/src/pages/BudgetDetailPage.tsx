@@ -45,7 +45,7 @@ import BudgetSummaryCard from '../components/budgets/BudgetSummaryCard'
 import PeriodPicker from '../components/budgets/PeriodPicker'
 import PageHeader from '../components/layout/PageHeader'
 import { STICKY_FOOTER_BAND_CLASS, STICKY_FOOTER_PHONE_BOTTOM_CLASS } from '../components/layout/bottomNavClearance'
-import { chevronButtonClass, controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass, stepButtonClass } from '../components/common/formStyles'
+import { chevronButtonClass, controlHeightClass, inputClass, labelClass, planInputClass, primaryButtonClass, secondaryButtonClass, stepButtonClass } from '../components/common/formStyles'
 
 /** The day after an ISO date, as an ISO date (local, no TZ shifts). */
 function nextDayIso(isoDate: string): string {
@@ -145,7 +145,7 @@ const ATTENTION_RANK: Record<RowStatus, number> = { over: 0, near: 1, ok: 2 }
  *  one line inside its border - the ledger scrolls horizontally instead of
  *  wrapping mid-phrase. */
 const statusChipBase =
-  'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none whitespace-nowrap shrink-0'
+  'inline-flex items-center px-2 max-lg:px-1 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider max-lg:tracking-normal select-none whitespace-nowrap shrink-0'
 const statusOverChipClass = `${statusChipBase} text-negative-text border-negative/20 bg-negative-bg`
 const statusNearChipClass = `${statusChipBase} text-warning-text bg-surface border-border`
 
@@ -1936,8 +1936,8 @@ export default function BudgetDetailPage() {
           />
         </div>
         {/* Desktop: ledger table. Hidden on mobile in favor of the card list below. */}
-        <div className="border border-border rounded-sm bg-surface overflow-x-auto max-sm:hidden">
-          <table className="w-full text-sm">
+        <div data-bleed="" className="border border-border rounded-sm bg-surface overflow-x-auto max-sm:hidden full-bleed:-mx-12 full-bleed:border-x-0 full-bleed:rounded-none">
+          <table className="w-full text-sm max-lg:[&_:is(th,td)]:px-2">
             <thead>
               {showCurrencyBand && !multiCurrency && (
                 <tr className="text-[9px] font-mono uppercase tracking-widest text-text-muted border-b border-border">
@@ -1988,8 +1988,8 @@ export default function BudgetDetailPage() {
                         so it can never be ellipsized away. The cell's
                         overflow-hidden clip is why the trigger's menu opens
                         in floating mode (the panel would be cut off). */}
-                    <td className={`px-4 py-2 ${archivedRow ? 'text-text-muted' : 'text-text'} whitespace-nowrap sticky left-0 z-10 max-w-[16rem] overflow-hidden bg-surface`}>
-                      <span className="flex items-center gap-2">
+                    <td className={`px-4 py-2 ${archivedRow ? 'text-text-muted' : 'text-text'} whitespace-nowrap sticky left-0 z-10 max-w-[13rem] lg:max-w-[16rem] overflow-hidden bg-surface`}>
+                      <span className="flex items-center gap-2 [&>:last-child:not(a)]:ml-auto">
                         <Link
                           to={`/transactions?category=${category.id}${activityPeriodSearch}`}
                           className="flex items-center gap-0.5 min-w-0 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
@@ -2039,18 +2039,18 @@ export default function BudgetDetailPage() {
                                 cancelEdit()
                               }
                             }}
-                            className="w-24 pointer-coarse:min-h-[44px] bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                            className={planInputClass}
                           />
                           {scheduledOffers[cellKey] && (
                             /* Offer the row's scheduled total: one click fills
                                 the draft with the exact wire string; nothing
-                                saves until Save plan. whitespace-nowrap keeps
-                                the label on one line so the button never
-                                grows the Planned column's floor. */
+                                saves until Save plan. Below lg it takes the
+                                input's width and may wrap, so a long label
+                                never widens the Planned column. */
                             <button
                               type="button"
                               onClick={() => onDraftChange(cellKey, scheduledOffers[cellKey])}
-                              className={`${secondaryButtonClass} whitespace-nowrap mt-1 font-sans`}
+                              className={`${secondaryButtonClass} max-lg:w-28 lg:whitespace-nowrap mt-1 font-sans`}
                             >
                               {/* The amount rides a mono span: Geist never renders a currency amount. */}
                               <Trans
@@ -2115,7 +2115,7 @@ export default function BudgetDetailPage() {
                     adds and keeps the row - the fields clear on success and
                     focus stays for the next one. */
                 <tr>
-                  <td className="px-4 py-2 sticky left-0 z-10 bg-surface max-w-[16rem]">
+                  <td className="px-4 py-2 sticky left-0 z-10 bg-surface max-w-[13rem] lg:max-w-[16rem]">
                     <input
                       type="text"
                       value={newCategoryName}
@@ -2133,9 +2133,8 @@ export default function BudgetDetailPage() {
                   </td>
                   <td className="px-4 py-2 text-right">
                     {canEditPlan && (
-                      /* Width floor sized to the longest localized
-                          placeholder, so it reads whole in every catalog
-                          language; the width stays the w-24 column idiom. */
+                      /* The short placeholder fits the shared width in every
+                          catalog language; the full wording is the name. */
                       <input
                         type="text"
                         inputMode="decimal"
@@ -2147,8 +2146,9 @@ export default function BudgetDetailPage() {
                             handleAddCategory()
                           }
                         }}
-                        placeholder={t('detail.addPlanPlaceholder')}
-                        className="w-24 min-w-44 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right placeholder:text-text-muted focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                        placeholder={t('detail.addPlanShort')}
+                        aria-label={t('detail.addPlanPlaceholder')}
+                        className={planInputClass}
                       />
                     )}
                   </td>
@@ -2190,7 +2190,7 @@ export default function BudgetDetailPage() {
                           all five columns would otherwise fit. The cap is
                           wide enough that every catalog's sentence wraps to
                           two full lines, never a lone trailing fragment. */}
-                      <span className="text-xs font-normal text-text-muted max-w-[12rem]">
+                      <span className="text-xs font-normal text-text-muted max-w-[9rem] lg:max-w-[12rem]">
                         {t('detail.freeAfterScheduled', { amount: formatAmount(freeAfterScheduled) })}
                       </span>
                     </span>
@@ -2325,7 +2325,7 @@ export default function BudgetDetailPage() {
             copied: it belongs to FormPage's inner-scroll layout; this
             footer sits in the normally-scrolling page. Labels wrap, no
             fixed widths - Slavic strings run longer than English. */
-        <div className={`sticky bottom-0 ${STICKY_FOOTER_PHONE_BOTTOM_CLASS} ${STICKY_FOOTER_BAND_CLASS} mt-4`}>
+        <div data-bleed="" className={`sticky bottom-0 ${STICKY_FOOTER_PHONE_BOTTOM_CLASS} ${STICKY_FOOTER_BAND_CLASS} mt-4 full-bleed:-mx-12 full-bleed:px-12`}>
           <div className="flex items-center justify-between gap-3 max-sm:gap-2 flex-wrap">
             <span className="text-xs text-text-muted tabular-nums">{t('detail.changedCount', { count: changedCount })}</span>
             <div className="flex items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">

@@ -239,7 +239,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
           edit-in-place drafts depend on it). Width chrome is CSS-gated
           instead - the PageHeader account-actions precedent (sm:hidden
           pair) at layout scale. */}
-      <div className="min-h-screen bg-background sm:h-screen sm:flex">
+      <div data-sidebar={collapsed ? 'collapsed' : 'expanded'} className="min-h-screen bg-background sm:h-screen sm:flex">
         <div className="hidden sm:block shrink-0">
           <Sidebar
             collapsed={collapsed}

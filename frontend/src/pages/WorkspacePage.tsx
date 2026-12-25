@@ -62,7 +62,7 @@ export default function WorkspacePage() {
         {t('workspaceSettings.forEveryone', { name: workspace.name })}
       </p>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-[1fr_3fr] sm:gap-8">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-[9rem_minmax(0,1fr)] lg:grid-cols-[1fr_3fr] lg:gap-8">
         {/* The section list: the phone home surface under the overview
             (bordered card of two-line rows), the wide screen's side list
             (plain rows). Order utilities put the overview above the list on

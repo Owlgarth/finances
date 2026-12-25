@@ -34,6 +34,7 @@ import { tappableProps, stopActivationKeys } from '../utils/tappable'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
+import OverflowMenu from '../components/common/OverflowMenu'
 import Pagination from '../components/common/Pagination'
 import SegmentedControl from '../components/common/SegmentedControl'
 import SearchInput from '../components/common/SearchInput'
@@ -1609,6 +1610,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           stable tree spans the 1024 crossing. The toolbar above keeps the
           page's full width. */}
       <SplitView
+        bleed={view === 'planned' ? !isLoading && items.length > 0 : !recurringIsLoading && recurringRules.length > 0}
         list={
           view === 'planned' ? (
             isLoading ? (
@@ -1643,7 +1645,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                 <p className="text-sm text-text-muted">{t('empty')}</p>
               )
             ) : (
-              <div ref={listRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
+              <div ref={listRef} className="border border-border rounded-sm bg-surface divide-y divide-border full-bleed:border-x-0 full-bleed:rounded-none">
                 {overdueItems.length > 0 && (
                   <div className="px-4 py-2 text-[10px] font-mono uppercase tracking-wider text-warning-text select-none">
                     {t('overdueGroup')}
@@ -1699,7 +1701,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           ) : recurringRules.length === 0 ? (
             <p className="text-sm text-text-muted">{t('recurring.empty')}</p>
           ) : (
-            <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
+            <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border full-bleed:border-x-0 full-bleed:rounded-none">
               {recurringRules.map((r) => (
                 // data-rule-id is the row's address for the panel close's
                 // focus return: the close carries the id in router state and
@@ -1729,28 +1731,32 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                       {r.type === 'expense' ? '−' : '+'}
                       {formatAmount(r.amount)}{multiCurrency ? ' ' + r.currency_code : ''}
                     </span>
-                    {/* Hover reveals are pointer-fine only; at every pointer type
+                    {/* The menu is pointer-fine only; at every pointer type
                         the writer's row itself is a button that opens the rule
                         page (click, tap, Enter or Space). A viewer's row is inert:
                         the rule page sends a viewer straight back to this list.
-                        The group also shows while the row or one of its buttons
-                        holds focus, so a keyboard user sees the actions they tab
-                        through. The wrapper stops a button's click, and Enter
+                        The wrapper stops a button's click, and Enter
                         and Space pressed on it, before they bubble into the
                         row's handlers: the action must run alone, never
                         double-fire. Every other key still reaches the page, so
                         Escape can close an open panel. */}
                     {canWrite && !isTouch && (
                       <div
-                        className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
                         onClick={(e) => e.stopPropagation()}
                         onKeyDown={stopActivationKeys}
                       >
-                        <button type="button" onClick={() => handleOpenRule(r)} title={t('recurring.rowActions.edit')} aria-label={t('recurring.rowActions.edit')} className="text-text-muted hover:text-text p-1"><Pencil size={13} /></button>
-                        <button type="button" onClick={() => toggleActiveMutation.mutate(r)} title={r.is_active ? t('recurring.rowActions.pause') : t('recurring.rowActions.resume')} aria-label={r.is_active ? t('recurring.rowActions.pause') : t('recurring.rowActions.resume')} className="text-text-muted hover:text-text p-1">
-                          {r.is_active ? <Pause size={13} /> : <Play size={13} />}
-                        </button>
-                        <button type="button" onClick={() => openDeleteRule(r)} title={t('recurring.rowActions.delete')} aria-label={t('recurring.rowActions.delete')} className="text-text-muted hover:text-negative p-1"><Trash2 size={13} /></button>
+                        <OverflowMenu
+                          label={t('rowActions.moreAria', { name: r.name })}
+                          actions={[
+                            { label: t('recurring.rowActions.edit'), icon: Pencil, onSelect: () => handleOpenRule(r) },
+                            {
+                              label: r.is_active ? t('recurring.rowActions.pause') : t('recurring.rowActions.resume'),
+                              icon: r.is_active ? Pause : Play,
+                              onSelect: () => toggleActiveMutation.mutate(r),
+                            },
+                            { label: t('recurring.rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => openDeleteRule(r) },
+                          ]}
+                        />
                       </div>
                     )}
                   </div>
