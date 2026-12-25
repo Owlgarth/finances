@@ -505,20 +505,22 @@ export default function CategoryWidget() {
                   aria-expanded={otherOpen}
                   aria-controls={otherRegionId}
                   onClick={() => setOtherOpen((v) => !v)}
-                  className="flex w-full items-center gap-2 rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 -mx-1.5 text-left"
+                  className="block w-full rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 py-1 -mx-1.5 text-left"
                 >
-                  <span className="w-2 shrink-0" aria-hidden="true" />
-                  <span className="w-20 shrink-0 text-xs text-text-muted flex items-center gap-1 min-w-0">
-                    <span className="truncate">{t('category.other')}</span>
-                    <ChevronDown
-                      size={12}
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                      className={`shrink-0 transition-transform ${otherOpen ? 'rotate-180' : ''}`}
-                    />
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 text-xs text-text-muted flex items-center gap-1">
+                      <span className="truncate">{t('category.other')}</span>
+                      <ChevronDown
+                        size={12}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                        className={`shrink-0 transition-transform ${otherOpen ? 'rotate-180' : ''}`}
+                      />
+                    </span>
+                    <RowLabel row={other} />
+                  </div>
                   <RowBar fill={fillPct(other)} tick={planPct(other)} />
-                  <RowLabel row={other} />
                 </button>
               )}
               <div
