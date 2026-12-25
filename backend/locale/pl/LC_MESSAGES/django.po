@@ -975,23 +975,6 @@ msgid "New email must be different from current email"
 msgstr "Nowy adres e-mail musi różnić się od obecnego"
 
 
-#: users/legacy_import.py:70
-#, python-format
-msgid "%(context)s: invalid date %(value)r (expected YYYY-MM-DD)"
-msgstr "%(context)s: nieprawidłowa data %(value)r (oczekiwano YYYY-MM-DD)"
-
-
-#: users/legacy_import.py:78
-#, python-format
-msgid "%(context)s: date is missing"
-msgstr "%(context)s: brak daty"
-
-
-#: users/legacy_import.py:86
-#, python-format
-msgid "%(context)s: name is missing"
-msgstr "%(context)s: brak nazwy"
-
 #: users/models.py:46
 msgid "The Email field must be set"
 msgstr "Pole Email musi być ustawione"
