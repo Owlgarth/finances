@@ -54,6 +54,7 @@ export interface NewFormDraftValues {
   transferPerson?: string
   transferFromId?: number | null
   transferToId?: number | null
+  transferOtherId?: number | null
   transferToAmount?: string
   transferDescription?: string
 }

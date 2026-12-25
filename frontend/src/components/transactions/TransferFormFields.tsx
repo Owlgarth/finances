@@ -5,7 +5,6 @@ import Select from '../common/Select'
 import Disclosure from '../common/Disclosure'
 import type { UseTransferFormReturn } from '../../hooks/useTransferForm'
 import { useTransferPeople } from '../../hooks/useTransferPeople'
-import { TRANSFER_KINDS } from '../../utils/transferKind'
 import { useAccountOptions } from '../accounts/accountOptions'
 import { useButtonBlurGuard } from '../../hooks/useButtonBlurGuard'
 import { inputClass, labelClass } from '../common/formStyles'
@@ -26,7 +25,7 @@ interface Props {
 
 /** The /new transfer field layout: the choice of where the money goes with
  *  a line on when to use each, the From and To sides next to each other (an
- *  account select, or the name of a person), then a More-details disclosure
+ *  account select, here or in another workspace, or the name of a person), then a More-details disclosure
  *  holding the description, the cross-currency received amount, and the
  *  implied-rate line. The date and the sent amount never render here - the
  *  page's shared rows own both. No autoFocus (the shared amount row owns initial focus). */
@@ -134,6 +133,12 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
   const { options: accountOptions } = useAccountOptions()
   const fromError = showFrom ? form.errors.from : undefined
   const toError = showTo ? form.errors.to : undefined
+  const destinationOptions = form.destinations.map((d) => ({
+    value: d.account_id,
+    label: `${d.workspace_name}: ${d.account_name}`,
+    secondary: d.currency_code,
+  }))
+
   const personError = touched.person || showAllErrors ? form.errors.person : undefined
   const toAmountError = showToAmount ? form.errors.toAmount : undefined
 
@@ -174,7 +179,7 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
       <fieldset>
         <legend className={labelClass}>{t('kind.legend')}</legend>
         <div className="border border-border divide-y divide-border">
-          {TRANSFER_KINDS.map((kind) => (
+          {form.kinds.map((kind) => (
             <label
               key={kind}
               className={`flex items-start gap-2.5 px-3 py-2 max-sm:py-3 cursor-pointer transition-colors hover:bg-surface-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-border-focus ${
@@ -232,14 +237,15 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
         >
           <label className={labelClass}>{t('fields.to')}</label>
           <Select
-            value={form.toId}
+            value={form.kind === 'workspace' ? form.otherId : form.toId}
             onChange={(v) => {
-              form.setToId(v)
+              if (form.kind === 'workspace') form.setOtherId(v)
+              else form.setToId(v)
               // A pick is the select-flavored "blurred": errors surface
               // from the first change on.
               setTouched((p) => ({ ...p, to: true }))
             }}
-            options={accountOptions}
+            options={form.kind === 'workspace' ? destinationOptions : accountOptions}
             placeholder={t('fields.toAccount')}
             aria-label={t('fields.toAccount')}
             error={toError}
