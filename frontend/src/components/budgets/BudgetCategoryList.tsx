@@ -272,10 +272,13 @@ export default function BudgetCategoryList({
                         right, trailing chevron to the Activity list and the
                         row's menu trigger. The name yields: with basis 0
                         truncation it is the member that shrinks when the
-                        fixed-width figures and controls fill the row. */}
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <span className={`text-xs font-medium ${category.is_archived ? 'text-text-muted' : 'text-text'} min-w-0 truncate`}>{category.name}</span>
-                      <span className="flex items-center gap-1 shrink-0">
+                        fixed-width figures and controls fill the row. When
+                        the figures would leave the name less than its 8rem
+                        basis they wrap to their own right-aligned line
+                        instead. */}
+                    <div className="flex flex-wrap items-center gap-x-2 mb-2">
+                      <span className={`text-xs font-medium ${category.is_archived ? 'text-text-muted' : 'text-text'} min-w-0 flex-[1_1_8rem] truncate`}>{category.name}</span>
+                      <span className="ml-auto flex items-center gap-1 shrink-0">
                         {category.is_archived && <ArchivedBadge />}
                         {draft !== undefined ? (
                           /* Batch planned input while this row holds a draft;
