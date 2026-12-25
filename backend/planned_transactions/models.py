@@ -173,7 +173,7 @@ class PlannedTransaction(WorkspaceScopedModel):
         Done and cancelled items are never overdue; an item due today is
         not overdue yet. Pure comparison - no query.
         """
-        return self.status == 'pending' and self.planned_date < timezone.now().date()
+        return self.status == 'pending' and self.planned_date < timezone.localdate()
 
     def __str__(self):
         return f'{self.name} - {self.amount} ({self.status})'
@@ -274,6 +274,10 @@ class RecurringTransaction(WorkspaceScopedModel):
         return self.account.name if self.account else None
 
     @property
+    def account_is_archived(self) -> bool:
+        return self.account is not None and self.account.is_archived
+
+    @property
     def currency_code(self) -> str:
         return self.currency.code
 
@@ -289,9 +293,10 @@ class RecurringTransaction(WorkspaceScopedModel):
         last_generated_date pointer once anything has been generated, else
         the grammar's first occurrence on/after start_date - the same
         derivation the generator starts its catch-up loop from. Paused
-        rules report None (a paused rule has no upcoming occurrence).
+        rules report None (a paused rule has no upcoming occurrence), and so
+        do rules on an archived account.
         """
-        if not self.is_active:
+        if not self.is_active or self.account_is_archived:
             return None
         if self.last_generated_date is not None:
             candidate = self.next_occurrence_on_or_after(self.last_generated_date + timedelta(days=1))
