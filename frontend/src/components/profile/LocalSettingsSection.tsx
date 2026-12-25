@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import Select from '../common/Select'
 import { PAGE_SIZE_OPTIONS, getStoredPageSize, setStoredPageSize } from '../../utils/pageSize'
+import { labelClass } from '../common/formStyles'
 
 /**
  * Browser-local settings (localStorage, not synced to the account). Currently
@@ -22,7 +23,7 @@ export default function LocalSettingsSection() {
       <div>
         <label
           htmlFor="rows_per_page"
-          className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2"
+          className={labelClass}
         >
           {t('localSettings.rowsLabel')}
         </label>

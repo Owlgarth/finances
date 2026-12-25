@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { authApi, clearAuthToken } from '../../api/client';
 import { getApiErrorMessage } from '../../utils/errors';
-import { inputClass } from '../common/formStyles';
+import { inputClass, labelClass } from '../common/formStyles';
 
 export default function DeleteAccountSection() {
   const { t } = useTranslation('settings');
@@ -99,7 +99,7 @@ export default function DeleteAccountSection() {
 
       <form onSubmit={handleDelete} className="space-y-4">
         <div>
-          <label htmlFor="delete-password" className="block font-mono text-[9px] uppercase tracking-widest text-text mb-1">
+          <label htmlFor="delete-password" className={labelClass}>
             {t('deleteAccount.passwordLabel')}
           </label>
           <input

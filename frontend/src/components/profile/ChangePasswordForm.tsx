@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { authApi } from '../../api/client'
 import { getApiErrorMessage } from '../../utils/errors'
-import { inputClass } from '../common/formStyles'
+import { inputClass, labelClass } from '../common/formStyles'
 
 export default function ChangePasswordForm() {
   const { t } = useTranslation('settings')
@@ -54,7 +54,7 @@ export default function ChangePasswordForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div>
-        <label htmlFor="current_password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+        <label htmlFor="current_password" className={labelClass}>
           {t('changePassword.currentLabel')}
         </label>
         <input
@@ -69,7 +69,7 @@ export default function ChangePasswordForm() {
       </div>
 
       <div>
-        <label htmlFor="new_password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+        <label htmlFor="new_password" className={labelClass}>
           {t('changePassword.newLabel')}
         </label>
         <input
@@ -86,7 +86,7 @@ export default function ChangePasswordForm() {
       </div>
 
       <div>
-        <label htmlFor="confirm_password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+        <label htmlFor="confirm_password" className={labelClass}>
           {t('changePassword.confirmLabel')}
         </label>
         <input
