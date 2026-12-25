@@ -25,8 +25,6 @@ from transactions.schemas import (
     TagOut,
     TagUpdate,
     TransactionAttachmentOut,
-    TransactionBulkAccountIn,
-    TransactionBulkAccountOut,
     TransactionCreate,
     TransactionItemsOut,
     TransactionItemsReplace,
@@ -185,20 +183,6 @@ def frequent_descriptions(
         transaction_type=transaction_type,
         limit=limit,
     )
-
-
-@router.post(
-    '/bulk-account',
-    response={200: TransactionBulkAccountOut, 400: DetailOut, 403: DetailOut, 404: DetailOut},
-    auth=WorkspaceJWTAuth(),
-)
-def bulk_set_account(request: HttpRequest, data: TransactionBulkAccountIn):
-    """Reassign a set of transactions to another account (requires write access)."""
-    user = request.auth
-    workspace_id = request.auth.current_workspace_id
-    require_role(user, workspace_id, WRITE_ROLES)
-    updated = TransactionService.bulk_set_account(user, workspace_id, data.transaction_ids, data.account_id)
-    return {'updated': updated}
 
 
 @router.get('/tags', response=list[TagOut], auth=WorkspaceJWTAuth())

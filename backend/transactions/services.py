@@ -29,9 +29,6 @@ from transactions.exceptions import (
     TransactionAdjustmentCategoryError,
     TransactionAmountInvalidError,
     TransactionAutoManagedError,
-    TransactionBulkAccountError,
-    TransactionBulkCurrencyError,
-    TransactionBulkManagedError,
     TransactionCategoryNotFoundError,
     TransactionCurrencyMismatchError,
     TransactionCurrencyRequiredError,
@@ -95,12 +92,16 @@ class TransactionService:
         return CurrencyCatalogService.get_enabled(workspace_id, code)
 
     @staticmethod
-    def _validate_category(category_id: int | None, workspace_id: int) -> Category | None:
-        """Return the category, or raise if missing, in another workspace, or archived."""
+    def _validate_category(category_id: int | None, workspace_id: int, stored_ids=()) -> Category | None:
+        """Return the category, or raise if missing, in another workspace, or archived.
+
+        An archived category stays valid on the row that already has it
+        (`stored_ids`): only choosing it anew is refused.
+        """
         if not category_id:
             return None
         category = Category.objects.for_workspace(workspace_id).select_related('budget').filter(id=category_id).first()
-        if not category or category.is_archived:
+        if not category or (category.is_archived and category.id not in stored_ids):
             raise TransactionCategoryNotFoundError()
         return category
 
@@ -122,7 +123,7 @@ class TransactionService:
         return ids
 
     @staticmethod
-    def _validate_item_categories(workspace_id: int, tx_category: Category | None, category_ids) -> None:
+    def _validate_item_categories(workspace_id: int, tx_category: Category | None, category_ids, stored_ids=()) -> None:
         """Explicit item categories need a transaction category in the same budget.
 
         category_ids may be any iterable (schema field values or a values_list
@@ -130,7 +131,8 @@ class TransactionService:
         TransactionItemCategoryWithoutTransactionError when the transaction has
         no category, TransactionCategoryNotFoundError for unknown/archived/
         foreign-workspace ids, and TransactionItemCategoryBudgetError when any
-        category lives outside the transaction category's budget.
+        category lives outside the transaction category's budget. Archived
+        ids the transaction already uses (`stored_ids`) stay valid.
         """
         category_ids = [cid for cid in category_ids if cid]
         if not category_ids:
@@ -140,7 +142,7 @@ class TransactionService:
         rows = {row.id: row for row in Category.objects.for_workspace(workspace_id).filter(id__in=category_ids)}
         for cid in category_ids:
             row = rows.get(cid)
-            if row is None or row.is_archived:
+            if row is None or (row.is_archived and row.id not in stored_ids):
                 raise TransactionCategoryNotFoundError()
             if row.budget_id != tx_category.budget_id:
                 raise TransactionItemCategoryBudgetError()
@@ -213,8 +215,12 @@ class TransactionService:
 
     @staticmethod
     def _touch_period(user, category: Category | None, target_date) -> None:
-        """Lazily materialize the period the transaction lands in (category set only)."""
-        if category:
+        """Lazily materialize the period the transaction lands in (category set only).
+
+        A future transaction creates none: its period appears when its time
+        comes or when somebody opens it.
+        """
+        if category and target_date <= timezone.localdate():
             PeriodService.get_or_create_for_date(user, category.budget, target_date)
 
     @staticmethod
@@ -871,7 +877,9 @@ class TransactionService:
         return linked
 
     @staticmethod
-    def _do_create(user, workspace_id: int, data: TransactionCreate) -> Transaction:
+    def _do_create(
+        user, workspace_id: int, data: TransactionCreate, stored_category_id: int | None = None
+    ) -> Transaction:
         """Build and persist the Transaction (and inline items) - no idempotency logic.
 
         Runs inside the caller's atomic block (either the savepoint in `create`
@@ -882,7 +890,7 @@ class TransactionService:
         account = TransactionService._resolve_account(workspace_id, data.account_id)
         TransactionService._validate_type_amount(data.type, data.amount, data.category_id, data.account_id)
         currency = TransactionService._resolve_currency(workspace_id, account, data.currency_code)
-        category = TransactionService._validate_category(data.category_id, workspace_id)
+        category = TransactionService._validate_category(data.category_id, workspace_id, {stored_category_id})
         TransactionService._validate_item_categories(workspace_id, category, [item.category_id for item in data.items])
         original_currency = TransactionService._resolve_original_currency(
             workspace_id, currency, data.original_currency_code
@@ -923,6 +931,7 @@ class TransactionService:
         workspace_id: int,
         data: TransactionCreate,
         idempotency_key: str | None = None,
+        stored_category_id: int | None = None,
     ) -> Transaction:
         """Create a transaction on an account, lazily materializing the derived period.
 
@@ -932,11 +941,14 @@ class TransactionService:
         (Stripe-style idempotency - same key, same result, regardless of
         payload). The dedup record is a transient key→transaction map, NOT
         user data; it never appears in export/import.
+
+        `stored_category_id` is the category of the plan being paid: it may
+        have been archived since the plan was made.
         """
         if not idempotency_key:
             # No idempotency key - original code path. _do_create runs inside the
             # @db_transaction.atomic on this method (no extra savepoint overhead).
-            return TransactionService._do_create(user, workspace_id, data)
+            return TransactionService._do_create(user, workspace_id, data, stored_category_id)
         return create_with_idempotency(
             user=user,
             workspace_id=workspace_id,
@@ -974,12 +986,13 @@ class TransactionService:
             raise TransactionAccountArchivedError()
         TransactionService._validate_type_amount(data.type, data.amount, data.category_id, data.account_id)
         currency = TransactionService._resolve_currency(workspace_id, account, data.currency_code)
-        category = TransactionService._validate_category(data.category_id, workspace_id)
+        stored_item_category_ids = set(trans.items.exclude(category=None).values_list('category_id', flat=True))
+        category = TransactionService._validate_category(data.category_id, workspace_id, {trans.category_id})
         # Validated against the incoming category BEFORE any write - stored
         # items still hold their pre-update explicit categories at this point.
         # A NULL incoming category forbids stored explicit item categories.
         TransactionService._validate_item_categories(
-            workspace_id, category, trans.items.exclude(category=None).values_list('category_id', flat=True)
+            workspace_id, category, stored_item_category_ids, stored_ids=stored_item_category_ids
         )
         original_currency = TransactionService._resolve_original_currency(
             workspace_id, currency, data.original_currency_code
@@ -1114,8 +1127,9 @@ class TransactionService:
         label for empty names.
         """
         trans = TransactionService.get_transaction(transaction_id, workspace_id)
+        stored_ids = {trans.category_id, *trans.items.values_list('category_id', flat=True)}
         TransactionService._validate_item_categories(
-            workspace_id, trans.category, [item.category_id for item in items_in]
+            workspace_id, trans.category, [item.category_id for item in items_in], stored_ids=stored_ids
         )
         if remainder_name is not None:
             remainder_name = remainder_name.strip()
@@ -1128,7 +1142,9 @@ class TransactionService:
             if remainder_category_id is not None:
                 if trans.category is None:
                     raise TransactionItemCategoryWithoutTransactionError()
-                remainder_category = TransactionService._validate_category(remainder_category_id, workspace_id)
+                remainder_category = TransactionService._validate_category(
+                    remainder_category_id, workspace_id, stored_ids
+                )
                 if remainder_category.budget_id != trans.category.budget_id:
                     raise TransactionItemCategoryBudgetError()
                 remainder.category_id = remainder_category_id
@@ -1294,32 +1310,6 @@ class TransactionService:
             trans.save(update_fields=['description'])
 
         return created_items
-
-    @staticmethod
-    @db_transaction.atomic
-    def bulk_set_account(user, workspace_id: int, transaction_ids: list[int], account_id: int) -> int:
-        """Move transactions to another account in one UPDATE (all-or-nothing).
-
-        The target must share the stored currency of every moved transaction -
-        a cross-currency move would silently reinterpret amounts (and could
-        equal an original facet's currency, which must always differ).
-        Account-less rows with a matching currency CAN be assigned here: this
-        is the pocket-cash-to-real-account path - their stored currency simply
-        starts matching the target account's.
-        """
-        account = AccountService.get(account_id, workspace_id)
-        if account.is_archived:
-            raise TransactionAccountArchivedError()
-
-        owned = Transaction.objects.for_workspace(workspace_id).filter(id__in=transaction_ids)
-        if owned.count() != len(set(transaction_ids)):
-            raise TransactionBulkAccountError()
-        if owned.filter(source_transaction__isnull=False).exists():
-            raise TransactionBulkManagedError()
-        if owned.exclude(currency=account.currency).exists():
-            raise TransactionBulkCurrencyError()
-
-        return owned.update(account=account, updated_by=user)
 
     @staticmethod
     def export(
