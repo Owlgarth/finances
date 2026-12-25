@@ -62,6 +62,10 @@ Users can restore data from a previously exported JSON file:
 - **Malformed currency rows:** An enabled currency, account, budget currency, or category
   budget row whose `code`/`currency_code` is missing or empty is skipped with a per-row
   error in `skipped.errors` - the rest of the import proceeds
+- **Malformed transaction and recurring rows:** A transaction whose `type` is missing or
+  not a valid choice, or a recurring rule with an `interval_count` outside 1-32767, an
+  `upfront_count` outside 1-24, or an `end_date` before its `start_date`, is skipped with
+  a per-row error in `skipped.errors` - the rest of the import proceeds
 - **Reminder settings:** the export's `notification_settings` block restores with the
   import (timezone, remind-at time, per-kind rules, muted workspaces by name); the
   reminders themselves are never imported - the app makes them again from the restored
