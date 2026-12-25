@@ -29,12 +29,12 @@ export default function UserMenu({ collapsed = false }: UserMenuProps) {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-2 w-full px-3 py-2 rounded-sm text-text-muted hover:bg-surface-hover hover:text-primary transition-all ${controlHeightClass} pointer-coarse:min-w-[44px]`}
+        className={`flex items-center gap-3 w-full px-3 py-2 rounded-sm border-l-2 border-transparent text-text-muted hover:bg-surface-hover hover:text-primary transition-all ${controlHeightClass} pointer-coarse:min-w-[44px]`}
         title={collapsed ? (user?.full_name || user?.email) : undefined}
       >
         <User size={14} className="shrink-0" />
         {!collapsed && (
-          <span className="text-sm font-medium truncate">
+          <span className="font-mono text-xs uppercase tracking-wider truncate">
             {user?.full_name || user?.email}
           </span>
         )}

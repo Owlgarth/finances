@@ -149,7 +149,7 @@ export default function TransfersPage() {
   }
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto [&>header]:max-sm:mb-2">
       {/* The title row and the Activity tab row stay mounted through the gate:
           route changes move focus to the page h1, and chrome that pops in
           after the gate is churn. The gated region is everything below the

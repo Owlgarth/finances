@@ -583,7 +583,7 @@ export default function BudgetSettingsPage() {
 
   if (!budget) {
     return (
-      <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+      <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
         <PageHeader
           breadcrumb={t('budgetFallback')}
           backTo="/budgets"
@@ -605,7 +605,7 @@ export default function BudgetSettingsPage() {
   }
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader
         breadcrumb={budget.name}
         backTo={`/budgets/${budgetId}`}

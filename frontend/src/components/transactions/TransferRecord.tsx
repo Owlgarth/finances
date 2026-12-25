@@ -279,7 +279,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
            the row stays in flow, and the page header carries the same
            actions. */}
       {canWrite && (
-        <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:bg-surface max-sm:border-t max-sm:border-border">
+        <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:pb-3 max-sm:bg-background max-sm:border-t max-sm:border-border max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-6 max-sm:after:bg-background">
           <span className="mr-auto text-xs text-text-muted">{t('record.savesHint')}</span>
           <button type="button" onClick={() => onRepeat(transfer)} className={secondaryButtonClass}>
             <Repeat size={13} className="mr-1 inline" aria-hidden="true" /> {t('row.repeat')}

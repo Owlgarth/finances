@@ -4,7 +4,7 @@ import { ChevronLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useKeyboardInset } from '../../hooks/useKeyboardInset'
-import { BOTTOM_NAV_CLEARANCE, STICKY_FOOTER_PHONE_BOTTOM_CLASS } from './bottomNavClearance'
+import { BOTTOM_NAV_CLEARANCE, STICKY_FOOTER_BAND_CLASS, STICKY_FOOTER_PHONE_BOTTOM_CLASS } from './bottomNavClearance'
 import { iconButtonClass } from '../common/formStyles'
 
 interface FormPageProps {
@@ -94,7 +94,7 @@ export default function FormPage({ title, onClose, headerAction, hideHeaderActio
       {footer && (
         <div
           ref={footerRef}
-          className={`sticky bottom-0 ${STICKY_FOOTER_PHONE_BOTTOM_CLASS} z-10 bg-surface border-t border-border pt-3`}
+          className={`sticky bottom-0 ${STICKY_FOOTER_PHONE_BOTTOM_CLASS} ${STICKY_FOOTER_BAND_CLASS}`}
           style={footerStyle}
         >
           {footer}

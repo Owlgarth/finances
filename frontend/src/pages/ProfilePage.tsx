@@ -166,7 +166,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader
         title={isMobile && shownKey ? sectionLabel(shownKey) : t('profilePage.title')}
         backTo={isMobile && shownKey ? '/settings' : undefined}

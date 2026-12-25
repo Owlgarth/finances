@@ -50,9 +50,9 @@ const SUB_ROW_CAP = 6
 function navRowClass(active: boolean): string {
   return `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1 group
     ${controlHeightClass} pointer-coarse:min-w-[44px]
-    ${active
-      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+    border-l-2 ${active
+      ? 'bg-surface-hover border-primary text-text font-medium'
+      : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
     }`
 }
 
@@ -66,9 +66,9 @@ function navRowClass(active: boolean): string {
 function subRowClass(active: boolean): string {
   return `flex items-center gap-2 overflow-hidden py-2 pl-[38px] pr-3 rounded-sm transition-colors mb-1
     ${controlHeightClass}
-    ${active
-      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+    border-l-2 ${active
+      ? 'bg-surface-hover border-primary text-text font-medium'
+      : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
     }`
 }
 
@@ -106,7 +106,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const cappedBudgets = budgets.slice(0, SUB_ROW_CAP)
 
   return (
-    <nav className="flex-1 overflow-y-auto p-2">
+    <nav className={`flex-1 overflow-y-auto py-2 ${collapsed ? 'px-[5px]' : 'px-2'}`}>
       <button
         type="button"
         onClick={openPageSearch}
@@ -260,9 +260,9 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
                   className={() =>
                     `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
                     ${controlHeightClass} pointer-coarse:min-w-[44px]
-                    ${bookmarkIsActive(b, location, calendarStartDay)
-                      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-                      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+                    border-l-2 ${bookmarkIsActive(b, location, calendarStartDay)
+                      ? 'bg-surface-hover border-primary text-text font-medium'
+                      : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
                     }`
                   }
                   title={collapsed ? `${b.name} · ${summary}` : summary}
@@ -279,9 +279,9 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
                 ${controlHeightClass} pointer-coarse:min-w-[44px]
-                ${isActive
-                  ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-                  : 'text-text-muted hover:bg-surface-hover hover:text-text'
+                border-l-2 ${isActive
+                  ? 'bg-surface-hover border-primary text-text font-medium'
+                  : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
                 }`
               }
               title={collapsed ? t('bookmarksManage') : undefined}

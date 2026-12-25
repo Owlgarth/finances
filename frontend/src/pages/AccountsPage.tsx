@@ -197,7 +197,7 @@ export default function AccountsPage() {
       {/* The one-sentence account explainer, page-top placement; the empty
           state repeats it for the no-accounts view. */}
       {!isLoading && accounts.length > 0 && (
-        <p className="mb-4 max-w-xl text-sm text-text-muted">{t('explainer')}</p>
+        <p className="-mt-4 mb-6 max-w-3xl text-sm text-text-muted">{t('explainer')}</p>
       )}
 
       {/* An unloadable edit form has no panel to show; replace keeps the

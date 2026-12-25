@@ -49,7 +49,7 @@ export default function WorkspacePage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader
         title={isMobile && shownKey ? sectionLabel(shownKey) : t('workspacePage.title')}
         backTo={isMobile && shownKey ? '/workspace' : undefined}
