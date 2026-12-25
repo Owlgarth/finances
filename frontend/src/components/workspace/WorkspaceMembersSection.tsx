@@ -539,11 +539,11 @@ function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModa
       className="p-6"
       title={t('editRoleModal.title')}
       footer={
-        <div className="flex gap-3 pt-4">
+        <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className={`flex-1 ${secondaryButtonClass}`}
+            className={secondaryButtonClass}
             disabled={isSubmitting}
           >
             {t('editRoleModal.cancel')}
@@ -551,7 +551,7 @@ function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModa
           <button
             type="submit"
             form={formId}
-            className={`flex-1 ${primaryButtonClass}`}
+            className={primaryButtonClass}
             disabled={isSubmitting || role === member.role}
           >
             {isSubmitting ? t('editRoleModal.submitting') : t('editRoleModal.submit')}

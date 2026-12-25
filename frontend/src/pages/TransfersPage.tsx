@@ -704,10 +704,9 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
           <TransferCreatePanel onClose={closeCreatePanel} />
         ) : isDesktop && recordId != null ? (
           // The record renders its own footer internally (Repeat and
-          // Delete), so the panel shell passes no footer. The title falls
-          // back to the generic record label only for the loading window;
-          // once loaded the From -> To line is the title.
-          <DetailPanel title={record ? `${record.from_account_name} → ${record.to_account_name}` : t('record.title')} onClose={handleClosePanel}>
+          // Delete), so the panel shell passes no footer. The title is the
+          // generic label: the record's own first lines name it.
+          <DetailPanel title={t('record.title')} onClose={handleClosePanel}>
             {recordLoading ? (
               // Hold, never flash: fields would flash unstyled while the
               // row loads. A record that errors out (deleted, foreign)

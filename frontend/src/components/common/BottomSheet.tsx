@@ -214,7 +214,7 @@ export default function BottomSheet({
           tabIndex={-1}
           {...panelProps}
           onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
-          className={`relative w-full bg-surface border border-border rounded-t-sm max-h-[92dvh] overflow-y-auto overscroll-contain pb-safe outline-hidden ${motion} ${className}`}
+          className={`relative w-full bg-surface border border-border rounded-t-sm max-h-[92dvh] overflow-y-auto overscroll-contain ${hasFooter ? 'pb-safe' : 'pb-[max(1rem,env(safe-area-inset-bottom))]'} outline-hidden ${motion} ${className}`}
           style={keyboardInset ? { maxHeight: `calc(100dvh - ${keyboardInset}px)` } : undefined}
           onClick={(e) => e.stopPropagation()}
         >
@@ -265,7 +265,9 @@ export default function BottomSheet({
               padding re-applying what the band's negative margins took away. */}
           {hasFooter && (
             <div className={footerBandClass}>
-              <div className="flow-root pl-[var(--sheet-bleed-left)] pr-[var(--sheet-bleed-right)]">
+              {/* pb-4: pb-safe on the panel overrides the caller's bottom
+                  padding, so the buttons need their own space below. */}
+              <div className="flow-root pb-4 pl-[var(--sheet-bleed-left)] pr-[var(--sheet-bleed-right)]">
                 {footer}
               </div>
             </div>

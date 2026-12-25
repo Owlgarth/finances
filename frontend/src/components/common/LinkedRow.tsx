@@ -15,7 +15,7 @@ interface LinkedRowProps<T> extends EditableFieldProps<T> {
 export default function LinkedRow<T>({ to, linkLabel, ...field }: LinkedRowProps<T>) {
   return (
     <div className="flex items-stretch">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 pr-2">
         <EditableField {...field} />
       </div>
       {/* Trailing link as a REAL cell with its own coarse-pointer floor -

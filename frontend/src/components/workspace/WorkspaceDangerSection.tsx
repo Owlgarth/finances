@@ -207,7 +207,7 @@ function TransferOwnershipModal({ workspaceId, workspaceName, members, onClose }
       className="p-6"
       title={t('workspaceSettings.transferTitle')}
       footer={
-        <div className="flex justify-end gap-3">
+        <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={transferMutation.isPending}>
             {t('workspaceSettings.cancel')}
           </button>
@@ -286,7 +286,7 @@ function DeleteWorkspaceDialog({ workspaceId, workspaceName, onClose }: DeleteWo
       className="p-6"
       title={t('workspaceSettings.deleteConfirmTitle', { name: workspaceName })}
       footer={
-        <div className="flex justify-end gap-3">
+        <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={isDeleting}>
             {t('workspaceSettings.cancel')}
           </button>

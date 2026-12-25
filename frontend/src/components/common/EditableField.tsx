@@ -237,7 +237,7 @@ export default function EditableField<T>({
             type="button"
             onClick={startEdit}
             disabled={disabled}
-            className="min-w-0 flex-1 truncate text-right pointer-coarse:min-h-[44px] pointer-coarse:-my-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-default"
+            className="min-w-0 flex-1 truncate text-right text-[13px] pointer-coarse:min-h-[44px] pointer-coarse:-my-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-default"
           >
             {display}
           </button>

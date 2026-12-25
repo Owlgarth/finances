@@ -73,6 +73,17 @@ export default function WorkspacePage() {
             isMobile && shownKey ? 'hidden' : ''
           }`}
         >
+          {!isMobile && (
+            <Link
+              to="/workspace"
+              aria-current={shownKey === null ? 'true' : undefined}
+              className={`flex items-center px-3 py-2 rounded-sm text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ${
+                shownKey === null ? 'bg-surface-hover text-text font-medium' : 'text-text-muted hover:text-text hover:bg-surface-hover'
+              }`}
+            >
+              {t('workspacePage.sections.overview')}
+            </Link>
+          )}
           {sections.map((section) => {
             const active = section.key === shownKey
             return (
@@ -103,7 +114,7 @@ export default function WorkspacePage() {
             on phones). */}
         <div className="min-w-0 max-sm:order-1">
           <h2 className="hidden sm:block text-sm font-medium text-text mb-3">
-            {shownKey ? sectionLabel(shownKey) : ''}
+            {shownKey ? sectionLabel(shownKey) : t('workspacePage.sections.overview')}
           </h2>
 
           {!shownKey && <WorkspaceOverview />}

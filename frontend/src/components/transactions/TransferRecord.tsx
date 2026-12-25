@@ -271,13 +271,13 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
       </Section>
 
       {/* 4. Footer - writers only. Repeat/Delete are host hooks; the host
-           owns the navigation and the confirm chrome. On phones the row
-           pins above the bottom nav (MainLayout's phone clearance) so the
-           actions stay reachable without scrolling - the negative margin
-           bleeds over main's phone padding, so the pinned band spans the
-           viewport edge to edge. At tablet and in the desktop side panel
-           the row stays in flow, and the page header carries the same
-           actions. */}
+           owns the navigation and the confirm chrome. This row is the
+           actions' only home (the page header carries none). On phones the
+           row pins above the bottom nav (MainLayout's phone clearance) so
+           the actions stay reachable without scrolling - the negative
+           margin bleeds over main's phone padding, so the pinned band
+           spans the viewport edge to edge. At tablet and in the desktop
+           side panel the row stays in flow. */}
       {canWrite && (
         <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:pb-3 max-sm:bg-background max-sm:border-t max-sm:border-border max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-6 max-sm:after:bg-background">
           <span className="mr-auto text-xs text-text-muted">{t('record.savesHint')}</span>

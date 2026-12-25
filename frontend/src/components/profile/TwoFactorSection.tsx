@@ -6,7 +6,7 @@ import { authApi } from '../../api/client'
 import type { TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse } from '../../types'
 import { getApiErrorMessage } from '../../utils/errors'
 import RecoveryCodesDisplay from './RecoveryCodesDisplay'
-import { inputClass } from '../common/formStyles'
+import { inputClass, labelClass } from '../common/formStyles'
 
 type SectionState = 'idle' | 'setup' | 'showing_codes' | 'disabling' | 'regenerating'
 
@@ -162,7 +162,7 @@ export default function TwoFactorSection() {
 
         <form onSubmit={handleVerifySetup} className="space-y-4">
           <div>
-            <label htmlFor="verify-code" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+            <label htmlFor="verify-code" className={labelClass}>
               {t('twoFactor.codeLabel')}
             </label>
             <input
@@ -211,7 +211,7 @@ export default function TwoFactorSection() {
         </div>
         <form onSubmit={handleDisable} className="space-y-4">
           <div>
-            <label htmlFor="disable-password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+            <label htmlFor="disable-password" className={labelClass}>
               {t('twoFactor.passwordLabel')}
             </label>
             <input
@@ -258,7 +258,7 @@ export default function TwoFactorSection() {
         </div>
         <form onSubmit={handleRegenerate} className="space-y-4">
           <div>
-            <label htmlFor="regenerate-password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+            <label htmlFor="regenerate-password" className={labelClass}>
               {t('twoFactor.passwordLabel')}
             </label>
             <input

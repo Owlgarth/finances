@@ -193,8 +193,7 @@ export default function CurrenciesSettingsSection() {
     )
 
   return (
-    <div className="border-t border-border pt-6">
-      <h4 className="text-sm font-medium text-text mb-2">{t('currencies.title')}</h4>
+    <div>
       <div className="space-y-4">
         <ul className="border border-border rounded-sm divide-y divide-border">
           {enabled.map((c, idx) => {
