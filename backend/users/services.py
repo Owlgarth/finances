@@ -3,7 +3,9 @@
 import random
 import time
 from datetime import datetime
+from datetime import time as time_of_day
 from decimal import Decimal, InvalidOperation
+from zoneinfo import available_timezones
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -30,6 +32,8 @@ from common.tokens import (
 from core.legal import get_privacy, get_terms
 from core.schemas import UserPreferencesUpdate, UserUpdate
 from favorites.models import FavoriteType, TransactionFavorite
+from notifications.models import NotificationSettings
+from notifications.rules import normalize_rules
 from planned_transactions.exceptions import RecurringTransactionMaterializeAllLimitError
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from planned_transactions.services import RecurringTransactionService
@@ -68,7 +72,7 @@ BOOKMARK_VISIBLE_LIMITS = (0, 3, 5, 8)
 # The one export format this build writes and reads. Raise it with every change
 # to the exported keys or their meaning: import_all_data accepts exactly this
 # number, so the importer never carries fallbacks for older files.
-EXPORT_VERSION = 4
+EXPORT_VERSION = 5
 
 # Valid enum values for the import's planned/recurring guards. Plain
 # tuples on purpose: tuple membership scans with ==, so a hand-edited
@@ -543,6 +547,10 @@ class UserService:
             # this, but explicit for defense-in-depth)
             UserWorkspaceSettings.objects.filter(user=user).delete()
 
+            # Delete reminder settings (CASCADE handles this, but explicit for defense-in-depth;
+            # the reminders themselves cascade with the user)
+            NotificationSettings.objects.filter(user=user).delete()
+
             # Delete 2FA records (CASCADE handles this, but explicit for defense-in-depth)
             UserTwoFactor.objects.filter(user=user).delete()
 
@@ -721,7 +729,19 @@ class UserService:
             .values('consent_type', 'version', 'granted_at', 'withdrawn_at', 'ip_address')
         )
 
-        # 5. Workspace data (full account/budgeting hierarchy)
+        # 5. Reminder settings; the reminders themselves are derived and not exported
+        notification_row = NotificationSettings.objects.filter(user=user).first()
+        notification_settings = None
+        if notification_row:
+            muted = notification_row.muted_workspaces.filter(members__user=user)
+            notification_settings = {
+                'timezone': notification_row.timezone,
+                'remind_at': notification_row.remind_at.isoformat(),
+                'rules': normalize_rules(notification_row.rules),
+                'muted_workspace_names': list(muted.values_list('name', flat=True)),
+            }
+
+        # 6. Workspace data (full account/budgeting hierarchy)
         memberships = WorkspaceMember.objects.filter(user=user).select_related('workspace')
         workspace_data = [UserService._export_workspace(m) for m in memberships]
 
@@ -733,6 +753,7 @@ class UserService:
             'preferences': preferences,
             'two_factor': two_factor_data,
             'consents': consents,
+            'notification_settings': notification_settings,
             'workspaces': workspace_data,
         }
 
@@ -1133,6 +1154,11 @@ class UserService:
         }
         skipped: dict[str, list[str]] = {'workspaces': [], 'errors': []}
         renamed: dict[str, str] = {}
+        notification_settings = export_data.get('notification_settings')
+        muted_names = (
+            notification_settings.get('muted_workspace_names') if isinstance(notification_settings, dict) else None
+        ) or []
+        muted_workspaces: list[Workspace] = []
 
         for ws_data in export_data.get('workspaces', []):
             original_name = ws_data.get('workspace_name')
@@ -1156,6 +1182,8 @@ class UserService:
             )
             WorkspaceMember.objects.create(workspace=workspace, user=user, role=Role.OWNER)
             counts['imported_workspaces'] += 1
+            if ws_data.get('workspace_name') in muted_names:
+                muted_workspaces.append(workspace)
 
             for cur_data in ws_data.get('enabled_currencies', []):
                 code = cur_data.get('code')
@@ -2025,11 +2053,28 @@ class UserService:
                     setattr(preferences, field, value)
                 preferences.save(update_fields=list(restore_fields))
 
+        if isinstance(notification_settings, dict):
+            UserService._restore_notification_settings(user, notification_settings, muted_workspaces)
+
         if counts['imported_workspaces'] > 0:
             user.current_workspace = Workspace.objects.filter(owner=user).order_by('-id').first()
             user.save(update_fields=['current_workspace'])
 
         return {**counts, 'skipped': skipped, 'renamed': renamed}
+
+    @staticmethod
+    def _restore_notification_settings(user, data: dict, muted_workspaces: list[Workspace]) -> None:
+        """Replace the user's reminder settings with the file's; unusable values keep the current ones."""
+        row, _created = NotificationSettings.objects.get_or_create(user=user)
+        row.rules = normalize_rules(data.get('rules'))
+        if data.get('timezone') in available_timezones():
+            row.timezone = data['timezone']
+        try:
+            row.remind_at = time_of_day.fromisoformat(data.get('remind_at'))
+        except (TypeError, ValueError):
+            pass
+        row.save()
+        row.muted_workspaces.add(*muted_workspaces)
 
     @staticmethod
     def _parse_import_date(value):
