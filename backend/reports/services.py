@@ -733,11 +733,11 @@ class ReportService:
     def _calendar_transfer_entry(transfer: Transfer) -> tuple[tuple, dict]:
         """One transfer's (sort key, entry) pair: the from leg (the
         outflow) is the entry's amount, currency and account. Money received
-        from a person has no from leg; its own account stands in."""
+        from outside the workspace has no from leg; its own account stands in."""
         entry = {
             'kind': 'transfer',
             'id': transfer.id,
-            'name': transfer.description or transfer.counterparty,
+            'name': transfer.description or transfer.other_side_name,
             'amount': transfer.from_amount,
             'currency_code': transfer.own_account.currency.code,
             'start_date': transfer.date,

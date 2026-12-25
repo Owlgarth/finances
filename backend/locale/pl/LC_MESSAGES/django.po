@@ -1528,3 +1528,18 @@ msgstr "Wybierz co najmniej jeden ze swoich rachunków"
 #: transfers/schemas.py:40
 msgid "Enter who sends or receives the money"
 msgstr "Podaj, kto wysyła lub otrzymuje pieniądze"
+
+
+#: transfers/exceptions.py:24
+msgid "The accounts of a transfer between workspaces cannot be changed"
+msgstr "Nie można zmienić rachunków przelewu między przestrzeniami roboczymi"
+
+
+#: transfers/exceptions.py:29
+msgid "Changing this transfer needs access to both workspaces"
+msgstr "Zmiana tego przelewu wymaga dostępu do obu przestrzeni roboczych"
+
+
+#: transfers/models.py:86
+msgid "Another workspace"
+msgstr "Inna przestrzeń robocza"

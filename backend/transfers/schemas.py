@@ -5,7 +5,10 @@ from decimal import Decimal
 from typing import Any, Optional
 
 from django.utils.translation import gettext as _
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AliasPath, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+# A field called date with a default hides the type of the same name.
+OptionalDate = date | None
 
 
 class TransferCreate(BaseModel):
@@ -41,6 +44,41 @@ class TransferCreate(BaseModel):
         return self
 
 
+class TransferBetweenCreate(BaseModel):
+    """Money moved from an account here to an account in another workspace.
+
+    to_amount follows the same rule as in TransferCreate.
+    """
+
+    from_account_id: int
+    to_account_id: int
+    from_amount: Decimal = Field(..., gt=0)
+    to_amount: Decimal | None = Field(None, gt=0)
+    date: date
+    description: str = Field('', max_length=500)
+
+
+class TransferBetweenUpdate(BaseModel):
+    """The fields to change on both halves; the accounts stay as they are."""
+
+    from_amount: Decimal | None = Field(None, gt=0)
+    to_amount: Decimal | None = Field(None, gt=0)
+    date: OptionalDate = None
+    description: str | None = Field(None, max_length=500)
+
+
+class TransferDestinationOut(BaseModel):
+    """An account in another workspace of the user that can receive money."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    account_id: int = Field(validation_alias='id')
+    account_name: str = Field(validation_alias='name')
+    currency_code: str = Field(validation_alias=AliasPath('currency', 'code'))
+    workspace_id: int
+    workspace_name: str = Field(validation_alias=AliasPath('workspace', 'name'))
+
+
 class TransferPersonOut(BaseModel):
     """What went to and came from one person, per currency."""
 
@@ -58,7 +96,9 @@ class TransferOut(BaseModel):
     for cross-currency transfers - it is computed, never stored.
 
     A side without an account has a null id, the person's name as its
-    account name, and the currency of the other side.
+    account name, and the currency of the other side. In a transfer between
+    workspaces that side reads "Another workspace", unless the user is a
+    member there: then it carries the real names, currency and amount.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -74,6 +114,12 @@ class TransferOut(BaseModel):
     to_currency_code: str
     to_amount: Decimal
     counterparty: str
+    is_cross_workspace: bool
+    # The account in the other workspace, null when the user may not see it.
+    other_account_id: int | None
+    # True when a change needs write access to the other workspace that the
+    # user does not have. Deleting then removes this half only.
+    locked: bool
     date: date
     description: str
     rate: str | None = None
@@ -85,27 +131,33 @@ class TransferOut(BaseModel):
         if isinstance(value, dict):
             return value
         # ORM instance: derive account/currency fields and the implied rate.
-        from_account = value.from_account or value.to_account
-        to_account = value.to_account or value.from_account
+        link = value.visible_link
+        sent = link if link and link.from_account else value
+        received = link if link and link.to_account else value
+        from_account, to_account = sent.own_account, received.to_account or received.own_account
+        link_name = f'{link.workspace.name}: {link.own_account.name}' if link else ''
         derived = {
             'id': value.id,
             'workspace_id': value.workspace_id,
             'from_account_id': value.from_account_id,
-            'from_account_name': value.from_name,
+            'from_account_name': link_name if sent is not value else value.from_name,
             'from_currency_code': from_account.currency.code,
-            'from_amount': value.from_amount,
+            'from_amount': sent.from_amount,
             'to_account_id': value.to_account_id,
-            'to_account_name': value.to_name,
+            'to_account_name': link_name if received is not value else value.to_name,
             'to_currency_code': to_account.currency.code,
-            'to_amount': value.to_amount,
+            'to_amount': received.to_amount,
             'counterparty': value.counterparty,
+            'is_cross_workspace': value.is_cross_workspace,
+            'other_account_id': link.own_account.id if link else None,
+            'locked': value.locked,
             'date': value.date,
             'description': value.description,
             'created_at': value.created_at,
             'rate': None,
         }
         if from_account.currency_id != to_account.currency_id:
-            derived['rate'] = str((value.to_amount / value.from_amount).quantize(Decimal('0.000001')))
+            derived['rate'] = str((received.to_amount / sent.from_amount).quantize(Decimal('0.000001')))
         return derived
 
     @field_validator('rate', mode='before')

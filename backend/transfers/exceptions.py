@@ -2,7 +2,7 @@
 
 from django.utils.translation import gettext_lazy
 
-from common.exceptions import NotFoundError, ValidationError
+from common.exceptions import NotFoundError, PermissionDeniedError, ValidationError
 
 
 class TransferNotFoundError(NotFoundError):
@@ -18,6 +18,16 @@ class TransferAccountsEqualError(ValidationError):
 class TransferAccountArchivedError(ValidationError):
     default_message = gettext_lazy('Cannot transfer to or from an archived account')
     default_code = 'transfer_account_archived'
+
+
+class TransferBetweenWorkspacesError(ValidationError):
+    default_message = gettext_lazy('The accounts of a transfer between workspaces cannot be changed')
+    default_code = 'transfer_between_workspaces'
+
+
+class TransferOtherWorkspaceAccessError(PermissionDeniedError):
+    default_message = gettext_lazy('Changing this transfer needs access to both workspaces')
+    default_code = 'transfer_other_workspace_access'
 
 
 class TransferAmountsMismatchError(ValidationError):
