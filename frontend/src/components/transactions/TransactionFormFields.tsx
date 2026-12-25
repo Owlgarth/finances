@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { AlertCircle } from 'lucide-react'
+import { AlertCircle, Split } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import SegmentedControl from '../common/SegmentedControl'
 import Switch from '../common/Switch'
@@ -20,6 +20,7 @@ import { NO_ACCOUNT } from '../../utils/accountSelect'
 import { SIGN_PREFIX } from '../../utils/amountStyle'
 import { NO_ADJUSTMENT, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import { formatAmount } from '../../utils/format'
+import { emptyRow } from '../../utils/transactionItems'
 import CategoryPicker from '../categories/CategoryPicker'
 
 /** Visual order of the invalidatable fields (amount, account, currency,
@@ -109,9 +110,9 @@ interface Props {
   /** Hides the balance-adjustment switch, for a host whose record can only
    *  be an expense or an income. */
   hideAdjustment?: boolean
-  /** Leaves out the line-items editor in More details: a host that renders
-   *  its own editor from the same rows passes it, so one rows state never
-   *  drives two editors and More details does not open for the rows. */
+  /** Leaves out the split by category: a host that renders its own editor
+   *  from the same rows passes it, so one rows state never drives two
+   *  editors. */
   hideItems?: boolean
   /** Renders in the Category grid cell in place of the Select, label and
    *  cell untouched: a host whose items carry the categorization passes a
@@ -170,9 +171,11 @@ export default function TransactionFormFields({
   const hasInsideValues =
     form.note !== '' ||
     form.pendingTags.length > 0 ||
-    (!hideItems && form.pendingRows.length > 0) ||
     form.otherCurrency ||
     adjustmentOn
+  // The split lives with the category it refines, not in More details.
+  const canSplit = !hideItems && !adjustmentOn
+  const splitOn = canSplit && form.pendingRows.length > 0
   const moreOpen = (userOpened || hasInsideValues) && !userClosed
 
   // Note-focus machinery: a one-shot flag set in the Disclosure toggle and
@@ -465,9 +468,40 @@ export default function TransactionFormFields({
                   className="w-full"
                 />
               )}
+              {canSplit && !splitOn && (
+                <button
+                  type="button"
+                  onClick={() => form.setPendingRows([emptyRow()])}
+                  className="mt-1 inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary hover:text-primary-hover touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                >
+                  <Split size={14} strokeWidth={1.5} aria-hidden="true" /> {t('items.start')}
+                </button>
+              )}
             </div>,
           )}
       </div>
+
+      {splitOn &&
+        wrap(
+          FORM_KEYS.items,
+          <section aria-labelledby="tx-split-title" className="space-y-2">
+            <div>
+              <h2 id="tx-split-title" className={labelClass}>{t('items.title')}</h2>
+              {/* Without a category the list says what to do first. */}
+              {form.categoryId !== null && <p className="text-xs text-text-muted">{t('items.intro')}</p>}
+            </div>
+            <TransactionItemsList
+              rows={form.pendingRows}
+              onChange={form.setPendingRows}
+              amount={form.amount}
+              currencyCode={form.currencyCode}
+              categoryOptions={form.categoryOptions}
+              transactionCategoryId={form.categoryId}
+              restCategoryId={form.restCategoryId}
+              onRestCategoryIdChange={form.setRestCategoryId}
+            />
+          </section>,
+        )}
 
       {/* 5. Currency: the picked account carries the currency, so the field
           reads as text with nothing to pick at; choosing "No account" (or
@@ -615,25 +649,6 @@ export default function TransactionFormFields({
             <button type="button" onClick={onSaveFavorite} className={secondaryButtonClass}>
               {t('favorites.saveAsFavorite')}
             </button>
-          )}
-
-          {/* Line items - create/copy mode only.
-              Hidden for adjustments; rows stay in state, the payload gate is
-              hook-side. A hideItems host renders its own editor from the
-              same rows. */}
-          {!hideItems && !adjustmentOn && (
-            wrap(
-              FORM_KEYS.items,
-              <TransactionItemsList
-                rows={form.pendingRows}
-                onChange={form.setPendingRows}
-                amount={form.amount}
-                currencyCode={form.currencyCode}
-                categoryOptions={form.categoryOptions}
-                transactionCategoryId={form.categoryId}
-                remainderReadOnly
-              />,
-            )
           )}
 
           {/* Other-currency facet: fields verbatim from the modal, same gates
