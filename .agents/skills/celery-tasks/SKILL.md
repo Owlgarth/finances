@@ -12,25 +12,17 @@ Celery tasks live in `<app>/tasks.py` using `@shared_task`. `config/celery.py` c
 **Tasks must delegate DB operations to service classes.** Never use `Model.objects.create()` or direct ORM writes in a task - call the corresponding service method. Tasks are a transport layer, not a business logic layer:
 
 ```python
-@shared_task(
-    bind=True,
-    autoretry_for=(Exception,),
-    max_retries=3,
-    retry_backoff=True,
-)
-def execute_planned_transaction(self, planned_id):
-    planned = PlannedTransaction.objects.filter(id=planned_id).first()
-    if not planned or not planned.payment_date:
-        return  # Permanent failure - no point retrying
-    if planned.transaction_id:
-        return  # Already processed (idempotency fast path)
-    with db_transaction.atomic():
-        planned = PlannedTransaction.objects.select_for_update().get(id=planned_id)
-        if planned.transaction_id:
-            return  # Re-check under the lock
-        trans = TransactionService.create(planned.created_by, planned.workspace_id, TransactionCreate(...))
-        planned.transaction_id = trans.id
-        planned.save(update_fields=['transaction_id'])
+@shared_task(bind=True, autoretry_for=(Exception,), max_retries=3, retry_backoff=True)
+def generate_recurring_transactions(self) -> int:
+    """Materialize due planned transactions for every active recurring rule (all workspaces).
+
+    Transport layer only: all DB work delegates to
+    RecurringTransactionService.generate_due - tasks never create records
+    directly (case file 2026-05-21). The service is idempotent (pointer +
+    partial unique constraint on (recurring, planned_date)), so an autoretry
+    after a partial pass re-processes rules as no-ops.
+    """
+    return RecurringTransactionService.generate_due(timezone.localdate())
 ```
 
 ## Dispatch Pattern
@@ -44,7 +36,7 @@ from transactions.tasks import read_receipt  # tasks.py imports this module, so 
 db_transaction.on_commit(lambda: read_receipt.delay(receipt_id))
 ```
 
-A module-level import in `services.py` works only when the task module does not import the service module back - no current dispatch site qualifies (`execute_planned_transaction` still exists in `planned_transactions/tasks.py` but is a retired dispatcher: nothing dispatches it, it only drains messages queued before that deploy).
+A module-level import in `services.py` works only when the task module does not import the service module back - no current dispatch site qualifies.
 
 **Defer dispatch when the task reads what the transaction writes.** `.delay()` inside an atomic publishes the message before the commit; a worker on its own connection that beats the commit hits the task's not-found branch, which returns silently (permanent failure, no retry) - a permanently, silently skipped message. When the task consumes rows the current transaction writes, register the dispatch inside `on_commit` INSIDE the atomic:
 
