@@ -78,11 +78,27 @@ there too).
 
 ## Transfers
 
-Move money between two accounts (member+). The last-used account pair is remembered;
-with exactly two accounts they auto-fill. **Cross-currency** transfers take both the
-sent and received amounts and display the implied rate. Each transfer has a record
-(editing is one field at a time); "Repeat" prefills a past
-transfer. Transfers replace the old currency-exchange records.
+A transfer records money that moved without being earned or spent (member+):
+
+| What happened | Record it as | Counts as spending or income |
+|---|---|---|
+| Money moved between two of my accounts | Transfer > Between my accounts | no |
+| I gave or lent money to my parents | Transfer > To someone else | no |
+| Someone gave me money or paid me back | Transfer > From someone else | no |
+| I paid for something, or want it in my budget | Expense with a category | yes |
+| Salary or other earnings | Income | yes |
+
+A transaction without a category is not the answer for the second and third row:
+it still counts as spending or income in every report. The form asks "Where does
+the money go?"; a transfer with a person keeps one account side and the person's
+name (`counterparty`), and both amounts are in that account's currency. The
+last-used account pair is remembered; with exactly two accounts they auto-fill.
+**Cross-currency** transfers take both the sent and received amounts and display
+the implied rate. Each transfer has a record (editing is one field at a time);
+"Repeat" prefills a past transfer. The list filters by account (either side),
+date range and **person** - a picked person shows the all-time sent and received
+totals with them, per currency, above the list. Transfers replace the old
+currency-exchange records.
 
 ## Budgets & Planning
 

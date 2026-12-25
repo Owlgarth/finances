@@ -969,8 +969,12 @@ bottom nav), Members list (table ↔ card list).
 
 The bottom-nav FAB navigates to `/new`, the full-page create flow (no action
 sheet): one form for a new transaction or transfer, Transfer as a third type
-segment beside Expense and Income. A plain push, so Back returns to the list
-the user left; the carry params follow the scope rules - `type=transfer` from
+segment beside Expense and Income. A choice that needs an explanation is a list
+of radio rows with a hint - transfer mode opens with the "Where does the money
+go?" choice (Between my accounts / To someone else / From someone else, each
+with a one-line hint; on phones only the chosen option shows its hint). A plain
+push, so Back returns to the list the user left; the carry params follow the
+scope rules - `type=transfer` from
 `/transfers`, and the account filter when it holds exactly one id. The FAB
 hides on `/new` itself (the page already is the create form; the slot stays so
 the four tabs don't shift) and for viewers/workspace-less users. Planned and

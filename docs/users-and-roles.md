@@ -62,7 +62,7 @@ Standard access for daily budget operations.
 - Create and manage categories and set category budget amounts
 - Record and manage transactions (incl. line items and receipt attachments)
 - Use the receipts queue: upload a receipt photo, retry or delete it, and save it as a transaction
-- Record transfers between accounts
+- Record transfers between accounts and with other people
 - Manage and execute planned transactions and recurring rules
 - View all workspace data
 
