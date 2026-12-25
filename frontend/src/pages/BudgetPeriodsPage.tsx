@@ -175,7 +175,7 @@ export default function BudgetPeriodsPage() {
       {isLoading ? (
         /* Six pulse cards in the real grid shape (BudgetsPage line 263 idiom,
            sized to the two-column layout the data will fill). */
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <div key={i} className="h-20 bg-surface-muted rounded-sm animate-pulse" />
           ))}
@@ -203,7 +203,7 @@ export default function BudgetPeriodsPage() {
               <h2 className="font-mono text-[10px] uppercase tracking-wider text-text-muted/60 mb-2">
                 {group.year}
               </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {group.periods.map((p) => (
                   <PeriodCard
                     key={p.id}

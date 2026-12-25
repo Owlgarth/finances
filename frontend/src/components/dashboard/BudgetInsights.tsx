@@ -15,12 +15,14 @@ import Bars from '../charts/Bars'
 import Columns, { withMonthGaps } from '../charts/Columns'
 import Select from '../common/Select'
 
-function StatTile({ label, value, sub, subTone }: { label: string; value: string; sub?: React.ReactNode; subTone?: 'good' | 'bad' | 'muted' }) {
+/** `valueTone` lets a bad `subTone` color the figure too, for a tile whose
+ *  second line only names the currency. */
+function StatTile({ label, value, sub, subTone, valueTone = false }: { label: string; value: string; sub?: React.ReactNode; subTone?: 'good' | 'bad' | 'muted'; valueTone?: boolean }) {
   const subClass = subTone === 'good' ? 'text-positive-text' : subTone === 'bad' ? 'text-negative-text' : 'text-text-muted'
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
       <p className="text-[10px] font-mono uppercase tracking-widest text-text-muted mb-1">{label}</p>
-      <p className="text-base font-semibold text-text">{value}</p>
+      <p className={`font-mono text-base font-semibold tabular-nums ${subTone === 'bad' && valueTone ? 'text-negative-text' : 'text-text'}`}>{value}</p>
       {sub && <p className={`text-xs mt-0.5 ${subClass}`}>{sub}</p>}
     </div>
   )
@@ -227,7 +229,7 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
     .map((i) => [i.category_name, formatAmount(i.planned), formatAmount(i.actual), formatAmount(i.remaining)])
 
   return (
-    <div className="mt-6">
+    <div className="my-6">
       {/* Filter row - scopes everything below it */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
         {showCurrencyControl &&
@@ -287,7 +289,7 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
                 }
                 subTone="muted"
               />
-              <StatTile label={t('insights.remaining')} value={totals ? formatAmount(remaining) : t('insights.noFigures')} sub={currency ?? undefined} subTone={remaining < 0 ? 'bad' : 'muted'} />
+              <StatTile label={t('insights.remaining')} value={totals ? formatAmount(remaining) : t('insights.noFigures')} sub={currency ?? undefined} subTone={remaining < 0 ? 'bad' : 'muted'} valueTone />
             </>
           )}
         </div>
