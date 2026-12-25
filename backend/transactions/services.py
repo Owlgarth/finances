@@ -392,7 +392,7 @@ class TransactionService:
 
         queryset = queryset.select_related(
             'currency', 'account__currency', 'category', 'original_currency'
-        ).prefetch_related('generated_adjustments', 'tags', 'planned_transactions')
+        ).prefetch_related('generated_adjustments', 'tags', 'planned_transactions', 'items__category')
 
         sort_order = ordering or '-date'
         queryset = queryset.order_by(sort_order, '-created_at')
@@ -883,7 +883,9 @@ class TransactionService:
         TransactionService._validate_type_amount(data.type, data.amount, data.category_id, data.account_id)
         currency = TransactionService._resolve_currency(workspace_id, account, data.currency_code)
         category = TransactionService._validate_category(data.category_id, workspace_id)
-        TransactionService._validate_item_categories(workspace_id, category, [item.category_id for item in data.items])
+        TransactionService._validate_item_categories(
+            workspace_id, category, [*(item.category_id for item in data.items), data.remainder_category_id]
+        )
         original_currency = TransactionService._resolve_original_currency(
             workspace_id, currency, data.original_currency_code
         )
@@ -912,6 +914,9 @@ class TransactionService:
         if data.items:
             TransactionItem.objects.bulk_create(TransactionService._build_items_from_schema(trans, data.items))
         TransactionService._normalize_coverage(trans)
+        if data.remainder_category_id is not None:
+            # Matches no row when the items cover the whole amount.
+            trans.items.filter(is_remainder=True).update(category_id=data.remainder_category_id)
         TransactionService._create_auto_adjustment(user, trans, original_account)
         TransactionService._touch_period(user, category, data.date)
         return trans
