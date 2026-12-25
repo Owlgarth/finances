@@ -6,6 +6,7 @@ import BalanceTrendWidget from '../components/dashboard/BalanceTrendWidget'
 import BudgetWidget from '../components/dashboard/BudgetWidget'
 import CashFlowWidget from '../components/dashboard/CashFlowWidget'
 import CategoryWidget from '../components/dashboard/CategoryWidget'
+import HomeSummary from '../components/dashboard/HomeSummary'
 import MasonryGrid from '../components/dashboard/MasonryGrid'
 import PinnedCategoriesWidget from '../components/dashboard/PinnedCategoriesWidget'
 import UpcomingWidget from '../components/dashboard/UpcomingWidget'
@@ -58,6 +59,7 @@ export default function Dashboard() {
         }
       />
       <SetupChecklist />
+      <HomeSummary />
       <AttentionStrip />
       {/* Widget order is the user's saved home layout (the stored section
           list, merged with the defaults); a hidden section mounts nothing.
