@@ -1799,13 +1799,12 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               </DetailPanel>
             ) : (
               // The record renders its own actions in the body, so the
-              // panel shell passes no footer. The title falls back to the
-              // generic record label only for the loading window; once
-              // loaded the item's name is the title.
+              // panel shell passes no footer. The title is the generic
+              // label: the record's own first lines name it.
               // On the pay path the record holds until the role is known:
               // a writer must not see their own record flash read-only
               // before the pay form.
-              <DetailPanel title={record?.name ?? t('record.title')} onClose={handleClosePanel}>
+              <DetailPanel title={t('record.title')} onClose={handleClosePanel}>
                 {recordLoading || (payOpen && workspaceLoading) ? (
                   <PanelHold />
                 ) : record ? (

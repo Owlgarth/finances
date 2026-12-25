@@ -495,7 +495,7 @@ export default function TransactionRecord({ transaction, canWrite, detailFetchin
                     (facetSet
                       ? ''
                       : 'font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
-                    ) + ' disabled:cursor-not-allowed disabled:opacity-50'
+                    ) + ' text-[13px] disabled:cursor-not-allowed disabled:opacity-50'
                   }
                 >
                   {facetSet ? t('rowActions.edit') : t('record.facetAdd')}
@@ -521,13 +521,14 @@ export default function TransactionRecord({ transaction, canWrite, detailFetchin
       )}
 
       {/* 6. Footer - writers only. Duplicate/Delete are host hooks; the
-          hosts own the confirm chrome and the navigation. On phones the row
-          pins above the bottom nav (MainLayout's phone clearance) so the
-          actions stay reachable without scrolling on a tall record - the
-          negative margin bleeds over main's phone padding, so the pinned
-          band spans the viewport edge to edge. At tablet and in the desktop
-          side panel the row stays in flow: the panel body scrolls to it,
-          and the page header carries the same actions. */}
+          hosts own the confirm chrome and the navigation. This row is the
+          actions' only home (the page header carries none). On phones the
+          row pins above the bottom nav (MainLayout's phone clearance) so
+          the actions stay reachable without scrolling on a tall record -
+          the negative margin bleeds over main's phone padding, so the
+          pinned band spans the viewport edge to edge. At tablet and in the
+          desktop side panel the row stays in flow: the panel body scrolls
+          to it. */}
       {canWrite && !isAuto && (
         <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:pb-3 max-sm:bg-background max-sm:border-t max-sm:border-border max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-6 max-sm:after:bg-background">
           <span className="mr-auto text-xs text-text-muted">{t('record.savesHint')}</span>
