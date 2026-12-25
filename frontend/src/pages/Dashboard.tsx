@@ -6,6 +6,7 @@ import BalanceTrendWidget from '../components/dashboard/BalanceTrendWidget'
 import BudgetWidget from '../components/dashboard/BudgetWidget'
 import CashFlowWidget from '../components/dashboard/CashFlowWidget'
 import CategoryWidget from '../components/dashboard/CategoryWidget'
+import MasonryGrid from '../components/dashboard/MasonryGrid'
 import PinnedCategoriesWidget from '../components/dashboard/PinnedCategoriesWidget'
 import UpcomingWidget from '../components/dashboard/UpcomingWidget'
 import RecentActivityWidget from '../components/dashboard/RecentActivityWidget'
@@ -41,7 +42,7 @@ export default function Dashboard() {
   const layout = normalizeHomeLayout(settings?.home?.sections)
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl min-[108rem]:max-w-[90rem] mx-auto">
       <PageHeader
         title={t('title')}
         showAccountActions
@@ -64,21 +65,22 @@ export default function Dashboard() {
           not sections - they stay for every layout. A stored 'full' width
           spans both grid columns from md up; 'half' (the built-in) and
           anything unrecognised take one column. */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {layout.filter((section) => section.visible).map(({ key }) => {
+      <MasonryGrid
+        items={layout.filter((section) => section.visible).map(({ key }) => {
           const Widget = SECTION_WIDGETS[key]
-          const width = settings?.home?.charts?.[key]?.width
-          return (
-            <div key={key} className={width === 'full' ? 'md:col-span-2' : undefined}>
-              {/* A throwing widget shows the slot's error state instead of
-                  blanking the whole Home page. */}
+          return {
+            key,
+            full: settings?.home?.charts?.[key]?.width === 'full',
+            // A throwing widget shows the slot's error state instead of
+            // blanking the whole Home page.
+            node: (
               <WidgetErrorBoundary>
                 <Widget />
               </WidgetErrorBoundary>
-            </div>
-          )
+            ),
+          }
         })}
-      </div>
+      />
       {customizeOpen && <CustomizeHomeSheet onClose={() => setCustomizeOpen(false)} />}
     </div>
   )
