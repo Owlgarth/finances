@@ -140,6 +140,7 @@ export default function AmountField({
                 aria-label={currency.ariaLabel}
                 aria-describedby={currency['aria-describedby']}
                 disabled={currency.locked}
+                codeOnly
                 error={currency.error}
                 className="w-full"
               />
