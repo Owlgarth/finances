@@ -71,7 +71,7 @@ function initialCustomPeriod(): { start: string; end: string; name: string } {
 // utility, whose expansion would overlap the adjacent rows.
 function choiceRowClass(selected: boolean): string {
   const base =
-    'w-full text-left border rounded-sm px-3 py-2.5 transition-colors ' +
+    'flex flex-col justify-start w-full text-left border rounded-sm px-3 py-2.5 transition-colors ' +
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
   return `${base} ${selected ? 'border-primary bg-surface-hover' : 'border-border hover:bg-surface-hover'}`
 }

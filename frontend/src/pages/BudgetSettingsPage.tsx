@@ -136,11 +136,11 @@ function GeneralSection({ budget }: { budget: Budget }) {
     <div>
       <h3 className="text-sm font-medium text-text mb-3">{t('settingsPage.generalSection')}</h3>
       <form onSubmit={(e) => { e.preventDefault(); handleSubmit() }} className="space-y-4">
-        <div>
+        <div className="max-w-md">
           <label htmlFor="budget-settings-name" className={labelClass}>{t('settingsPage.nameLabel')}</label>
           <input id="budget-settings-name" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} autoFocus={!isTouch} />
         </div>
-        <div>
+        <div className="max-w-md">
           <label htmlFor="budget-settings-description" className={labelClass}>{t('settingsPage.descriptionLabel')}</label>
           <input
             id="budget-settings-description"
@@ -253,7 +253,7 @@ function PeriodsSection({ budget }: { budget: Budget }) {
     <div>
       <h3 className="text-sm font-medium text-text mb-3">{t('settingsPage.periodsSection')}</h3>
       <form onSubmit={(e) => { e.preventDefault(); handleSubmit() }} className="space-y-4">
-        <div className="max-w-xs">
+        <div className="max-w-md">
           <label htmlFor="budget-settings-period-type" className={labelClass}>{periodTypeLabel}</label>
           <Select
             id="budget-settings-period-type"
@@ -265,7 +265,7 @@ function PeriodsSection({ budget }: { budget: Budget }) {
           />
         </div>
         {cadence === 'monthly' && (
-          <div className="max-w-xs">
+          <div className="max-w-md">
             <label htmlFor="budget-settings-month-start-day" className={labelClass}>{t('createForm.monthStartDayLabel')}</label>
             <input
               id="budget-settings-month-start-day"

@@ -16,18 +16,13 @@
   "everyWeeks_one": "Every {{count}} week",
   "everyWeeks_other": "Every {{count}} weeks",
   "cardActions": {
+    "moreAria": "Actions for {{name}}",
     "viewPeriods": "View periods",
-    "viewPeriodsAria": "View periods for {{name}}",
     "addPeriod": "Add period",
-    "addPeriodAria": "Add period to {{name}}",
     "settings": "Settings",
-    "settingsAria": "Budget settings for {{name}}",
     "archive": "Archive",
-    "archiveAria": "Archive budget {{name}}",
     "unarchive": "Unarchive",
-    "unarchiveAria": "Unarchive budget {{name}}",
-    "makeMain": "Make main",
-    "makeMainAria": "Make {{name}} the main budget"
+    "makeMain": "Make main"
   },
   "createForm": {
     "nameLabel": "Name",

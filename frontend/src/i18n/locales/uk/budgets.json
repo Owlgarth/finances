@@ -18,18 +18,13 @@
   "everyWeeks_many": "Що {{count}} тижнів",
   "everyWeeks_other": "Що {{count}} тижнів",
   "cardActions": {
+    "moreAria": "Дії: {{name}}",
     "viewPeriods": "Переглянути періоди",
-    "viewPeriodsAria": "Переглянути періоди: {{name}}",
     "addPeriod": "Додати період",
-    "addPeriodAria": "Додати період до {{name}}",
     "settings": "Налаштування",
-    "settingsAria": "Налаштування бюджету {{name}}",
     "archive": "Архівувати",
-    "archiveAria": "Архівувати бюджет {{name}}",
     "unarchive": "Розархівувати",
-    "unarchiveAria": "Розархівувати бюджет {{name}}",
-    "makeMain": "Зробити основним",
-    "makeMainAria": "Зробити {{name}} основним бюджетом"
+    "makeMain": "Зробити основним"
   },
   "createForm": {
     "nameLabel": "Назва",

@@ -18,18 +18,13 @@
   "everyWeeks_many": "Co {{count}} tygodni",
   "everyWeeks_other": "Co {{count}} tygodni",
   "cardActions": {
+    "moreAria": "Akcje: {{name}}",
     "viewPeriods": "Zobacz okresy",
-    "viewPeriodsAria": "Zobacz okresy: {{name}}",
     "addPeriod": "Dodaj okres",
-    "addPeriodAria": "Dodaj okres do {{name}}",
     "settings": "Ustawienia",
-    "settingsAria": "Ustawienia budżetu {{name}}",
     "archive": "Zarchiwizuj",
-    "archiveAria": "Zarchiwizuj budżet {{name}}",
     "unarchive": "Przywróć",
-    "unarchiveAria": "Przywróć budżet {{name}}",
-    "makeMain": "Ustaw jako główny",
-    "makeMainAria": "Ustaw budżet {{name}} jako główny"
+    "makeMain": "Ustaw jako główny"
   },
   "createForm": {
     "nameLabel": "Nazwa",
