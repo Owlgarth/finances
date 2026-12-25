@@ -44,7 +44,7 @@ import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
 import BudgetSummaryCard from '../components/budgets/BudgetSummaryCard'
 import PeriodPicker from '../components/budgets/PeriodPicker'
 import PageHeader from '../components/layout/PageHeader'
-import { chevronButtonClass, controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
+import { chevronButtonClass, controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass, stepButtonClass } from '../components/common/formStyles'
 
 /** The day after an ISO date, as an ISO date (local, no TZ shifts). */
 function nextDayIso(isoDate: string): string {
@@ -1687,7 +1687,7 @@ export default function BudgetDetailPage() {
                   onClick={() => goToPeriod(-1)}
                   disabled={!hasPrev}
                   aria-label={t('detail.previousPeriod')}
-                  className={chevronButtonClass}
+                  className={stepButtonClass}
                 >
                   <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1706,7 +1706,7 @@ export default function BudgetDetailPage() {
                   disabled={!hasNext || isPlanningNext || nextPreview != null}
                   aria-label={t('detail.nextPeriod')}
                   title={selectedIdx === ascPeriods.length - 1 && canPlanAhead ? t('detail.planNextPeriod') : undefined}
-                  className={chevronButtonClass}
+                  className={stepButtonClass}
                 >
                   <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1782,13 +1782,14 @@ export default function BudgetDetailPage() {
                 and a wrapping row carries them together. The group itself wraps
                 only when the two buttons cannot share a line at all. */}
             <div className="flex flex-wrap items-center gap-3">
-              {canEditPlan && !editOpen && !summaryLoading && !nextPreview && (
+              {canEditPlan && !summaryLoading && !nextPreview && (
                 /* Edit plan: page-wide draft mode for the viewed currency.
-                   Absent while open - the sticky footer owns exiting - and
-                   while the summary is still loading: entering then would
+                   Disabled while open, so the header keeps its layout (the
+                   sticky footer owns exiting). Absent while the summary is
+                   still loading: entering then would
                    snapshot the not-yet-loaded rows (planned '0') and read
                    every row as changed. */
-                <button type="button" onClick={enterEditMode} className={secondaryButtonClass}>
+                <button type="button" onClick={enterEditMode} disabled={editOpen} className={secondaryButtonClass}>
                   <Pencil size={13} className="inline mr-1" /> {t('detail.editPlan')}
                 </button>
               )}
