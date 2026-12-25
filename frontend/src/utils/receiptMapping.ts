@@ -2,6 +2,7 @@ import type { Category, ParsedReceipt, ReceiptSuggestions, TransactionItemInput 
 import type { Row } from '../components/transactions/TransactionItemsList'
 import type { TransactionFormInitialValues } from '../hooks/useTransactionForm'
 import { sumAmounts, subtractAmounts } from './format'
+import { isFilledRow, quantityToInput } from './transactionItems'
 
 // Below this confidence a read value needs a person to check it (parser contract v1).
 export const RECEIPT_LOW_CONFIDENCE = 0.7
@@ -150,7 +151,7 @@ export const itemsToRows = (items: TransactionItemInput[], itemCategoryIds: read
   items.map((item, index) => ({
     id: crypto.randomUUID(),
     name: item.name,
-    quantity: item.quantity ?? '1',
+    quantity: quantityToInput(item.quantity ?? '1'),
     unit_price: item.unit_price ?? '',
     line_total: item.line_total ?? '',
     categoryId: itemCategoryIds[index] ?? null,
@@ -237,8 +238,6 @@ export function mapReceiptToSeed(
  *  format.ts hand their input to BigInt, which throws on such strings. */
 const plainAmount = (value: string): string | null => (/^-?(\d+(\.\d*)?|\.\d+)$/.test(value) ? value : null)
 
-const isNamed = (row: Row): boolean => row.name.trim() !== ''
-
 /** One category's share of the saved items. A null categoryId is the share of
  *  the rows that inherit the transaction's category. */
 export interface CategorySubtotal {
@@ -251,7 +250,7 @@ export interface ItemsReconciliation {
    *  rather than an approximation: a named row has no line total in the plain
    *  decimal shape (the server then prices it as quantity x unit price, for
    *  which there is no exact helper), the total is not an amount, or no row
-   *  is named. */
+   *  is saved. */
   totals: {
     /** One per effective category (the row's own, else the transaction's),
      *  in first-appearance order. */
@@ -262,13 +261,13 @@ export interface ItemsReconciliation {
      *  they exceed it and the server refuses the save. */
     difference: string
   } | null
-  /** Distinct effective categories among the named rows. Above one, the items
+  /** Distinct effective categories among the saved rows. Above one, the items
    *  carry the categorization. */
   categoryCount: number
 }
 
 /**
- * Exact money summary of the rows that will be saved (the named ones, the
+ * Exact money summary of the rows that will be saved (the filled ones, the
  * ones rowsToItems keeps), in 2-decimal strings from sumAmounts and
  * subtractAmounts. The total compares by magnitude, as the items list does.
  *
@@ -290,11 +289,11 @@ export interface ItemsReconciliation {
  *   rows [row('10.00') with categoryId 3, row('5.00'), row('2.00')] against
  *     '17.00' with inheritCategoryId 7 give subtotals
  *     [{ categoryId: 3, amount: '10.00' }, { categoryId: 7, amount: '7.00' }]
- *   a nameless row is not saved: rows [{ ...row('99.00'), name: ' ' }, row('5.00')]
+ *   an empty row is not saved: rows [{ ...row(''), name: ' ' }, row('5.00')]
  *     against '5.00' give difference '0.00' and categoryCount 1
  */
 export function reconcileItems(rows: Row[], total: string, inheritCategoryId: number | null = null): ItemsReconciliation {
-  const saved = rows.filter(isNamed)
+  const saved = rows.filter(isFilledRow)
   const categoryCount = new Set(saved.map((row) => row.categoryId ?? inheritCategoryId)).size
   const priced: Array<{ categoryId: number | null; amount: string }> = []
   for (const row of saved) {

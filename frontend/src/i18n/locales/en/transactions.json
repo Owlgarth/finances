@@ -232,6 +232,7 @@
     "spentOf": "{{spent}} of {{planned}} spent"
   },
   "leftOut": "Left out",
+  "splitCategories": "Split: {{categories}}",
   "favorites": {
     "chipsAria": "Favorite quick fills",
     "saveAsFavorite": "Save as favorite",

@@ -236,6 +236,7 @@
     "spentOf": "Витрачено {{spent}} із {{planned}}"
   },
   "leftOut": "Поза підсумком",
+  "splitCategories": "Розділено: {{categories}}",
   "favorites": {
     "chipsAria": "Швидке заповнення з обраного",
     "saveAsFavorite": "Зберегти як обране",

@@ -236,6 +236,7 @@
     "spentOf": "Wydano {{spent}} z {{planned}}"
   },
   "leftOut": "Poza sumą",
+  "splitCategories": "Podzielono: {{categories}}",
   "favorites": {
     "chipsAria": "Szybkie wypełnianie z ulubionych",
     "saveAsFavorite": "Zapisz jako ulubione",
