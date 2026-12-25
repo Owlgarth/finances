@@ -210,15 +210,15 @@ export default function BudgetWidget() {
   // The chart's points: one per day of data. The axis spans the period's
   // full length, so today sits where it belongs in the period and the
   // dashed plan line runs past it to the planned total. Labels are bare
-  // day numbers at a weekly stride (the period name above carries the
-  // month); every point's tooltip and screen-reader label carries the
-  // full date.
+  // day numbers at a weekly stride plus today, minus a weekly one that
+  // would touch today's (the period name above carries the month);
+  // every point's tooltip and screen-reader label carries the full date.
   const pacePoints: LinePoint[] =
     paceData != null && pace != null
       ? pace.cumulative.map((value, i) => {
           const dayIso = toIsoDate(addDays(parseISO(paceData.period.start_date), i))
           return {
-            label: i === 0 || i === elapsedDays - 1 || i % 7 === 0 ? dayIso.slice(8) : '',
+            label: i === elapsedDays - 1 || (i % 7 === 0 && elapsedDays - 1 - i >= 3) ? dayIso.slice(8) : '',
             ariaLabel: formatDayMonth(dayIso),
             value,
           }

@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { formatAmount } from '../../utils/format'
 import { useIsTouch } from '../../hooks/useBreakpoint'
-import { axisTicks, compact, niceMax } from './ticks'
+import { axisScale, compact, scaleY } from './ticks'
+import { useAxisLabels } from './useAxisLabels'
 import { type ChartSeries, type HiddenSeries } from './ChartCard'
 import { ChartDetails, Tooltip, useChartDetails, useTip, type DetailRow } from './ChartDetails'
 
@@ -80,6 +81,7 @@ export default function Lines({ points, series, neutrals, hidden, loading, hrefF
   const isTouch = useIsTouch()
   const { containerRef, tip, setTip, show } = useTip()
   const { selected, activate, scopeId, marksAttr } = useChartDetails()
+  const { labelRef, showsLabel, labelClass } = useAxisLabels(points.length)
   const showMain = !hidden.has(series.key)
   const visibleNeutrals = (neutrals ?? []).filter((n) => !hidden.has(n.key))
 
@@ -107,24 +109,27 @@ export default function Lines({ points, series, neutrals, hidden, loading, hrefF
     return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noPeriodsYet')}</p>
 
   // Only the visible lines scale the chart. Every visible value at zero:
-  // the scale would floor at 1 and draw an axis of fractions with no line
-  // to read against it.
-  const peak = Math.max(
+  // the axis would show fractions with no line to read against it. Negative
+  // values open the axis downwards.
+  const visibleValues = [
     ...(showMain ? points.map((p) => parseFloat(p.value)) : []),
     ...visibleNeutrals.flatMap((n) => n.values.map((v) => parseFloat(v))),
-  )
-  if (peak <= 0) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noFigures')}</p>
+  ]
+  if (visibleValues.every((v) => v === 0)) return <p className="text-sm text-text-muted py-6 text-center">{t('insights.noFigures')}</p>
 
-  const max = niceMax(Math.max(peak, 1))
-  const ticks = axisTicks(max)
+  const scale = axisScale(Math.min(...visibleValues), Math.max(...visibleValues))
+  const { ticks } = scale
   // The x slot of a value in viewBox coordinates; a single slot sits
   // mid-plot. Each series maps its own value index to a slot, so a
   // shorter series ends at its own last slot and a longer one runs past
-  // the data's.
+  // the data's. Labels in equal tracks want their points at the track
+  // centers; an axisSlots chart places its labels at the points and spans
+  // the plot from edge to edge.
   const slots = axisSlots ?? points.length
-  const slotX = (index: number) => (slots === 1 ? 50 : (index / (slots - 1)) * 100)
-  const slotWidthPct = slots === 1 ? 100 : 100 / (slots - 1)
-  const pointY = (value: number) => PLOT_H - (value / max) * PLOT_H
+  const centered = axisSlots === undefined || slots === 1
+  const slotX = (index: number) => (centered ? ((index + 0.5) / slots) * 100 : (index / (slots - 1)) * 100)
+  const slotWidthPct = centered ? 100 / slots : 100 / (slots - 1)
+  const pointY = (value: number) => scaleY(scale, value, PLOT_H)
   const linePoints = (values: number[]) => values.map((v, i) => `${slotX(i)},${pointY(v)}`).join(' ')
   const mainValues = points.map((p) => parseFloat(p.value))
   const neutralValues = visibleNeutrals.map((n) => n.values.map((v) => parseFloat(v)))
@@ -137,7 +142,7 @@ export default function Lines({ points, series, neutrals, hidden, loading, hrefF
           {/* y ticks */}
           <div className="relative w-10 shrink-0" style={{ height: PLOT_H }}>
             {ticks.map((tick) => (
-              <span key={tick} className="absolute right-1.5 -translate-y-1/2 text-[9px] font-mono tabular-nums text-text-muted" style={{ top: PLOT_H - (tick / max) * PLOT_H }}>
+              <span key={tick} className="absolute right-1.5 -translate-y-1/2 text-[9px] font-mono tabular-nums text-text-muted" style={{ top: pointY(tick) }}>
                 {compact(tick)}
               </span>
             ))}
@@ -145,8 +150,9 @@ export default function Lines({ points, series, neutrals, hidden, loading, hrefF
           {/* plot */}
           <div className="relative flex-1 border-b border-border" style={{ height: PLOT_H }}>
             {ticks.map((tick) => (
-              <div key={tick} className="absolute left-0 right-0 border-t border-border/60" style={{ top: PLOT_H - (tick / max) * PLOT_H }} />
+              <div key={tick} className="absolute left-0 right-0 border-t border-border/60" style={{ top: pointY(tick) }} />
             ))}
+            {scale.min < 0 && <div className="absolute left-0 right-0 border-t border-text-muted/60" style={{ top: pointY(0) }} />}
             <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox={VIEW_BOX} preserveAspectRatio="none" aria-hidden="true">
               {neutralValues.map((values, ni) => (
                 <polyline
@@ -211,10 +217,10 @@ export default function Lines({ points, series, neutrals, hidden, loading, hrefF
         {axisSlots === undefined ? (
           <div className="flex">
             <div className="w-10 shrink-0" />
-            <div className="grid flex-1 mt-1" style={pointGrid(points.length)}>
+            <div ref={labelRef} className="grid flex-1 mt-1" style={pointGrid(points.length)}>
               {points.map((p, i) => (
-                <div key={i} className="min-w-0 text-center text-[10px] font-mono whitespace-normal break-words text-text-muted">
-                  {p.label}
+                <div key={i} className={`min-w-0 text-center text-[10px] font-mono text-text-muted ${labelClass}`}>
+                  {showsLabel(i) ? p.label : null}
                 </div>
               ))}
             </div>
