@@ -164,7 +164,7 @@ export default function BookmarksPage() {
   const actionIndex = rowAction ? bookmarks.findIndex((b) => b.id === rowAction.id) : -1
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader title={t('title')} showAccountActions />
       {/* Page context, not a navigation path - a line of its own under the
           header rather than a breadcrumb. Pulled back into the header row's

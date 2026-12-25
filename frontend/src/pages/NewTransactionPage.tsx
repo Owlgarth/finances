@@ -477,12 +477,14 @@ export default function NewTransactionPage() {
   // machinery - this hold is the only gate.
   if (!copyKnown || !copyTransferKnown) {
     return (
-      <FormPage title={t('newTransaction')} onClose={handleClose}>
-        <div className="space-y-3 pt-2" aria-hidden="true">
-          <div className="h-8 bg-surface-muted rounded-sm animate-pulse" />
-          <div className="h-20 bg-surface-muted rounded-sm animate-pulse" />
-        </div>
-      </FormPage>
+      <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+        <FormPage title={t('newTransaction')} onClose={handleClose}>
+          <div className="space-y-3 pt-2" aria-hidden="true">
+            <div className="h-8 bg-surface-muted rounded-sm animate-pulse" />
+            <div className="h-20 bg-surface-muted rounded-sm animate-pulse" />
+          </div>
+        </FormPage>
+      </div>
     )
   }
 
@@ -639,179 +641,181 @@ export default function NewTransactionPage() {
 
   return (
     <>
-      <FormPage
-        title={t('newTransaction')}
-        onClose={handleClose}
-        headerAction={scanButton}
-        footer={
-          // Phone (<sm): stacked full-width buttons - two side-by-side labels
-          // overflow at 375px in the longer locales. Primary last = nearest
-          // the thumb, still inside the sticky, keyboard-aware footer.
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={handleSaveAndAddAnother}
-              disabled={savePending}
-              className={`${secondaryButtonClass} max-sm:w-full inline-flex items-center justify-center gap-1.5`}
-            >
-              {savingAction === 'another' ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                  {t('form.saving')}
-                </>
-              ) : (
-                saveAndAddAnotherLabel
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={savePending}
-              className={`${primaryButtonClass} max-sm:w-full inline-flex items-center justify-center gap-1.5`}
-            >
-              {savingAction === 'save' ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                  {t('form.saving')}
-                </>
-              ) : (
-                saveLabel
-              )}
-            </button>
-          </div>
-        }
-      >
-        {/* Shared rows: the type/amount/date controls sit above both form
-            flavors, so switching type keeps amount and date. */}
-        <div className="space-y-4">
-          {/* Restored-draft notice: one line, info icon + text + Discard.
-              flex-wrap is load-bearing - the longer locales must wrap at
-              375px, never overflow. No dismissal X and no modal: the row
-              disappears once the draft is saved or discarded. */}
-          {restoredDraft !== null && !draftConsumed && (
-            <div className="flex flex-wrap items-center gap-x-2 bg-surface border border-border rounded-sm px-3 py-2 text-xs text-text">
-              <Info size={13} strokeWidth={1.5} aria-hidden="true" className="text-text-muted" />
-              <span>{t('draft.restored')}</span>
+      <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+        <FormPage
+          title={t('newTransaction')}
+          onClose={handleClose}
+          headerAction={scanButton}
+          footer={
+            // Phone (<sm): stacked full-width buttons - two side-by-side labels
+            // overflow at 375px in the longer locales. Primary last = nearest
+            // the thumb, still inside the sticky, keyboard-aware footer.
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                onClick={handleDraftDiscard}
-                className="ml-auto text-xs text-text-muted hover:text-text transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus rounded-sm"
+                onClick={handleSaveAndAddAnother}
+                disabled={savePending}
+                className={`${secondaryButtonClass} max-sm:w-full inline-flex items-center justify-center gap-1.5`}
               >
-                {t('draft.discard')}
+                {savingAction === 'another' ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                    {t('form.saving')}
+                  </>
+                ) : (
+                  saveAndAddAnotherLabel
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={savePending}
+                className={`${primaryButtonClass} max-sm:w-full inline-flex items-center justify-center gap-1.5`}
+              >
+                {savingAction === 'save' ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                    {t('form.saving')}
+                  </>
+                ) : (
+                  saveLabel
+                )}
               </button>
             </div>
-          )}
-          {/* Favorite quick fills: tap fills the form (the amount only when
-              the favorite carries one). Never in transfer mode; the
-              component itself renders nothing while the list is empty or
-              still loading. */}
-          {!isTransfer && <FavoriteChips favorites={favorites} onApply={applyFavorite} />}
-          <div>
-            <label className={labelClass}>{t('form.typeLabel')}</label>
-            <SegmentedControl
-              value={sharedType}
+          }
+        >
+          {/* Shared rows: the type/amount/date controls sit above both form
+              flavors, so switching type keeps amount and date. */}
+          <div className="space-y-4">
+            {/* Restored-draft notice: one line, info icon + text + Discard.
+                flex-wrap is load-bearing - the longer locales must wrap at
+                375px, never overflow. No dismissal X and no modal: the row
+                disappears once the draft is saved or discarded. */}
+            {restoredDraft !== null && !draftConsumed && (
+              <div className="flex flex-wrap items-center gap-x-2 bg-surface border border-border rounded-sm px-3 py-2 text-xs text-text">
+                <Info size={13} strokeWidth={1.5} aria-hidden="true" className="text-text-muted" />
+                <span>{t('draft.restored')}</span>
+                <button
+                  type="button"
+                  onClick={handleDraftDiscard}
+                  className="ml-auto text-xs text-text-muted hover:text-text transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus rounded-sm"
+                >
+                  {t('draft.discard')}
+                </button>
+              </div>
+            )}
+            {/* Favorite quick fills: tap fills the form (the amount only when
+                the favorite carries one). Never in transfer mode; the
+                component itself renders nothing while the list is empty or
+                still loading. */}
+            {!isTransfer && <FavoriteChips favorites={favorites} onApply={applyFavorite} />}
+            <div>
+              <label className={labelClass}>{t('form.typeLabel')}</label>
+              <SegmentedControl
+                value={sharedType}
+                onChange={(v) => {
+                  setSharedType(v)
+                  draftController?.update({ type: v })
+                  // The transaction hook keeps its own type state (it also
+                  // holds 'adjustment', which is not a page segment - the
+                  // More-details switch owns it). Push segment picks into
+                  // it in the handler.
+                  if (v !== 'transfer') {
+                    txForm.setType(v)
+                    // Suggestions are per-type: the panel stays closed
+                    // until the new type's list arrives and the user
+                    // interacts again.
+                    txForm.setHighlighted(-1)
+                    txForm.setSuggestionsOpen(false)
+                  }
+                }}
+                // Disabled while the More-details adjustment switch is on,
+                // mirroring the in-form control's rule; the segment keeps
+                // showing the selected expense/income value (no
+                // non-matching radiogroup state).
+                disabled={txForm.type === 'adjustment'}
+                aria-label={t('form.typeAria')}
+                options={[
+                  { value: 'expense', label: t('type.expense') },
+                  { value: 'income', label: t('type.income'), tone: 'positive' },
+                  { value: 'transfer', label: t('type.transfer') },
+                ]}
+              />
+            </div>
+
+            <AmountField
+              id="new-amount"
+              label={amountLabel}
+              value={sharedAmount}
               onChange={(v) => {
-                setSharedType(v)
-                draftController?.update({ type: v })
-                // The transaction hook keeps its own type state (it also
-                // holds 'adjustment', which is not a page segment - the
-                // More-details switch owns it). Push segment picks into
-                // it in the handler.
-                if (v !== 'transfer') {
-                  txForm.setType(v)
-                  // Suggestions are per-type: the panel stays closed
-                  // until the new type's list arrives and the user
-                  // interacts again.
-                  txForm.setHighlighted(-1)
-                  txForm.setSuggestionsOpen(false)
+                // User typing arm for the touched latch: only real input
+                // events reach this prop - machinery seeds, favorite fills
+                // and hint taps report upward to the raw state setter.
+                amountInteractedRef.current = true
+                setSharedAmount(v)
+                draftController?.update({ amount: v })
+              }}
+              signPrefix={isTransfer ? '' : txForm.type === 'income' ? '+' : txForm.type === 'adjustment' ? '' : '-'}
+              error={amountError}
+              hint={txLastAmountHint}
+              inputRef={amountRef}
+              autoFocus={!isTouch}
+              onBlur={() => {
+                // Swallow exactly the blur the scan focus steal fires.
+                if (scanStealRef.current) {
+                  scanStealRef.current = false
+                  return
                 }
-              }}
-              // Disabled while the More-details adjustment switch is on,
-              // mirroring the in-form control's rule; the segment keeps
-              // showing the selected expense/income value (no
-              // non-matching radiogroup state).
-              disabled={txForm.type === 'adjustment'}
-              aria-label={t('form.typeAria')}
-              options={[
-                { value: 'expense', label: t('type.expense') },
-                { value: 'income', label: t('type.income'), tone: 'positive' },
-                { value: 'transfer', label: t('type.transfer') },
-              ]}
-            />
-          </div>
-
-          <AmountField
-            id="new-amount"
-            label={amountLabel}
-            value={sharedAmount}
-            onChange={(v) => {
-              // User typing arm for the touched latch: only real input
-              // events reach this prop - machinery seeds, favorite fills
-              // and hint taps report upward to the raw state setter.
-              amountInteractedRef.current = true
-              setSharedAmount(v)
-              draftController?.update({ amount: v })
-            }}
-            signPrefix={isTransfer ? '' : txForm.type === 'income' ? '+' : txForm.type === 'adjustment' ? '' : '-'}
-            error={amountError}
-            hint={txLastAmountHint}
-            inputRef={amountRef}
-            autoFocus={!isTouch}
-            onBlur={() => {
-              // Swallow exactly the blur the scan focus steal fires.
-              if (scanStealRef.current) {
-                scanStealRef.current = false
-                return
-              }
-              // A window or browser-chrome switch blurs the input without
-              // the user doing anything here: hasFocus is false exactly
-              // while focus sits outside the document.
-              if (!document.hasFocus()) return
-              // An untouched field has no invalid blur to latch - the
-              // error waits for typing or a submit.
-              if (!amountInteractedRef.current) return
-              setAmountTouched(true)
-            }}
-          />
-
-          <div>
-            <label className={labelClass}>{t('form.dateLabel')}</label>
-            <DateQuickPick
-              value={sharedDate}
-              onChange={(v) => {
-                setSharedDate(v)
-                draftController?.update({ date: v })
+                // A window or browser-chrome switch blurs the input without
+                // the user doing anything here: hasFocus is false exactly
+                // while focus sits outside the document.
+                if (!document.hasFocus()) return
+                // An untouched field has no invalid blur to latch - the
+                // error waits for typing or a submit.
+                if (!amountInteractedRef.current) return
+                setAmountTouched(true)
               }}
             />
-          </div>
 
-          {/* Both field flavors stay mounted; the hidden CLASS preserves
-              their state (disclosure latches, touched flags, focus)
-              across type switches. */}
-          <div className={isTransfer ? 'hidden' : 'space-y-4'}>
-            {/* Keyed on the hook's session key per the fields component's
-                host contract: a session change remounts it (local-state
-                reset + fresh autofocus). On this page the session is fixed
-                per mount, so the fields stay mounted across "Save and add
-                another". */}
-            <TransactionFormFields
-              key={txForm.sessionKey}
-              form={txForm}
-              sharedFields
-              showAllErrors={showAllErrors}
-              focusInvalidTick={focusTick}
-              onSaveFavorite={openFavoritePrompt}
-            />
+            <div>
+              <label className={labelClass}>{t('form.dateLabel')}</label>
+              <DateQuickPick
+                value={sharedDate}
+                onChange={(v) => {
+                  setSharedDate(v)
+                  draftController?.update({ date: v })
+                }}
+              />
+            </div>
+
+            {/* Both field flavors stay mounted; the hidden CLASS preserves
+                their state (disclosure latches, touched flags, focus)
+                across type switches. */}
+            <div className={isTransfer ? 'hidden' : 'space-y-4'}>
+              {/* Keyed on the hook's session key per the fields component's
+                  host contract: a session change remounts it (local-state
+                  reset + fresh autofocus). On this page the session is fixed
+                  per mount, so the fields stay mounted across "Save and add
+                  another". */}
+              <TransactionFormFields
+                key={txForm.sessionKey}
+                form={txForm}
+                sharedFields
+                showAllErrors={showAllErrors}
+                focusInvalidTick={focusTick}
+                onSaveFavorite={openFavoritePrompt}
+              />
+            </div>
+            <div className={!isTransfer ? 'hidden' : ''}>
+              {/* Keyed on the hook's session key per the fields component's
+                  host contract (mirrors TransactionFormFields): a draft
+                  Discard re-seed remounts it - local-state reset + fresh
+                  autofocus. */}
+              <TransferFormFields key={transferForm.sessionKey} form={transferForm} showAllErrors={showAllErrors} focusInvalidTick={focusTick} />
+            </div>
           </div>
-          <div className={!isTransfer ? 'hidden' : ''}>
-            {/* Keyed on the hook's session key per the fields component's
-                host contract (mirrors TransactionFormFields): a draft
-                Discard re-seed remounts it - local-state reset + fresh
-                autofocus. */}
-            <TransferFormFields key={transferForm.sessionKey} form={transferForm} showAllErrors={showAllErrors} focusInvalidTick={focusTick} />
-          </div>
-        </div>
-      </FormPage>
+        </FormPage>
+      </div>
 
       <ConfirmDialog
         isOpen={confirmOpen}

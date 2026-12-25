@@ -1428,7 +1428,7 @@ export default function BudgetDetailPage() {
   // same way.
   if (!validId || budgetError) {
     return (
-      <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+      <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
         <PageHeader backTo="/budgets" breadcrumb={t('title')} title={t('budgetFallback')} />
         <NotFoundState linkTo="/budgets" linkLabel={t('backToList')} />
       </div>
@@ -1670,7 +1670,7 @@ export default function BudgetDetailPage() {
     ) ?? null
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       {/* Mobile: title first line, period switcher wraps to a full-width row below. */}
       <PageHeader
         backTo="/budgets"
