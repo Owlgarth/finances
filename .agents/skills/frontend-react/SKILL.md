@@ -18,7 +18,7 @@ This file holds the rules every frontend task needs. The detailed patterns live 
 | building or changing a component: buttons, rows, editors, disclosures, sticky rows, ARIA and live regions | `references/components.md` |
 | extracting a shared component or hook, variant props, domain hooks modules | `references/shared-components.md` |
 | `useState`/`useEffect`, seeding or resetting state, contexts | `references/state-and-effects.md` |
-| form hooks, host-controlled fields, localStorage drafts, multi-step submits, form-field error rows | `references/forms.md` |
+| form hooks, host-controlled fields, localStorage drafts, unsaved-changes (leave) guards, multi-step submits, form-field error rows | `references/forms.md` |
 | URL search params, cross-route query carries, stored page defaults | `references/url-state.md` |
 | `api/client.ts`, queries and invalidation, widgets, downloads | `references/data-and-api.md` |
 | money math (`utils/format.ts`, `utils/amountInput.ts`), runtime config, build-arg env values | `references/money-and-runtime.md` |

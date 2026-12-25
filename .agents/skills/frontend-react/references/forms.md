@@ -31,6 +31,10 @@ Unsaved scalar form values on `/new` persist to localStorage behind `utils/formD
 - **Competing URL seeds win outright - the draft goes dormant under them.** Under `?copy=`/`?copy_transfer=` there is no key, no controller, no restore, no write, no delete: a copy draft would fight the copy-source seed, and query params (`type`, `account`, `copy`) always beat the draft.
 - **A scoping key that resolves asynchronously must gate the seeding `open`.** `user` is guaranteed at mount (ProtectedRoute) but `workspace` resolves via query - without gating `open` on `workspace !== null`, the hooks seed on render 1 before the draft key exists and the restore can never land; with the gate, the active key, the memos, and the hooks' `open` all flip in the SAME render, so the first seeding pass holds the draft. Exemplars: `utils/formDraft.ts`, the draft block in `pages/NewTransactionPage.tsx`, the `draft`-threaded seeding in `hooks/useTransactionForm.ts`/`hooks/useTransferForm.ts`.
 
+## Unsaved-Changes (Leave) Guards
+
+- **A guard whose done criterion is universal over an exit class ("every way out asks first") gets an exit census before done is declared** - enumerate the surface's exit affordances in the rendered UI (the pane's own navigation chrome: its Back chevron / `onClose` handler; document-level keys: Escape; in-pane row exits; and the exits the change itself touches) and route each through the guard or record why it stays unguarded. The exits the diff does not touch are the ones that slip: a dirty report wired for exactly the exits a spec listed left the manual receipt form's own pre-existing Back chevron (`onClose` -> `navigate('/receipts')`) abandoning typed values silently, and only the browser gate caught it. Exemplar: `ManualForm` in `components/receipts/ReceiptManual.tsx` reporting `txForm.isDirty` through `ReceiptPaneGuardContext` and routing its `onClose` through `leaveThroughPaneGuard`.
+
 ## Multi-Step UI Flows
 
 Use a union-typed state machine with conditional rendering for multi-step flows (setup → verify → confirm):
