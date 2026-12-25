@@ -595,8 +595,9 @@ line - the shared amount/date rows live in the host), `TransactionsTable`
 own width via SplitView's `@container` wrapper, sticky thead, `h-` row
 floors, zebra with a mutually exclusive selected branch, roving-tabindex
 keyboard row selection with a form-control guard), `TransactionAddRow` (the
-table's inline create row at 1024px+ - the first body row plus a reserved
-fixed-height status row; hosts `useTransactionForm` in create mode with
+table's inline create row at 1024px+ - the first body row plus a status row
+that takes height only while a validation error shows; hosts
+`useTransactionForm` in create mode with
 inline errors, Enter saves, a leading-sign type picker, and an N hotkey that
 focuses the description), `TransactionRecord` (the host-neutral record
 content: summary, one-field `EditableField` rows saved through
