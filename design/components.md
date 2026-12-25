@@ -41,6 +41,18 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
       <span>Home</span>
     </a>
 
+    <!-- Notifications row: Bell + the unread-count badge (a number - hidden
+         at 0, "99+" past 99); a plain NavLink match on /notifications.
+         In the collapsed rail the badge pins to the row's top-right corner -->
+    <a class="flex items-center gap-2 h-8 px-3 rounded-none
+              text-text-muted hover:text-text hover:bg-surface-hover
+              text-xs transition-colors">
+      <Bell size={14} />
+      <span>Notifications</span>
+      <span class="ml-auto min-w-[16px] h-4 px-1 rounded-sm bg-primary text-white
+                   text-[10px] font-mono inline-flex items-center justify-center">3</span>
+    </a>
+
     <!-- Inactive nav item: Activity lights on /transactions, /planned
          and /transfers alike (pathname-prefix match) -->
     <a class="flex items-center gap-2 h-8 px-3 rounded-none
@@ -96,7 +108,7 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
 | Inactive hover | `hover:text-text hover:bg-surface-hover` |
 | Divider | `border-t border-border` between sections |
 | Shadows | **None** — zero shadows |
-| Nav destinations | Home (`LayoutDashboard`), Activity (`FileText`), Accounts (`Landmark`), Budgets (`Wallet`); footer rows Members (`Users`) and Settings (`Settings`) above the user menu |
+| Nav destinations | Home (`LayoutDashboard`), Notifications (`Bell` - a top-level row carrying the unread-count badge; the badge pins to the row's top-right corner in the collapsed rail), Activity (`FileText`), Accounts (`Landmark`), Budgets (`Wallet`); footer rows Members (`Users`) and Settings (`Settings`) above the user menu |
 | Activity coverage | One row lights on all of `/transactions`, `/planned` and `/transfers` - the active state derives from the live pathname prefix, not NavLink's own match |
 | Sub-rows | Accounts and Budgets list up to six child rows beneath their item (account rows carry name + balance), then a View-all link; sub-rows render in the expanded sidebar only; an account excluded from the totals adds a muted 12px `EyeOff` mark after its amount ("Left out" as tooltip and accessible name), and a sub-row clips its overflow: the name truncates first, the amount with its currency code last |
 | Tablet (641–1024px) | Collapses to `56px` (`w-14`) — labels hidden, icons only |
@@ -185,6 +197,7 @@ Every page uses a compact single-row header with the page title and primary acti
 | Primary action | Flat primary button (see Buttons section) |
 | Secondary actions | Secondary button variant |
 | On mobile | Title and actions wrap; actions row sits below title |
+| Phone actions | Below the `sm` breakpoint, the pages with account actions render a phone-only icon group in the header row: search, a bell (`PhoneBell`, Lucide `Bell` 16px, 1.5px stroke) carrying the unread badge at its top-right, and the profile button - one icon-button register |
 
 ---
 

@@ -11,9 +11,9 @@ Full-stack web application with:
 - **Database**: PostgreSQL 17
 - **Authentication**: JWT (JSON Web Tokens)
 - **Task Queue**: Celery with Redis broker (create-as-done planned-row booking, recurring-rule
-  materialization, receipt extraction, receipt reading) + a beat schedule (nightly recurring
-  materialization at 00:05 UTC; the receipt resume job every 15 minutes; the daily
-  category-merge-record cleanup at 00:30 UTC)
+  materialization, receipt extraction, receipt reading, reminders) + a beat schedule (nightly recurring
+  materialization at 00:05 UTC; the receipt resume job every 15 minutes; the reminder check every
+  15 minutes; the daily category-merge-record cleanup at 00:30 UTC)
 - **Object storage**: S3-compatible (private media bucket for receipt attachments and
   stored receipts - photos kept before they become transactions)
 - **Receipt parser** (optional): an external, pluggable service implementing `docs/parser-contract.md`
@@ -206,6 +206,9 @@ backend/
 ├── reports/                # budget-summary, budget-history (planned vs actual),
 │                           #   current-balances, balance-history, cash-flow,
 │                           #   period-pace, home-attention, calendar
+├── notifications/          # Reminder rules and per-user settings, Notification rows
+│   └── tasks.py            # Celery tasks: send_notifications (15-minute beat),
+│                           #   check_user_notifications (one user's check)
 └── locale/                 # gettext catalogs (uk/pl) for translated API error messages
 ```
 
@@ -278,6 +281,19 @@ times the parse timeout plus one beat interval - oldest first, at most
 hands the stored object over: the transaction's new attachment takes the
 receipt's `file_key`, the receipt's own key is blanked and its state becomes
 `saved`.
+
+**Reminders** - the beat entry `send-notifications` (crontab `minute='*/15'`) runs
+`send_notifications` every 15 minutes: it sweeps reminders older than 90 days, then
+queues one `check_user_notifications` per active user with workspaces, so a failure
+for one user never holds up the others. Each check walks the user's rules across their
+non-muted workspaces - payments due and overdue (hours relative to the payment's date
+at the settings' remind-at time), budget limits (a running period's category spending
+reaching a share of its plan) and low balances (an account whose pending payments
+would overdraw it within N days; accounts already below zero are left alone). Each
+reminder becomes a `Notification` row guarded by a per-user dedup key (kind, the
+thing, the step), so a repeat run creates nothing and a run that was missed is caught
+up by the next one; the kinds with email enabled go out as one email per run to a
+verified address.
 
 ### Authentication Layers
 
@@ -490,6 +506,8 @@ const { data } = useQuery({
 | `tags` | Workspace-shared transaction labels (M2M to transactions; case-insensitive unique name per workspace) |
 | `transaction_favorites` | Personal saved transaction templates - one user's quick fills for the create flow, position-ordered |
 | `user_workspace_settings` | Personal per-page view settings - a versioned JSON blob (Planned/Transactions/Transfers defaults + Home layout), one row per user per workspace |
+| `notification_settings` | One user's reminder settings for all their workspaces: per-kind rules (in-app, email, moments), the remind-at time and timezone, muted workspaces |
+| `notifications` | One reminder sent to one user (derived, deduplicated per user by key, swept after 90 days; absent from the GDPR export) |
 
 ### Workspace-Scoped Queries
 

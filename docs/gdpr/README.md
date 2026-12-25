@@ -44,7 +44,10 @@ This directory contains documentation for Owlgarth Finances' GDPR compliance imp
 - **Endpoint:** `GET /api/users/me/export` - downloads JSON file with all personal data
 - **Rate limit:** 3 exports per hour
 - **Frontend:** Export button in Settings → Data section
-- **Includes:** Profile, preferences, consents, all workspace/budget/transaction data
+- **Includes:** Profile, preferences, consents, all workspace/budget/transaction data,
+  and the reminder settings (`NotificationSettings`: per-kind rules, remind-at time,
+  timezone, muted workspaces). The reminder rows themselves (`notifications`) are not
+  exported - they are derived rows the app makes again while their condition still holds
 
 ### Data Import (Portability)
 
@@ -59,6 +62,10 @@ Users can restore data from a previously exported JSON file:
 - **Malformed currency rows:** An enabled currency, account, budget currency, or category
   budget row whose `code`/`currency_code` is missing or empty is skipped with a per-row
   error in `skipped.errors` - the rest of the import proceeds
+- **Reminder settings:** the export's `notification_settings` block restores with the
+  import (timezone, remind-at time, per-kind rules, muted workspaces by name); the
+  reminders themselves are never imported - the app makes them again from the restored
+  settings
 - **Response:** Returns counts of imported records and any skipped/renamed items
 
 ### Public-Facing Pages

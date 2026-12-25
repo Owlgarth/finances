@@ -369,6 +369,34 @@ unlocking leave and account deletion.
   one answers 400), and `account_id`/`category_id`/`currency_code` mirror the list
   endpoints' filters, so a day's figures match the lists for the same filters.
 
+## Notifications
+
+The app reminds the user about payments, budgets and balances; the user decides what,
+when and where - in the app, by email, or both. Settings live in Settings >
+Notifications (`NotificationSettingsSection` on the profile page): per-kind switches
+for in-app and email, the moments each kind fires at, the remind-at time every
+hour-based reminder counts from, a timezone (filled from the browser, read as UTC
+until then), and muted workspaces, which raise no reminders. Email requires a
+verified address. Reminders surface as the bell counts and the `/notifications` list
+(`NotificationsPage`); opening one marks it read and jumps to the record it is about,
+switching workspaces first when needed.
+
+| Reminder | Fires |
+|---|---|
+| Payment due | A pending expense is `hours_before` hours from its date (default 72, 24, and 0 - the day itself) |
+| Income expected | A pending income is `hours_before` hours from its date (default: the day itself; the kind starts switched off - the user opts in) |
+| Overdue | A pending item's date passed `hours_after` hours ago (default 24 and 168 - a day and a week) |
+| Budget limit | A running period's category spending reaches `percent` of its plan (default 80 and 100) |
+| Low balance | An account's pending payments would overdraw it within `days_ahead` days (default 7, one step; accounts already below zero are left alone) |
+
+Only the nearest passed moment of a payment reminds: a payment added a day ahead gets
+the one-day reminder, not the three-day one as well. Each reminder fires once - its
+key (kind, the thing, the step) makes a repeat check create nothing. Reminders need
+the `worker` and `beat` services; `./dev.sh manage check_notifications` runs one check
+at once, in this process, for every user. Old reminders are swept after 90 days, and
+one about a payment that is paid, skipped or moved to another date leaves the list on
+its own.
+
 ## Data Export / Import
 
 - **Export** (`GET /users/me/export`): a JSON of all workspaces, including line

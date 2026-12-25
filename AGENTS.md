@@ -109,6 +109,8 @@ Workspace → { WorkspaceMember, WorkspaceCurrency, Bookmark, TransactionFavorit
               Budget → [BudgetCurrency, Category, Period → CategoryBudget] }
 ```
 
+User -> NotificationSettings, Notification (personal: the endpoints span all the user's workspaces; each reminder names the workspace it is about).
+
 Currencies come from a global ISO 4217 catalog that each workspace enables a subset of. See `docs/architecture.md`.
 
 Every endpoint must verify resources belong to the user's workspace. Four security layers: JWT auth (`JWTAuth`/`WorkspaceJWTAuth`), workspace membership, role permissions (`require_role`), and workspace-scoped queries (`Model.objects.for_workspace(workspace_id)`).
