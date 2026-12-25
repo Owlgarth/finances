@@ -197,7 +197,7 @@ backend/
 │   ├── receipts.py         # ReceiptService (stored receipts: states, storage)
 │   ├── receipts_api.py     # /api/receipts router
 │   └── parser_client.py    # HTTP client for the optional receipt parser
-├── transfers/              # Transfers between accounts, or with a person
+├── transfers/              # Transfers between accounts, workspaces, or with a person
 ├── planned_transactions/   # Scheduled + recurring transactions
 │   └── tasks.py            # Celery tasks: execute_planned_transaction,
 │                           #   generate_recurring_transactions (daily beat)

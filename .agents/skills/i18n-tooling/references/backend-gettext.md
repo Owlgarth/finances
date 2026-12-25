@@ -54,3 +54,12 @@ Choose the translation for a new term by hierarchy: the backend catalog's own
 landed translations first, the frontend catalogs for the same language second, and
 a flagged coinage only for jargon the UI never renders. Skipping the hierarchy
 gives one object two user-visible names in one language.
+
+## Plan-supplied msgstrs are drafts
+
+A plan's translation blocks are unexecuted content, exactly like its code
+snippets: re-read every msgstr a plan supplies against the destination catalog's
+established terminology and basic grammar before landing it. Every existing gate
+passes syntactically valid nonsense - msgfmt, compilemessages and the structural
+invariants check shape, not meaning - so one duplicated word ships straight to
+every user of that language.
