@@ -154,7 +154,7 @@ class TestCreateRecurring(RecurringApiTestCase):
         self.assertNotIn('lead_days', data)
 
     def test_create_income_rule_response_and_rows_are_income(self):
-        """D21: the rule carries income and copies it onto its materialized rows."""
+        """An income rule carries type='income' and copies it onto its materialized rows."""
         data = self.post('/api/recurring-transactions', self._payload(type='income'), **self.auth_headers())
         self.assertStatus(201)
         self.assertEqual(data['type'], 'income')

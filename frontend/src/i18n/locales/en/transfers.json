@@ -20,9 +20,8 @@
   "emptyMessage": "Record a transfer from Accounts or the create menu; it will appear here.",
   "row": {
     "repeat": "Repeat",
-    "repeatAria": "Repeat transfer",
     "delete": "Delete",
-    "deleteAria": "Delete transfer"
+    "moreAria": "Actions for {{name}}"
   },
   "toast": {
     "deleted": "Transfer deleted",
@@ -51,6 +50,7 @@
     "accountsTitle": "Accounts",
     "noDescription": "No description",
     "savesHint": "Changes save as you edit",
+    "saveAndAddAnother": "Save and add another",
     "openAccountAria": "Open {{name}} account"
   },
   "validation": {

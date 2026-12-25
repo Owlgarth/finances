@@ -4,22 +4,14 @@ import type { PlannedTransaction } from '../../types'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useMultiCurrency } from '../../hooks/useDomain'
 import { usePermissions } from '../../hooks/usePermissions'
-import { formatAmount, formatWeekdayDate } from '../../utils/format'
+import { signedAmountClass } from '../../utils/amountStyle'
+import { formatAmount, formatWeekdayDate, subtractAmounts } from '../../utils/format'
 import { stopActivationKeys, tappableProps } from '../../utils/tappable'
 import type { ActionSheetAction } from '../common/ActionSheet'
 import OverflowMenu from '../common/OverflowMenu'
 import SwipeRow from '../common/SwipeRow'
 import { controlHeightClass, secondaryButtonClass } from '../common/formStyles'
 import PlannedStatusChip from '../transactions/PlannedStatusChip'
-
-// Signed-amount color per item type - the same semantic mapping the Activity
-// surfaces use (TYPE_STYLE in components/transactions/TransactionsTable.tsx
-// and pages/Transactions.tsx; keep in sync). Planned items and rules are
-// only income or expense.
-export const TYPE_STYLE: Record<string, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-}
 
 // The row's one-tap check: the shared control height constant interpolated
 // whole (the fine-pointer base plus the coarse floor), a coarse WIDTH floor
@@ -79,7 +71,18 @@ export default function PlannedRow({
   const displayCategory = planned.paid_category ?? planned.category
   const displayAccountName = planned.paid_account_name ?? planned.account_name
   const displayAmount = planned.paid_amount ?? planned.amount
-  const paidDiffers = planned.paid_amount != null && planned.paid_amount !== planned.amount
+  const displayCurrency = planned.paid_currency_code ?? planned.currency_code
+  // What booked differs from the plan in amount or currency, and the note
+  // under the paid amount names the planned one with its code (the code
+  // rides along even where only one currency is enabled: the two amounts
+  // must read apart). Exact cents, like the record: comparing the strings
+  // would call "100.0" and "100.00" different amounts.
+  const paidDiffers =
+    planned.paid_amount != null &&
+    (planned.paid_currency_code !== planned.currency_code || subtractAmounts(planned.paid_amount, planned.amount) !== '0.00')
+  const dateClass = `shrink-0 font-mono text-xs whitespace-nowrap ${
+    planned.is_overdue === true ? 'text-warning-text' : 'text-text-muted'
+  }`
   const markPaidLabel = t(planned.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')
 
   // Menu order is fixed: the primary pay actions first, Delete always last.
@@ -87,7 +90,7 @@ export default function PlannedRow({
   // pointers (and the check button on coarse ones).
   const menuActions: ActionSheetAction[] = [
     ...(pending
-      ? [{ label: t('rowActions.paidDifferently'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) }]
+      ? [{ label: t(planned.type === 'income' ? 'rowActions.paidDifferentlyIncome' : 'rowActions.paidDifferently'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) }]
       : []),
     { label: t('rowActions.edit'), icon: Pencil, onSelect: () => onOpen(planned) },
     { label: t('rowActions.copy'), icon: Copy, onSelect: () => onCopy(planned) },
@@ -102,14 +105,17 @@ export default function PlannedRow({
     <SwipeRow
       enabled={isTouch && canWrite && pending}
       actions={[
-        { key: 'paidDifferently', label: t('rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) },
+        { key: 'paidDifferently', label: t(planned.type === 'income' ? 'rowActions.paidDifferentlyShortIncome' : 'rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) },
         { key: 'delete', label: t('rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => onDelete(planned) },
       ]}
     >
       <div
         {...tappableProps(() => onOpen(planned))}
+        // data-planned-row-id is the row's address for the planned page's
+        // panel-close focus return.
+        data-planned-row-id={planned.id}
         aria-current={selected ? 'true' : undefined}
-        className={`flex items-center gap-3 px-4 py-3 text-sm border-l-2 density-compact:h-8 active:bg-surface-hover transition-colors cursor-pointer ${
+        className={`flex items-center gap-3 px-4 py-3 text-sm border-l-2 density-compact:py-1 @min-[560px]:density-compact:h-8 active:bg-surface-hover transition-colors cursor-pointer ${
           selected ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'
         }`}
       >
@@ -128,17 +134,18 @@ export default function PlannedRow({
             <Check size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         )}
-        <span
-          className={`shrink-0 font-mono text-xs whitespace-nowrap ${
-            planned.is_overdue === true ? 'text-warning-text' : 'text-text-muted'
-          }`}
-        >
-          {formatWeekdayDate(displayDate)}
-        </span>
+        <span className={`hidden @min-[560px]:inline ${dateClass}`}>{formatWeekdayDate(displayDate)}</span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-text truncate">{planned.name}</span>
-            <PlannedStatusChip planned={planned} />
+          {/* Narrow list (phones, or beside an open panel): the name takes
+              the first line alone, the date moves to the second, and the
+              status chip sits under the amount. From 560px of list width
+              everything shares one line and the date leads the row. */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 @min-[560px]:flex-nowrap">
+            <span className="basis-full text-text truncate @min-[560px]:basis-auto">{planned.name}</span>
+            <span className={`@min-[560px]:hidden ${dateClass}`}>{formatWeekdayDate(displayDate)}</span>
+            <span className="hidden @min-[560px]:inline-flex">
+              <PlannedStatusChip planned={planned} />
+            </span>
             {planned.recurring_id != null && (
               <span className="text-text-muted" title={t('recurring.badge')}>
                 <Repeat size={12} className="inline" aria-hidden="true" />
@@ -151,14 +158,17 @@ export default function PlannedRow({
         </div>
         <div className="flex items-center gap-3 shrink-0 pl-3">
           <div className="text-right">
-            <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[planned.type]}`}>
+            <span className={`font-mono whitespace-nowrap ${signedAmountClass(planned.type)}`}>
               {planned.type === 'expense' ? '−' : '+'}
               {formatAmount(displayAmount)}
-              {multiCurrency ? ' ' + planned.currency_code : ''}
+              {multiCurrency ? ' ' + displayCurrency : ''}
             </span>
+            <div className="mt-0.5 @min-[560px]:hidden">
+              <PlannedStatusChip planned={planned} />
+            </div>
             {paidDiffers && (
               <div className="text-[10px] font-mono text-text-muted whitespace-nowrap density-compact:hidden">
-                {t('record.plannedValue', { value: formatAmount(planned.amount) })}
+                {t('record.plannedValue', { value: formatAmount(planned.amount, planned.currency_code) })}
               </div>
             )}
           </div>

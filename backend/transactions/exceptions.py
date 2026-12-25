@@ -119,11 +119,6 @@ class TransactionBulkManagedError(ValidationError):
     default_code = 'bulk_auto_managed'
 
 
-class TransactionImportError(ValidationError):
-    def __init__(self, message: str):
-        super().__init__(message, code='import_error')
-
-
 class AttachmentNotFoundError(NotFoundError):
     default_message = gettext_lazy('Attachment not found')
     default_code = 'not_found'

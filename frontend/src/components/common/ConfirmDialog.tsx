@@ -13,7 +13,7 @@ interface Props {
   message: ReactNode
   /** Confirm-button label. Defaults to the translated Delete label (the most common use). */
   confirmLabel?: string
-  /** Solid-negative confirm styling (default — the historical look). Pass
+  /** Solid-negative confirm styling (default - the historical look). Pass
       false for a primary-styled, non-destructive confirm. */
   destructive?: boolean
   /** Disables both buttons while the confirmed mutation is in flight, so a
@@ -46,7 +46,7 @@ export default function ConfirmDialog({
   const { t } = useTranslation('common')
   const confirmText = confirmLabel ?? t('confirmDialog.delete')
   return (
-    <Modal open={isOpen} onClose={onCancel} size="sm" className="p-4" title={title}>
+    <Modal open={isOpen} onClose={onCancel} size="sm" className="p-6" title={title}>
       <p className={optionalSwitch ? 'text-text-muted mb-3' : 'text-text-muted mb-6'}>{message}</p>
 
       {optionalSwitch && (
@@ -63,7 +63,7 @@ export default function ConfirmDialog({
         </div>
       )}
 
-      <div className="flex justify-end space-x-3">
+      <div className="flex justify-end gap-2">
         <button
           type="button"
           onClick={onCancel}

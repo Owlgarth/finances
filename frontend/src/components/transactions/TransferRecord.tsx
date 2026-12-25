@@ -16,8 +16,9 @@ import { destructiveButtonClass, inputClass, secondaryButtonClass } from '../com
 
 /**
  * The transfer record: one content component rendered by two hosts - the
- * full-page route at every width for now (the side panel beside the list
- * replaces the 1024+ case later). The HOSTS own data loading (the
+ * full-page route below 1024 (TransferRecordPage), the side panel beside
+ * the list at 1024+ (the transfers list page's DetailPanel). The HOSTS
+ * own data loading (the
  * transfer query, loading and not-found states), confirm chrome (the
  * delete confirm dialog), and navigation; the record owns the field rows
  * and their one-field saves. Every save flows through
@@ -84,10 +85,10 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
 
   // Amount row commit: reject unparseable or non-positive drafts so the
   // row restores and shows its error line without a doomed PUT (the wire
-  // requires gt=0). The thrown message is display-swallowed by the landed
-  // getApiErrorMessage fallback in EditableField (the TransactionRecord
-  // amount editor has the same shape) - the check's value is the early
-  // rejection.
+  // requires gt=0). EditableField's catch prefers a plain Error's own
+  // message, so the thrown translated text is what the row displays (the
+  // TransactionRecord amount editor has the same shape) - the check's
+  // value is the early rejection.
 
   return (
     <div className="space-y-6">
@@ -270,9 +271,15 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
       </Section>
 
       {/* 4. Footer - writers only. Repeat/Delete are host hooks; the host
-           owns the navigation and the confirm chrome. */}
+           owns the navigation and the confirm chrome. This row is the
+           actions' only home (the page header carries none). On phones the
+           row pins above the bottom nav (MainLayout's phone clearance) so
+           the actions stay reachable without scrolling - the negative
+           margin bleeds over main's phone padding, so the pinned band
+           spans the viewport edge to edge. At tablet and in the desktop
+           side panel the row stays in flow. */}
       {canWrite && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:pb-3 max-sm:bg-background max-sm:border-t max-sm:border-border max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-6 max-sm:after:bg-background">
           <span className="mr-auto text-xs text-text-muted">{t('record.savesHint')}</span>
           <button type="button" onClick={() => onRepeat(transfer)} className={secondaryButtonClass}>
             <Repeat size={13} className="mr-1 inline" aria-hidden="true" /> {t('row.repeat')}

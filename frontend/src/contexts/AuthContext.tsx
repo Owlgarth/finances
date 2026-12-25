@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return status.needs_reconsent;
     } catch {
-      // Non-critical — do not block the user if the check fails
+      // Non-critical - do not block the user if the check fails
       return false;
     }
   }, [navigate]);

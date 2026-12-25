@@ -1,5 +1,4 @@
 {
-  "dashboard": "Dashboard",
   "accounts": "Accounts",
   "budgets": "Budgets",
   "transactions": "Transactions",
@@ -9,7 +8,6 @@
   "settings": "Settings",
   "home": "Home",
   "activity": "Activity",
-  "more": "More",
   "search": "Search",
   "expandSidebar": "Expand sidebar",
   "collapseSidebar": "Collapse sidebar",
@@ -23,7 +21,6 @@
   "languageSaveFailed": "Could not save your language preference",
   "themeSaveFailed": "Could not save your theme preference",
   "workspace": "Workspace",
-  "createWorkspace": "Create workspace",
   "switchWorkspace": "Switch workspace",
   "workspacePageAria": "Workspace page: {{name}}",
   "you": "You",
@@ -38,5 +35,7 @@
   "leftOut": "Left out",
   "favoritesTitle": "Favorites",
   "calendar": "Calendar",
-  "receiptsWithCount": "Receipts ({{count}} ready to check)"
+  "receiptsWithCount": "Receipts ({{count}} ready to check)",
+  "notifications": "Notifications",
+  "notificationsWithCount": "Notifications, {{count}} new"
 }

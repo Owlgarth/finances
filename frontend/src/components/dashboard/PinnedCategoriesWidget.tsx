@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { budgetsApi, reportsApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
 import { MAX_PINNED_CATEGORIES, useChartSettings, usePinnedCategoryIds } from '../../hooks/useWorkspaceSettings'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -79,10 +80,13 @@ function PinPicker({ categories, onClose }: {
   }
 
   return (
-    <Modal open onClose={onClose} size="sm" className="p-4 max-h-[90vh] overflow-y-auto" title={t('pinned.pickerTitle')}>
+    // The inner list is the scroll child, never the panel: a panel-level
+    // scroll double-scrolls inside the mobile sheet. The desktop body wrapper
+    // Modal provides scrolls instead, and the title stays pinned either way.
+    <Modal open onClose={onClose} size="sm" className="p-4 flex flex-col" title={t('pinned.pickerTitle')}>
       <p className="text-xs text-text-muted mb-1">{t('pinned.pickerCaption', { count: MAX_PINNED_CATEGORIES })}</p>
       {atCap && <p className="text-xs text-text-muted mb-1">{t('pinned.pickerAtCap')}</p>}
-      <div className="divide-y divide-border">
+      <div className="divide-y divide-border flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin pointer-coarse:scrollbar-none">
         {categories.map((category) => {
           const checked = pins.includes(category.id)
           return (
@@ -123,7 +127,7 @@ export default function PinnedCategoriesWidget() {
   // Data-presence gate: `budget?.cadence !== 'custom'` alone is TRUE while
   // budget is undefined and fires a doomed GET on every visit.
   const { data: currentPeriod } = useQuery({
-    queryKey: ['current-period', budgetId],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId]),
     queryFn: () => budgetsApi.currentPeriod(budgetId!),
     enabled: budgetId != null && budget != null && budget.cadence !== 'custom',
     retry: false,
@@ -132,17 +136,17 @@ export default function PinnedCategoriesWidget() {
   // Same family key as the budget widget and the detail page: every save
   // that refreshes those figures refetches this widget too.
   const { data: summary } = useQuery({
-    queryKey: ['budget-summary', budgetId, currentPeriod?.id ?? null],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, currentPeriod?.id ?? null]),
     queryFn: () => reportsApi.budgetSummary(budgetId!, currentPeriod!.id),
     enabled: budgetId != null && currentPeriod != null,
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // The budget's active categories: the dot colors and the picker's
   // options. Same family key as the detail page's list, so the manager's
   // move invalidation refetches this query too.
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', budgetId],
+    queryKey: wsKey(workspace?.id, ['categories', budgetId]),
     queryFn: () => budgetsApi.listCategories(budgetId),
     enabled: budgetId != null,
   })

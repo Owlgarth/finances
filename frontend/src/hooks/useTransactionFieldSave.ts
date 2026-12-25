@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { transactionsApi, type TransactionInput } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { Transaction } from '../types'
 import { useAccounts } from './useDomain'
 
@@ -25,15 +27,22 @@ export type TransactionFieldPatch = Omit<Partial<TransactionInput>, 'items'>
  * `save` rejects on failure: the editor owns error display (EditableField
  * shows the server message under the row and restores the previous value),
  * so this hook never toasts. `isSaving` spans the PUT through its
- * invalidation dispatch; callers should keep other editors closed while it
- * is true - two overlapping saves built from the same base row make the
- * second full PUT silently revert the first field.
+ * invalidation dispatch - but it lifts the moment the PUT settles, while
+ * the invalidation's detail refetch is still in flight and the row this
+ * hook closes over is still the stale base. Two overlapping saves built
+ * from the same base row make the second full PUT silently revert the
+ * first field, and an edit committed in that post-PUT window reverts a
+ * field the same way, so the record keeps its rows gated on `isSaving`
+ * plus the host's detail-query `isFetching` (TransactionRecord's
+ * `detailFetching` prop): editors stay closed until the fresh record has
+ * landed.
  */
 export function useTransactionFieldSave(transaction: Transaction): {
   save: (patch: TransactionFieldPatch) => Promise<Transaction>
   isSaving: boolean
 } {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   // Active accounts resolve the coupled account -> currency rule (the
   // record's account picker offers no archived accounts either).
   const { data: accounts = [] } = useAccounts(false)
@@ -83,9 +92,9 @@ export function useTransactionFieldSave(transaction: Transaction): {
       // issues. The ['transactions'] prefix also refetches this record's
       // own ['transactions', 'detail', id] entry (TanStack prefix match),
       // which is what re-renders the record with the saved row.
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
     },
   })
 

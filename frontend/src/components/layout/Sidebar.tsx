@@ -1,9 +1,11 @@
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
+  Bell,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  EyeOff,
   FileText,
   Landmark,
   LayoutDashboard,
@@ -14,17 +16,21 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { reportsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useVisibleBookmarks } from '../../hooks/useBookmarks'
 import { useBookmarkSummaryLookups } from '../../hooks/useBookmarkSummaries'
 import { useAccounts, useBudgets, useMultiCurrency } from '../../hooks/useDomain'
+import { useUnreadNotifications } from '../../hooks/useNotifications'
 import { bookmarkIsActive, bookmarkLinkState, bookmarkTargetPath } from '../../utils/bookmarks'
 import { describeView } from '../../utils/bookmarkSummary'
 import { formatAmount } from '../../utils/format'
 import { BookmarkGlyph } from '../bookmarks/bookmarkMeta'
+import NotificationBadge from '../notifications/NotificationBadge'
 import { recordGlyph } from '../common/IconColorPicker'
 import { isMacLike, openPageSearch } from '../common/CommandPalette'
+import { controlHeightClass } from '../common/formStyles'
 import WorkspaceMark from '../workspace/WorkspaceMark'
 import UserMenu from './UserMenu'
 import WorkspaceSelector from './WorkspaceSelector'
@@ -39,25 +45,33 @@ const ACTIVITY_ROUTES = ['/transactions', '/planned', '/transfers', '/receipts']
 // Sub-lists cap at six rows; a View-all link covers the rest.
 const SUB_ROW_CAP = 6
 
-// Shared row register for item and footer rows.
+// Shared row register for item and footer rows. The control-height constant
+// holds the 32px fine-pointer row and lifts it to the 44px touch floor on
+// coarse pointers; the coarse width floor widens the collapsed rail's
+// icon-only rows into 44px squares (the row overflows the narrow nav content
+// box into its padding, still inside the rail) without moving the icons.
 function navRowClass(active: boolean): string {
   return `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1 group
-    ${active
-      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+    ${controlHeightClass} pointer-coarse:min-w-[44px]
+    border-l-2 ${active
+      ? 'bg-surface-hover border-primary text-text font-medium'
+      : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
     }`
 }
 
 // Sub-row register: the item rhythm, indented to the parent's label
 // (px-3 + 14px icon + gap-3 = 38px). Padding sides are spelled out
 // separately - stacking pl-* on px-* would resolve through compiled-sheet
-// order of logical vs physical padding utilities. The tighter gap-2 buys
-// an excluded account row room for its "Left out" mark beside the name.
+// order of logical vs physical padding utilities. The tighter gap-2 fits
+// an excluded account row's "Left out" icon beside the name, and the clip
+// keeps a too-wide child inside the row instead of painting over the
+// right padding.
 function subRowClass(active: boolean): string {
-  return `flex items-center gap-2 py-2 pl-[38px] pr-3 rounded-sm transition-colors mb-1
-    ${active
-      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+  return `flex items-center gap-2 overflow-hidden py-2 pl-[38px] pr-3 rounded-sm transition-colors mb-1
+    ${controlHeightClass}
+    border-l-2 ${active
+      ? 'bg-surface-hover border-primary text-text font-medium'
+      : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
     }`
 }
 
@@ -65,6 +79,7 @@ function subRowClass(active: boolean): string {
 // here are workspace-scoped GETs with no enabled flag, and the domain-hook
 // precedent gates them at the mount instead.
 function SidebarNav({ collapsed }: { collapsed: boolean }) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('nav')
   // The bookmarks-ns translator feeds the plain-words summaries (it is
   // never called in JSX directly - the linter only recognizes the
@@ -75,11 +90,12 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const summaryLookups = useBookmarkSummaryLookups()
   const { calendarStartDay } = useUserPreferences()
   const multiCurrency = useMultiCurrency()
+  const unreadCount = useUnreadNotifications()
   // Same key as the Dashboard/Accounts balances view: saves elsewhere in
   // the app invalidate the ['current-balances'] prefix, so this entry
   // refreshes with zero extra wiring.
   const { data: balances } = useQuery({
-    queryKey: ['current-balances', false],
+    queryKey: wsKey(workspace?.id, ['current-balances', false]),
     queryFn: () => reportsApi.currentBalances(false),
   })
   const { data: budgets = [] } = useBudgets(false)
@@ -94,12 +110,12 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const cappedBudgets = budgets.slice(0, SUB_ROW_CAP)
 
   return (
-    <nav className="flex-1 overflow-y-auto p-2">
+    <nav className={`flex-1 overflow-y-auto py-2 ${collapsed ? 'px-[5px]' : 'px-2'}`}>
       <button
         type="button"
         onClick={openPageSearch}
         title={collapsed ? t('search') : undefined}
-        className="w-full flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1 text-text-muted hover:bg-surface-hover hover:text-text"
+        className={`w-full flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1 ${controlHeightClass} pointer-coarse:min-w-[44px] text-text-muted hover:bg-surface-hover hover:text-text`}
       >
         <Search size={14} className="shrink-0" />
         {!collapsed && (
@@ -119,6 +135,18 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
       >
         <LayoutDashboard size={14} className="shrink-0" />
         {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('home')}</span>}
+      </NavLink>
+      <NavLink
+        to="/notifications"
+        className={({ isActive }) => `${navRowClass(isActive)} relative`}
+        title={collapsed ? t('notifications') : undefined}
+        aria-label={unreadCount > 0 ? t('notificationsWithCount', { count: unreadCount }) : t('notifications')}
+      >
+        <Bell size={14} className="shrink-0" />
+        {!collapsed && (
+          <span className="font-mono text-xs uppercase tracking-wider flex-1">{t('notifications')}</span>
+        )}
+        <NotificationBadge count={unreadCount} className={collapsed ? 'absolute top-0 right-0' : ''} />
       </NavLink>
       <NavLink
         to="/transactions"
@@ -164,16 +192,26 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
             <span className="font-mono text-xs uppercase tracking-wider truncate flex-1 min-w-[2.5rem] text-left">
               {a.account_name}
             </span>
-            <span className="font-mono text-xs whitespace-nowrap shrink-0">
+            {/* Truncation order inside the row: the name flexes against
+                its width floor and ellipsizes first; the amount gives up
+                only what is still missing after that. The row's own clip
+                is the guarantee nothing paints over the right padding. */}
+            <span className="font-mono text-xs truncate">
               {formatAmount(a.balance)} {multiCurrency ? a.currency_code : ''}
             </span>
-            {/* Muted text mark, never color alone: the figure stays out of
-                the workspace totals. Under width pressure it truncates
-                before the name does (the name keeps a width floor and the
-                amount never truncates), and the row title carries the full
-                mark text whenever the visible one clips. */}
+            {/* The exclusion mark is an icon, not color alone: the
+                accessible name and tooltip carry the "Left out" wording,
+                and a fixed 12px glyph cannot be squeezed into an ellipsis
+                sliver the way the old text mark could. */}
             {a.exclude_from_totals && (
-              <span className="text-[10px] text-text-muted min-w-0 truncate">{t('leftOut')}</span>
+              <span
+                role="img"
+                aria-label={t('leftOut')}
+                title={t('leftOut')}
+                className="flex items-center shrink-0 text-text-muted"
+              >
+                <EyeOff size={12} aria-hidden="true" />
+              </span>
             )}
           </NavLink>
         ))}
@@ -237,9 +275,10 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
                   state={bookmarkLinkState(b)}
                   className={() =>
                     `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
-                    ${bookmarkIsActive(b, location, calendarStartDay)
-                      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-                      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+                    ${controlHeightClass} pointer-coarse:min-w-[44px]
+                    border-l-2 ${bookmarkIsActive(b, location, calendarStartDay)
+                      ? 'bg-surface-hover border-primary text-text font-medium'
+                      : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
                     }`
                   }
                   title={collapsed ? `${b.name} · ${summary}` : summary}
@@ -255,9 +294,10 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
               to="/bookmarks"
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
-                ${isActive
-                  ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-                  : 'text-text-muted hover:bg-surface-hover hover:text-text'
+                ${controlHeightClass} pointer-coarse:min-w-[44px]
+                border-l-2 ${isActive
+                  ? 'bg-surface-hover border-primary text-text font-medium'
+                  : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
                 }`
               }
               title={collapsed ? t('bookmarksManage') : undefined}
@@ -294,9 +334,13 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           {!collapsed && (
             <span className="font-sans font-semibold text-primary text-base tracking-tight select-none whitespace-nowrap">Owlgarth Finances</span>
           )}
+          {/* Visual size stays a small chrome glyph; touch-hit grows the tap
+              area to the 44px square on coarse pointers, centered on the
+              button so the header layout does not move. */}
           <button
+            type="button"
             onClick={onToggleCollapse}
-            className={`p-1.5 rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors
+            className={`p-1.5 rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors touch-hit
               ${collapsed ? 'mx-auto' : ''}`}
             aria-label={collapsed ? t('expandSidebar') : t('collapseSidebar')}
           >
@@ -304,7 +348,7 @@ export default function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           </button>
         </div>
 
-        {/* Workspace selector — icon-only in the collapsed rail (responsive.md tablet spec) */}
+        {/* Workspace selector - icon-only in the collapsed rail (responsive.md tablet spec) */}
         <div className={`shrink-0 mt-3 ${collapsed ? 'p-2' : 'p-3 space-y-3'}`}>
           <WorkspaceSelector collapsed={collapsed} />
         </div>

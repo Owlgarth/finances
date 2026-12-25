@@ -95,11 +95,13 @@ const SHEET_ACTION_ROW_CLASS =
  * cross-page filter home); page-specific strings arrive as props.
  *
  * Escape steps exactly one level per press: the editor level consumes it at
- * its own container (the back button autofocuses on entry, so focus - and
- * with it the event path - sits inside the container), while hub-level
- * Escape passes through to the sheet container's own listener, closing the
- * sheet. A scrim tap closes the whole sheet from either level - the scrim
- * is the container's dismiss gesture, not a level stepper.
+ * its own surfaces (the back button autofocuses on entry, so focus - and
+ * with it the event path - sits inside the pinned header band; the same
+ * handler sits on the band's header and the body wrapper, since body
+ * controls take focus on tap), while hub-level Escape passes through to the
+ * sheet container's own listener, closing the sheet. A scrim tap closes the
+ * whole sheet from either level - the scrim is the container's dismiss
+ * gesture, not a level stepper.
  */
 export default function FilterSheet<V, L>({
   open,
@@ -164,6 +166,24 @@ export default function FilterSheet<V, L>({
     rowRefs.current[id]?.focus()
   }, [editorId])
 
+  // Editor-level Escape consume. preventDefault + stopPropagation are both
+  // load-bearing: the sheet-level Escape listener is a document-level
+  // bubble-phase keydown that never checks defaultPrevented, so only
+  // stopping propagation keeps this press from closing the whole sheet. The
+  // handler sits on BOTH editor surfaces - the pinned header band and the
+  // body wrapper - because focus can sit in either (the back button
+  // autofocuses on entry, the body's controls take it on tap), and a React
+  // onKeyDown only sees the press while focus is inside its own subtree -
+  // the same idiom as a popup consuming Escape inside a modal. No
+  // document-level listener here: a closed level would then swallow the
+  // sheet's close.
+  const consumeEditorEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    stepBack()
+  }
+
   const onClear = (def: FilterDef<V, L>) => updateParams(def.clear())
 
   // Only offerable defs get hub rows: an unavailable facet (single account,
@@ -193,7 +213,33 @@ export default function FilterSheet<V, L>({
   const searchLevelOpen = editorId === SEARCH_ID && search !== undefined
 
   return (
-    <BottomSheet open={open} onClose={onClose} aria-label={regionLabel}>
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      aria-label={regionLabel}
+      // While an editor level is open, its back row rides in the sheet's
+      // pinned header band - it stays visible while the editor body scrolls
+      // and never covers the drag handle. The hub view passes no header and
+      // keeps the plain drag-handle band.
+      header={
+        editorId !== null ? (
+          <div onKeyDown={consumeEditorEscape} className="flex items-center gap-2 px-2 py-1">
+            <button
+              type="button"
+              // Entry focus: fires when this level mounts, putting focus
+              // (and thus the Escape event path) inside the header band.
+              autoFocus
+              onClick={stepBack}
+              aria-label={t('listFilters.backAria')}
+              className="flex items-center justify-center rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-h-8 min-w-8 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]"
+            >
+              <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+            <span className="text-sm font-medium text-text truncate">{editorHeading}</span>
+          </div>
+        ) : undefined
+      }
+    >
       {/* Hub header (the action-sheet title idiom). */}
       <div className="px-4 pt-1 pb-2 text-[11px] font-medium uppercase tracking-wider text-text-muted truncate">
         {regionLabel}
@@ -319,37 +365,10 @@ export default function FilterSheet<V, L>({
         </div>
 
       {editorId !== null && (
-        <div
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape') return
-            // Element-level consume. preventDefault + stopPropagation, both
-            // load-bearing: the sheet-level Escape listener is a
-            // document-level bubble-phase keydown that never checks
-            // defaultPrevented, so only stopping propagation keeps this
-            // press from closing the whole sheet. Focus sits inside this
-            // container (the back button autofocuses on entry), so the
-            // container is in the event path - the same idiom as a popup
-            // consuming Escape inside a modal. No document-level listener
-            // here: a closed popup would then swallow the sheet's close.
-            e.preventDefault()
-            e.stopPropagation()
-            stepBack()
-          }}
-        >
-          <div className="sticky top-0 z-10 bg-surface flex items-center gap-2 px-2 py-1 border-b border-border">
-            <button
-              type="button"
-              // Entry focus: fires when this level mounts, putting focus
-              // (and thus the Escape event path) inside the container.
-              autoFocus
-              onClick={stepBack}
-              aria-label={t('listFilters.backAria')}
-              className="flex items-center justify-center rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-h-8 min-w-8 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]"
-            >
-              <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
-            </button>
-            <span className="text-sm font-medium text-text truncate">{editorHeading}</span>
-          </div>
+        // The body half of the editor level. Its Escape consume mirrors the
+        // header band's: focus lands here once the user taps a body control,
+        // and the press must step back a level, not close the sheet.
+        <div onKeyDown={consumeEditorEscape}>
           <div className="pb-2">
             {editorId === SORT_ID && sort ? (
               <SingleChoiceEditor

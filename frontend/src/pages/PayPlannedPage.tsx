@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -39,6 +40,10 @@ function PayPlannedBody({ planned, stateSearch, onLeave }: PayPlannedBodyProps) 
   const { t } = useTranslation('planned')
   const navigate = useNavigate()
   const form = usePayPlannedForm(planned)
+  // The form's id: the footer's submit button associates with the form
+  // through it, because the FormPage footer slot renders outside the form
+  // element that wraps the fields.
+  const formId = useId()
 
   const handleSubmit = async () => {
     if (!(await form.submit())) return
@@ -47,15 +52,17 @@ function PayPlannedBody({ planned, stateSearch, onLeave }: PayPlannedBodyProps) 
     navigate(itemHandoverTarget(planned.id, stateSearch), { replace: true, state: { search: stateSearch } })
   }
 
-  // An income item's submit reads "Mark as received": its payment books a
-  // receipt, the same action word its record and list row use.
+  // An income item's wording follows its type: the title reads "Received
+  // differently" and the submit "Mark as received" - its payment books a
+  // receipt, the same action words its record and list row use.
+  const titleKey = planned.type === 'income' ? 'pay.titleIncome' : 'pay.title'
   const submitKey = planned.type === 'income' ? 'pay.submitIncome' : 'pay.submit'
   const submittingKey = planned.type === 'income' ? 'pay.submittingIncome' : 'pay.submitting'
 
   return (
     <div className={PAGE_CLASS}>
       <FormPage
-        title={t('pay.title')}
+        title={t(titleKey)}
         onClose={onLeave}
         footer={
           // Phones: the back arrow is the leave path, so the primary alone,
@@ -65,8 +72,8 @@ function PayPlannedBody({ planned, stateSearch, onLeave }: PayPlannedBodyProps) 
               {t('form.cancel')}
             </button>
             <button
-              type="button"
-              onClick={handleSubmit}
+              type="submit"
+              form={formId}
               disabled={form.isSaving}
               className={`${primaryButtonClass} max-sm:w-full inline-flex items-center justify-center gap-1.5`}
             >
@@ -82,7 +89,11 @@ function PayPlannedBody({ planned, stateSearch, onLeave }: PayPlannedBodyProps) 
           </div>
         }
       >
-        <PayPlannedForm form={form} planned={planned} />
+        {/* Enter in any text field submits the form; the footer primary is
+            its submit button, associated through the form id. */}
+        <form id={formId} onSubmit={(e) => { e.preventDefault(); handleSubmit() }}>
+          <PayPlannedForm form={form} planned={planned} />
+        </form>
       </FormPage>
     </div>
   )

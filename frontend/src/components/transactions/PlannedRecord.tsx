@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { Ban, CheckCircle, ChevronRight, Copy, Repeat, RotateCcw, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Trans, useTranslation } from 'react-i18next'
@@ -14,6 +14,9 @@ import type { EditorBag } from '../common/EditableField'
 import LinkedRow from '../common/LinkedRow'
 import Select from '../common/Select'
 import { plannedTransactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { deferDeleteCleanup, invalidateFamilyAfterDelete } from '../../api/queryClient'
 import { useMultiCurrency, useTransaction } from '../../hooks/useDomain'
 import { usePlannedFieldOptions } from '../../hooks/usePlannedForm'
 import { usePlannedFieldSave } from '../../hooks/usePlannedFieldSave'
@@ -55,8 +58,9 @@ const ageMs = (iso: string | null): number => {
 
 /**
  * The planned item's record: one content component rendered by two hosts -
- * the full-page route at every width for now (the side panel beside the
- * list replaces the 1024+ case later). The HOSTS own data loading (the item
+ * the full-page route below 1024 (PlannedRecordPage), the side panel
+ * beside the list at 1024+ (the planned list page's DetailPanel). The
+ * HOSTS own data loading (the item
  * query, loading and not-found states) and navigation; the record owns the
  * field rows with their one-field saves and the pay, unpay, skip, restore and
  * delete mutations (skip and unpay ask first, restore does not). Every save flows through
@@ -82,6 +86,7 @@ export interface PlannedRecordProps {
 
 export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDifferently, onMakeRecurring, onCopy }: PlannedRecordProps) {
   const { t } = useTranslation('planned')
+  const { workspace } = useWorkspace()
   // Section titles, the autosave line, the link labels, the Category row's
   // label and the invalid-amount message share the transactions wording:
   // one label per concept, read from its owning namespace.
@@ -96,6 +101,28 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   const { accountOptions, currencies, categoryOptions } = usePlannedFieldOptions(planned)
   const multiCurrency = useMultiCurrency()
   const queryClient = useQueryClient()
+
+  // The "Open recurring rule" link carries the list's facets (minus the
+  // make-recurring seed, like every rule opener), so the rules list beside
+  // the panel keeps filtering and the close lands on the filtered list.
+  // Source: the host URL's live params first - the 1024+ panel host keeps
+  // them current while the panel is open - falling back to the row-tap's
+  // carried search when the record's own URL is bare (a below-1024 row tap
+  // keeps the facets in router state; the record page's own backTo
+  // derivation reads the same pair).
+  const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const ruleLinkSearch = (() => {
+    const carried = new URLSearchParams(
+      [...searchParams.keys()].length > 0
+        ? searchParams.toString()
+        : typeof location.state?.search === 'string'
+          ? location.state.search
+          : '',
+    )
+    carried.delete('adopt')
+    return carried.toString()
+  })()
 
   // An open item (upcoming or overdue) edits in place. A skipped item is
   // read-only. A paid item owns its name only: its amount, date, account
@@ -226,11 +253,20 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   const deleteMutation = useMutation({
     mutationFn: () => plannedTransactionsApi.delete(planned.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
       toast.success(t('deleted'))
+      // Close and navigate first: the host leaves the deleted record in
+      // the commit these updates schedule - the cache batch must wait for
+      // that commit (deferDeleteCleanup's docblock).
       setDeleteAsk(false)
       onDeleted(planned)
+      // The route change is a transition render, so the host can still
+      // hold this item's detail observer for several frames after the URL
+      // changed: the family refresh must not match the deleted id
+      // (invalidateFamilyAfterDelete's docblock). The deferred batch drops
+      // the dead entry once the hosts really unmounted.
+      invalidateFamilyAfterDelete(wsKey(workspace?.id, ['planned']), [wsKey(workspace?.id, ['planned', 'detail', planned.id])])
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
+      deferDeleteCleanup([wsKey(workspace?.id, ['planned', 'detail', planned.id])])
     },
     // A delete confirm has nothing to correct, so it closes on an error
     // too; the toast carries the server's message.
@@ -310,7 +346,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
                 className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}
               >
                 <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t('rowActions.paidDifferently')}
+                {t(planned.type === 'income' ? 'rowActions.paidDifferentlyIncome' : 'rowActions.paidDifferently')}
               </button>
             </>
           )}
@@ -418,6 +454,9 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
                   onChange: (code) => bag.onChange({ ...bag.value, code }),
                   placeholder: t('form.selectCurrency'),
                   locked: values.accountId != null,
+                  // One shown currency and no account: the code as static
+                  // text, nothing to pick at - the create form's pairing.
+                  staticCode: currencies.length === 1 && values.accountId == null,
                   ariaLabel: t('form.currencyAria'),
                 }}
               />
@@ -507,7 +546,10 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
       {(planned.recurring_id != null || planned.transaction_id != null) && (
         <div className="divide-y divide-border">
           {planned.recurring_id != null && (
-            <Link to={`/planned/rules/${planned.recurring_id}`} className={LINK_ROW_CLASS}>
+            <Link
+              to={{ pathname: `/planned/rules/${planned.recurring_id}`, search: ruleLinkSearch }}
+              className={LINK_ROW_CLASS}
+            >
               <span>{t('record.openRule')}</span>
               <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" className="text-text-muted shrink-0" />
             </Link>

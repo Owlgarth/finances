@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
-import { useListboxPanel } from '../../hooks/useListboxPanel'
+import { triggerLabelText, useListboxPanel } from '../../hooks/useListboxPanel'
 import BottomSheet from './BottomSheet'
 import {
   DropdownOptionRow,
@@ -44,8 +44,8 @@ export interface MultiSelectProps<T extends string | number> {
 
 /**
  * Multi-select variant of Select (filters that combine, e.g. two categories at
- * once). Same adaptive presentation — anchored dropdown on desktop, bottom
- * sheet on mobile — but toggling an option keeps the panel open, and the
+ * once). Same adaptive presentation - anchored dropdown on desktop, bottom
+ * sheet on mobile - but toggling an option keeps the panel open, and the
  * trigger summarises the selection ("All accounts" / the label / "3 selected").
  */
 export default function MultiSelect<T extends string | number>({
@@ -79,7 +79,7 @@ export default function MultiSelect<T extends string | number>({
         ? (options.find((opt) => opt.value === values[0])?.label ?? t('multiSelect.selectedCount', { count: 1 }))
         : t('multiSelect.selectedCount', { count: values.length })
 
-  // `toggleIndex` below is a hoisted function declaration — see Select's note:
+  // `toggleIndex` below is a hoisted function declaration - see Select's note:
   // it is only invoked from event handlers after render (no TDZ at call time).
   const {
     open,
@@ -108,7 +108,7 @@ export default function MultiSelect<T extends string | number>({
     getSheetTitle: resolveSheetTitle,
   })
 
-  // Toggling keeps the panel open — that's the point of a multi-select.
+  // Toggling keeps the panel open - that's the point of a multi-select.
   function toggleIndex(i: number) {
     const opt = filteredOptions[i]
     if (!opt) return
@@ -124,7 +124,7 @@ export default function MultiSelect<T extends string | number>({
   function resolveSheetTitle(): string | undefined {
     if (sheetTitle) return sheetTitle
     if (ariaLabel) return ariaLabel
-    const labelText = triggerRef.current?.labels?.[0]?.textContent?.trim()
+    const labelText = triggerLabelText(triggerRef.current)
     if (labelText) return labelText
     return placeholder || undefined
   }

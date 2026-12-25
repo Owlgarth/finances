@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { workspacesApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 
 /**
@@ -12,14 +13,14 @@ import { useWorkspace } from '../../contexts/WorkspaceContext'
  */
 export default function WorkspaceOverview() {
   const { t } = useTranslation('settings')
-  const { userRole } = useWorkspace()
-  // Counts ride the ['workspaces'] family prefix: a workspace create/delete
-  // drops the whole workspace-scoped cache and an update invalidates the
-  // prefix, so this entry never outlives the workspace it describes. The
-  // counts are enrichment, not the gate - while loading (or if the request
-  // fails) the rows still render as plain links, minus their figures.
+  const { userRole, workspace } = useWorkspace()
+  // The counts describe the CURRENT workspace, so the key carries its id:
+  // an entry can never outlive the workspace it describes (a switch purges
+  // the old one and this refetches for the new one). The counts are
+  // enrichment, not the gate - while loading (or if the request fails) the
+  // rows still render as plain links, minus their figures.
   const { data: summary, isLoading } = useQuery({
-    queryKey: ['workspaces', 'current-summary'],
+    queryKey: wsKey(workspace?.id, ['workspaces', 'current-summary']),
     queryFn: workspacesApi.currentSummary,
   })
 

@@ -25,7 +25,7 @@ export function FieldEditorShell<T>({ bag, children, escapeOnly = false }: {
   return (
     <div
       ref={ref}
-      className="w-full max-w-[320px]"
+      className="w-full sm:max-w-[320px]"
       onBlur={(e) => {
         if (ref.current?.contains(e.relatedTarget)) return // stayed inside the editor
         bag.inputProps.onBlur(e)

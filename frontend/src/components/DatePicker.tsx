@@ -135,7 +135,7 @@ export default function DatePicker({
           if (e.key !== 'Escape' || !isOpen || isMobile) return
           e.preventDefault()
           // Consume the key: without this, a surrounding Modal's document-level
-          // Escape listener (useOverlay) fires too and closes the whole dialog —
+          // Escape listener (useOverlay) fires too and closes the whole dialog -
           // same rationale as Select's trigger (Select.tsx:166-172).
           e.stopPropagation()
           setOpen(false)
@@ -149,10 +149,14 @@ export default function DatePicker({
       {/* Desktop: the calendar in an anchored popover, on the same
           `rdp-inline` scope as the inline mode and the phone sheet; the
           extra `rdp-popover` class takes the fill-the-width rules back so
-          the calendar hugs its content instead of the anchor field. */}
+          the calendar hugs its content instead of the anchor field. The
+          popover tier (250) paints over sticky table headers (200): at the
+          dropdown tier the add row's calendar slid under the ledger's
+          sticky THEAD when the page scrolled, leaving the covered band
+          pointer-dead. */}
       {isOpen && !isMobile && (
         <div
-          className={`rdp-inline rdp-popover absolute z-dropdown mt-2 bg-surface rounded-sm border border-border p-4${align === 'right' ? ' right-0' : ''}`}
+          className={`rdp-inline rdp-popover absolute z-popover mt-2 bg-surface rounded-sm border border-border p-4${align === 'right' ? ' right-0' : ''}`}
         >
           <DayPicker
             mode="single"
@@ -165,10 +169,15 @@ export default function DatePicker({
         </div>
       )}
 
-      {/* Mobile: calendar in a bottom sheet with 44px day targets (rdp-sheet scope). */}
+      {/* Mobile: calendar in a bottom sheet with 44px day targets (rdp-sheet scope).
+          Seven 44px day columns need 308px of row width; below 360px the side
+          padding steps down to 4px per side because the sheet panel's own 1px
+          borders take 2px of a 320px phone's width first: 320 - 2 - 8 = 310px
+          still fits the seven columns, where the 6px padding left 306px and
+          squeezed every cell below the 44px floor. */}
       {isMobile && (
         <BottomSheet open={isOpen} onClose={() => setOpen(false)} aria-label={t('datePicker.selectDate')}>
-          <div className="rdp-inline rdp-sheet px-4 pb-2">
+          <div className="rdp-inline rdp-sheet px-4 pb-2 max-[360px]:px-1">
             <DayPicker
               mode="single"
               selected={selectedDate}

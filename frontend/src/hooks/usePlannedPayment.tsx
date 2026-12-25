@@ -4,29 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { plannedTransactionsApi, type PlannedExecuteInput } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { PlannedTransaction } from '../types'
 import { useAccounts } from './useDomain'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { resolveAccountId } from '../utils/accountSelect'
 import { getApiErrorMessage } from '../utils/errors'
-
-/** One inline action inside a toast message: this toast library has no
- *  action option, so the button is part of the message ReactNode and the
- *  default toast skin, position and app-level Toaster all stay. The class
- *  string is the shared toast-action idiom (common/UndoToast.tsx renders
- *  the same); keep the copies in sync. The label arrives already
- *  translated - this component renders no text of its own. */
-function ToastAction({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
-    >
-      {label}
-    </button>
-  )
-}
+import ToastActions from '../components/common/ToastActions'
 
 /** Cache refresh and success notice shared by both ways of paying a planned
  *  item. The payment creates a transaction, so the item, the transaction
@@ -36,6 +21,7 @@ function ToastAction({ label, onClick }: { label: string; onClick: () => void })
  *  and the item returns to To pay) and Open transaction. */
 function usePaidEffects() {
   const { t } = useTranslation('planned')
+  const { workspace } = useWorkspace()
   // The Undo label is the common namespace's own (the same word the
   // UndoToast component renders); an aliased translator never renders
   // inline, so it resolves once per render.
@@ -55,22 +41,22 @@ function usePaidEffects() {
   const unpayMutation = useMutation({
     mutationFn: (p: PlannedTransaction) => plannedTransactionsApi.unpay(p.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['calendar'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
-      queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['calendar']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('unpayFailed'))),
   })
 
   const onPaid = (updated: PlannedTransaction) => {
-    queryClient.invalidateQueries({ queryKey: ['planned'] })
-    queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-    queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
-    queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
     // The response proves the transaction exists only when it carries its
     // id: then the notice carries the ways onward - Undo, one tap unpaying
     // for real, and Open transaction, one tap opening the created
@@ -82,19 +68,23 @@ function usePaidEffects() {
       toast.success(
         <span className="flex items-center">
           <span>{message}</span>
-          <ToastAction
-            label={undoLabel}
-            onClick={() => {
-              toast.dismiss(toastId)
-              unpayMutation.mutate(updated)
-            }}
-          />
-          <ToastAction
-            label={t('record.openTransaction')}
-            onClick={() => {
-              toast.dismiss(toastId)
-              navigate(`/transactions/${transactionId}`)
-            }}
+          <ToastActions
+            actions={[
+              {
+                label: undoLabel,
+                onClick: () => {
+                  toast.dismiss(toastId)
+                  unpayMutation.mutate(updated)
+                },
+              },
+              {
+                label: t('record.openTransaction'),
+                onClick: () => {
+                  toast.dismiss(toastId)
+                  navigate(`/transactions/${transactionId}`)
+                },
+              },
+            ]}
           />
         </span>,
         { duration: 5000, id: toastId },
@@ -103,7 +93,10 @@ function usePaidEffects() {
       toast.success(t(updated.type === 'income' ? 'markedPaidToastIncome' : 'markedPaidToast'))
     }
   }
-  const onPayFailed = (error: unknown) => toast.error(getApiErrorMessage(error, t('payFailed')))
+  // The failure fallback names the action the way the row's own button
+  // does: "mark as received" on an income item, "mark as paid" otherwise.
+  const onPayFailed = (error: unknown, type: PlannedTransaction['type']) =>
+    toast.error(getApiErrorMessage(error, t(type === 'income' ? 'payFailedIncome' : 'payFailed')))
   // The mutation's own onError already toasted; the null only tells the
   // host that nothing changed - the same contract as the status changes.
   const unpay = async (p: PlannedTransaction): Promise<PlannedTransaction | null> => {
@@ -122,6 +115,7 @@ function usePaidEffects() {
  *  never sees a rejection. */
 export function usePlannedPayment() {
   const { t } = useTranslation('planned')
+  const { workspace } = useWorkspace()
   const queryClient = useQueryClient()
   const { onPaid, onPayFailed, unpay, isUnpaying } = usePaidEffects()
 
@@ -130,7 +124,7 @@ export function usePlannedPayment() {
     // server-side default, so no client-side date computation runs here.
     mutationFn: (p: PlannedTransaction) => plannedTransactionsApi.execute(p.id),
     onSuccess: onPaid,
-    onError: onPayFailed,
+    onError: (error, p) => onPayFailed(error, p.type),
   })
 
   // Skip is a full-replace update: the server rewrites the whole row from
@@ -149,8 +143,8 @@ export function usePlannedPayment() {
         status: 'cancelled',
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
       toast.success(t('skippedToast'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('skipFailed'))),
@@ -161,8 +155,8 @@ export function usePlannedPayment() {
   const restoreMutation = useMutation({
     mutationFn: (p: PlannedTransaction) => plannedTransactionsApi.restore(p.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
       toast.success(t('restoredToast'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('restoreFailed'))),
@@ -264,7 +258,7 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
     // sent; an omitted key would mean "as planned" server-side.
     mutationFn: (input: PlannedExecuteInput) => plannedTransactionsApi.execute(planned.id, input),
     onSuccess: onPaid,
-    onError: onPayFailed,
+    onError: (error) => onPayFailed(error, planned.type),
   })
 
   const submit = async (): Promise<boolean> => {

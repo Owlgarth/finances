@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { ArrowLeftRight, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { transfersApi } from '../api/client'
+import { wsKey, wsPlaceholder } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { Bookmark, Transfer, UserWorkspaceSettings } from '../types'
 import { useAccounts } from '../hooks/useDomain'
 import { useBookmarks } from '../hooks/useBookmarks'
@@ -14,7 +16,7 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
 import { useTransferForm } from '../hooks/useTransferForm'
-import { formatAmount } from '../utils/format'
+import { formatAmount, formatShortDate } from '../utils/format'
 import { isCalendarMonth, shiftMonth, todayIsoDate } from '../utils/dates'
 import { getApiErrorMessage } from '../utils/errors'
 import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
@@ -23,9 +25,10 @@ import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
 import { activeFilterCount, buildTransfersFilters, clearAllFilters, type FilterDef, type TransfersFilterLookups, type TransfersFilterValues } from '../utils/listFilters'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useTransferDeferredDelete } from '../hooks/useDeferredDelete'
-import { tappableProps } from '../utils/tappable'
+import { stopActivationKeys, tappableProps } from '../utils/tappable'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
+import OverflowMenu from '../components/common/OverflowMenu'
 import Pagination from '../components/common/Pagination'
 import SwipeRow from '../components/common/SwipeRow'
 import { type AppliedFilterChip } from '../components/common/AppliedFilters'
@@ -147,7 +150,7 @@ export default function TransfersPage() {
   }
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto [&>header]:max-sm:mb-2">
       {/* The title row and the Activity tab row stay mounted through the gate:
           route changes move focus to the page h1, and chrome that pops in
           after the gate is churn. The gated region is everything below the
@@ -171,8 +174,11 @@ export default function TransfersPage() {
       />
       {/* Tab row: navigation chrome like the title row, mounted above the
           arrival gate. Later header actions append at this row's end - the
-          control sizes to its segments and leaves the row's end free. */}
-      <div className="flex items-center gap-2 mb-3">
+          control sizes to its segments and leaves the row's end free.
+          Below sm the row wraps when the one-line content does not fit:
+          the tab control keeps the first line and the trailing buttons
+          take a second line at the row's end. */}
+      <div className="flex max-sm:flex-wrap items-center gap-2 mb-3">
         <ActivityTabs />
       </div>
       {/* Saved-view chips: phone navigation chrome like the tab row, so it
@@ -230,6 +236,7 @@ interface TransfersContentProps {
 
 function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefaultsPending }: TransfersContentProps) {
   const { t } = useTranslation('transfers')
+  const { workspace } = useWorkspace()
   // Shared filter strings live in the transactions namespace (the
   // established cross-page home); all namespaces are eagerly loaded, so a
   // second translator here is safe (the shared filter components'
@@ -397,7 +404,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   }, [defaultsLatch, updateParams])
 
   const { data, isLoading } = useQuery({
-    queryKey: ['transfers', page, pageSize, account, dateFrom, dateTo],
+    queryKey: wsKey(workspace?.id, ['transfers', page, pageSize, account, dateFrom, dateTo]),
     queryFn: () =>
       transfersApi.getAll({
         page,
@@ -408,8 +415,10 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
         date_to: dateTo || undefined,
       }),
     // Previous page stays rendered while the next one loads - no skeleton
-    // flash on page/filter changes (v5 placeholderData pattern).
-    placeholderData: keepPreviousData,
+    // flash on page/filter changes (v5 placeholderData pattern). The
+    // workspace check keeps a switch from showing the previous workspace's
+    // rows while the new workspace's page loads.
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // A stale ?page= beyond the (possibly shrunken) range resets to page 1 once
@@ -422,16 +431,20 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   const params = useParams()
   const recordId = params.id && /^\d+$/.test(params.id) ? Number(params.id) : null
   // The create panel opens on the exact ?new=transfer value at 1024+
-  // (garbage reads as unset). Precedence: the create panel wins the panel
-  // slot over a selected record - every create-open write drops the
-  // selection path, so the two states are never both visible.
-  const createOpen = isDesktop && searchParams.get('new') === 'transfer'
+  // (garbage reads as unset). Viewers never create, so their ?new= is
+  // inert: the panel never opens for them and the first row open strips
+  // the param from the URL. The below-1024 wrapper redirect lands on
+  // /new, which redirects non-writers on its own. Precedence: the create
+  // panel wins the panel slot over a selected record - every create-open
+  // write drops the selection path, so the two states are never both
+  // visible.
+  const createOpen = canWrite && isDesktop && searchParams.get('new') === 'transfer'
   // Detail query keyed INSIDE the ['transfers'] family so every
   // family-wide invalidation refetches it - the same cache entry the
   // full-page record host and /new's repeat seed read (id-null key +
   // enabled gate, the useTransaction shape).
   const { data: record, isLoading: recordLoading, isError: recordError } = useQuery({
-    queryKey: ['transfers', 'detail', recordId],
+    queryKey: wsKey(workspace?.id, ['transfers', 'detail', recordId]),
     queryFn: () => transfersApi.get(recordId!),
     enabled: recordId != null,
   })
@@ -590,6 +603,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
           with no panel open the wrapper renders the list pixel-identically,
           so one stable tree spans the 1024 crossing with no remount. */}
       <SplitView
+        bleed={!isLoading && items.length > 0}
         list={
           <>
             {isLoading ? (
@@ -605,7 +619,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                 />
               )
             ) : (
-              <div className="border border-border rounded-sm bg-surface divide-y divide-border">
+              <div className="border border-border rounded-sm bg-surface divide-y divide-border full-bleed:border-x-0 full-bleed:rounded-none">
                 {visibleItems.map((row) => {
                   // Selected and unselected are mutually exclusive class
                   // sets; every row reserves the 2px left border
@@ -638,7 +652,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                           {row.from_account_name} → {row.to_account_name}
                           {row.description && <span className="text-text-muted"> · {row.description}</span>}
                         </div>
-                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">{row.date}</div>
+                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">{formatShortDate(row.date)}</div>
                       </div>
                       <div className="flex items-center gap-3 shrink-0 pl-3">
                         {/* Cross-currency: second small line instead of one long string
@@ -646,23 +660,25 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                         <span className="font-mono text-text text-right">
                           <span className="whitespace-nowrap">{formatAmount(row.from_amount)} {row.from_currency_code}</span>
                           {row.from_currency_code !== row.to_currency_code && (
-                            <span className="block text-[10px] text-text-muted whitespace-nowrap">
+                            <span className="block text-[10px] text-text-muted whitespace-nowrap density-compact:hidden">
                               → {formatAmount(row.to_amount)} {row.to_currency_code}
                             </span>
                           )}
                         </span>
-                        {/* Hover reveals are pointer-fine only - on touch the
-                            row itself opens the record (repeat and delete
-                            live in the record). The wrapper stops the click
-                            before it bubbles into the row's open handler:
-                            the action must run alone, never double-fire. */}
+                        {/* Fine pointers only - on touch the row itself opens
+                            the record (repeat and delete live in the record).
+                            The wrapper stops the click before it bubbles into
+                            the row's open handler: the action must run alone,
+                            never double-fire. */}
                         {canWrite && !isTouch && (
-                          <div
-                            className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button type="button" onClick={() => navigate(`/new?type=transfer&copy_transfer=${row.id}`)} title={t('row.repeat')} aria-label={t('row.repeatAria')} className="text-text-muted hover:text-text p-1"><Repeat size={13} /></button>
-                            <button type="button" onClick={() => requestDelete(row)} title={t('row.delete')} aria-label={t('row.deleteAria')} className="text-text-muted hover:text-negative p-1"><Trash2 size={13} /></button>
+                          <div onClick={(e) => e.stopPropagation()} onKeyDown={stopActivationKeys}>
+                            <OverflowMenu
+                              label={t('row.moreAria', { name: `${row.from_account_name} → ${row.to_account_name}` })}
+                              actions={[
+                                { label: t('row.repeat'), icon: Repeat, onSelect: () => navigate(`/new?type=transfer&copy_transfer=${row.id}`) },
+                                { label: t('row.delete'), icon: Trash2, destructive: true, onSelect: () => requestDelete(row) },
+                              ]}
+                            />
                           </div>
                         )}
                       </div>
@@ -670,19 +686,16 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                     </SwipeRow>
                   )
                 })}
-              </div>
-            )}
-
-            {data && data.total > 0 && (
-              <div className="mt-4">
-                <Pagination
-                  page={data.page}
-                  total_pages={data.total_pages}
-                  total={data.total}
-                  page_size={data.page_size}
-                  onPageChange={(p) => updateParams({ page: p })}
-                  onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
-                />
+                {data && data.total > 0 && (
+                  <Pagination
+                    page={data.page}
+                    total_pages={data.total_pages}
+                    total={data.total}
+                    page_size={data.page_size}
+                    onPageChange={(p) => updateParams({ page: p })}
+                    onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
+                  />
+                )}
               </div>
             )}
           </>
@@ -691,10 +704,9 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
           <TransferCreatePanel onClose={closeCreatePanel} />
         ) : isDesktop && recordId != null ? (
           // The record renders its own footer internally (Repeat and
-          // Delete), so the panel shell passes no footer. The title falls
-          // back to the generic record label only for the loading window;
-          // once loaded the From -> To line is the title.
-          <DetailPanel title={record ? `${record.from_account_name} → ${record.to_account_name}` : t('record.title')} onClose={handleClosePanel}>
+          // Delete), so the panel shell passes no footer. The title is the
+          // generic label: the record's own first lines name it.
+          <DetailPanel title={t('record.title')} onClose={handleClosePanel}>
             {recordLoading ? (
               // Hold, never flash: fields would flash unstyled while the
               // row loads. A record that errors out (deleted, foreign)
@@ -765,7 +777,10 @@ function TransferCreatePanel({ onClose }: { onClose: () => void }) {
   const { t: tTransfers } = useTranslation('transfers')
   // Footer/confirm/date-label keys live in the transactions namespace -
   // the /new page's own keys (one label per concept; the aliased-t
-  // cross-namespace pattern this page already uses for tTx).
+  // cross-namespace pattern this page already uses for tTx). One
+  // exception: save-and-add-another resolves through tTransfers because
+  // the transactions label is feminine in pl/uk (it agrees with
+  // "transakcja"), which reads wrong beside the masculine transfer label.
   const { t } = useTranslation('transactions')
   const isTouch = useIsTouch()
 
@@ -830,6 +845,7 @@ function TransferCreatePanel({ onClose }: { onClose: () => void }) {
   const amountSentLabel = tTransfers('fields.amountSent', { code: form.fromAccount?.currency_code ?? '' })
   const amountLabel = form.crossCurrency ? amountSentLabel : tTransfers('fields.amount')
   const panelTitle = tTransfers('actions.newTransfer')
+  const saveAndAddAnotherLabel = tTransfers('record.saveAndAddAnother')
   const amountError = form.errors.fromAmount !== undefined && (amountTouched || showAllErrors) ? form.errors.fromAmount : undefined
   const savePending = savingAction !== null || form.isSaving
 
@@ -845,7 +861,7 @@ function TransferCreatePanel({ onClose }: { onClose: () => void }) {
           // type="button" so it can never submit a parent form.
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={handleSaveAndAddAnother} disabled={savePending} className={secondaryButtonClass}>
-              {savingAction === 'another' ? t('form.saving') : t('form.saveAndAddAnother')}
+              {savingAction === 'another' ? t('form.saving') : saveAndAddAnotherLabel}
             </button>
             <button type="button" onClick={handleSave} disabled={savePending} className={primaryButtonClass}>
               {savingAction === 'save' ? t('form.saving') : t('form.saveTransfer')}

@@ -5,24 +5,27 @@ import toast from 'react-hot-toast'
 import { Archive, ArchiveRestore, ArrowLeftRight, ChevronDown, ChevronRight, Coins, MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { accountsApi, plannedTransactionsApi, reportsApi, transactionsApi, transfersApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import type { Bookmark } from '../types'
 import { useMultiCurrency } from '../hooks/useDomain'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useBookmarks } from '../hooks/useBookmarks'
 import { usePermissions } from '../hooks/usePermissions'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
-import { formatAmount } from '../utils/format'
+import { SIGN_PREFIX, signedAmountClass } from '../utils/amountStyle'
+import { formatAmount, formatShortDate } from '../utils/format'
 import { getApiErrorMessage } from '../utils/errors'
 import { monthRange, toIsoDate } from '../utils/dates'
 import { PAGE_SIZE_OPTIONS } from '../utils/pageSize'
 import ActionSheet, { type ActionSheetAction } from '../components/common/ActionSheet'
 import ArchivedBadge from '../components/common/ArchivedBadge'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import NotFoundState from '../components/common/NotFoundState'
 import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../components/common/OverflowMenu'
 import { secondaryButtonClass } from '../components/common/formStyles'
 import { listboxPanelClass } from '../components/common/listboxParts'
 import PageHeader from '../components/layout/PageHeader'
-import AccountFormModal from '../components/accounts/AccountFormModal'
 import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
 import SetBalanceModal from '../components/accounts/SetBalanceModal'
 import SaveViewMenu from '../components/bookmarks/SaveViewMenu'
@@ -47,6 +50,7 @@ const SECTION_LINK_CLASS =
  *  so the page hosts itself on every tier. */
 export default function AccountPage() {
   const { t } = useTranslation('accounts')
+  const { workspace } = useWorkspace()
   // Shared filter chrome ("Save view", the trigger label) lives in the
   // transactions namespace - the established cross-page home (the
   // transfers page's second-translator precedent).
@@ -73,7 +77,7 @@ export default function AccountPage() {
   // ['accounts']-prefix invalidation (form save, archive, delete, the list
   // page's mutations) refetches it for free.
   const accountQuery = useQuery({
-    queryKey: ['accounts', 'detail', accountId],
+    queryKey: wsKey(workspace?.id, ['accounts', 'detail', accountId]),
     queryFn: () => accountsApi.get(accountId),
     enabled: validId,
   })
@@ -87,7 +91,7 @@ export default function AccountPage() {
   // The flag follows the account: archived rows exist only in the
   // include_archived=true entry.
   const { data: balances } = useQuery({
-    queryKey: ['current-balances', account?.is_archived ?? false],
+    queryKey: wsKey(workspace?.id, ['current-balances', account?.is_archived ?? false]),
     queryFn: () => reportsApi.currentBalances(account!.is_archived),
     enabled: !!account,
   })
@@ -103,7 +107,7 @@ export default function AccountPage() {
   // stays null there) - the list page's strip reads the same field.
   const { from: monthFrom, to: monthTo } = monthRange(new Date().getFullYear(), new Date().getMonth())
   const { data: totalsData } = useQuery({
-    queryKey: ['transactions', 'totals', 'account', accountId, monthFrom, monthTo],
+    queryKey: wsKey(workspace?.id, ['transactions', 'totals', 'account', accountId, monthFrom, monthTo]),
     queryFn: () => transactionsApi.getTotals({ account_id: [accountId], date_from: monthFrom, date_to: monthTo, group_by: 'type' }),
     enabled: !!account,
   })
@@ -117,7 +121,7 @@ export default function AccountPage() {
   const plannedFrom = toIsoDate(new Date())
   const plannedTo = toIsoDate(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 30))
   const { data: planned } = useQuery({
-    queryKey: ['planned', 'account', accountId, plannedFrom, plannedTo],
+    queryKey: wsKey(workspace?.id, ['planned', 'account', accountId, plannedFrom, plannedTo]),
     queryFn: () => plannedTransactionsApi.getAll({ status: 'pending', account_id: [accountId], start_date: plannedFrom, end_date: plannedTo, ordering: 'planned_date', page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: !!account,
   })
@@ -126,12 +130,12 @@ export default function AccountPage() {
   // endpoint takes a single-id account_id). Both keyed inside their
   // families.
   const { data: transactions, isLoading: txLoading } = useQuery({
-    queryKey: ['transactions', 'recent', 'account', accountId],
+    queryKey: wsKey(workspace?.id, ['transactions', 'recent', 'account', accountId]),
     queryFn: () => transactionsApi.getAll({ account_id: [accountId], ordering: '-date', page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: !!account,
   })
   const { data: transfers } = useQuery({
-    queryKey: ['transfers', 'account', accountId],
+    queryKey: wsKey(workspace?.id, ['transfers', 'account', accountId]),
     queryFn: () => transfersApi.getAll({ account_id: accountId, page_size: PAGE_SIZE_OPTIONS[0] }),
     enabled: !!account,
   })
@@ -145,7 +149,6 @@ export default function AccountPage() {
   const transactionItems = (transactions?.items ?? []).slice(0, 5)
   const transferItems = (transfers?.items ?? []).slice(0, 5)
 
-  const [formOpen, setFormOpen] = useState(false)
   const [setBalanceOpen, setSetBalanceOpen] = useState(false)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false) // touch overflow sheet only
@@ -211,11 +214,13 @@ export default function AccountPage() {
   const unarchiveMutation = useMutation({
     mutationFn: (id: number) => accountsApi.setArchive(id, false),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['accounts']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
       toast.success(t('accountPage.toast.unarchived'))
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('toast.archiveFailed'))),
+    // This direction is un-archive, so the failure copy stays
+    // direction-neutral (the archive direction keeps toast.archiveFailed).
+    onError: (error) => toast.error(getApiErrorMessage(error, t('toast.updateFailed'))),
   })
 
   if (!validId || accountQuery.isError) {
@@ -245,10 +250,13 @@ export default function AccountPage() {
 
   // Overflow menu entries: active accounts get Edit + Remove (the sheet
   // decides archive vs delete from the account's usage); archived rows are
-  // read-only apart from Unarchive + Remove.
+  // read-only apart from Unarchive + Remove. Edit opens the routed form
+  // (/accounts/:id/edit): a full page below 1024px, the accounts list's
+  // side panel at 1024px and up - never a second way to edit the same
+  // record.
   const menuActions: ActionSheetAction[] = [
     ...(!account.is_archived
-      ? [{ label: t('accountCard.edit'), icon: Pencil, onSelect: () => setFormOpen(true) }]
+      ? [{ label: t('accountCard.edit'), icon: Pencil, onSelect: () => navigate(`/accounts/${account.id}/edit`) }]
       : [{ label: t('accountCard.unarchive'), icon: ArchiveRestore, onSelect: () => unarchiveMutation.mutate(account.id) }]),
     {
       label: t('accountCard.remove'),
@@ -354,15 +362,22 @@ export default function AccountPage() {
 
       <div className="border border-border rounded-sm bg-surface p-4">
         <div className="flex items-center gap-2 min-w-0">
-          <Icon size={16} className="text-text-muted shrink-0" />
+          {/* The account's chosen glyph, else the kind icon (the shared
+              account option builder's idiom). */}
+          {recordGlyph(account) ?? <Icon size={16} className="text-text-muted shrink-0" />}
           <span className="text-sm font-medium text-text truncate">{account.name}</span>
+          {/* Muted text mark, never color alone: the figure stays out of
+              the workspace totals (the sidebar's account sub-row idiom). */}
+          {account.exclude_from_totals && (
+            <span className="text-[10px] text-text-muted min-w-0 truncate">{t('leftOut')}</span>
+          )}
           {account.is_archived && <ArchivedBadge />}
         </div>
         {/* Currency renders as the amount SUFFIX in multi-currency
             workspaces only - the Sidebar/Dashboard idiom, not the Accounts
             card ternary (which shows the code in single-currency
             workspaces). */}
-        <div className="mt-3 font-mono text-xl text-text">
+        <div className="mt-3 font-mono text-base text-text">
           {formatAmount(balance)} {multiCurrency ? account.currency_code : ''}
         </div>
         {/* In/out in normal text color - color-positive/negative are
@@ -395,13 +410,13 @@ export default function AccountPage() {
           {/* Plain rows - no per-item route exists for planned items. */}
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
             {plannedItems.map((item) => (
-              <div key={item.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+              <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">{item.name}</div>
-                  <div className="text-[10px] font-mono text-text-muted">{item.planned_date}</div>
+                  <div className="text-[10px] font-mono text-text-muted">{formatShortDate(item.planned_date)}</div>
                 </div>
-                <span className="font-mono text-text whitespace-nowrap">
-                  {formatAmount(item.amount)} {multiCurrency ? item.currency_code : ''}
+                <span className={`font-mono whitespace-nowrap ${signedAmountClass(item.type)}`}>
+                  {SIGN_PREFIX[item.type]}{formatAmount(item.amount)} {multiCurrency ? item.currency_code : ''}
                 </span>
               </div>
             ))}
@@ -423,12 +438,12 @@ export default function AccountPage() {
         ) : (
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
             {transactionItems.map((tx) => (
-              <Link key={tx.id} to={`/transactions/${tx.id}`} className="flex items-center justify-between px-4 py-2.5 text-sm hover:bg-surface-hover transition-colors">
+              <Link key={tx.id} to={`/transactions/${tx.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-surface-hover transition-colors">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">{tx.description}</div>
-                  <div className="text-[10px] font-mono text-text-muted">{tx.date}</div>
+                  <div className="text-[10px] font-mono text-text-muted">{formatShortDate(tx.date)}</div>
                 </div>
-                <span className="font-mono text-text whitespace-nowrap">
+                <span className={`font-mono whitespace-nowrap ${signedAmountClass(tx.type)}`}>
                   {tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''}{formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
                 </span>
               </Link>
@@ -450,13 +465,13 @@ export default function AccountPage() {
               recent-transfers row minus the repeat button. */}
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
             {transferItems.map((row) => (
-              <div key={row.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+              <div key={row.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">
                     {row.from_account_name} → {row.to_account_name}
                     {row.description && <span className="text-text-muted"> · {row.description}</span>}
                   </div>
-                  <div className="text-[10px] font-mono text-text-muted">{row.date}</div>
+                  <div className="text-[10px] font-mono text-text-muted">{formatShortDate(row.date)}</div>
                 </div>
                 <span className="font-mono text-text text-right whitespace-nowrap">
                   {formatAmount(row.from_amount)} {row.from_currency_code}
@@ -467,10 +482,6 @@ export default function AccountPage() {
         </section>
       )}
 
-      {/* Edit - the permanently-mounted modal seeds itself from the
-          account prop (its session render-adjust); edit mode never edits
-          currency, so no manage-currencies bridge is needed. */}
-      <AccountFormModal open={formOpen} onClose={() => setFormOpen(false)} account={account} />
       {/* Mount-per-use (the Accounts list's set-balance wiring). */}
       {setBalanceOpen && <SetBalanceModal open onClose={() => setSetBalanceOpen(false)} account={account} />}
       {/* Remove - the same sheet the accounts list uses. Mount-per-use;

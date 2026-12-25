@@ -1,6 +1,6 @@
 ---
 name: frontend-react
-description: Frontend conventions for Owlgarth Finances (React 19, TypeScript, Vite, Tailwind 4, TanStack Query, i18next) - core rules plus a routing table into reference files for styling, responsive layout, modals, gestures, components, state and effects, forms, URL state, API and data, auth, UI text, and lint gates. Use when writing or modifying any code in frontend/.
+description: Frontend conventions for Owlgarth Finances (React 19, TypeScript, Vite, Tailwind 4, TanStack Query, i18next) - core rules plus a routing table into reference files for styling, responsive layout, modals, gestures, components, state and effects, forms, URL state, API and data, auth, UI text, testing, and lint gates. Use when writing or modifying any code in frontend/.
 ---
 
 # Frontend Conventions (TypeScript/React)
@@ -18,12 +18,15 @@ This file holds the rules every frontend task needs. The detailed patterns live 
 | building or changing a component: buttons, rows, editors, disclosures, sticky rows, ARIA and live regions | `references/components.md` |
 | extracting a shared component or hook, variant props, domain hooks modules | `references/shared-components.md` |
 | `useState`/`useEffect`, seeding or resetting state, contexts | `references/state-and-effects.md` |
-| form hooks, host-controlled fields, localStorage drafts, multi-step submits | `references/forms.md` |
+| form hooks, host-controlled fields, localStorage drafts, unsaved-changes (leave) guards, multi-step submits, form-field error rows | `references/forms.md` |
 | URL search params, cross-route query carries, stored page defaults | `references/url-state.md` |
-| `api/client.ts`, queries and invalidation, widgets, downloads, error toasts, money math, runtime config | `references/data-and-api.md` |
+| `api/client.ts`, queries and invalidation, widgets, downloads | `references/data-and-api.md` |
+| money math (`utils/format.ts`, `utils/amountInput.ts`), runtime config, build-arg env values | `references/money-and-runtime.md` |
+| API error messages, error toasts in catch blocks | `references/errors-and-toasts.md` |
 | login, token storage, 401 refresh, return navigation, verification pages | `references/auth.md` |
 | any user-visible string, plurals, registry-driven labels | `references/i18n-text.md` (toolchain scripts: `i18n-tooling` skill) |
 | grep/lint done criteria, lint counts that disagree with a spec, diff-level byte gates | `references/gates-and-lint.md` |
+| writing or changing frontend tests: the DOM render harness, mock factories, labeled-input queries, test sensitivity | `references/testing.md` |
 | verifying behavior in a live browser | `frontend-live-stack-probing` skill |
 
 Rules cited elsewhere as "§Section Name" keep their original headings inside these files - grep `references/` for the heading.
@@ -59,7 +62,7 @@ Rules cited elsewhere as "§Section Name" keep their original headings inside th
 
 ### Data
 - All HTTP goes through `api/client.ts`. Write payloads declare a dedicated `XInput` interface, never `Partial<Entity>`.
-- Workspace-scoped query keys do not encode the workspace id. On a workspace change `WorkspaceContext` removes every query except its `userScopedQueryKeys` keep-set, so a new USER-scoped query key must be added to that set.
+- Workspace-scoped query keys carry the workspace id first (`wsKey(workspaceId, family)` in `api/queryKeys.ts`); every invalidation or cache access on the family repeats that shape. On a workspace change `WorkspaceContext` removes every query except its `userScopedQueryKeys` keep-set, so a new USER-scoped query key must be added to that set (keep-set families stay unprefixed - the purge predicate reads `queryKey[0]`).
 - Backend Decimals cross the wire as strings. Anything persisted, sent back, or deciding a categorical claim (over/not over budget) uses the exact helpers in `utils/format.ts`; floats are for display and validation only.
 - Backend error messages arrive already translated; display them as-is. Before toasting in a `catch`, check whether the callee already toasted.
 
@@ -68,7 +71,9 @@ Rules cited elsewhere as "§Section Name" keep their original headings inside th
 - Plurals use i18next `count`. Month and date names come from the date-fns locale, never from catalogs.
 
 ### Verification
-- Run `npm run lint` and `npm run build`; add `npm run i18n:check` when catalogs change. There is no frontend test suite.
+- Run `npm run lint`, `npm test` and `npm run build`; add `npm run i18n:check` when catalogs change. The Vitest suite defaults to the Node environment for the pure money/date math and pins the "Worked examples" docblocks of `utils/format.ts` and `utils/budgetPace.ts` - change a docblock and its test together.
+- DOM component and hook tests opt in per file with a `// @vitest-environment happy-dom` first-line pragma and render through the shared harness `src/test/testUtils.tsx` (`renderWithProviders`: retry-off QueryClient, MemoryRouter, the app's real i18next singleton; Testing Library `cleanup()` is registered in `src/test/setup.ts` because Vitest globals are off). Patterns for writing them - mock strategy, labeled-input queries, sensitivity checks - live in `references/testing.md`.
+- A test exercising code that branches on the current year pins the clock: `vi.useFakeTimers()` + `vi.setSystemTime(...)` in `beforeEach`, `vi.useRealTimers()` in `afterEach` - an unpinned clock passes at authoring time and fails every January 1st (the `format.ts` formatters branch on `new Date().getFullYear()` for their auto-year date shapes).
 
 ## File Structure
 
@@ -78,7 +83,7 @@ Components live in lowercase-plural feature directories (`components/accounts/`,
 components like `DatePicker.tsx` sit at `components/` top level) - never a PascalCase
 feature directory like `components/Budget/`:
 
-- Components: `components/accounts/AccountFormModal.tsx`
+- Components: `components/accounts/AccountFormFields.tsx`
 - Pages: `pages/BudgetDetailPage.tsx`
 - Types: `types/index.ts`
 - API: `api/client.ts`

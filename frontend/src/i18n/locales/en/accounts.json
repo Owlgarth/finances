@@ -1,8 +1,7 @@
 {
   "title": "Accounts",
   "actions": {
-    "transfer": "Transfer",
-    "newAccount": "New account"
+    "transfer": "Transfer"
   },
   "explainer": "An account is a place your money is kept: a bank account, a card, cash in your wallet or savings. It has one currency, and its balance is worked out from the balance you start with plus its transactions and transfers.",
   "emptyAddFirst": "Add your first account",
@@ -54,11 +53,13 @@
     "updated": "Account updated",
     "created": "Account created",
     "reorderFailed": "Failed to save the new order",
+    "updateFailed": "Couldn't update the account",
     "saveFailed": "Failed to save account"
   },
-  "modal": {
-    "titleEdit": "Edit account",
-    "titleCreate": "New account"
+  "form": {
+    "titleCreate": "New account",
+    "openCreate": "New account",
+    "titleEdit": "Edit account"
   },
   "kindLabels": {
     "bank": "Bank account",

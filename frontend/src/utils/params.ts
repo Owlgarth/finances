@@ -34,7 +34,7 @@ export function amountParam(raw: string): number | undefined {
 export type ParamPatch = Record<string, string | number | (string | number)[] | null>
 
 /** URL-param updater for list-page filters. Any patch that doesn't set 'page'
-    explicitly resets pagination — a changed filter invalidates the page. */
+    explicitly resets pagination - a changed filter invalidates the page. */
 export function createUpdateParams(setSearchParams: SetURLSearchParams): (patch: ParamPatch) => void {
   return (patch) => {
     setSearchParams(

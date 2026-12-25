@@ -32,6 +32,19 @@
    control floors are untouched. */
 @custom-variant density-compact (&:where([data-density="compact"], [data-density="compact"] *));
 
+/* Full-width tables: a `data-bleed` element (and anything inside it) drops
+   the page padding while that padding still costs it width. Content is at
+   most 1024px plus 48px of padding, so the switch sits at 1072px plus the
+   sidebar: 56px collapsed, 240px expanded (MainLayout's data-sidebar). */
+@custom-variant full-bleed {
+  @media (width >= 640px) and (width < 1128px) {
+    &:where([data-bleed], [data-bleed] *) { @slot; }
+  }
+  @media (width >= 640px) and (width < 1312px) {
+    &:where([data-sidebar='expanded'] [data-bleed], [data-sidebar='expanded'] [data-bleed] *) { @slot; }
+  }
+}
+
 /* Design tokens (design/tokens.md is the contract) - inline mode: utilities emit the
    :root/.dark runtime vars below, no duplicate :root emission. Key name == var name. */
 @theme inline {
@@ -58,6 +71,7 @@
   --color-warning-bg: var(--color-warning-bg);
   --color-positive-text: var(--color-positive-text);
   --color-warning-text: var(--color-warning-text);
+  --color-negative-text: var(--color-negative-text);
   /* Budget ledger columns (muted pastels) */
   --color-planned: var(--color-planned);
   --color-actual: var(--color-actual);
@@ -81,7 +95,6 @@
   --text-sm--line-height: 1.25rem;
   --text-base--line-height: 1.5rem;
   --text-lg--line-height: 1.75rem;
-  --text-xl--line-height: 1.75rem;
 }
 
 /* v4 has no --z-index-* namespace: the semantic z-scale (design rule: never raw
@@ -107,7 +120,9 @@
    @layer utilities classes stay variant-inert - see .touch-hit below). The property
    pair mirrors the global scrollbar block lower in this file (§9): standard
    `scrollbar-width` (Firefox, Chrome 121+) plus the WebKit pseudo-element. No
-   `-ms-overflow-style`: the codebase ships no -ms- prefixes anywhere. */
+   `-ms-overflow-style`: the codebase ships no -ms- prefixes anywhere. The §9 block
+   sits in @layer base precisely so this utility can override it (a later named
+   layer wins) - unlayered, that global would shadow this utility app-wide. */
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
@@ -534,18 +549,19 @@
   --color-warning-bg: #FFFBEB;
   --color-positive-text: #047857;
   --color-warning-text: #b45309;
+  --color-negative-text: #B91C1C;
 
-  /* Budget ledger columns — deliberately muted ("pastel") so the three value
+  /* Budget ledger columns - deliberately muted ("pastel") so the three value
      columns are tellable apart without competing with semantic red/green. */
   --color-planned:   #64809F;   /* slate blue */
   --color-actual:    #A3814F;   /* tan */
   --color-remaining: #5E937B;   /* sage green */
 
   /* Overlays */
-  --color-scrim: rgba(23, 23, 23, 0.20);   /* #171717 (primary) at 20% — modal/drawer backdrop */
+  --color-scrim: rgba(23, 23, 23, 0.20);   /* #171717 (primary) at 20% - modal/drawer backdrop */
 
   /* Data-viz series (validated: CVD ΔE 73.6, lightness band + chroma floor pass on #FFFFFF).
-     Slot 2 is 2.82:1 on the light surface — relief rule: charts using it always ship a
+     Slot 2 is 2.82:1 on the light surface - relief rule: charts using it always ship a
      legend + table view. --chart-track is the lighter step of slot 1's own ramp (meter track). */
   --chart-series-1: #2a78d6;
   --chart-series-2: #1baf7a;
@@ -593,14 +609,37 @@ body {
   min-height: 100vh;
 }
 
-button {
-  font-family: inherit;
+/* Buttons inherit the app font so text-only buttons render Geist. Lives in
+   @layer base, never unlayered: unlayered author rules form an implicit final
+   layer that shadows every named layer, so an unlayered rule here would beat
+   the font-mono utility on buttons that show an amount, code, number or date
+   (page numbers, currency codes, month labels). Layered, the utility wins
+   where a button carries one and this stays the default everywhere else. */
+@layer base {
+  button {
+    font-family: inherit;
+  }
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-border-focus);
-  outline-offset: 2px;
-  border-radius: inherit;
+/* Global keyboard-focus ring. Lives in @layer base, never unlayered: unlayered
+   author rules form an implicit final layer that shadows every named layer, so
+   an unlayered rule here would beat the focus-visible utilities components
+   declare (focus-visible:-outline-offset-2 on full-bleed tiles and segment
+   rows) and their rings would be clipped or invisible. Layered, the utilities
+   win where they apply and this stays the default everywhere else.
+
+   The border-radius declaration is scoped away from the day-picker day and nav
+   buttons: inherit takes the parent's (zero) radius and would square them over
+   their own var-driven shape. Outlines follow the element's own radius, so
+   their rings keep that shape without this declaration. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-border-focus);
+    outline-offset: 2px;
+  }
+  :focus-visible:not(.rdp-day_button):not(.rdp-button_previous):not(.rdp-button_next) {
+    border-radius: inherit;
+  }
 }
 
 @media (forced-colors: active) {
@@ -637,8 +676,9 @@ button {
   --color-warning-bg:      #451A03;
   --color-positive-text:   var(--color-positive);
   --color-warning-text:    var(--color-warning);
+  --color-negative-text:   var(--color-negative);
 
-  /* Budget ledger columns — lighter pastel steps of the same hues for dark surfaces */
+  /* Budget ledger columns - lighter pastel steps of the same hues for dark surfaces */
   --color-planned:         #A3BEDF;
   --color-actual:          #D9BC8F;
   --color-remaining:       #9CC9B2;
@@ -646,7 +686,7 @@ button {
   /* Overlays */
   --color-scrim: rgba(0, 0, 0, 0.50);      /* pure black at 50% */
 
-  /* Data-viz series — dark steps of the same hues (validated on #171717: all ≥3:1, ΔE 69.8) */
+  /* Data-viz series - dark steps of the same hues (validated on #171717: all ≥3:1, ΔE 69.8) */
   --chart-series-1: #3987e5;
   --chart-series-2: #199e70;
   --chart-track:    #0d366b;
@@ -677,42 +717,50 @@ button {
   color: var(--color-background);
 }
 
-/* --- Scrollbar styling (§9) --- */
+/* --- Scrollbar styling (§9) ---
+   These globals live in @layer base, never unlayered: unlayered author rules
+   form an implicit final layer that shadows every named layer at equal
+   importance (utilities declared last by @import "tailwindcss"), so an
+   unlayered `* { scrollbar-width: thin }` here would silence the
+   scrollbar-none utility everywhere it is used. Layered, the global thin
+   stays the default and loses only where a scrollbar-none variant applies. */
 
-/* Webkit (Chrome, Safari, Edge) — Light mode */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(229, 229, 229, 0.4);   /* #E5E5E5 at 40% */
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(229, 229, 229, 0.6);
-}
+@layer base {
+  /* Webkit (Chrome, Safari, Edge) - Light mode */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(229, 229, 229, 0.4);   /* #E5E5E5 at 40% */
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(229, 229, 229, 0.6);
+  }
 
-/* Webkit — Dark mode */
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% — higher opacity for visibility */
-  border-radius: 3px;
-}
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(51, 51, 51, 0.8);
-}
+  /* Webkit - Dark mode */
+  .dark ::-webkit-scrollbar-thumb {
+    background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% - higher opacity for visibility */
+    border-radius: 3px;
+  }
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background: rgba(51, 51, 51, 0.8);
+  }
 
-/* Firefox — Light mode */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(229, 229, 229, 0.4) transparent;
-}
+  /* Firefox - Light mode */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(229, 229, 229, 0.4) transparent;
+  }
 
-/* Firefox — Dark mode */
-.dark * {
-  scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
+  /* Firefox - Dark mode */
+  .dark * {
+    scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
+  }
 }
 
 /* --- Single-date DatePicker theming (`.rdp-inline`) ---
@@ -780,7 +828,7 @@ button {
   display: inline-flex;   /* centered within the td via text-align: center */
 }
 
-/* Weekday header row — tiny uppercase to match the app's label style */
+/* Weekday header row - tiny uppercase to match the app's label style */
 .rdp-inline .rdp-weekday {
   font-size: 0.625rem;
   text-transform: uppercase;
@@ -788,7 +836,7 @@ button {
   opacity: 0.6;
 }
 
-/* Caption (month/year) — balanced with the nav arrows on the header row */
+/* Caption (month/year) - balanced with the nav arrows on the header row */
 .rdp-inline .rdp-month_caption {
   font-size: 0.8125rem;
 }
@@ -829,7 +877,7 @@ button {
 }
 
 /* ============================================================
-   Mobile foundation (M1) — safe areas + iOS input-zoom fix
+   Mobile foundation (M1) - safe areas + iOS input-zoom fix
    ============================================================ */
 
 /* Safe-area padding for fixed bars on notched devices (requires viewport-fit=cover).
@@ -842,8 +890,8 @@ button {
 }
 
 /* iOS Safari zooms the page when a focused form control's font-size is below 16px.
-   Plan decision 9: on mobile, all text-entry controls render at 16px — a deliberate
-   exception to the 11–16px type scale, applied once here at the primitive level.
+   on mobile, all text-entry controls render at 16px - a deliberate
+   exception to the 11-16px type scale, applied once here at the primitive level.
    !important is required to beat per-component utilities like `text-xs`. */
 @media (max-width: 639.98px) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
@@ -854,7 +902,7 @@ button {
 }
 
 /* ============================================================
-   Overlay motion (M2) — durations/easings per design/patterns.md §1
+   Overlay motion (M2) - durations/easings per design/patterns.md §1
    (bottom sheet in 120ms ease-out, out 80ms ease-in; scrim fades along)
    ============================================================ */
 
@@ -1002,6 +1050,30 @@ button {
   --rdp-weekday-padding: 0.25rem 0;
 }
 
+/* A range reads as one bar: the day button fills its cell, days between the
+   endpoints drop the solid fill of a single selected day, and their cells
+   carry the tint from edge to edge. */
+.rdp-range-editor .rdp-day_button {
+  width: 100%;
+}
+.rdp-range-editor .rdp-range_middle {
+  background-color: var(--color-surface-hover);
+}
+.rdp-range-editor .rdp-range_middle .rdp-day_button,
+.rdp-range-editor .rdp-range_middle .rdp-day_button:not(:disabled):hover {
+  background-color: transparent;
+  color: var(--color-text);
+  border-radius: 0;
+}
+.rdp-range-editor .rdp-range_start:not(.rdp-range_end) .rdp-day_button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.rdp-range-editor .rdp-range_end:not(.rdp-range_start) .rdp-day_button {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
 /* 44px day/nav targets key on POINTER COARSENESS, not sheet membership:
    a 640-1023 touch tablet hosts these editors in popovers, not bottom
    sheets, and must get the same targets (.rdp-sheet cannot serve them).
@@ -1029,11 +1101,21 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Hit-area expansion for small icon buttons (responsive.md recipe):
-   visual size unchanged, tappable area grows 8px per side. */
+/* Hit-area expansion for small actions (responsive.md recipe): visual size
+   unchanged, tappable area grows 8px per side. On a coarse pointer the tap
+   area never drops under the 44px touch-target floor: the halo centers on
+   the action and grows to 44x44 when the action plus its halo is smaller. */
 @layer utilities {
   .touch-hit { position: relative; }
   .touch-hit::after { content: ''; position: absolute; inset: -8px; }
+  @media (pointer: coarse) {
+    .touch-hit::after {
+      inset: 50% auto auto 50%;
+      translate: -50% -50%;
+      width: max(calc(100% + 16px), 44px);
+      height: max(calc(100% + 16px), 44px);
+    }
+  }
 }
 
 /* Hover-revealed elements that must stay visible on touch devices
@@ -1044,7 +1126,7 @@ body {
 }
 
 /* ============================================================
-   Reduced motion (N2) — collapse all transitions/animations to
+   Reduced motion (N2) - collapse all transitions/animations to
    near-zero while preserving `forwards` end states. The sheet
    classes above already opt out individually; this catches the
    rest (sidebar width, FAB scale, hovers).

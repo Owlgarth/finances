@@ -13,15 +13,32 @@ export function isImage(contentType: string): boolean {
   return contentType.startsWith('image/') && contentType !== 'image/heic'
 }
 
+/**
+ * The messages attachmentDownloadErrorMessage needs, pre-translated by the
+ * caller. The util owns no translation keys, so it stays free of any one
+ * namespace.
+ */
+export interface AttachmentDownloadErrorMessages {
+  /** The receipt's file no longer exists on the server (404). */
+  receiptGone: string
+  /** File storage is temporarily unreachable (503). */
+  storageUnavailable: string
+  /** Fallback when neither status applies and the server sent no usable detail. */
+  downloadFailed: string
+}
+
 // Blob error response bodies are Blobs, never parsed JSON, so
 // getApiErrorMessage's `response.data.detail` read finds nothing. Branch on
 // the HTTP status instead, then fall through to the generic helper.
-export function attachmentDownloadErrorMessage(error: unknown): string {
+export function attachmentDownloadErrorMessage(
+  error: unknown,
+  { receiptGone, storageUnavailable, downloadFailed }: AttachmentDownloadErrorMessages,
+): string {
   if (axios.isAxiosError(error)) {
-    if (error.response?.status === 404) return 'This receipt is no longer available on the server.'
-    if (error.response?.status === 503) return 'File storage is temporarily unavailable.'
+    if (error.response?.status === 404) return receiptGone
+    if (error.response?.status === 503) return storageUnavailable
   }
-  return getApiErrorMessage(error, 'Failed to download receipt')
+  return getApiErrorMessage(error, downloadFailed)
 }
 
 // Programmatic <a download> click. Deliberately revoke-free: the caller owns

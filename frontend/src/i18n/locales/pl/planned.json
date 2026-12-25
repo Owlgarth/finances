@@ -73,7 +73,9 @@
     "markPaidIncome": "Oznacz jako otrzymaną",
     "markUnpaid": "Oznacz jako nieopłaconą",
     "paidDifferently": "Zapłać inaczej…",
+    "paidDifferentlyIncome": "Otrzymaj inaczej…",
     "paidDifferentlyShort": "Zapłać inaczej",
+    "paidDifferentlyShortIncome": "Otrzymaj inaczej",
     "skip": "Pomiń",
     "copy": "Kopiuj",
     "edit": "Edytuj",
@@ -85,7 +87,7 @@
   "deleteDialog": {
     "title": "Usuń planowaną transakcję",
     "message": "Usunąć „{{name}}”? <amount>{{amount}}</amount> w dniu <date>{{date}}</date>.",
-    "paidNote": "Utworzona przez niego transakcja zostaje."
+    "paidNote": "Utworzona przez nią transakcja zostaje."
   },
   "skipDialog": {
     "title": "Pominąć tę planowaną transakcję?",
@@ -97,6 +99,7 @@
   "markedPaidToast": "Oznaczono jako opłaconą",
   "markedPaidToastIncome": "Oznaczono jako otrzymaną",
   "payFailed": "Nie udało się oznaczyć jako opłaconej",
+  "payFailedIncome": "Nie udało się oznaczyć jako otrzymanej",
   "unpayFailed": "Nie udało się oznaczyć jako nieopłaconej",
   "skippedToast": "Pominięto",
   "skipFailed": "Nie udało się pominąć",
@@ -109,6 +112,7 @@
   },
   "pay": {
     "title": "Zapłać inaczej",
+    "titleIncome": "Otrzymaj inaczej",
     "context": "Zaplanowano: {{amount}} {{date}}",
     "submit": "Oznacz jako opłaconą",
     "submitIncome": "Oznacz jako otrzymaną",
@@ -144,8 +148,8 @@
     "viewAria": "Przełącz między zaplanowanymi i cyklicznymi",
     "rulesButton_one": "Reguły cykliczne ({{count}} aktywna reguła)",
     "rulesButton_few": "Reguły cykliczne ({{count}} aktywne reguły)",
-    "rulesButton_many": "Reguły cyklicznych ({{count}} aktywnych reguł)",
-    "rulesButton_other": "Reguły cyklicznych ({{count}} aktywnych reguł)",
+    "rulesButton_many": "Reguły cykliczne ({{count}} aktywnych reguł)",
+    "rulesButton_other": "Reguły cykliczne ({{count}} aktywnych reguł)",
     "ruleTitle": "Reguła cykliczna",
     "backToRules": "Wróć do reguł cyklicznych",
     "newRecurring": "Nowa cykliczna",
@@ -232,7 +236,7 @@
       "added": "Utworzono regułę cykliczną",
       "intervalCountInvalid": "Interwał musi być liczbą całkowitą od 1 do 365",
       "hintAria": "Pomoc: {{field}}",
-      "upfrontCountHint": "Ile nadchodzących planowanych transakcji ta reguła utrzymuje utworzonych naraz. Gdy nadejdzie termin najwcześniejszej z nich, tworzona jest następna.",
+      "upfrontCountHint": "Ile nadchodzących planowanych transakcji ta reguła utrzymuje naraz. Gdy nadejdzie termin najwcześniejszej z nich, tworzona jest następna.",
       "activeHint": "Wstrzymuje regułę bez jej usuwania: historia jest zachowana, a nowe planowane transakcje nie są generowane, dopóki reguła nie zostanie ponownie włączona.",
       "upfrontCountInvalid": "Planowanie z wyprzedzeniem musi być liczbą całkowitą od 1 do 24",
       "materializeAllHint": "Tworzy od razu wszystkie wystąpienia między datą rozpoczęcia a datą końcową, zamiast po jednym, gdy zbliża się ich termin."
@@ -254,9 +258,6 @@
     "currencyLabel": "Waluta",
     "selectCurrency": "Wybierz walutę",
     "currencyAria": "Waluta",
-    "budgetLabel": "Budżet",
-    "budgetPlaceholder": "Budżet",
-    "budgetAria": "Budżet",
     "categoryLabel": "Kategoria (opcjonalnie)",
     "uncategorized": "Bez kategorii",
     "categoryAria": "Kategoria",

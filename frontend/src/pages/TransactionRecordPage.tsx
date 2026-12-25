@@ -1,5 +1,4 @@
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Copy, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { useTransaction } from '../hooks/useDomain'
@@ -10,16 +9,16 @@ import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
 import PageHeader from '../components/layout/PageHeader'
 import TransactionRecord from '../components/transactions/TransactionRecord'
 import NotFoundState from '../components/common/NotFoundState'
-import { destructiveButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 /** Full-page host for a single transaction's record: the below-1024
  *  destination of a list row tap and (until the 1024+ side panel host
  *  lands) of every tier, so deep links work at any width. Owns the
- *  transaction query plus its loading and not-found states, the header
- *  with back + Duplicate/Delete actions (Delete arms the deferred-delete
- *  window and returns to the list at once - the Undo toast outlives the
- *  route change), and the not-found state for foreign, deleted or
- *  garbage ids - never an empty page with working fields. */
+ *  transaction query plus its loading and not-found states, a header
+ *  with only the back button, and the not-found state for foreign,
+ *  deleted or garbage ids - never an empty page with working fields.
+ *  Duplicate/Delete live in the record's own footer (Delete arms the
+ *  deferred-delete window and returns to the list at once - the Undo
+ *  toast outlives the route change). */
 export default function TransactionRecordPage() {
   const { t } = useTranslation('transactions')
   const { id: idParam } = useParams<{ id: string }>()
@@ -91,16 +90,6 @@ export default function TransactionRecordPage() {
         title={t('record.title')}
         backTo={backTo}
         onBack={handleBack}
-        actions={canWrite && record.data && (
-          <>
-            <button type="button" onClick={handleDuplicate} className={secondaryButtonClass}>
-              <Copy size={13} className="inline mr-1" /> {t('rowActions.copy')}
-            </button>
-            <button type="button" onClick={handleDelete} className={destructiveButtonClass}>
-              <Trash2 size={13} className="inline mr-1" /> {t('rowActions.delete')}
-            </button>
-          </>
-        )}
       />
       {record.isLoading ? (
         // Hold, never flash: the record page has no correct empty state to
@@ -113,6 +102,7 @@ export default function TransactionRecordPage() {
         <TransactionRecord
           transaction={record.data}
           canWrite={canWrite}
+          detailFetching={record.isFetching}
           onDuplicate={handleDuplicate}
           onDelete={handleDelete}
         />

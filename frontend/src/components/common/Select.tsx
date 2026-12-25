@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { AlertCircle, ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
-import { useListboxPanel } from '../../hooks/useListboxPanel'
+import { triggerLabelText, useListboxPanel } from '../../hooks/useListboxPanel'
 import BottomSheet from './BottomSheet'
 import {
   DropdownOptionRow,
@@ -69,7 +69,7 @@ export default function Select<T extends string | number>({
   className,
 }: SelectProps<T>) {
   // Adaptive variant: shared trigger/state, panel presentation
-  // switches — anchored dropdown on desktop, bottom sheet on mobile. All panel
+  // switches - anchored dropdown on desktop, bottom sheet on mobile. All panel
   // state lives in useListboxPanel above the variant branches, so a resize
   // mid-open loses nothing.
   const { isMobile } = useBreakpoint()
@@ -129,7 +129,7 @@ export default function Select<T extends string | number>({
   function resolveSheetTitle(): string | undefined {
     if (sheetTitle) return sheetTitle
     if (ariaLabel) return ariaLabel
-    const labelText = triggerRef.current?.labels?.[0]?.textContent?.trim()
+    const labelText = triggerLabelText(triggerRef.current)
     if (labelText) return labelText
     return placeholder || undefined
   }
@@ -241,8 +241,13 @@ export default function Select<T extends string | number>({
         </div>
       )}
 
+      {/* The error row renders only when an error exists, so an errorless
+          Select (the toolbar sort, most call sites) ends at the trigger and
+          aligns with its row neighbors. The cost: an error appearing late
+          (a failed submit) shifts the content below this Select down by the
+          row's height - deliberate, not a slot to re-add. */}
       {error && (
-        <div className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+        <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
           <AlertCircle size={12} className="shrink-0" />
           <span>{error}</span>
         </div>

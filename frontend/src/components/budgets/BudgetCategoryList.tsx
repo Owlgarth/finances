@@ -1,12 +1,12 @@
 import { useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import type { Category } from '../../types'
 import type { ActionSheetAction } from '../common/ActionSheet'
 import { formatAmount, formatQuickPickDate, subtractAmounts } from '../../utils/format'
 import { useIsTouch } from '../../hooks/useBreakpoint'
-import { controlHeightClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import { controlHeightClass, inputClass, planInputClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../common/OverflowMenu'
 import ArchivedBadge from '../common/ArchivedBadge'
 import Disclosure from '../common/Disclosure'
@@ -23,10 +23,14 @@ export interface BudgetCategoryCardRow {
   remaining: string
   /** Scheduled money for this category and the viewed currency (wire
    *  fields): the total, its still-unpaid part, how many planned items
-   *  make it up, the earliest pending item and the latest paid date. */
+   *  make it up (total and still-unpaid counts), the earliest pending
+   *  item and the latest paid date. */
   scheduled: string
   scheduled_pending: string
   scheduled_count: number
+  /** How many of the scheduled items are still unpaid - the basis for
+   *  the scheduled line's "N items" plural, so paid items drop out. */
+  scheduled_pending_count: number
   next_scheduled: { name: string; planned_date: string } | null
   last_paid_date: string | null
   status: 'over' | 'near' | 'onTrack'
@@ -121,7 +125,7 @@ const fillClassOf = (status: BudgetCategoryCardRow['status']): string =>
 /** Status-word and amount-left text color: negative on over rows, the
  *  warning text token on near-limit rows, muted otherwise. */
 const statusTextClass = (status: BudgetCategoryCardRow['status']): string =>
-  status === 'over' ? 'text-negative' : status === 'near' ? 'text-warning-text' : 'text-text-muted'
+  status === 'over' ? 'text-negative-text' : status === 'near' ? 'text-warning-text' : 'text-text-muted'
 
 /** Trailing-chevron Activity link: >=44x44 on coarse pointers via padding +
  *  pointer-coarse floors, modeled on the page's custom-cadence header
@@ -206,6 +210,7 @@ export default function BudgetCategoryList({
                   scheduled,
                   scheduled_pending,
                   scheduled_count,
+                  scheduled_pending_count,
                   next_scheduled,
                   last_paid_date,
                   scheduledUrl,
@@ -218,11 +223,11 @@ export default function BudgetCategoryList({
                 // The scheduled line's sentence, warning first: the pending
                 // money that no longer fits the remaining plan (exact cents,
                 // decided page-side), then the pending money with its next
-                // item (by name when exactly one, else the pluralized item
-                // count), then the paid total. Null renders no line -
-                // nothing scheduled, or the paid figure without a recorded
-                // paid date (paid money always carries one, so this cannot
-                // arise from the summary).
+                // item (by name when exactly one, else the pluralized
+                // still-unpaid count), then the paid total. Null renders no
+                // line - nothing scheduled, or the paid figure without a
+                // recorded paid date (paid money always carries one, so
+                // this cannot arise from the summary).
                 let scheduledLine: { text: string; warning: boolean } | null = null
                 if (isAboveZero(scheduled)) {
                   if (scheduledOverBy != null) {
@@ -243,7 +248,13 @@ export default function BudgetCategoryList({
                               name: next_scheduled.name,
                               date: formatQuickPickDate(next_scheduled.planned_date, 'date'),
                             })
-                          : t('detail.scheduledCount', { count: scheduled_count, pending: formatAmount(scheduled_pending) }),
+                          // The plural counts items still to pay, not the
+                          // scheduled total: after one of two items is paid
+                          // the line reads "1 item", not "2 items".
+                          : t('detail.scheduledCount', {
+                              count: scheduled_pending_count,
+                              pending: formatAmount(scheduled_pending),
+                            }),
                     }
                   } else if (last_paid_date != null) {
                     scheduledLine = {
@@ -280,6 +291,7 @@ export default function BudgetCategoryList({
                               type="text"
                               inputMode="decimal"
                               value={draft}
+                              aria-label={t('detail.plannedFor', { name: category.name })}
                               onChange={(e) => onDraftChange(cellKey, e.target.value)}
                               onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
                                 // Enter saves, Escape cancels - the same
@@ -300,7 +312,7 @@ export default function BudgetCategoryList({
                                   onCancelEdit()
                                 }
                               }}
-                              className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                              className={planInputClass}
                             />
                             {scheduledOffers[cellKey] && (
                               /* Offer the row's scheduled total: one tap
@@ -311,7 +323,13 @@ export default function BudgetCategoryList({
                                 onClick={() => onDraftChange(cellKey, scheduledOffers[cellKey])}
                                 className={`${secondaryButtonClass} whitespace-nowrap mt-1 font-sans`}
                               >
-                                {t('detail.useScheduled', { amount: formatAmount(scheduledOffers[cellKey]) })}
+                                {/* The amount rides a mono span: Geist never renders a currency amount. */}
+                                <Trans
+                                  i18nKey="detail.useScheduled"
+                                  t={t}
+                                  values={{ amount: formatAmount(scheduledOffers[cellKey]) }}
+                                  components={{ amount: <span className="font-mono tabular-nums" /> }}
+                                />
                               </button>
                             )}
                             {rowErrors[cellKey] && <span className="text-negative text-xs mt-0.5 text-right">{rowErrors[cellKey]}</span>}

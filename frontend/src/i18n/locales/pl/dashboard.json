@@ -1,5 +1,5 @@
 {
-  "title": "Pulpit",
+  "title": "Start",
   "viewAll": "Zobacz wszystkie →",
   "attention": {
     "uncategorized_one": "{{count}} bez kategorii",
@@ -205,6 +205,10 @@
     "pickerCaption": "Wybierz do {{count}} kategorii do śledzenia tutaj.",
     "pickerAtCap": "Osiągnięto limit - odepnij jedną, aby dodać inną.",
     "pickerSaveFailed": "Nie udało się zapisać przypięć. Spróbuj ponownie."
+  },
+  "widgetError": {
+    "message": "Nie udało się pokazać tego widżetu.",
+    "retry": "Spróbuj ponownie"
   },
   "receipts": {
     "toCheck_one": "{{count}} paragon do sprawdzenia",

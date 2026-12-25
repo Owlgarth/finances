@@ -1,11 +1,23 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, ReactNode } from 'react'
+import axios from 'axios'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { getApiErrorMessage } from '../../utils/errors'
 import BottomSheet from './BottomSheet'
 import { controlHeightClass, labelClass, primaryButtonClass, secondaryButtonClass } from './formStyles'
+
+/** Where an editor session's caret belongs: a text-like control (an input
+ *  or textarea) first, so editors whose removable controls sit before the
+ *  input in DOM order (TagInput's chips) still open on the input rather
+ *  than on a chip's remove button. Editors without a text-like control
+ *  (Select, DateQuickPick, SegmentedControl) fall back to the first
+ *  tabbable control in DOM order. Hidden inputs are excluded so a
+ *  display:none anchor input can never win. */
+const TEXT_LIKE_SELECTOR = 'input:not([type="hidden"]), textarea'
+const FOCUSABLE_SELECTOR =
+  'input:not([type="hidden"]), textarea, select, button, [tabindex]:not([tabindex="-1"])'
 
 /** Everything a field editor needs. `inputProps` is spread on the INDIVIDUAL
  * text-like input (input/textarea), never on a wrapper element - a wrapper
@@ -43,7 +55,9 @@ export interface EditableFieldProps<T> {
   renderEditor: (bag: EditorBag<T>) => ReactNode
   /** Persists the draft. The row stays in its saving state until this resolves;
    *  whether that includes the refetch is the caller's choice. Rejecting shows
-   *  the server message under the row and restores the previous value. */
+   *  the rejection's message under the row and restores the previous value:
+   *  an API failure shows the server's detail, a plain thrown Error shows its
+   *  own already-translated text. */
   onSave: (value: T) => Promise<unknown>
   /** Read-only row: the display renders but cannot be edited. */
   disabled?: boolean
@@ -68,6 +82,50 @@ export default function EditableField<T>({
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<T>(value)
 
+  // Focus contract: opening a session puts the caret in the editor's
+  // text-like control, else its first focusable one (text inputs also get
+  // their content selected), and closing one returns focus to the idle
+  // display button - unless the user already moved focus themselves (a
+  // blur-commit click on another control must not be stolen back). The
+  // editor mounts in exactly one slot per viewport - inline on fine
+  // pointers, the one-field sheet on phones - so both arms probe whichever
+  // slot is in the document. The sheet's slot is still mounted through its
+  // 80ms exit animation, which is exactly when its focused input is about
+  // to be detached and needs the hand-back.
+  const displayButtonRef = useRef<HTMLButtonElement | null>(null)
+  const inlineSlotRef = useRef<HTMLDivElement | null>(null)
+  const sheetSlotRef = useRef<HTMLDivElement | null>(null)
+  const wasEditingRef = useRef(false)
+
+  useEffect(() => {
+    // Transition gate only: every field mounts idle, so without the latch the
+    // close arm would yank focus to this row's button on mount.
+    if (editing === wasEditingRef.current) return
+    wasEditingRef.current = editing
+    if (editing) {
+      const slot = inlineSlotRef.current ?? sheetSlotRef.current
+      const textLike = slot?.querySelector<HTMLElement>(TEXT_LIKE_SELECTOR) ?? null
+      const first =
+        textLike ?? slot?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? null
+      if (!first) return
+      first.focus()
+      if (first instanceof HTMLInputElement && first.type === 'text') first.select()
+      return
+    }
+    // Close arm: take the return when focus fell to <body> (Escape, Enter
+    // commit, a save settling) or is still sitting inside a slot that is
+    // about to unmount (the sheet's exit window). Skip when it landed on a
+    // live control outside the editor - the user owns it.
+    const active = document.activeElement
+    if (active !== document.body) {
+      const stillInsideEditor =
+        (inlineSlotRef.current?.contains(active) ?? false) ||
+        (sheetSlotRef.current?.contains(active) ?? false)
+      if (!stillInsideEditor) return
+    }
+    displayButtonRef.current?.focus()
+  }, [editing])
+
   function startEdit() {
     setError(null)
     setDraft(value)
@@ -89,8 +147,16 @@ export default function EditableField<T>({
     } catch (err) {
       // Failed save: the editor unmounts (the display renders the caller's
       // committed data again, which restores the previous value) and the
-      // server message shows under the row.
-      setError(getApiErrorMessage(err, t('editableField.updateFailed')))
+      // message shows under the row. Records throw plain, already-translated
+      // Errors for local validation (an invalid amount), so prefer a plain
+      // Error's own text; everything else - axios failures even without a
+      // detail body, non-Error throwables, an empty message - keeps the
+      // curated getApiErrorMessage path.
+      setError(
+        err instanceof Error && !axios.isAxiosError(err) && err.message !== ''
+          ? err.message
+          : getApiErrorMessage(err, t('editableField.updateFailed')),
+      )
       setEditing(false)
     } finally {
       setSaving(false)
@@ -157,16 +223,21 @@ export default function EditableField<T>({
           // above the variants, so a width crossing mid-edit only swaps
           // which slot mounts the editor.
           !isMobile && (
-            <div className="flex min-w-0 flex-1 justify-end">
+            <div ref={inlineSlotRef} className="flex min-w-0 flex-1 justify-end">
               {saving ? savingLabel : editor}
             </div>
           )
         ) : (
+          // The idle button IS the row's tap target: on a coarse pointer it
+          // carries the 44px floor itself and negates the row's vertical
+          // padding to cover the row's full height without growing the row
+          // (button content centers vertically, so the value text stays put).
           <button
+            ref={displayButtonRef}
             type="button"
             onClick={startEdit}
             disabled={disabled}
-            className="min-w-0 flex-1 truncate text-right focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-default"
+            className="min-w-0 flex-1 truncate text-right text-[13px] pointer-coarse:min-h-[44px] pointer-coarse:-my-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-default"
           >
             {display}
           </button>
@@ -185,7 +256,7 @@ export default function EditableField<T>({
           cancel - same contract as Select's mobile panel. */}
       {isMobile && (
         <BottomSheet open={editing} onClose={cancel} aria-label={label}>
-          <div className="px-4 pb-4">
+          <div ref={sheetSlotRef} className="px-4 pb-4">
             <label className={labelClass}>{label}</label>
             {saving ? savingLabel : editor}
             <div className="mt-4 flex justify-end gap-2">

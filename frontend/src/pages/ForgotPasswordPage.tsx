@@ -56,7 +56,7 @@ export default function ForgotPasswordPage() {
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
               <label htmlFor="email" className={labelClass}>
-                {t('forgotPassword.emailLabel')}
+                {t('forgotPassword.emailLabel')} <span className="text-negative">*</span>
               </label>
               <input
                 id="email"

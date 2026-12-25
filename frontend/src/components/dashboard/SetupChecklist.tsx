@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronRight, Circle, ListChecks, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { reportsApi, transactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useBudgets } from '../../hooks/useDomain'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -64,12 +65,12 @@ function SetupChecklistCard({ workspaceId }: { workspaceId: number }) {
   // The card subscribes to the keys the Home widgets already read, so it adds
   // no request: the widgets and the card share each cache entry.
   const balances = useQuery({
-    queryKey: ['current-balances', false],
+    queryKey: wsKey(workspaceId, ['current-balances', false]),
     queryFn: () => reportsApi.currentBalances(false),
   })
   const budgets = useBudgets(false)
   const recent = useQuery({
-    queryKey: ['transactions', 'recent'],
+    queryKey: wsKey(workspaceId, ['transactions', 'recent']),
     queryFn: () => transactionsApi.getAll({ ordering: '-date', page_size: PAGE_SIZE_OPTIONS[0] }),
   })
   // Read once per mount. The card is keyed on the workspace id (see the
@@ -115,7 +116,7 @@ function SetupChecklistCard({ workspaceId }: { workspaceId: number }) {
       <ul>
         <ChecklistRow
           done={hasAccount}
-          to="/accounts"
+          to={hasAccount ? '/accounts' : '/accounts/new'}
           todoLabel={t('setup.account.todo')}
           doneLabel={t('setup.account.done')}
         />

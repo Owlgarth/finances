@@ -133,6 +133,15 @@ Part of the `frontend-live-stack-probing` skill. Read when choosing how to repro
   must exercise the real `overflow-x-auto` + sticky-column mechanics pins
   `table.style.minWidth` first; without the pin the scroll machinery legitimately never
   engages and a "sticky column" probe proves nothing.
+- A live sw>cw flag on an element hosting an OPEN absolutely-positioned overlay
+  (popover, menu, calendar) is structural geometry, not a fixable regression: the open
+  child contributes to its containing block's scrollable overflow, so the anchor reports
+  sw>cw while open no matter what wrapper classes it carries - a class fix either does
+  nothing or clips the panel. Exempt such a flag in the probe rule (or re-read with the
+  overlay closed: a clean read proves the geometry), and pin anchor identity by matching
+  the probe numbers against known component min-widths before touching classes
+  (cw=128 named the stepper label's `min-w-[128px]`, sw=336 the date editor's
+  `min-w-[336px]`).
 - Environmental defects (error-gate bugs): a clean run on a healthy stack proves nothing -
   "cannot reproduce" means the trigger is environmental (a failed request), not absent.
   Intercept and force-fail the dependency (request interception blocking the endpoint the
@@ -164,6 +173,7 @@ Part of the `frontend-live-stack-probing` skill. Read when choosing how to repro
   state where the bug manifests (an empty create form for show-all-errors leakage); a check
   that passes both pre-fix and post-fix (copying a valid transaction derives no errors
   either way) is a regression gate only, never proof of the fix.
+- The same negative control classifies a GATE finding BEFORE triage: reproduce the exact failure against the base commit the branch sprouted from - only a repro on both sides proves the channel pre-existing, and a repro on the branch alone makes it the branch's regression. Skipping it records triage provenance nobody proved: the lane decision, the backlog entry and the PR description then attribute root-cause ownership on a guess, and a later reader root-causes from the wrong commit.
 - Served-code staleness in long-lived dev containers: a dev container that outlives the
   implementer's edits can serve a stale Vite transform - the module-graph cache frozen at a
   mid-edit intermediate save (bind-mount HMR missing the final write) - so the page renders

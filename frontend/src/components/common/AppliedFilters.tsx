@@ -31,8 +31,8 @@ export interface AppliedFilterChip {
 
 interface Props {
   chips: AppliedFilterChip[]
-  /** Full clear - the SAME handler the filter panel's Clear link uses
-   *  (identical semantics from a second entry point). */
+  /** Full clear: the page's whole-registry wipe in one write (every active
+   *  filter cleared at once, unlike a chip's single-filter remove). */
   onClearAll: () => void
   /** Toolbar membership: the host row owns the 640+ gate and the row
    *  spacing, so this drops the component's own width gate and bottom

@@ -5,6 +5,7 @@
   "nameRequired": "Name is required",
   "iconLabel": "Icon",
   "colorLabel": "Color",
+  "noneLabel": "None",
   "cancel": "Cancel",
   "save": "Save",
   "saving": "Saving\u2026",

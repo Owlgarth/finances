@@ -11,9 +11,9 @@ Full-stack web application with:
 - **Database**: PostgreSQL 17
 - **Authentication**: JWT (JSON Web Tokens)
 - **Task Queue**: Celery with Redis broker (create-as-done planned-row booking, recurring-rule
-  materialization, receipt extraction, receipt reading) + a beat schedule (nightly recurring
-  materialization at 00:05 UTC; the receipt resume job every 15 minutes; the daily
-  category-merge-record cleanup at 00:30 UTC)
+  materialization, receipt extraction, receipt reading, reminders) + a beat schedule (nightly recurring
+  materialization at 00:05 UTC; the receipt resume job every 15 minutes; the reminder check every
+  15 minutes; the daily category-merge-record cleanup at 00:30 UTC)
 - **Object storage**: S3-compatible (private media bucket for receipt attachments and
   stored receipts - photos kept before they become transactions)
 - **Receipt parser** (optional): an external, pluggable service implementing `docs/parser-contract.md`
@@ -181,7 +181,7 @@ backend/
 │   │   appearance.json     #   the frontend; schema validators read these constants)
 │   └── fonts.py +          # font registry (same pattern: single source of truth
 │       fonts.json          #   shared with the frontend)
-├── users/                  # Custom user model (email auth), GDPR export/import, legacy import
+├── users/                  # Custom user model (email auth), GDPR export/import
 ├── workspaces/             # Multi-tenant workspaces, members, enabled currencies
 ├── currencies/             # Global ISO 4217 catalog + per-workspace enablement
 ├── accounts/               # Money-holding accounts + computed balances
@@ -206,6 +206,9 @@ backend/
 ├── reports/                # budget-summary, budget-history (planned vs actual),
 │                           #   current-balances, balance-history, cash-flow,
 │                           #   period-pace, home-attention, calendar
+├── notifications/          # Reminder rules and per-user settings, Notification rows
+│   └── tasks.py            # Celery tasks: send_notifications (15-minute beat),
+│                           #   check_user_notifications (one user's check)
 └── locale/                 # gettext catalogs (uk/pl) for translated API error messages
 ```
 
@@ -270,13 +273,27 @@ registers `read_receipt.delay(id)` on commit. The worker marks the row
 `failed`, and the task re-raises only to drive its own retry backoff. The beat entry
 `resume-waiting-receipts` (crontab `minute='*/15'`) runs
 `resume_waiting_receipts` every 15 minutes: when the parser is reachable,
-it re-queues `waiting` receipts - and in-flight rows (`queued`, `reading`)
-stuck longer than batch size times the parse timeout plus one beat interval
-- oldest first, at most `RECEIPT_RESUME_BATCH_SIZE` per run, and deletes
-nothing. `POST /api/receipts/{id}/confirm` then creates the transaction and
+it re-queues `waiting` receipts that nothing has updated inside the last
+beat interval (a fresher `waiting` row may still have a retry chain running)
+- and in-flight rows (`queued`, `reading`) stuck longer than batch size
+times the parse timeout plus one beat interval - oldest first, at most
+`RECEIPT_RESUME_BATCH_SIZE` per run, and deletes nothing. `POST /api/receipts/{id}/confirm` then creates the transaction and
 hands the stored object over: the transaction's new attachment takes the
 receipt's `file_key`, the receipt's own key is blanked and its state becomes
 `saved`.
+
+**Reminders** - the beat entry `send-notifications` (crontab `minute='*/15'`) runs
+`send_notifications` every 15 minutes: it sweeps reminders older than 90 days, then
+queues one `check_user_notifications` per active user with workspaces, so a failure
+for one user never holds up the others. Each check walks the user's rules across their
+non-muted workspaces - payments due and overdue (hours relative to the payment's date
+at the settings' remind-at time), budget limits (a running period's category spending
+reaching a share of its plan) and low balances (an account whose pending payments
+would overdraw it within N days; accounts already below zero are left alone). Each
+reminder becomes a `Notification` row guarded by a per-user dedup key (kind, the
+thing, the step), so a repeat run creates nothing and a run that was missed is caught
+up by the next one; the kinds with email enabled go out as one email per run to a
+verified address.
 
 ### Authentication Layers
 
@@ -320,7 +337,7 @@ frontend/src/
 │   ├── auth/               # AuthLayout (the public auth pages' shell + signed-out
 │   │                       #   language picker), FormError (inline form-level error
 │   │                       #   block), PasswordField (Show/Hide reveal input)
-│   ├── accounts/           # Account/SetBalance modals
+│   ├── accounts/           # Account form (fields + panel host), SetBalanceModal
 │   ├── bookmarks/          # bookmarkMeta (bookmark icon + color registry),
 │   │                       #   SaveViewMenu (the save/update-view menu rows),
 │   │                       #   SavedViewChips (the phone saved-view chip row)
@@ -437,8 +454,10 @@ frontend/src/
 │                           #   currencies, recurrenceSummary (the
 │                           #   rule schedule sentence), tappable, zoomLock,
 │                           #   amountInput (both decimal separators, normalized
-│                           #   per the active number style at submit), dates
-│                           #   (local-date period math), pageDefaults
+│                           #   per the active number style at submit),
+│                           #   amountStyle (signed-amount colors and sign
+│                           #   prefixes per type), dates (local-date period
+│                           #   math), pageDefaults
 │                           #   (member-settings blob to fresh-visit URL params),
 │                           #   formDraft (/new draft persistence: localStorage
 │                           #   per user + workspace, 24h expiry, debounced
@@ -453,11 +472,15 @@ Period selection lives inside the Budget detail page.
 ### Data Fetching
 
 TanStack Query manages server state; mutations invalidate the affected queries
-(no optimistic writes, so computed balances stay honest).
+(no optimistic writes, so computed balances stay honest). Workspace-scoped
+cache keys carry the workspace id first (`wsKey(workspaceId, family)` in
+`frontend/src/api/queryKeys.ts`), so a workspace switch can never serve the
+previous workspace's cached rows; `wsPlaceholder(workspaceId)` gates
+previous-data queries by the same id.
 
 ```typescript
 const { data } = useQuery({
-  queryKey: ['transactions', page, filters],
+  queryKey: wsKey(workspaceId, ['transactions', page, filters]),
   queryFn: () => transactionsApi.getAll(params),
 })
 ```
@@ -487,6 +510,8 @@ const { data } = useQuery({
 | `tags` | Workspace-shared transaction labels (M2M to transactions; case-insensitive unique name per workspace) |
 | `transaction_favorites` | Personal saved transaction templates - one user's quick fills for the create flow, position-ordered |
 | `user_workspace_settings` | Personal per-page view settings - a versioned JSON blob (Planned/Transactions/Transfers defaults + Home layout), one row per user per workspace |
+| `notification_settings` | One user's reminder settings for all their workspaces: per-kind rules (in-app, email, moments), the remind-at time and timezone, muted workspaces |
+| `notifications` | One reminder sent to one user (derived, deduplicated per user by key, swept after 90 days; absent from the GDPR export) |
 
 ### Workspace-Scoped Queries
 
@@ -519,6 +544,8 @@ do not change to 404.
 | `USE_S3_STORAGE`, `S3_*` | Object storage for attachments, stored receipts and static files; browser-facing URLs follow `S3_EXTERNAL_URL` |
 | `PARSER_URL`, `PARSER_API_TOKEN` | Receipt parser (empty `PARSER_URL` disables extraction everywhere) |
 | `RECEIPT_RESUME_BATCH_SIZE` | Receipts re-queued per run of the `resume-waiting-receipts` beat job (default 50) |
+| `DATA_IMPORT_MAX_MB` | Max data-import upload size in MB (the export file; default 200) |
+| `APP_VERSION` | Released version this build came from (set by the image build; exported as `app_version` and reported in the import's version-mismatch error) |
 | `EMAIL_MODE`, `EMAIL_FILE_PATH` | Email backend: `console`, `file`, or `smtp` - empty = legacy auto (`EMAIL_HOST` set -> smtp, else console); `file` writes one .log file per email under `EMAIL_FILE_PATH` (default `backend/sent-emails/`, gitignored) |
 | `DEMO_MODE` | Disable registration when true |
 | `DEFAULT_LANGUAGE`, `DEFAULT_NUMBER_FORMAT` | Default UI language / number-format style for new users (registry-validated; see [i18n.md](i18n.md)) |

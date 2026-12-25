@@ -72,6 +72,9 @@ export default function EditProfileForm({ user }: Props) {
             value={bag.value}
             onChange={(e) => bag.onChange(e.target.value)}
             {...bag.inputProps} /* Enter=commit, Escape=cancel, blur=commit */
+            /* The row's visible label renders outside the editor slot, so the
+               input names itself with the same string. */
+            aria-label={t('editProfile.fullNameLabel')}
             className={inputClass}
           />
         )}
@@ -80,7 +83,7 @@ export default function EditProfileForm({ user }: Props) {
 
       <div className="mt-4">
         <div className="flex items-center justify-between mb-2">
-          <label className="block font-mono text-[9px] uppercase tracking-widest text-text-muted">
+          <label className="block text-[11px] font-medium uppercase tracking-wider text-text-muted">
             {t('editProfile.emailLabel')}
           </label>
           <EmailVerificationBadge verified={user.email_verified} email={user.email} />
@@ -91,7 +94,7 @@ export default function EditProfileForm({ user }: Props) {
             control height; its fine-pointer floor (32px) sits below the 36px address box, so wider
             screens keep one row. */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="flex-auto min-w-0 break-words bg-surface-hover rounded-none px-3 py-2 font-mono text-sm text-text">
+          <span className="flex-auto min-w-0 break-words bg-surface-hover rounded-none px-3 py-2 font-mono text-xs text-text">
             {user.email}
           </span>
           {!showChangeEmail && (
@@ -112,7 +115,7 @@ export default function EditProfileForm({ user }: Props) {
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               onKeyDown={handleEmailKeyDown}
-              className="w-full bg-surface border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-colors"
+              className={inputClass}
               placeholder={t('editProfile.newEmailPlaceholder')}
             />
             <input
@@ -120,7 +123,7 @@ export default function EditProfileForm({ user }: Props) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               onKeyDown={handleEmailKeyDown}
-              className="w-full bg-surface border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-colors"
+              className={inputClass}
               placeholder={t('editProfile.currentPasswordPlaceholder')}
             />
             <div className="flex gap-2">

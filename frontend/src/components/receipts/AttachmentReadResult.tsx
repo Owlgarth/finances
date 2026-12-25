@@ -4,6 +4,8 @@ import toast from 'react-hot-toast'
 import { AlertTriangle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, transactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { ParsedReceipt, Transaction, TransactionItemInput } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import type { TransactionFieldPatch } from '../../hooks/useTransactionFieldSave'
@@ -56,8 +58,9 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 // server rejects it for every transaction type.
 const WIRE_TOTAL = /^\d{1,17}(\.\d{1,2})?$/
 
-// Text action beside a read value. touch-hit is an 8px halo; the row is short,
-// so the full shared control height would stretch the label line.
+// Text action beside a read value: the small register stays, and touch-hit
+// carries the tap area to the 44px coarse floor. The row is short, so the
+// full shared control height would stretch the label line.
 const useActionClass =
   'shrink-0 text-xs font-medium text-primary hover:underline touch-hit ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
@@ -78,6 +81,7 @@ export default function AttachmentReadResult({
   onClose,
 }: AttachmentReadResultProps) {
   const { t } = useTranslation('transactions')
+  const { workspace } = useWorkspace()
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
   const { data: enabledCurrencies } = useEnabledCurrencies()
@@ -88,7 +92,7 @@ export default function AttachmentReadResult({
   // warm entries are shared. A null budget id (uncategorized transaction)
   // leaves the list empty, which disables the per-item selects.
   const { data: budgetCategories = [] } = useQuery({
-    queryKey: ['categories', transaction.category_budget_id],
+    queryKey: wsKey(workspace?.id, ['categories', transaction.category_budget_id]),
     queryFn: () => budgetsApi.listCategories(transaction.category_budget_id!),
     enabled: transaction.category_budget_id != null,
   })
@@ -236,7 +240,7 @@ export default function AttachmentReadResult({
       return saved
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['transaction-items', transaction.id] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transaction-items', transaction.id]) })
       toast.success(t('receipts.attachmentRead.saved'))
       onClose()
     },
@@ -289,7 +293,7 @@ export default function AttachmentReadResult({
       {warnings.length > 0 && (
         <div className="p-3 bg-warning-bg border border-warning/40 rounded-sm text-xs text-warning-text">
           <p className="mb-1 inline-flex items-center gap-1 font-medium">
-            <AlertTriangle size={12} aria-hidden="true" /> {t('receipts.attachmentRead.parserFlagged')}
+            <AlertTriangle size={14} strokeWidth={1.5} aria-hidden="true" /> {t('receipts.attachmentRead.parserFlagged')}
           </p>
           <ul className="list-disc pl-4">
             {warnings.map((w) => <li key={w.code}>{t(w.key, { defaultValue: w.key })}</li>)}

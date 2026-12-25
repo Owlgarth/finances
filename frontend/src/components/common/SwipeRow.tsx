@@ -10,7 +10,7 @@ export interface SwipeRowAction {
   /** Visible button text - already translated by the caller. */
   label: string
   icon: LucideIcon
-  /** Delete-style actions render in text-negative (the ActionSheet convention). */
+  /** Delete-style actions render in text-negative-text (the ActionSheet convention). */
   destructive?: boolean
   onSelect: () => void
 }
@@ -239,7 +239,7 @@ export default function SwipeRow({ enabled, actions, children }: SwipeRowProps) 
                 action.onSelect()
               }}
               className={`flex min-w-[72px] pointer-coarse:min-h-[44px] flex-col items-center justify-center gap-0.5 px-3 text-xs active:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${
-                action.destructive ? 'text-negative' : 'text-text-muted'
+                action.destructive ? 'text-negative-text' : 'text-text-muted'
               }`}
             >
               <action.icon size={14} strokeWidth={1.5} aria-hidden="true" />

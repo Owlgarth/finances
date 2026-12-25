@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { workspaceSettingsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { WorkspaceSettingsPatch } from '../api/client'
 import type {
   ChartSettingsChange,
@@ -10,13 +12,14 @@ import type {
 } from '../types'
 
 // Cache key for the user's per-workspace page defaults. Workspace-scoped
-// (rows are personal per workspace): WorkspaceContext's switch purge removes
-// it with the other workspace keys, so the switched-into workspace refetches
-// its own defaults. It must NOT join userScopedQueryKeys in
-// WorkspaceContext.tsx.
+// (rows are personal per workspace): the key carries the workspace id
+// (wsKey), so a switch can never serve another workspace's defaults, and
+// WorkspaceContext's switch purge drops the left workspace's entry. It must
+// NOT join userScopedQueryKeys in WorkspaceContext.tsx.
 
-/** Query key for the user's page-defaults blob in the current workspace. */
-export const workspaceSettingsKey = ['workspace-settings'] as const
+/** Query key for the user's page-defaults blob in one workspace. */
+export const workspaceSettingsKey = (workspaceId: number | undefined) =>
+  wsKey(workspaceId, ['workspace-settings'])
 
 /**
  * The user's per-workspace page defaults. No `enabled` param - every caller
@@ -30,8 +33,9 @@ export const workspaceSettingsKey = ['workspace-settings'] as const
  * pages read it once per mount.
  */
 export function useWorkspaceSettings() {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: workspaceSettingsKey,
+    queryKey: workspaceSettingsKey(workspace?.id),
     queryFn: () => workspaceSettingsApi.get(),
     staleTime: 5 * 60 * 1000,
   })
@@ -41,13 +45,18 @@ export function useWorkspaceSettings() {
 // consuming components (settings panel).
 
 /** Persist changed page defaults (send only changed page keys); refetches
-    the blob on success. */
+    the blob on success. The invalidation promise is returned from
+    onSuccess, so mutateAsync (and mutate's callbacks) settle only after
+    that refetch completes, and exactly one refetch runs per save - a
+    second invalidateQueries of this key would cancel the first request
+    mid-flight and start another, so callers must not re-invalidate. */
 export function useUpdateWorkspaceSettings() {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   return useMutation({
     mutationFn: (data: WorkspaceSettingsPatch) => workspaceSettingsApi.update(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: workspaceSettingsKey })
+      return queryClient.invalidateQueries({ queryKey: workspaceSettingsKey(workspace?.id) })
     },
   })
 }
@@ -180,19 +189,21 @@ export function homePatchWithCharts(
  */
 export function useChartSettings(widgetKey: HomeSectionKey) {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
+  const settingsKey = workspaceSettingsKey(workspace?.id)
   const { data: settings } = useWorkspaceSettings()
 
   const mutation = useMutation({
     mutationFn: (change: ChartSettingsChange) => {
-      const stored = queryClient.getQueryData<UserWorkspaceSettings>(workspaceSettingsKey)
+      const stored = queryClient.getQueryData<UserWorkspaceSettings>(settingsKey)
       if (stored == null) return Promise.resolve(null)
       return workspaceSettingsApi.update(homePatchWithCharts(stored, widgetKey, change))
     },
     onMutate: async (change) => {
-      await queryClient.cancelQueries({ queryKey: workspaceSettingsKey })
-      const previous = queryClient.getQueryData<UserWorkspaceSettings>(workspaceSettingsKey)
+      await queryClient.cancelQueries({ queryKey: settingsKey })
+      const previous = queryClient.getQueryData<UserWorkspaceSettings>(settingsKey)
       if (previous != null) {
-        queryClient.setQueryData<UserWorkspaceSettings>(workspaceSettingsKey, {
+        queryClient.setQueryData<UserWorkspaceSettings>(settingsKey, {
           ...previous,
           home: homePatchWithCharts(previous, widgetKey, change).home,
         })
@@ -200,10 +211,10 @@ export function useChartSettings(widgetKey: HomeSectionKey) {
       return { previous }
     },
     onError: (_error, _change, context) => {
-      if (context?.previous != null) queryClient.setQueryData(workspaceSettingsKey, context.previous)
+      if (context?.previous != null) queryClient.setQueryData(settingsKey, context.previous)
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: workspaceSettingsKey })
+      queryClient.invalidateQueries({ queryKey: settingsKey })
     },
   })
 
@@ -239,11 +250,13 @@ export function useChartSettings(widgetKey: HomeSectionKey) {
 export function usePinnedCategoryIds() {
   const queryClient = useQueryClient()
   const update = useUpdateWorkspaceSettings()
+  const { workspace } = useWorkspace()
+  const settingsKey = workspaceSettingsKey(workspace?.id)
   const { data: settings } = useWorkspaceSettings()
 
   /** Replace the whole pin list - the pin-picker's draft write. */
   const setPinnedIds = (next: number[]) => {
-    const stored = queryClient.getQueryData<UserWorkspaceSettings>(workspaceSettingsKey)
+    const stored = queryClient.getQueryData<UserWorkspaceSettings>(settingsKey)
     if (stored == null) return Promise.resolve()
     return update.mutateAsync(homePatchWithPins(stored, normalizePinnedCategoryIds(next)))
   }
@@ -251,7 +264,7 @@ export function usePinnedCategoryIds() {
   /** Add/remove one id; a no-op when the change is empty (already in the
    *  wanted state, or an append past the cap the normalizer dropped). */
   const togglePin = (categoryId: number) => {
-    const stored = queryClient.getQueryData<UserWorkspaceSettings>(workspaceSettingsKey)
+    const stored = queryClient.getQueryData<UserWorkspaceSettings>(settingsKey)
     if (stored == null) return Promise.resolve()
     const current = normalizePinnedCategoryIds(stored.home.pinned_category_ids)
     const next = current.includes(categoryId)
@@ -265,7 +278,7 @@ export function usePinnedCategoryIds() {
    *  when the id is not pinned, so deleting an unpinned category never
    *  writes. */
   const removePin = (categoryId: number) => {
-    const stored = queryClient.getQueryData<UserWorkspaceSettings>(workspaceSettingsKey)
+    const stored = queryClient.getQueryData<UserWorkspaceSettings>(settingsKey)
     if (stored == null) return Promise.resolve()
     const current = normalizePinnedCategoryIds(stored.home.pinned_category_ids)
     if (!current.includes(categoryId)) return Promise.resolve()

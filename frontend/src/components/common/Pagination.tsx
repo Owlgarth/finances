@@ -54,9 +54,9 @@ export default function Pagination({ page, total_pages, total, page_size, onPage
     // truncates and the page chips wrap inside their group. Wherever the
     // row fits, wrapping never engages and the strip renders exactly as
     // before.
-    <div className="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-4 px-4 py-3 border-t border-border">
-      <div className="flex items-center gap-3 text-sm text-text-muted min-w-0">
-        <span className="font-mono text-[9px] uppercase tracking-widest text-text-muted">{t('pagination.rowsPerPage')}</span>
+    <div className="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
+      <div className="flex items-center gap-3 text-text-muted min-w-0">
+        <span className="text-[10px] font-medium uppercase tracking-wider">{t('pagination.rowsPerPage')}</span>
         <Select
           value={page_size}
           onChange={(v) => onPageSizeChange(v)}
@@ -65,7 +65,7 @@ export default function Pagination({ page, total_pages, total, page_size, onPage
           aria-label={t('pagination.rowsPerPage')}
           className="w-20"
         />
-        <span className="font-mono truncate">
+        <span className="font-mono text-[11px] truncate">
           {t('pagination.range', { from: firstItem, to: lastItem, total })}
         </span>
       </div>
@@ -96,7 +96,7 @@ export default function Pagination({ page, total_pages, total, page_size, onPage
                 type="button"
                 onClick={() => onPageChange(p)}
                 aria-current={p === page ? 'page' : undefined}
-                className={`w-8 h-8 flex items-center justify-center rounded-sm text-sm font-mono font-medium transition-colors ${
+                className={`w-8 h-8 flex items-center justify-center rounded-sm text-[11px] font-mono font-medium transition-colors ${
                   p === page
                     ? 'bg-primary text-white'
                     : 'text-text-muted hover:bg-surface-hover'

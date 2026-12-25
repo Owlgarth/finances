@@ -37,8 +37,8 @@ export interface TagInputProps {
  * preventDefaulted. Internal interactions (rows, chip X) prevent the
  * mousedown default so focus stays on the input - no internal blur can
  * commit a wrapping blur-save editor (the record's EditableField) or close
- * the panel before the action lands. A failed create shows the server's
- * message under the input and keeps the typed text.
+ * the panel before the action lands. A failed create closes the panel,
+ * shows the server's message under the input, and keeps the typed text.
  */
 export default function TagInput({ value, onChange, 'aria-label': ariaLabel, disabled = false }: TagInputProps) {
   const { t } = useTranslation('transactions')
@@ -52,6 +52,7 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(-1)
   const [createError, setCreateError] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
 
   const selected = new Set(value)
   const tagById = new Map(tags.map((tag) => [tag.id, tag]))
@@ -74,7 +75,14 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
   }
 
   const removeTag = (id: number) => {
-    onChange(value.filter((v) => v !== id))
+    const next = value.filter((v) => v !== id)
+    onChange(next)
+    // Removing the LAST chip unmounts its X button with the focus on it
+    // (a keyboard removal; a pointer one never left the input), dropping
+    // focus to <body> - the wrapping blur-save editor then never sees a
+    // blur and stays open with nothing focused. Hand the caret back to the
+    // input; with chips remaining it keeps its own focus.
+    if (next.length === 0) inputRef.current?.focus()
   }
 
   // Keep focus on the input: preventing the mousedown default suppresses the
@@ -107,7 +115,14 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
         setCreateError(null)
         createTag.mutateAsync({ name: text.trim() }).then(
           (tag) => addTag(tag.id),
-          (err) => setCreateError(getApiErrorMessage(err, t('tags.createFailed'))),
+          (err) => {
+            setCreateError(getApiErrorMessage(err, t('tags.createFailed')))
+            // Close the panel so the message under the input is visible;
+            // clearing the highlight also stops a second Enter from picking
+            // a row the closed panel no longer shows.
+            setOpen(false)
+            setHighlight(-1)
+          },
         )
       }
       return
@@ -172,6 +187,7 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
         <div className="flex flex-col gap-2">
           {chips}
           <input
+            ref={inputRef}
             value={text}
             onChange={(e) => {
               setText(e.target.value)
@@ -222,7 +238,9 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
                   (i === highlight ? 'bg-surface-hover ' : 'hover:bg-surface-hover ')
                 }
               >
-                <span className="truncate">{tag.name}</span>
+                {/* Wraps instead of truncating: a tag option label clipped
+                    mid-name is unreadable, and the row floor holds. */}
+                <span className="min-w-0 break-words">{tag.name}</span>
               </button>
             ))}
             {tags.length === 0 && <div className="px-2 py-1.5 text-xs text-text-muted">{t('tags.empty')}</div>}

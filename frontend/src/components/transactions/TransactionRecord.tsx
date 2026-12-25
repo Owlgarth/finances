@@ -17,34 +17,23 @@ import TransactionAttachments from './TransactionAttachments'
 import TransactionItemsEditor from './TransactionItemsEditor'
 import { FieldEditorShell, Section } from './recordParts'
 import { budgetsApi, reportsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
 import { NO_ADJUSTMENT } from '../../hooks/useTransactionForm'
 import { useTransactionFieldSave, type TransactionFieldPatch } from '../../hooks/useTransactionFieldSave'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
-import type { Account, Budget, BudgetSummaryItem, Period, Transaction, TransactionType } from '../../types'
+import type { Account, Budget, BudgetSummaryItem, Period, Transaction } from '../../types'
 import { balanceSecondary } from '../../utils/accountBalance'
 import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { normalizeAmountInput, parseAmountNumber } from '../../utils/amountInput'
+import { SIGN_PREFIX, signedAmountClass } from '../../utils/amountStyle'
 import { elapsedShare } from '../../utils/budgetPace'
+import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { currencyLabel } from '../../utils/currencies'
 import { recordGlyph } from '../common/IconColorPicker'
 import { getApiErrorMessage } from '../../utils/errors'
 import { displayPeriodName, formatAmount } from '../../utils/format'
 import { controlHeightClass, destructiveButtonClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
-
-// Same semantic color mapping as TYPE_STYLE in pages/Transactions.tsx (second
-// consumer; extract at the third). Small-size semantic text color follows the
-// shipped ledger idiom here.
-const TYPE_STYLE: Record<TransactionType, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-  adjustment: 'text-warning-text',
-}
-
-// Sign prefix idiom - copy of SIGN_PREFIX in transactions/TransactionFormFields
-// (second consumer; keep in sync). ASCII sign, matching the amount input's
-// prefix; the summary's rendered sign below uses the ledger's minus glyph.
-const SIGN_PREFIX: Partial<Record<'expense' | 'income', string>> = { expense: '-', income: '+' }
 
 // Key lookup (not a JSX literal) keeps i18next/no-literal-string quiet - same
 // shape as TYPE_OPTIONS' labelKey in pages/Transactions.tsx (as const so the
@@ -92,6 +81,13 @@ export interface TransactionRecordProps {
    *  False renders every row read-only and hides the Items and Receipt
    *  sections and the footer actions. */
   canWrite: boolean
+  /** True while the host's detail query is fetching. Saves flow through
+   *  useTransactionFieldSave, whose invalidations refetch this record's own
+   *  detail entry; that refetch briefly outlives `isSaving`, and until it
+   *  lands the `transaction` prop is the stale base row a full-replace PUT
+   *  would be assembled from. Folded into the row gate so no editor opens
+   *  in that window. Both hosts derive it from useTransaction's isFetching. */
+  detailFetching?: boolean
   /** Host-neutral duplicate hook. The host owns navigation (the create flow
    *  with this row as the copy source). */
   onDuplicate: (transaction: Transaction) => void
@@ -100,7 +96,8 @@ export interface TransactionRecordProps {
   onDelete: (transaction: Transaction) => void
 }
 
-export default function TransactionRecord({ transaction, canWrite, onDuplicate, onDelete }: TransactionRecordProps) {
+export default function TransactionRecord({ transaction, canWrite, detailFetching = false, onDuplicate, onDelete }: TransactionRecordProps) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('transactions')
   const { save, isSaving } = useTransactionFieldSave(transaction)
   const { data: accounts = [] } = useAccounts(false)
@@ -112,12 +109,16 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
   const isAdjustment = transaction.type === 'adjustment'
   // Auto-created facet adjustments reject updates (they are managed by their
   // source transaction), and read-only roles never edit: both render the
-  // same disabled rows. A pending field save closes the remaining rows too:
-  // each save is a full-replace PUT assembled from the loaded row, so a
-  // second edit committed before the refetch lands would revert the first.
-  // The gate only blocks opening an editor - one already in progress keeps
-  // its draft and settles on its own.
-  const rowsDisabled = !canWrite || isAuto || isSaving
+  // same disabled rows. A pending field save closes the remaining rows too,
+  // and they stay closed until the host's detail refetch lands: each save
+  // is a full-replace PUT assembled from the loaded row, so an edit made
+  // after the PUT settled but before its refetch re-rendered the record
+  // would build its PUT from the stale row and silently revert the field
+  // just saved. `isSaving` covers the PUT itself, `detailFetching` the
+  // refetch that follows it. The gate only blocks opening an editor - one
+  // already in progress keeps its draft and settles on its own.
+  const editsGated = isSaving || detailFetching
+  const rowsDisabled = !canWrite || isAuto || editsGated
   const budgetId = transaction.category_budget_id
   const budget = budgets.find((b) => b.id === budgetId) ?? null
   const [facetOpen, setFacetOpen] = useState(false)
@@ -137,7 +138,7 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
   // the budgets list before deciding, so a custom budget never fires the
   // doomed request).
   const { data: period } = useQuery({
-    queryKey: ['current-period', budgetId, transaction.date],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId, transaction.date]),
     queryFn: () => budgetsApi.currentPeriod(budgetId!, transaction.date),
     enabled: budgetId != null && budget != null && budget.cadence !== 'custom',
     retry: false,
@@ -148,7 +149,7 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
   // category's item. Prefer the item in the transaction's own currency when
   // a category is budgeted in several - deterministic and never converted.
   const { data: summaryItem } = useQuery({
-    queryKey: ['budget-summary', budgetId, period?.id],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, period?.id]),
     queryFn: () => reportsApi.budgetSummary(budgetId!, period!.id),
     enabled: budgetId != null && period != null && transaction.category_id != null,
     select: (summary) =>
@@ -197,7 +198,7 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
               {t('autoBadge')}
             </span>
           )}
-          <span className={`font-mono text-base whitespace-nowrap ${TYPE_STYLE[transaction.type]}`}>
+          <span className={`font-mono text-base whitespace-nowrap ${signedAmountClass(transaction.type)}`}>
             {transaction.type === 'expense' ? '−' : transaction.type === 'income' ? '+' : ''}
             {formatAmount(transaction.amount)} {multiCurrency ? transaction.currency_code : ''}
           </span>
@@ -235,7 +236,15 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
           disabled={rowsDisabled}
           renderEditor={(bag) => (
             <FieldEditorShell bag={bag} escapeOnly>
-              <DateQuickPick value={bag.value} onChange={bag.onChange} className="w-full" />
+              {/* A date pick commits in the pick handler itself: the
+                  calendar's focused day button unmounts when the popup
+                  closes, so the blur-commit the other editors rely on never
+                  fires for a calendar pick (focus falls to <body>, the
+                  editor stays open, nothing saves). commitWith carries the
+                  picked value straight to onSave - commit() cannot, because
+                  it reads the draft state, which has not updated yet in the
+                  same handler. */}
+              <DateQuickPick value={bag.value} onChange={(date) => bag.commitWith(date)} className="w-full" />
             </FieldEditorShell>
           )}
           onSave={(date) => save({ date })}
@@ -250,6 +259,9 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
               value={bag.value}
               onChange={(e) => bag.onChange(e.target.value)}
               {...bag.inputProps} /* Enter=commit, Escape=cancel, blur=commit */
+              /* The row renders its label as a <span>, so the bare input
+                 needs its accessible name spelled out. */
+              aria-label={t('form.descriptionLabel')}
               className={inputClass}
             />
           )}
@@ -473,15 +485,17 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
               {canWrite && !isAuto && !isAdjustment && otherCurrencyOptions.length > 0 && (
                 <button
                   type="button"
-                  // Same pending-save gate as the rows: the modal seeds from
-                  // the loaded row and its save is another full-replace PUT.
-                  disabled={isSaving}
+                  // Same pending-save gate as the rows (editsGated): the
+                  // modal seeds from the loaded row and its save is another
+                  // full-replace PUT, so opening it on the stale base row
+                  // would let its save revert the field just written.
+                  disabled={editsGated}
                   onClick={() => setFacetOpen(true)}
                   className={
                     (facetSet
                       ? ''
                       : 'font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
-                    ) + ' disabled:cursor-not-allowed disabled:opacity-50'
+                    ) + ' text-[13px] disabled:cursor-not-allowed disabled:opacity-50'
                   }
                 >
                   {facetSet ? t('rowActions.edit') : t('record.facetAdd')}
@@ -501,15 +515,22 @@ export default function TransactionRecord({ transaction, canWrite, onDuplicate, 
       )}
       {showReceipts && (
         <Section title={t('record.receiptTitle')}>
-          {/* The attachment read result saves through the record's one-field save, under the same pending gate as the rows. */}
-          <TransactionAttachments transaction={transaction} save={save} isSaving={isSaving} />
+          {/* The attachment read result saves through the record's one-field save, under the same pending gate as the rows (editsGated - the "Use" commit is another full-replace PUT built from the loaded row). */}
+          <TransactionAttachments transaction={transaction} save={save} isSaving={editsGated} />
         </Section>
       )}
 
       {/* 6. Footer - writers only. Duplicate/Delete are host hooks; the
-          hosts own the confirm chrome and the navigation. */}
+          hosts own the confirm chrome and the navigation. This row is the
+          actions' only home (the page header carries none). On phones the
+          row pins above the bottom nav (MainLayout's phone clearance) so
+          the actions stay reachable without scrolling on a tall record -
+          the negative margin bleeds over main's phone padding, so the
+          pinned band spans the viewport edge to edge. At tablet and in the
+          desktop side panel the row stays in flow: the panel body scrolls
+          to it. */}
       {canWrite && !isAuto && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:pb-3 max-sm:bg-background max-sm:border-t max-sm:border-border max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-6 max-sm:after:bg-background">
           <span className="mr-auto text-xs text-text-muted">{t('record.savesHint')}</span>
           <button type="button" onClick={() => onDuplicate(transaction)} className={secondaryButtonClass}>
             <Copy size={13} className="mr-1 inline" aria-hidden="true" /> {t('record.duplicate')}
@@ -556,10 +577,17 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
     : budgets.find((b) => b.id === workspace?.default_budget_id)?.id ?? null
   const [sessionBudgetId, setSessionBudgetId] = useState<number | null>(currentBudgetId ?? defaultBudgetId)
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', sessionBudgetId], // same key family as the budget page and items editor
+    queryKey: wsKey(workspace?.id, ['categories', sessionBudgetId]), // same key family as the budget page and items editor
     queryFn: () => budgetsApi.listCategories(sessionBudgetId!),
     enabled: sessionBudgetId != null,
   })
+  // Sentinel FIRST, so a categorized transaction can be set back to
+  // Uncategorized from its record; resolveCategoryId maps that pick to the
+  // null the wire stores.
+  const categorySelectOptions = [
+    { value: NO_CATEGORY, label: t('form.uncategorized') },
+    ...categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) })),
+  ]
   return (
     <FieldEditorShell bag={bag} escapeOnly>
       <div className="space-y-2">
@@ -579,9 +607,9 @@ function CategoryBudgetEditor({ bag, budgets, currentBudgetId }: {
           />
         )}
         <Select
-          value={bag.value}
-          onChange={bag.onChange}
-          options={categories.map((c) => ({ value: c.id, label: c.name, leading: recordGlyph(c) }))}
+          value={bag.value ?? NO_CATEGORY}
+          onChange={(v) => bag.onChange(resolveCategoryId(v))}
+          options={categorySelectOptions}
           placeholder={t('form.uncategorized')}
           aria-label={t('form.categoryAria')}
           disabled={sessionBudgetId == null}
@@ -670,7 +698,31 @@ function FacetModal({ transaction, otherCurrencyOptions, accounts, onClose, save
   }
 
   return (
-    <Modal open onClose={onClose} title={t('record.otherCurrency')} size="sm" className="p-4">
+    <Modal
+      open
+      onClose={onClose}
+      title={t('record.otherCurrency')}
+      size="sm"
+      className="p-6"
+      footer={
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => void persist({ original_amount: null, original_currency_code: null, original_account_id: null })}
+            className={destructiveButtonClass}
+          >
+            {t('record.facetRemove')}
+          </button>
+          <div className="ml-auto flex items-center gap-2">
+            <button type="button" onClick={onClose} disabled={isSaving} className={secondaryButtonClass}>{t('form.cancel')}</button>
+            <button type="button" onClick={handleSave} disabled={isSaving} className={primaryButtonClass}>
+              {isSaving ? t('form.saving') : t('form.save')}
+            </button>
+          </div>
+        </div>
+      }
+    >
       <div className="space-y-3">
         <div>
           <label htmlFor="record-facet-amount" className={labelClass}>{t('form.originalAmountPlaceholder')}</label>
@@ -717,22 +769,6 @@ function FacetModal({ transaction, otherCurrencyOptions, accounts, onClose, save
             aria-label={t('form.adjustmentAccountAria')}
             className="w-full"
           />
-        </div>
-        <div className="flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            disabled={isSaving}
-            onClick={() => void persist({ original_amount: null, original_currency_code: null, original_account_id: null })}
-            className={destructiveButtonClass}
-          >
-            {t('record.facetRemove')}
-          </button>
-          <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={onClose} disabled={isSaving} className={secondaryButtonClass}>{t('form.cancel')}</button>
-            <button type="button" onClick={handleSave} disabled={isSaving} className={primaryButtonClass}>
-              {isSaving ? t('form.saving') : t('form.save')}
-            </button>
-          </div>
         </div>
       </div>
     </Modal>

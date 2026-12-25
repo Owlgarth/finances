@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { workspacesApi, workspaceMembersApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWorkspace, userScopedQueryKeys } from '../../contexts/WorkspaceContext'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -18,7 +19,7 @@ import type { WorkspaceMember } from '../../types'
 // Shared destructive-button register for this section's rows (the negative
 // outline look the old workspace sheet's delete button wore).
 const dangerButtonClass =
-  'flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-sm border border-negative/30 text-negative hover:bg-negative-bg transition-colors disabled:opacity-50'
+  'flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-sm border border-negative/30 text-negative-text hover:bg-negative-bg transition-colors disabled:opacity-50'
 
 // One action row: what the action does on the left, its button on the right
 // (stacked on phones).
@@ -51,7 +52,7 @@ export default function WorkspaceDangerSection() {
   // The picker and the can-anyone-else-take-over check read the same cache
   // entry the Members section uses, so the two sections never disagree.
   const { data: members } = useQuery({
-    queryKey: ['workspace-members', workspaceId],
+    queryKey: wsKey(workspaceId, ['workspace-members']),
     queryFn: () => workspaceMembersApi.list(workspaceId!),
     enabled: !!workspaceId,
   })
@@ -183,7 +184,7 @@ function TransferOwnershipModal({ workspaceId, workspaceName, members, onClose }
       // Two memberships changed roles and the workspace changed owner, so
       // the member list, the current workspace (its role badge) and the
       // workspace list (each entry's role) all refetch.
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-members']) })
       queryClient.invalidateQueries({ queryKey: ['workspace-current'] })
       queryClient.invalidateQueries({ queryKey: ['workspaces'] })
       toast.success(t('workspaceSettings.transferSuccess'))
@@ -199,7 +200,28 @@ function TransferOwnershipModal({ workspaceId, workspaceName, members, onClose }
   }))
 
   return (
-    <Modal open onClose={onClose} size="md" className="p-6" title={t('workspaceSettings.transferTitle')}>
+    <Modal
+      open
+      onClose={onClose}
+      size="md"
+      className="p-6"
+      title={t('workspaceSettings.transferTitle')}
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={transferMutation.isPending}>
+            {t('workspaceSettings.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={() => selectedUserId !== null && transferMutation.mutate(selectedUserId)}
+            disabled={selectedUserId === null || transferMutation.isPending}
+            className={primaryButtonClass}
+          >
+            {transferMutation.isPending ? t('workspaceSettings.transferSubmitting') : t('workspaceSettings.transferConfirm')}
+          </button>
+        </div>
+      }
+    >
       <p className="text-text-muted mb-4">
         {t('workspaceSettings.transferBody', { name: workspaceName })}
       </p>
@@ -213,19 +235,6 @@ function TransferOwnershipModal({ workspaceId, workspaceName, members, onClose }
           aria-label={t('workspaceSettings.transferMemberAria')}
           className="w-full"
         />
-      </div>
-      <div className="flex justify-end gap-3">
-        <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={transferMutation.isPending}>
-          {t('workspaceSettings.cancel')}
-        </button>
-        <button
-          type="button"
-          onClick={() => selectedUserId !== null && transferMutation.mutate(selectedUserId)}
-          disabled={selectedUserId === null || transferMutation.isPending}
-          className={primaryButtonClass}
-        >
-          {transferMutation.isPending ? t('workspaceSettings.transferSubmitting') : t('workspaceSettings.transferConfirm')}
-        </button>
       </div>
     </Modal>
   )
@@ -248,7 +257,7 @@ function DeleteWorkspaceDialog({ workspaceId, workspaceName, onClose }: DeleteWo
   const [isDeleting, setIsDeleting] = useState(false)
   // Shared cache entry with the overview; a failure just hides the figures.
   const { data: summary } = useQuery({
-    queryKey: ['workspaces', 'current-summary'],
+    queryKey: wsKey(workspaceId, ['workspaces', 'current-summary']),
     queryFn: workspacesApi.currentSummary,
   })
 
@@ -270,13 +279,29 @@ function DeleteWorkspaceDialog({ workspaceId, workspaceName, onClose }: DeleteWo
   }
 
   return (
-    <Modal open onClose={onClose} size="md" className="p-6" title={t('workspaceSettings.deleteConfirmTitle', { name: workspaceName })}>
+    <Modal
+      open
+      onClose={onClose}
+      size="md"
+      className="p-6"
+      title={t('workspaceSettings.deleteConfirmTitle', { name: workspaceName })}
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={isDeleting}>
+            {t('workspaceSettings.cancel')}
+          </button>
+          <button type="button" onClick={handleDelete} disabled={!canConfirm || isDeleting} className={dangerButtonClass}>
+            {isDeleting ? t('workspaceSettings.deleting') : t('workspaceSettings.confirmDelete')}
+          </button>
+        </div>
+      }
+    >
       <p className="text-sm text-text-muted mb-4">{t('workspaceSettings.deleteConfirmBody')}</p>
 
       <div className="bg-negative-bg border border-negative/30 rounded-sm p-4 mb-4">
-        <p className="text-sm text-negative font-medium">{t('workspaceSettings.deleteWillRemove')}</p>
+        <p className="text-sm text-negative-text font-medium">{t('workspaceSettings.deleteWillRemove')}</p>
         {summary && (
-          <ul className="mt-2 space-y-1 text-sm text-negative">
+          <ul className="mt-2 space-y-1 text-sm text-negative-text">
             <li>{t('workspaceSettings.deleteMembersCount', { count: summary.member_count })}</li>
             <li>{t('workspaceSettings.deleteAccountsCount', { count: summary.account_count })}</li>
             <li>{t('workspaceSettings.deleteBudgetsCount', { count: summary.budget_count })}</li>
@@ -298,15 +323,6 @@ function DeleteWorkspaceDialog({ workspaceId, workspaceName, onClose }: DeleteWo
           className={`${inputClass} w-full`}
           placeholder={t('workspaceSettings.deleteInputPlaceholder')}
         />
-      </div>
-
-      <div className="flex justify-end gap-3">
-        <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={isDeleting}>
-          {t('workspaceSettings.cancel')}
-        </button>
-        <button type="button" onClick={handleDelete} disabled={!canConfirm || isDeleting} className={dangerButtonClass}>
-          {isDeleting ? t('workspaceSettings.deleting') : t('workspaceSettings.confirmDelete')}
-        </button>
       </div>
     </Modal>
   )

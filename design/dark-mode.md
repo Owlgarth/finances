@@ -36,6 +36,7 @@
   --color-warning-bg:      #451A03;
   --color-positive-text:   var(--color-positive);
   --color-warning-text:    var(--color-warning);
+  --color-negative-text:   var(--color-negative);
 }
 ```
 
@@ -86,7 +87,7 @@ In dark mode, the layering direction inverts: backgrounds become near-black and 
 
 Text and surface tokens cross-swap between modes — light text on dark surfaces, dark text on light surfaces.
 
-The status text tokens `--color-positive-text` and `--color-warning-text` are semantic colors: their light and dark values are listed in §7.
+The status text tokens `--color-positive-text`, `--color-warning-text` and `--color-negative-text` are semantic colors: their light and dark values are listed in §7.
 
 ---
 
@@ -131,6 +132,7 @@ Border and focus tokens cross-swap in dark mode, mirroring the text color invers
 | `--color-warning-bg` | `#FFFBEB` | `#451A03` | Warning chip backgrounds |
 | `--color-positive-text` | `#047857` | `#34D399` | Status text for income, inflow and under-budget states. The dark value is the `positive` token itself (`var(--color-positive)`), so the two cannot drift apart |
 | `--color-warning-text` | `#b45309` | `#FBBF24` | Status text for non-critical warnings, caution states and nearing budget limits. The dark value is the `warning` token itself (`var(--color-warning)`), so the two cannot drift apart |
+| `--color-negative-text` | `#B91C1C` | `#F87171` | Status text for expenses, outflow, over-budget and error states. The dark value is the `negative` token itself (`var(--color-negative)`), so the two cannot drift apart |
 
 Semantic text colors shift to lighter, more vivid values in dark mode to maintain legibility against dark surfaces. Background tokens become deeply saturated darks rather than pale tints.
 
@@ -149,17 +151,17 @@ The ledger columns become lighter pastel steps of the same hues in dark mode, ke
 
 ```html
 <!-- Income chip -->
-<span class="px-2 py-0.5 border border-positive/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-positive-bg text-positive">
+<span class="px-2 py-0.5 border border-positive/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-positive-bg text-positive-text">
   INCOME
 </span>
 
 <!-- Expense chip -->
-<span class="px-2 py-0.5 border border-negative/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-negative-bg text-negative">
+<span class="px-2 py-0.5 border border-negative/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-negative-bg text-negative-text">
   EXPENSE
 </span>
 
 <!-- Warning chip -->
-<span class="px-2 py-0.5 border border-warning/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-warning-bg text-warning">
+<span class="px-2 py-0.5 border border-warning/20 rounded-sm font-mono text-[10px] uppercase tracking-wider bg-warning-bg text-warning-text">
   WARNING
 </span>
 ```
@@ -196,45 +198,53 @@ The old `--shadow-card` and `--shadow-float` variables have been removed entirel
 
 ### Webkit (Chrome, Safari, Edge)
 
-```css
-/* Light mode */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(229, 229, 229, 0.4);   /* #E5E5E5 at 40% */
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(229, 229, 229, 0.6);
-}
+In `index.css` these rules sit inside one `@layer base` wrapper: a later
+declared layer (utilities) beats an earlier one, so the `scrollbar-none`
+utility can override them - unlayered globals would shadow it app-wide.
 
-/* Dark mode */
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% — higher opacity for visibility */
-  border-radius: 3px;
-}
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(51, 51, 51, 0.8);
+```css
+@layer base {
+  /* Light mode */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(229, 229, 229, 0.4);   /* #E5E5E5 at 40% */
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(229, 229, 229, 0.6);
+  }
+
+  /* Dark mode */
+  .dark ::-webkit-scrollbar-thumb {
+    background: rgba(51, 51, 51, 0.6);       /* #333333 at 60% — higher opacity for visibility */
+    border-radius: 3px;
+  }
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background: rgba(51, 51, 51, 0.8);
+  }
 }
 ```
 
 ### Firefox
 
 ```css
-/* Light mode */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(229, 229, 229, 0.4) transparent;
-}
+@layer base {
+  /* Light mode */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(229, 229, 229, 0.4) transparent;
+  }
 
-/* Dark mode */
-.dark * {
-  scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
+  /* Dark mode */
+  .dark * {
+    scrollbar-color: rgba(51, 51, 51, 0.6) transparent;
+  }
 }
 ```
 
@@ -271,43 +281,40 @@ Modals and dropdowns use a backdrop in both modes. The dark mode backdrop uses t
 
 ## 11. Contrast Ratios — WCAG Compliance
 
-All dark mode color pairings meet WCAG AA (4.5:1 for normal text, 3:1 for large text).
+All dark mode color pairings meet WCAG AA (4.5:1 for normal text, 3:1 for large text). The dark `-text` tokens alias their fill tokens (`var(--color-positive)`, `var(--color-warning)`, `var(--color-negative)`, §1 above), so each semantic pairing is listed once, under its `-text` token; the fill token rows are not repeated.
 
 ### Primary Text on Surfaces
 
 | Foreground | Background | Ratio | Standard |
 |---|---|---|---|
-| `--color-text` (#FAFAFA) | `--color-background` (#0A0A0A) | ~17.9:1 | AAA ✓ |
-| `--color-text` (#FAFAFA) | `--color-surface` (#171717) | ~14.5:1 | AAA ✓ |
-| `--color-text-muted` (#A3A3A3) | `--color-surface` (#171717) | ~6.0:1 | AA ✓ |
-| `--color-text-muted` (#A3A3A3) | `--color-background` (#0A0A0A) | ~7.5:1 | AAA ✓ |
+| `--color-text` (#FAFAFA) | `--color-background` (#0A0A0A) | ~19.0:1 | AAA ✓ |
+| `--color-text` (#FAFAFA) | `--color-surface` (#171717) | ~17.2:1 | AAA ✓ |
+| `--color-text-muted` (#A3A3A3) | `--color-surface` (#171717) | ~7.1:1 | AAA ✓ |
+| `--color-text-muted` (#A3A3A3) | `--color-background` (#0A0A0A) | ~7.8:1 | AAA ✓ |
 
 ### Brand / Primary
 
 | Foreground | Background | Ratio | Standard |
 |---|---|---|---|
-| `--color-primary` (#E5E5E5) | `--color-surface` (#171717) | ~12.1:1 | AAA ✓ |
-| `--color-border-focus` (#E5E5E5) | `--color-surface` (#171717) | ~12.1:1 | AAA ✓ |
+| `--color-primary` and `--color-border-focus` (#E5E5E5) | `--color-surface` (#171717) | ~14.2:1 | AAA ✓ |
+
+`--color-primary` and `--color-border-focus` share the dark value `#E5E5E5` (§1 above), so they share one row.
 
 ### Semantic Colors on Surface
 
 | Foreground | Background | Ratio | Standard |
 |---|---|---|---|
-| `--color-positive` (#34D399) | `--color-surface` (#171717) | ~8.5:1 | AAA ✓ |
-| `--color-negative` (#F87171) | `--color-surface` (#171717) | ~5.0:1 | AA ✓ |
-| `--color-warning` (#FBBF24) | `--color-surface` (#171717) | ~10.0:1 | AAA ✓ |
 | `--color-positive-text` (#34D399) | `--color-surface` (#171717) | ~9.3:1 | AAA ✓ |
 | `--color-warning-text` (#FBBF24) | `--color-surface` (#171717) | ~10.7:1 | AAA ✓ |
+| `--color-negative-text` (#F87171) | `--color-surface` (#171717) | ~6.5:1 | AA ✓ |
 
 ### Semantic Colors on Their Backgrounds
 
 | Foreground | Background | Ratio | Standard |
 |---|---|---|---|
-| `--color-positive` (#34D399) | `--color-positive-bg` (#064E3B) | ~7.4:1 | AAA ✓ |
-| `--color-negative` (#F87171) | `--color-negative-bg` (#450A0A) | ~5.3:1 | AA ✓ |
-| `--color-warning` (#FBBF24) | `--color-warning-bg` (#451A03) | ~9.7:1 | AAA ✓ |
 | `--color-positive-text` (#34D399) | `--color-positive-bg` (#064E3B) | ~5.1:1 | AA ✓ |
 | `--color-warning-text` (#FBBF24) | `--color-warning-bg` (#451A03) | ~9.0:1 | AAA ✓ |
+| `--color-negative-text` (#F87171) | `--color-negative-bg` (#450A0A) | ~5.8:1 | AA ✓ |
 
 ---
 

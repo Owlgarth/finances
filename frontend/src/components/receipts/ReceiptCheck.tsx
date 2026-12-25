@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ChevronRight, Loader2, Trash2 } from 'lucide-react'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
 import { useReceiptDeferredDelete } from '../../hooks/useDeferredDelete'
+import { clearCheckedRowCount, setCheckedRowCount } from '../../hooks/useReceiptCheckedRows'
 import { hasActiveOverlay } from '../../hooks/useOverlay'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useReceiptsList } from '../../hooks/useReceipts'
@@ -18,7 +19,7 @@ import { formatAmount, formatFullDate } from '../../utils/format'
 import CheckField from './CheckField'
 import ReceiptImage from './ReceiptImage'
 import ReceiptItems, { ItemsCategoryButton } from './ReceiptItems'
-import { useReceiptPaneGuard } from './ReceiptPaneGuardContext'
+import { useReceiptPaneGuard, leaveThroughPaneGuard } from './ReceiptPaneGuardContext'
 import {
   RECEIPT_LOW_CONFIDENCE,
   dropInvalidRowCategories,
@@ -85,7 +86,7 @@ function useLeaveReceipt() {
 function useGuardedClose() {
   const leave = useLeaveReceipt()
   const paneGuard = useReceiptPaneGuard()
-  return () => (paneGuard ? paneGuard.requestLeave(leave) : leave())
+  return () => leaveThroughPaneGuard(paneGuard, leave)
 }
 
 /** The check screen's shell: the title row, the back action and the footer slot. */
@@ -164,7 +165,13 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   // this receipt's own items. (The body is keyed by receipt id, so the latch
   // never outlives one receipt; the id travels along anyway, so a stale set
   // can never name another receipt's rows.)
-  const [rowFlags, setRowFlags] = useState<{ receiptId: number; ids: ReadonlySet<string> } | null>(null)
+  const [rowFlags, setRowFlags] = useState<{
+    receiptId: number
+    ids: ReadonlySet<string>
+    /** How many rows carried the flag as seeded: the count the retirement
+     *  below is measured against. */
+    seededCount: number
+  } | null>(null)
   // The category for the server's remainder row, and the rows put aside by
   // "Save the total only": the form's rows are emptied so the confirm sends
   // none, and these come back on "Include the items".
@@ -186,14 +193,18 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   const list = useReceiptsList(canWrite)
   // Delete arms the module-scope Undo window and leaves for the list at once;
   // the window and its toast outlive this page.
-  const { request: requestDelete } = useReceiptDeferredDelete()
+  const { request: requestDelete, pendingId: pendingDeleteId } = useReceiptDeferredDelete()
   // "Save and check next" targets the first ready receipt after this one in
-  // the list's newest-first order; it never wraps to an older position.
+  // the list's newest-first order; it never wraps to an older position. A
+  // receipt whose delete is armed is hidden from the page's list, so the next
+  // pick reads that same visible list - an armed delete can never be opened
+  // as the next receipt.
   const items = list.data?.items ?? []
-  const currentIndex = items.findIndex((r) => r.id === receipt.id)
-  const anotherIsReady = items.some((r) => r.state === 'ready' && r.id !== receipt.id)
+  const visibleItems = pendingDeleteId === null ? items : items.filter((r) => r.id !== pendingDeleteId)
+  const currentIndex = visibleItems.findIndex((r) => r.id === receipt.id)
+  const anotherIsReady = visibleItems.some((r) => r.state === 'ready' && r.id !== receipt.id)
   const nextReadyId =
-    currentIndex === -1 ? null : (items.slice(currentIndex + 1).find((r) => r.state === 'ready')?.id ?? null)
+    currentIndex === -1 ? null : (visibleItems.slice(currentIndex + 1).find((r) => r.state === 'ready')?.id ?? null)
   // The duplicate banner stays dismissed for this page visit; the keyed body
   // gives every receipt its own visit.
   const [duplicatesDismissed, setDuplicatesDismissed] = useState(false)
@@ -205,16 +216,18 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
     form.pendingRows.length === readItems.length &&
     form.pendingRows.every((row, index) => row.name === readItems[index].name)
   if ((rowFlags === null || rowFlags.receiptId !== receipt.id) && formHoldsReadItems) {
-    setRowFlags({
-      receiptId: receipt.id,
-      ids: new Set(
-        form.pendingRows
-          .filter((_, index) => readItems[index].confidence < RECEIPT_LOW_CONFIDENCE)
-          .map((row) => row.id),
-      ),
-    })
+    const ids = new Set(
+      form.pendingRows
+        .filter((_, index) => readItems[index].confidence < RECEIPT_LOW_CONFIDENCE)
+        .map((row) => row.id),
+    )
+    setRowFlags({ receiptId: receipt.id, ids, seededCount: ids.size })
   }
   const flaggedRowIds = rowFlags !== null && rowFlags.receiptId === receipt.id ? rowFlags.ids : NO_ROW_FLAGS
+  // How many flagged rows are retired: every edit or "it is correct" takes one
+  // line off the to-check count, this screen's and the list row's alike.
+  const checkedRowCount =
+    rowFlags !== null && rowFlags.receiptId === receipt.id ? rowFlags.seededCount - flaggedRowIds.size : 0
 
   // A row may carry only a category of the transaction category's budget, and
   // only while the transaction has one; the remainder's category likewise. A
@@ -254,6 +267,10 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   }
   // The to-check number is the list's count minus what was cleared, so the two agree.
   const counts = liveSummary(result, sourceOf)
+  // A retired row takes its line off the count. The floor keeps a retired
+  // items field (whose retirement already covers every row) from pushing the
+  // number below zero.
+  const toCheck = Math.max(0, counts.toCheck - checkedRowCount)
 
   // An edit makes the value the user's: its source goes with it.
   const retire = (...fields: SeedField[]) =>
@@ -472,12 +489,32 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
   const rootRef = useRef<HTMLDivElement>(null)
   const handleClose = useGuardedClose()
 
+  // Opening a duplicate leaves this receipt for the transaction: a plain click goes
+  // through the pane guard like every other way out, and asks while the form holds
+  // unsaved edits. A click with a modifier key is the browser's own (a new tab, a new
+  // window), stays on this page and is left alone.
+  const openDuplicate = (duplicateId: number) => (e: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    leaveThroughPaneGuard(paneGuard, () => navigate(`/transactions/${duplicateId}`))
+  }
+
   // In the three-pane host the form reports its unsaved edits, so that every way out of the
   // pane can ask first. The report clears with the form. On the full page there is no guard.
   useEffect(() => {
     paneGuard?.setDirty(form.isDirty)
     return () => paneGuard?.setDirty(false)
   }, [paneGuard, form.isDirty])
+
+  // The retirement is published so the list row's count follows: the queue and
+  // this screen read the same store, so the two numbers cannot drift apart
+  // while a refetch replaces either side's data. The entry lives exactly as
+  // long as this screen does - leaving without saving restores the receipt's
+  // own count.
+  useEffect(() => {
+    setCheckedRowCount(receipt.id, checkedRowCount)
+    return () => clearCheckedRowCount(receipt.id)
+  }, [receipt.id, checkedRowCount])
 
   // Latest-value ref (DetailPanel's pattern): the listener registers once and always
   // calls the current handlers and reads the current pending state. No deps array on
@@ -576,9 +613,7 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
           </span>
           <span>
             {t('receipts.check.summaryToCheck')}{' '}
-            <span className={`font-mono ${counts.toCheck > 0 ? 'text-warning-text' : 'text-text'}`}>
-              {counts.toCheck}
-            </span>
+            <span className={`font-mono ${toCheck > 0 ? 'text-warning-text' : 'text-text'}`}>{toCheck}</span>
           </span>
         </div>
         {!duplicatesDismissed && receipt.duplicates.length > 0 && (
@@ -597,6 +632,7 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
                   </span>
                   <Link
                     to={`/transactions/${duplicate.id}`}
+                    onClick={openDuplicate(duplicate.id)}
                     className="inline-flex items-center gap-1 font-medium text-warning-text hover:text-text transition-colors touch-hit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                   >
                     {t('receipts.check.openDuplicate')}
@@ -667,7 +703,7 @@ function ReceiptCheckBody({ receipt, result, enabledCurrencyCodes, categories, o
         )}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button type="button" onClick={handleDelete} disabled={form.isSaving} className={destructiveButtonClass}>
-            <Trash2 size={13} className="mr-1 inline" aria-hidden="true" /> {t('receipts.check.delete')}
+            <Trash2 size={14} strokeWidth={1.5} className="mr-1 inline" aria-hidden="true" /> {t('receipts.check.delete')}
           </button>
         </div>
       </div>

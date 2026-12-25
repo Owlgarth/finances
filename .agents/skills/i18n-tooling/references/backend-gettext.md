@@ -17,6 +17,12 @@ any edit started. Count state with `msgfmt --statistics` (in the api container v
 `./dev.sh manage` contexts - the host has no gettext binaries) and cross-check any
 scripted count with a multiline-aware gettext parser, never with `grep -c`.
 
+Emptiness is the same trap one query over: an entry whose msgstr reads `msgstr ""`
+may be filled by a continuation line on the next physical line, so a line-oriented
+`msgstr ""` grep invents gaps in a fully translated catalog - judge emptiness by the
+`msgfmt --statistics` untranslated count or a block parser, never the grep, or the
+plan orders catalog work that is already done and a re-add ships a duplicate msgid.
+
 ## Bulk translation is a script applier, never a hand edit
 
 Filling many `msgstr` blocks by hand-editing a 1500+ line catalog blows the context

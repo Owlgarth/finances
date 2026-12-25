@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useParams, useSearchParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Merge, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Archive, AlertCircle, ArrowDown, ArrowUp, Bookmark, BookmarkPlus, CalendarRange, ChevronLeft, ChevronRight, Copy, Merge, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings, Trash2, Undo2 } from 'lucide-react'
+import { Trans, useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
 import type { Category, CategoryMergeRecord, CategoryMergeResult, Period, PeriodRange } from '../types'
 import type { Bookmark as BookmarkModel } from '../types'
 import { useBookmarks } from '../hooks/useBookmarks'
@@ -43,7 +44,8 @@ import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
 import BudgetSummaryCard from '../components/budgets/BudgetSummaryCard'
 import PeriodPicker from '../components/budgets/PeriodPicker'
 import PageHeader from '../components/layout/PageHeader'
-import { controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
+import { STICKY_FOOTER_BAND_CLASS, STICKY_FOOTER_PHONE_BOTTOM_CLASS } from '../components/layout/bottomNavClearance'
+import { chevronButtonClass, controlHeightClass, inputClass, labelClass, planInputClass, primaryButtonClass, secondaryButtonClass, stepButtonClass } from '../components/common/formStyles'
 
 /** The day after an ISO date, as an ISO date (local, no TZ shifts). */
 function nextDayIso(isoDate: string): string {
@@ -138,11 +140,13 @@ const ATTENTION_RANK: Record<RowStatus, number> = { over: 0, near: 1, ok: 2 }
 
 /** Status chips in the sticky category cell: status never relies on color
  *  alone - the word carries it. Bordered rectangular shape per the page's
- *  own currency chip, never a pill. Over = text-negative; Near limit wears
- *  the warning text token. */
+ *  own currency chip, never a pill. Over = text-negative-text; Near limit wears
+ *  the warning text token. whitespace-nowrap keeps the chip's sentence on
+ *  one line inside its border - the ledger scrolls horizontally instead of
+ *  wrapping mid-phrase. */
 const statusChipBase =
-  'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none shrink-0'
-const statusOverChipClass = `${statusChipBase} text-negative border-negative/20 bg-negative-bg`
+  'inline-flex items-center px-2 max-lg:px-1 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider max-lg:tracking-normal select-none whitespace-nowrap shrink-0'
+const statusOverChipClass = `${statusChipBase} text-negative-text border-negative/20 bg-negative-bg`
 const statusNearChipClass = `${statusChipBase} text-warning-text bg-surface border-border`
 
 /** Link-register action button for the provenance line and the future-
@@ -194,14 +198,14 @@ export default function BudgetDetailPage() {
   // below covers it.
   const validId = Number.isInteger(budgetId) && budgetId > 0
   const { data: budget, isError: budgetError } = useQuery({
-    queryKey: ['budget', budgetId],
+    queryKey: wsKey(workspace?.id, ['budget', budgetId]),
     queryFn: () => budgetsApi.get(budgetId),
     enabled: validId,
   })
   const { data: periods = [], isSuccess: periodsLoaded } = useQuery({
-    queryKey: ['periods', budgetId],
+    queryKey: wsKey(workspace?.id, ['periods', budgetId]),
     queryFn: () => budgetsApi.listPeriods(budgetId),
-    // Cross-tab convergence — same rationale as the useDomain list hooks.
+    // Cross-tab convergence - same rationale as the useDomain list hooks.
     refetchOnWindowFocus: 'always',
   })
   const { data: bookmarks = [] } = useBookmarks()
@@ -238,7 +242,7 @@ export default function BudgetDetailPage() {
   // true, and custom-cadence budgets fire a doomed GET periods/current ->
   // 400 -> console error noise on every visit to an empty custom budget.
   const { data: currentPeriod, isSuccess: currentPeriodLoaded, isError: currentPeriodError } = useQuery({
-    queryKey: ['current-period', budgetId],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId]),
     queryFn: () => budgetsApi.currentPeriod(budgetId),
     enabled: budget != null && budget.cadence !== 'custom',
     retry: false,
@@ -258,7 +262,7 @@ export default function BudgetDetailPage() {
   // invalidation of the key keeps working. Active-only consumers filter
   // is_archived at their own derivation.
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', budgetId],
+    queryKey: wsKey(workspace?.id, ['categories', budgetId]),
     queryFn: () => budgetsApi.listCategories(budgetId, true),
   })
   const activeCategories = useMemo(() => categories.filter((c) => !c.is_archived), [categories])
@@ -295,7 +299,7 @@ export default function BudgetDetailPage() {
   // A derived const, not state: zero set-state-in-effect cost.
   const summaryPeriodId = allPeriods.some((p) => p.id === periodId) ? periodId : undefined
   const { data: summary, isLoading: summaryLoading } = useQuery({
-    queryKey: ['budget-summary', budgetId, summaryPeriodId],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, summaryPeriodId]),
     queryFn: () => reportsApi.budgetSummary(budgetId, summaryPeriodId!),
     enabled: summaryPeriodId != null,
   })
@@ -381,12 +385,12 @@ export default function BudgetDetailPage() {
   // ledger, every category picker, transaction and planned rows and
   // reports.
   const invalidateCategories = () => {
-    queryClient.invalidateQueries({ queryKey: ['categories', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['workspace-categories'] })
-    queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['transactions'] })
-    queryClient.invalidateQueries({ queryKey: ['planned'] })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['categories', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['workspace-categories']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
   }
 
   const archiveCategory = useMutation({
@@ -420,6 +424,10 @@ export default function BudgetDetailPage() {
   const [renaming, setRenaming] = useState<Category | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [renameIcon, setRenameIcon] = useState<string | null>(null)
+  // The rename form's id: the pinned footer's submit button associates with
+  // the form through it, because the footer slot renders outside the form
+  // element that wraps the fields. Enter in the field still submits.
+  const renameFormId = useId()
   const [renameColor, setRenameColor] = useState<string | null>(null)
   const [renameError, setRenameError] = useState<string | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
@@ -494,7 +502,7 @@ export default function BudgetDetailPage() {
     onSuccess: (restored) => {
       invalidateCategories()
       // The consumed record must leave the kept category's menu listing.
-      queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['category-merges', budgetId]) })
       toast.success(t('detail.mergeUndone', { name: restored.name }))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('detail.mergeUndoFailed'))),
@@ -507,7 +515,16 @@ export default function BudgetDetailPage() {
   // category's menu carries the same undo from the listings below.
   const handleMergeCompleted = (result: CategoryMergeResult, source: Category) => {
     invalidateCategories()
-    queryClient.invalidateQueries({ queryKey: ['category-merges', budgetId] })
+    // The merges listings are swept per category instead of by the
+    // ['category-merges', budgetId] prefix: the merged-away source is still
+    // in the cached category list while its refetch is in flight, so a
+    // prefix sweep would refetch its listing from an endpoint that 404s
+    // now the category is gone. An undo recreates the source and its own
+    // onSuccess invalidates the whole family, refreshing the fresh listing.
+    categories.forEach((c) => {
+      if (c.id === source.id) return
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['category-merges', budgetId, c.id]) })
+    })
     // The source category stops existing - drop its Home pin with it.
     removeCategoryPins(source.id)
     const toastId = `category-merged-${result.id}`
@@ -532,7 +549,7 @@ export default function BudgetDetailPage() {
   // fetch the listings.
   const mergeListings = useQueries({
     queries: categories.map((c) => ({
-      queryKey: ['category-merges', budgetId, c.id],
+      queryKey: wsKey(workspace?.id, ['category-merges', budgetId, c.id]),
       queryFn: () => budgetsApi.listCategoryMerges(budgetId, c.id),
       enabled: canWrite,
     })),
@@ -651,11 +668,19 @@ export default function BudgetDetailPage() {
               onSelect: () => moveCategory.mutate({ id: category.id, direction: 'down' }),
             },
           ]),
-      {
-        label: t('detail.rowMergeInto'),
-        icon: Merge,
-        onSelect: () => setMerging(category),
-      },
+      // Merge into: offered only while another active category exists to
+      // receive the rows (the delete sheet's hasMoveTargets predicate) -
+      // with no other active category the sheet would open an empty
+      // target list.
+      ...(activeCategories.some((c) => c.id !== category.id)
+        ? [
+            {
+              label: t('detail.rowMergeInto'),
+              icon: Merge,
+              onSelect: () => setMerging(category),
+            },
+          ]
+        : []),
       ...undoMergeActions(category.id),
       {
         label: category.is_archived ? t('detail.rowRestore') : t('detail.rowArchive'),
@@ -705,10 +730,10 @@ export default function BudgetDetailPage() {
     // The period list and the lazily materialized current period BOTH feed
     // allPeriods (the current-period cache entry wins for its id), so both
     // must refetch for the provenance fields to update.
-    queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['current-period', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
-    queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-period', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
   }
   const clearPlan = useMutation({
     mutationFn: () => budgetsApi.clearPlan(budgetId, periodId!),
@@ -735,7 +760,7 @@ export default function BudgetDetailPage() {
   })
 
   // Custom-cadence period management. `nonce` forces a keyed remount of
-  // PeriodFormModal per open session so its lazy state initializers re-run —
+  // PeriodFormModal per open session so its lazy state initializers re-run -
   // edit prefill and add-mode defaults with zero open-effects.
   const [periodModal, setPeriodModal] = useState<{ mode: 'add' | 'edit'; period: Period | null; nonce: number } | null>(null)
   const [deletingPeriod, setDeletingPeriod] = useState<Period | null>(null)
@@ -755,13 +780,13 @@ export default function BudgetDetailPage() {
     mutationFn: (id: number) => budgetsApi.deletePeriod(budgetId, id),
     onSuccess: async (_result, deletedId) => {
       // Await the periods refetch BEFORE clearing the selection: the null-picker
-      // render-adjust (above) picks from whatever list it sees — picking
+      // render-adjust (above) picks from whatever list it sees - picking
       // from a stale list could re-select the just-deleted id (ghost periodId →
       // selectedPeriod null → dead page). After the await, the re-render reads
       // the fresh cache.
-      await queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+      await queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
       toast.success(t('detail.periodDeleted'))
       if (deletedId === periodId) {
         // Param clear is safe here: mutation onSuccess is a callback, not an
@@ -787,9 +812,9 @@ export default function BudgetDetailPage() {
     onSuccess: () => {
       // Later periods' plans and provenance changed: the family-prefix
       // summary invalidation covers every period's summary entry.
-      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['budget-history', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-history', budgetId]) })
       toast.success(t('detail.appliedForward'))
       setApplyForwardAsk(null)
     },
@@ -829,6 +854,12 @@ export default function BudgetDetailPage() {
   // selectedIdx 0 and no real previous period) to close it.
   const hasPrev = nextPreview != null || selectedIdx > 0
   const hasNext = selectedIdx >= 0 && (selectedIdx < ascPeriods.length - 1 || canPlanAhead)
+  // Copy-from-another-period affordance (the header's period tool row):
+  // admins only, hidden while plan edits are open (a copy would race the
+  // open drafts), on past periods (immutable history, like edit-plan) and
+  // while the next-period preview is open (a copy would target the viewed
+  // period, not the previewed one the user is looking at).
+  const canCopyPlan = canManageAccounts && !editOpen && !isPast && !nextPreview
 
   // The periods AFTER the viewed one, in chronological order. Drives the
   // apply-forward prompt (same later-period definition as the backend's
@@ -887,7 +918,7 @@ export default function BudgetDetailPage() {
   // budgetId. Reset the other per-budget state too, or the summary query runs
   // budgetSummary(B, A_period) → 404 → every row silently renders 0s. Kept in
   // this same effect (not a new one) so the set-state-in-effect warning count
-  // stays put — the rule flags once per effect, not per call.
+  // stays put - the rule flags once per effect, not per call.
   useEffect(() => {
     // Re-open the budget on the ?currency= deep-link seed (budget bookmark),
     // else its last-viewed currency. The seed writes neither the URL nor
@@ -1014,10 +1045,11 @@ export default function BudgetDetailPage() {
 
   // Rows: one per active category, plus every archived one the predicate
   // above admits, with planned/actual/remaining plus the scheduled
-  // figures for the currency currently shown (total, unpaid part, item
-  // count, earliest pending item and latest paid date - the phone cards'
-  // scheduled line reads the last three). Sits above the switch handlers
-  // and the edit-plan derivation, both of which read it.
+  // figures for the currency currently shown (total, unpaid part, total
+  // and still-unpaid item counts, earliest pending item and latest paid
+  // date - the phone cards' scheduled line reads the last four). Sits
+  // above the switch handlers and the edit-plan derivation, both of
+  // which read it.
   const rows = [...activeCategories, ...archivedCategories.filter(archivedRowVisible)]
     .map((c) => {
       const item = items.find((i) => i.category_id === c.id && i.currency_code === activeCurrency)
@@ -1029,6 +1061,7 @@ export default function BudgetDetailPage() {
         scheduled: item?.scheduled ?? '0',
         scheduled_pending: item?.scheduled_pending ?? '0',
         scheduled_count: item?.scheduled_count ?? 0,
+        scheduled_pending_count: item?.scheduled_pending_count ?? 0,
         next_scheduled: item?.next_scheduled ?? null,
         last_paid_date: item?.last_paid_date ?? null,
       }
@@ -1242,7 +1275,7 @@ export default function BudgetDetailPage() {
     setIsPlanningNext(true)
     try {
       const next = await budgetsApi.currentPeriod(budgetId, nextDayIso(selectedPeriod.end_date))
-      await queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
+      await queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
       setNextPreview(null)
       setPeriodId(next.id)
       writePeriodParam(next.id)
@@ -1319,12 +1352,12 @@ export default function BudgetDetailPage() {
         savedKeys.forEach((key) => delete next[key])
         return next
       })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary', budgetId, periodId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, periodId]) })
       // The edit breaks the period's copied-plan provenance server-side
       // (plan_copied_from cleared, plan_edited_at stamped); refetch the two
       // period sources so the provenance line disappears with the save.
-      queryClient.invalidateQueries({ queryKey: ['periods', budgetId] })
-      queryClient.invalidateQueries({ queryKey: ['current-period', budgetId] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['periods', budgetId]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-period', budgetId]) })
     }
     setIsSavingPlan(false)
     if (failed.length > 0) {
@@ -1355,16 +1388,25 @@ export default function BudgetDetailPage() {
   // Bulk fill from the scheduled totals: every row of the viewed currency
   // whose LOADED planned value is empty (canonical '0') and whose
   // scheduled total is above zero takes that total as its draft - exactly
-  // those rows, nothing else. One toast reports the outcome; nothing
-  // saves until Save plan.
+  // those rows, nothing else. A row whose draft already holds that total
+  // (the row's own Use button filled it) is a no-op: it is neither
+  // rewritten nor counted, so the toast reports only rows this gesture
+  // actually changes. Nothing saves until Save plan.
   const fillEmptyFromScheduled = () => {
     if (isSavingPlan) return
     const fillable = rows.filter(({ category, planned, scheduled }) => {
-      if (planDrafts[planKey(category.id, activeCurrency)] === undefined) return false
+      const draft = planDrafts[planKey(category.id, activeCurrency)]
+      if (draft === undefined) return false
       if (!isAboveZero(scheduled)) return false
       // Wire amounts always canonicalize, so the loaded plan reads '0'
       // for both the no-item default and a stored 0.00.
-      return canonicalAmount(planned) === '0'
+      if (canonicalAmount(planned) !== '0') return false
+      // Same canonical-compare shape as changedRows and scheduledOffers:
+      // a draft already at the scheduled total stays out of the count
+      // (and out of the rewrite, which would be a no-op).
+      const a = canonicalAmount(draft)
+      const b = canonicalAmount(scheduled)
+      return a === null || b === null ? draft !== scheduled : a !== b
     })
     if (fillable.length === 0) {
       toast(t('detail.fillFromScheduledNone'))
@@ -1386,7 +1428,7 @@ export default function BudgetDetailPage() {
   // same way.
   if (!validId || budgetError) {
     return (
-      <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+      <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
         <PageHeader backTo="/budgets" breadcrumb={t('title')} title={t('budgetFallback')} />
         <NotFoundState linkTo="/budgets" linkLabel={t('backToList')} />
       </div>
@@ -1550,7 +1592,7 @@ export default function BudgetDetailPage() {
   const uncategorizedUrl = `/transactions?type=expense&uncategorized=1${activityPeriodSearch}`
 
   // Phone category cards: the table rows enriched with display-only status,
-  // spend ratio (bar width + attention ordering) and the Activity deep link
+  // spend ratio (attention ordering) and the Activity deep link
   // for the viewed period. Persisted amounts stay exact strings;
   // parseAmountNumber math is display-only and never sent back.
   const phoneCards = rows.map((row) => {
@@ -1628,7 +1670,7 @@ export default function BudgetDetailPage() {
     ) ?? null
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       {/* Mobile: title first line, period switcher wraps to a full-width row below. */}
       <PageHeader
         backTo="/budgets"
@@ -1646,7 +1688,7 @@ export default function BudgetDetailPage() {
                   onClick={() => goToPeriod(-1)}
                   disabled={!hasPrev}
                   aria-label={t('detail.previousPeriod')}
-                  className="w-8 h-8 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  className={stepButtonClass}
                 >
                   <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1665,15 +1707,39 @@ export default function BudgetDetailPage() {
                   disabled={!hasNext || isPlanningNext || nextPreview != null}
                   aria-label={t('detail.nextPeriod')}
                   title={selectedIdx === ascPeriods.length - 1 && canPlanAhead ? t('detail.planNextPeriod') : undefined}
-                  className="w-8 h-8 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  className={stepButtonClass}
                 >
                   <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
+                {canCopyPlan && (
+                  <>
+                    {/* Copy the viewed period's plan from another one: the
+                        always-reachable home of the gesture. The copied-plan
+                        provenance line disappears once the plan is edited or
+                        re-copied, and the entry point must survive that - so
+                        it lives here beside the stepper on every cadence,
+                        not on the line. Icon-button idiom of the period
+                        tools beside it; disabled with them while the
+                        selection is still settling. */}
+                    <span className="w-px h-4 bg-border mx-1" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => { setCopyPlanSourceId(null); setCopyPlanOpen(true) }}
+                      disabled={!selectedPeriod}
+                      title={t('detail.copyFromAnotherPeriod')}
+                      aria-label={t('detail.copyFromAnotherPeriod')}
+                      className={chevronButtonClass}
+                    >
+                      <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
                 {budget?.cadence === 'custom' && canManageAccounts && (
                   <>
-                    {/* Divider between period navigation and period management
-                        (patterns.md §5 group divider, vertical form). Also keeps
-                        the chevrons' touch-hit areas clear of these buttons'. */}
+                    {/* Divider between the copy-plan tool and period management
+                        (patterns.md §5 group divider, vertical form). Each icon
+                        cluster is divider-separated, so the padded hit areas
+                        stay clear of the neighbours'. */}
                     <span className="w-px h-4 bg-border mx-1" aria-hidden="true" />
                     {/* Adjacent icon buttons (BudgetsPage pattern): real padded hit
                         areas instead of .touch-hit (expanded areas would overlap -
@@ -1694,7 +1760,7 @@ export default function BudgetDetailPage() {
                       disabled={!selectedPeriod}
                       title={selectedPeriod ? t('detail.editPeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.editPeriod')}
                       aria-label={selectedPeriod ? t('detail.editPeriodAria', { name: displayPeriodName(selectedPeriod) }) : t('detail.editPeriod')}
-                      className="flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                      className={chevronButtonClass}
                     >
                       <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
                     </button>
@@ -1717,13 +1783,14 @@ export default function BudgetDetailPage() {
                 and a wrapping row carries them together. The group itself wraps
                 only when the two buttons cannot share a line at all. */}
             <div className="flex flex-wrap items-center gap-3">
-              {canEditPlan && !editOpen && !summaryLoading && !nextPreview && (
+              {canEditPlan && !summaryLoading && !nextPreview && (
                 /* Edit plan: page-wide draft mode for the viewed currency.
-                   Absent while open - the sticky footer owns exiting - and
-                   while the summary is still loading: entering then would
+                   Disabled while open, so the header keeps its layout (the
+                   sticky footer owns exiting). Absent while the summary is
+                   still loading: entering then would
                    snapshot the not-yet-loaded rows (planned '0') and read
                    every row as changed. */
-                <button type="button" onClick={enterEditMode} className={secondaryButtonClass}>
+                <button type="button" onClick={enterEditMode} disabled={editOpen} className={secondaryButtonClass}>
                   <Pencil size={13} className="inline mr-1" /> {t('detail.editPlan')}
                 </button>
               )}
@@ -1780,29 +1847,26 @@ export default function BudgetDetailPage() {
         </div>
       )}
       {/* Copied-plan provenance line: shown while the period's plan is still
-          a pristine copy (plan_copied_from set - any edit breaks the link
-          server-side and the line goes with it). The two gestures reset the
-          plan from scratch or from another period; hidden during a plan edit
-          (mutating behind open drafts would race the save) and on past
-          periods (immutable history, like edit-plan). */}
-      {!nextPreview && selectedPeriod?.plan_copied_from_name != null && (
+          a pristine copy - plan_copied_from set and plan_edited_at null.
+          Any plan edit breaks the link server-side, and an explicit
+          copy-from-another-period stamps plan_edited_at, so either condition
+          hides the line (the same rule both budget surfaces apply). The
+          line's one gesture resets the plan from scratch; "Copy from another
+          period" lives in the header's period tools on every cadence, so
+          the gesture survives the line disappearing. The gesture is hidden
+          during a plan edit (mutating behind open drafts would race the
+          save) and on past periods (immutable history, like edit-plan). */}
+      {!nextPreview &&
+        selectedPeriod?.plan_copied_from_name != null &&
+        selectedPeriod?.plan_edited_at == null && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3">
           <span className="text-xs text-text-muted">
             {t('detail.planCopiedFrom', { name: selectedPeriod.plan_copied_from_name })}
           </span>
           {canManageAccounts && !editOpen && !isPast && (
-            <>
-              <button type="button" onClick={() => setClearPlanConfirmOpen(true)} className={provenanceActionClass()}>
-                {t('detail.startFromZero')}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setCopyPlanSourceId(null); setCopyPlanOpen(true) }}
-                className={provenanceActionClass()}
-              >
-                {t('detail.copyFromAnotherPeriod')}
-              </button>
-            </>
+            <button type="button" onClick={() => setClearPlanConfirmOpen(true)} className={provenanceActionClass()}>
+              {t('detail.startFromZero')}
+            </button>
           )}
         </div>
       )}
@@ -1835,7 +1899,7 @@ export default function BudgetDetailPage() {
           )}
         </div>
       ) : budget?.cadence === 'custom' && periods.length === 0 ? (
-        /* Custom budget with no periods: nothing to summarize or plan — the
+        /* Custom budget with no periods: nothing to summarize or plan - the
            designed empty state (patterns.md §2 "Periods" row) replaces the
            ledger. Non-admins see the message without the CTA. */
         <EmptyState
@@ -1872,8 +1936,8 @@ export default function BudgetDetailPage() {
           />
         </div>
         {/* Desktop: ledger table. Hidden on mobile in favor of the card list below. */}
-        <div className="border border-border rounded-sm bg-surface overflow-x-auto max-sm:hidden">
-          <table className="w-full text-sm">
+        <div data-bleed="" className="border border-border rounded-sm bg-surface overflow-x-auto max-sm:hidden full-bleed:-mx-12 full-bleed:border-x-0 full-bleed:rounded-none">
+          <table className="w-full text-sm max-lg:[&_:is(th,td)]:px-2">
             <thead>
               {showCurrencyBand && !multiCurrency && (
                 <tr className="text-[9px] font-mono uppercase tracking-widest text-text-muted border-b border-border">
@@ -1924,8 +1988,8 @@ export default function BudgetDetailPage() {
                         so it can never be ellipsized away. The cell's
                         overflow-hidden clip is why the trigger's menu opens
                         in floating mode (the panel would be cut off). */}
-                    <td className={`px-4 py-2 ${archivedRow ? 'text-text-muted' : 'text-text'} whitespace-nowrap sticky left-0 z-10 max-w-[16rem] overflow-hidden bg-surface`}>
-                      <span className="flex items-center gap-2">
+                    <td className={`px-4 py-2 ${archivedRow ? 'text-text-muted' : 'text-text'} whitespace-nowrap sticky left-0 z-10 max-w-[13rem] lg:max-w-[16rem] overflow-hidden bg-surface`}>
+                      <span className="flex items-center gap-2 [&>:last-child:not(a)]:ml-auto">
                         <Link
                           to={`/transactions?category=${category.id}${activityPeriodSearch}`}
                           className="flex items-center gap-0.5 min-w-0 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
@@ -1945,13 +2009,14 @@ export default function BudgetDetailPage() {
                     </td>
                     <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-planned'}`}>
                       {draft !== undefined ? (
-                        <span className="inline-flex flex-col items-end">
+                        <span className="inline-flex flex-col items-end font-sans">
                           {/* text (not number): comma-decimal typing must reach JS as text;
                               savePlan normalizes at the commit boundary. */}
                           <input
                             type="text"
                             inputMode="decimal"
                             value={draft}
+                            aria-label={t('detail.plannedFor', { name: category.name })}
                             onChange={(e) => onDraftChange(cellKey, e.target.value)}
                             onKeyDown={(e) => {
                               // Enter saves through savePlan's own guards
@@ -1974,20 +2039,26 @@ export default function BudgetDetailPage() {
                                 cancelEdit()
                               }
                             }}
-                            className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                            className={planInputClass}
                           />
                           {scheduledOffers[cellKey] && (
                             /* Offer the row's scheduled total: one click fills
                                 the draft with the exact wire string; nothing
-                                saves until Save plan. whitespace-nowrap keeps
-                                the label on one line so the button never
-                                grows the Planned column's floor. */
+                                saves until Save plan. Below lg it takes the
+                                input's width and may wrap, so a long label
+                                never widens the Planned column. */
                             <button
                               type="button"
                               onClick={() => onDraftChange(cellKey, scheduledOffers[cellKey])}
-                              className={`${secondaryButtonClass} whitespace-nowrap mt-1 font-sans`}
+                              className={`${secondaryButtonClass} max-lg:w-28 lg:whitespace-nowrap mt-1 font-sans`}
                             >
-                              {t('detail.useScheduled', { amount: formatAmount(scheduledOffers[cellKey]) })}
+                              {/* The amount rides a mono span: Geist never renders a currency amount. */}
+                              <Trans
+                                i18nKey="detail.useScheduled"
+                                t={t}
+                                values={{ amount: formatAmount(scheduledOffers[cellKey]) }}
+                                components={{ amount: <span className="font-mono tabular-nums" /> }}
+                              />
                             </button>
                           )}
                           {rowErrors[cellKey] && <span className="text-negative text-xs mt-0.5">{rowErrors[cellKey]}</span>}
@@ -2017,7 +2088,7 @@ export default function BudgetDetailPage() {
                         >
                           <span>{formatAmount(scheduled)}</span>
                           {isAboveZero(scheduled_pending) && (
-                            <span className="text-xs text-text-muted">
+                            <span className="text-xs text-text-muted whitespace-nowrap">
                               {t('detail.toPay', { amount: formatAmount(scheduled_pending) })}
                             </span>
                           )}
@@ -2028,7 +2099,7 @@ export default function BudgetDetailPage() {
                       )}
                     </td>
                     <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : 'text-actual'}`}>{formatAmount(actual)}</td>
-                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : (parseAmountNumber(remaining) ?? 0) < 0 ? 'text-negative' : 'text-remaining'}`}>
+                    <td className={`px-4 py-2 text-right font-mono ${archivedRow ? 'text-text-muted' : (parseAmountNumber(remaining) ?? 0) < 0 ? 'text-negative-text' : 'text-remaining'}`}>
                       {formatAmount(remaining)}
                     </td>
                   </tr>
@@ -2044,7 +2115,7 @@ export default function BudgetDetailPage() {
                     adds and keeps the row - the fields clear on success and
                     focus stays for the next one. */
                 <tr>
-                  <td className="px-4 py-2 sticky left-0 z-10 bg-surface max-w-[16rem]">
+                  <td className="px-4 py-2 sticky left-0 z-10 bg-surface max-w-[13rem] lg:max-w-[16rem]">
                     <input
                       type="text"
                       value={newCategoryName}
@@ -2062,6 +2133,8 @@ export default function BudgetDetailPage() {
                   </td>
                   <td className="px-4 py-2 text-right">
                     {canEditPlan && (
+                      /* The short placeholder fits the shared width in every
+                          catalog language; the full wording is the name. */
                       <input
                         type="text"
                         inputMode="decimal"
@@ -2073,8 +2146,9 @@ export default function BudgetDetailPage() {
                             handleAddCategory()
                           }
                         }}
-                        placeholder={t('detail.addPlanPlaceholder')}
-                        className="w-24 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right placeholder:text-text-muted focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                        placeholder={t('detail.addPlanShort')}
+                        aria-label={t('detail.addPlanPlaceholder')}
+                        className={planInputClass}
                       />
                     )}
                   </td>
@@ -2110,13 +2184,19 @@ export default function BudgetDetailPage() {
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-text">
                     <span className="inline-flex flex-col items-end">
                       <span>{formatAmount(totalScheduled)}</span>
-                      <span className="text-xs font-normal text-text-muted">
+                      {/* The sentence wraps inside a width cap: nowrap, its
+                          full length set this column's width floor and the
+                          whole table scrolled horizontally at widths where
+                          all five columns would otherwise fit. The cap is
+                          wide enough that every catalog's sentence wraps to
+                          two full lines, never a lone trailing fragment. */}
+                      <span className="text-xs font-normal text-text-muted max-w-[9rem] lg:max-w-[12rem]">
                         {t('detail.freeAfterScheduled', { amount: formatAmount(freeAfterScheduled) })}
                       </span>
                     </span>
                   </td>
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-actual">{formatAmount(totalActual)}</td>
-                  <td className={`px-4 py-2 text-right font-mono font-medium tabular-nums ${totalRemainingNegative ? 'text-negative' : 'text-remaining'}`}>
+                  <td className={`px-4 py-2 text-right font-mono font-medium tabular-nums ${totalRemainingNegative ? 'text-negative-text' : 'text-remaining'}`}>
                     {formatAmount(totalRemaining)}
                   </td>
                 </tr>
@@ -2237,21 +2317,22 @@ export default function BudgetDetailPage() {
       )}
 
       {editOpen && (
-        /* Edit-plan footer: sticky over the scrolling page (class string
-            from the FormPage exemplar - opaque bg so rows scroll beneath
-            are masked, z-local stacking, phone bottom-nav clearance). Its
-            keyboard-inset inline style is deliberately NOT copied: it
-            belongs to FormPage's inner-scroll layout; this footer sits in
-            the normally-scrolling page. Labels wrap, no fixed widths -
-            Slavic strings run longer than English. */
-        <div className="sticky bottom-0 max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 bg-surface border-t border-border pt-3 mt-4">
-          <div className="flex items-center justify-between gap-3 flex-wrap pb-3">
+        /* Edit-plan footer: sticky over the scrolling page (the shared
+            footer paint from bottomNavClearance.ts - page-colored band,
+            top hairline, and the filler strip that masks the gap below
+            the band; the phone bottom-nav clearance comes from the same
+            module). Its keyboard-inset inline style is deliberately NOT
+            copied: it belongs to FormPage's inner-scroll layout; this
+            footer sits in the normally-scrolling page. Labels wrap, no
+            fixed widths - Slavic strings run longer than English. */
+        <div data-bleed="" className={`sticky bottom-0 ${STICKY_FOOTER_PHONE_BOTTOM_CLASS} ${STICKY_FOOTER_BAND_CLASS} mt-4 full-bleed:-mx-12 full-bleed:px-12`}>
+          <div className="flex items-center justify-between gap-3 max-sm:gap-2 flex-wrap">
             <span className="text-xs text-text-muted tabular-nums">{t('detail.changedCount', { count: changedCount })}</span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
               {/* Bulk fill: every empty plan of the viewed currency adopts
                   its scheduled total as a draft; the toast reports how many
                   rows it filled. */}
-              <button type="button" onClick={fillEmptyFromScheduled} disabled={isSavingPlan} className={secondaryButtonClass}>
+              <button type="button" onClick={fillEmptyFromScheduled} disabled={isSavingPlan} className={`${secondaryButtonClass} max-sm:col-span-2`}>
                 {t('detail.fillFromScheduled')}
               </button>
               <button type="button" onClick={cancelEdit} disabled={isSavingPlan} className={secondaryButtonClass}>
@@ -2269,8 +2350,29 @@ export default function BudgetDetailPage() {
           name selected, plus the shared appearance picker. Nested overlays
           render after the page content so DOM order stacks them above it. */}
       {renaming && (
-        <Modal open onClose={closeRename} size="sm" className="p-6" title={t('detail.renameTitle')}>
-          <form onSubmit={handleSubmitRename}>
+        <Modal
+          open
+          onClose={closeRename}
+          size="sm"
+          className="p-6"
+          title={t('detail.renameTitle')}
+          footer={
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={closeRename} className={secondaryButtonClass}>
+                {t('detail.cancel')}
+              </button>
+              <button
+                type="submit"
+                form={renameFormId}
+                disabled={renameCategory.isPending || trimmedRename === '' || renameUnchanged}
+                className={primaryButtonClass}
+              >
+                {renameCategory.isPending ? t('detail.renameSaving') : t('detail.rowRename')}
+              </button>
+            </div>
+          }
+        >
+          <form id={renameFormId} onSubmit={handleSubmitRename}>
             <div>
               <label htmlFor="category-rename-name" className={labelClass}>
                 {t('detail.renameLabel')} <span className="text-negative">*</span>
@@ -2285,10 +2387,12 @@ export default function BudgetDetailPage() {
                 }}
                 maxLength={100}
                 ref={attachNameInput}
+                aria-invalid={renameError != null || undefined}
+                aria-describedby={renameError != null ? 'category-rename-error' : undefined}
                 className={`${inputClass} ${renameError ? 'bg-negative-bg border-negative ring-1 ring-negative' : ''}`}
               />
               {renameError && (
-                <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+                <div id="category-rename-error" role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
                   <AlertCircle size={12} className="shrink-0" />
                   <span>{renameError}</span>
                 </div>
@@ -2300,18 +2404,6 @@ export default function BudgetDetailPage() {
               name={renameDraft}
               onChange={(next) => { setRenameIcon(next.icon); setRenameColor(next.color) }}
             />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={closeRename} className={secondaryButtonClass}>
-                {t('detail.cancel')}
-              </button>
-              <button
-                type="submit"
-                disabled={renameCategory.isPending || trimmedRename === '' || renameUnchanged}
-                className={primaryButtonClass}
-              >
-                {renameCategory.isPending ? t('detail.renameSaving') : t('detail.rowRename')}
-              </button>
-            </div>
           </form>
         </Modal>
       )}
@@ -2341,6 +2433,7 @@ export default function BudgetDetailPage() {
         <CategoryDeleteSheet
           budgetId={budgetId}
           category={deletingCategory}
+          hasMoveTargets={activeCategories.some((c) => c.id !== deletingCategory.id)}
           onMoveThemTo={() => { setDeletingCategory(null); setMerging(deletingCategory) }}
           onDeleted={handleDeleteCompleted}
           onClose={() => setDeletingCategory(null)}
@@ -2439,6 +2532,21 @@ export default function BudgetDetailPage() {
         size="sm"
         className="p-6"
         title={t('detail.copyPlanTitle')}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setCopyPlanOpen(false)} className={secondaryButtonClass}>
+              {t('detail.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => { if (copyPlanSourceId != null) copyPlan.mutate(copyPlanSourceId) }}
+              disabled={copyPlanSourceId == null || copyPlan.isPending}
+              className={primaryButtonClass}
+            >
+              {copyPlan.isPending ? t('detail.copying') : t('detail.copyPlanConfirm')}
+            </button>
+          </div>
+        }
       >
         <p className="text-xs text-text-muted -mt-3 mb-4">
           {t('detail.copyPlanBody', { name: selectedPeriod ? displayPeriodName(selectedPeriod) : '' })}
@@ -2455,19 +2563,6 @@ export default function BudgetDetailPage() {
             aria-label={t('detail.copyPlanSourceLabel')}
             className="w-full"
           />
-        </div>
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => setCopyPlanOpen(false)} className={secondaryButtonClass}>
-            {t('detail.cancel')}
-          </button>
-          <button
-            type="button"
-            onClick={() => { if (copyPlanSourceId != null) copyPlan.mutate(copyPlanSourceId) }}
-            disabled={copyPlanSourceId == null || copyPlan.isPending}
-            className={primaryButtonClass}
-          >
-            {copyPlan.isPending ? t('detail.copying') : t('detail.copyPlanConfirm')}
-          </button>
         </div>
       </Modal>
     </div>

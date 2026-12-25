@@ -1,4 +1,4 @@
-import { useEffect, useState, type FocusEvent } from 'react'
+import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle, X } from 'lucide-react'
 import SegmentedControl from '../common/SegmentedControl'
@@ -46,6 +46,14 @@ interface Props {
    *  error-display and disclosure latches, and never imports Modal. The
    *  host owns the title, the actions and closing. */
   form: ReturnType<typeof useRecurringForm>
+  /** False leaves the name input without its mount autoFocus: a host that
+   *  keeps the focus somewhere else while the form arrives late passes it
+   *  (the planned list's rule panel - the list refocuses the selected rule
+   *  row when the panel mounts, and the seed resolves a commit later, so
+   *  the autoFocus would steal the row's focus back). True, the name input
+   *  takes the focus on mount at non-touch widths, as before - the
+   *  full-page rule host keeps that. */
+  focusNameOnMount?: boolean
 }
 
 /** The recurring rule form's body: the schedule sentence, then the fields
@@ -57,7 +65,7 @@ interface Props {
  *  Plan ahead and Create all until end date. An error stays hidden until
  *  its field's first blur, then tracks every keystroke; a failed submit
  *  shows every error and focuses the first invalid field. */
-export default function RecurringFormFields({ form }: Props) {
+export default function RecurringFormFields({ form, focusNameOnMount = true }: Props) {
   const { t } = useTranslation('planned')
   // The disclosure label lives in the transactions namespace - the same
   // key the other forms' More-details disclosure uses (one label per
@@ -74,16 +82,42 @@ export default function RecurringFormFields({ form }: Props) {
   const expenseLabel = tTx('type.expense')
   const incomeLabel = tTx('type.income')
 
-  // Error-display gate: an error shows after its field's first blur
-  // (touched) or after any submit attempt; once shown it tracks every
-  // keystroke because form.errors re-derives every render. The latch is a
-  // plain per-field blur flag, and a blur that a form button caused (Add,
-  // Cancel, a panel's Close) is not that first blur - an error row raised
-  // by the button's own blur would move the button between the press and
-  // the release. The currency button is a Select: it has no
-  // blur latch and shows its error only after a failed submit.
+  // Error-display gate: an error shows after its field's first invalid
+  // USER blur (touched) or after any submit attempt; once shown it tracks
+  // every keystroke because form.errors re-derives every render. The
+  // latch is a plain per-field blur flag. Three blurs are not that first
+  // user blur:
+  // - one a form button caused (Add, Cancel, a panel's Close): it is the
+  //   button's own action, and an error row raised by the button's own
+  //   blur would move the button between the press and the release;
+  // - one that lands while the document has lost focus: a window or
+  //   browser-chrome switch blurs the field without the user doing
+  //   anything here (hasFocus is false exactly while focus sits outside
+  //   the document);
+  // - one the host's own focus moves fire before any user input: the
+  //   name field's mount autofocus is stolen again by a panel's focus
+  //   capture right after mount, and latching that programmatic blur
+  //   would greet a fresh open with "Name is required".
+  // The currency button is a Select: it has no blur latch and shows its
+  // error only after a failed submit.
   const isButtonBlur = useButtonBlurGuard()
   const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({})
+  // The user-input arm for the last case: focusing or leaving a field
+  // always takes a pointer or key event, so every blur that can follow
+  // one is a user blur, while the mount-time steals precede any input.
+  // One-way ref, no re-render.
+  const userInteractedRef = useRef(false)
+  useEffect(() => {
+    const mark = () => {
+      userInteractedRef.current = true
+    }
+    document.addEventListener('pointerdown', mark, true)
+    document.addEventListener('keydown', mark, true)
+    return () => {
+      document.removeEventListener('pointerdown', mark, true)
+      document.removeEventListener('keydown', mark, true)
+    }
+  }, [])
   // More-details open state, derived-until-touched: the user's open/close
   // latches (hasInsideValues below is the derived half).
   const [userOpened, setUserOpened] = useState(false)
@@ -130,6 +164,8 @@ export default function RecurringFormFields({ form }: Props) {
   }
 
   const markTouched = (key: FieldKey, e: FocusEvent<HTMLElement>) => {
+    if (!document.hasFocus()) return
+    if (!userInteractedRef.current) return
     if (isButtonBlur(e)) return
     setTouched((prev) => ({ ...prev, [key]: true }))
   }
@@ -214,7 +250,7 @@ export default function RecurringFormFields({ form }: Props) {
           value={form.name}
           onChange={(e) => form.setName(e.target.value)}
           onBlur={(e) => markTouched('name', e)}
-          autoFocus={!isTouch}
+          autoFocus={!isTouch && focusNameOnMount}
           className={`${inputClass} ${errorInput('name')}`}
         />
         {nameError}

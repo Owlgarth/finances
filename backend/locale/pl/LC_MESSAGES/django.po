@@ -568,17 +568,6 @@ msgid "Invalid JSON file."
 msgstr "Nieprawidłowy plik JSON."
 
 
-#: planned_transactions/api.py:215
-msgid "No new planned transactions to import."
-msgstr "Brak nowych zaplanowanych transakcji do zaimportowania."
-
-
-#: planned_transactions/api.py:216
-#, python-format
-msgid "Successfully imported %(count)s new planned transactions."
-msgstr "Pomyślnie zaimportowano nowe zaplanowane transakcje (%(count)s)."
-
-
 #: planned_transactions/exceptions.py:9
 msgid "Planned transaction not found"
 msgstr "Nie znaleziono zaplanowanej transakcji"
@@ -632,7 +621,7 @@ msgstr "Przywrócić można tylko anulowaną zaplanowaną transakcję"
 
 #: planned_transactions/exceptions.py:59
 msgid "Recurring transaction not found"
-msgstr "Nie znaleziono transakcji cyklicznej"
+msgstr "Nie znaleziono reguły cyklicznej"
 
 
 #: planned_transactions/exceptions.py:64
@@ -670,17 +659,6 @@ msgstr "Utworzenie wszystkich wystąpień przekroczyłoby dozwolony limit"
 #, python-format
 msgid "The date range cannot exceed %(days)s days"
 msgstr "Zakres dat nie może przekraczać %(days)s dni"
-
-
-#: transactions/api.py:212
-msgid "No new transactions to import."
-msgstr "Brak nowych transakcji do zaimportowania."
-
-
-#: transactions/api.py:213
-#, python-format
-msgid "Successfully imported %(count)s new transactions."
-msgstr "Pomyślnie zaimportowano nowe transakcje (%(count)s)."
 
 
 #: transactions/api.py:450
@@ -897,13 +875,7 @@ msgstr "Waluta pierwotna musi różnić się od waluty transakcji"
 msgid ""
 "Adjustment for \"%(description)s\" (paid in %(original)s, recorded in "
 "%(recorded)s)"
-msgstr "Korekta dla \"%(description)s\" (zapłacono w %(original)s, zapisano w %(recorded)s)"
-
-
-#: transactions/services.py:1379
-#, python-format
-msgid "Invalid data format: %(error)s"
-msgstr "Nieprawidłowy format danych: %(error)s"
+msgstr "Korekta dla „%(description)s” (zapłacono w %(original)s, zapisano w %(recorded)s)"
 
 
 #: transfers/exceptions.py:9
@@ -1003,24 +975,6 @@ msgid "New email must be different from current email"
 msgstr "Nowy adres e-mail musi różnić się od obecnego"
 
 
-#: users/legacy_import.py:70
-#, python-format
-msgid "%(context)s: invalid date %(value)r (expected YYYY-MM-DD)"
-msgstr "%(context)s: nieprawidłowa data %(value)r (oczekiwano YYYY-MM-DD)"
-
-
-#: users/legacy_import.py:78
-#, python-format
-msgid "%(context)s: date is missing"
-msgstr "%(context)s: brak daty"
-
-
-#: users/legacy_import.py:86
-#, python-format
-msgid "%(context)s: name is missing"
-msgstr "%(context)s: brak nazwy"
-
-
 #: users/models.py:46
 msgid "The Email field must be set"
 msgstr "Pole Email musi być ustawione"
@@ -1093,16 +1047,6 @@ msgstr ""
 "Ustaw confirm_shared, aby mimo to je usunąć."
 
 
-#: users/services.py:1132
-#, python-format
-msgid ""
-"Incompatible export version: %(version)s. The main import accepts v3 exports "
-"only; use the legacy import for v1/v2 files."
-msgstr ""
-"Niekompatybilna wersja eksportu: %(version)s. Główny import obsługuje tylko "
-"eksporty v3; w przypadku plików v1/v2 użyj starszego importu."
-
-
 #: users/services.py:1135
 msgid "unknown"
 msgstr "nieznana"
@@ -1154,6 +1098,12 @@ msgstr "%(name)s: transakcja odwołuje się do nieznanego rachunku"
 #, python-format
 msgid "%(name)s: account-less transaction missing currency_code"
 msgstr "%(name)s: transakcja bez rachunku nie zawiera currency_code"
+
+
+#: users/services.py:1398
+#, python-format
+msgid "%(name)s: transaction has invalid type"
+msgstr "%(name)s: transakcja ma nieprawidłowy typ"
 
 
 #: users/services.py:1435
@@ -1208,44 +1158,56 @@ msgstr ""
 #: users/services.py:1603
 #, python-format
 msgid "%(name)s: recurring transaction missing start_date"
-msgstr "%(name)s: transakcja cykliczna nie zawiera start_date"
+msgstr "%(name)s: reguła cykliczna nie zawiera start_date"
 
 
 #: users/services.py:1608
 #, python-format
 msgid "%(name)s: recurring transaction has invalid interval_kind"
-msgstr "%(name)s: transakcja cykliczna ma nieprawidłową wartość interval_kind"
+msgstr "%(name)s: reguła cykliczna ma nieprawidłową wartość interval_kind"
 
 
 #: users/services.py:1613
 #, python-format
 msgid "%(name)s: recurring transaction has invalid type"
-msgstr "%(name)s: transakcja cykliczna ma nieprawidłowy typ"
+msgstr "%(name)s: reguła cykliczna ma nieprawidłowy typ"
 
 
 #: users/services.py:1631
 #, python-format
 msgid "%(name)s: recurring transaction has invalid interval_count"
-msgstr "%(name)s: transakcja cykliczna ma nieprawidłową wartość interval_count"
+msgstr "%(name)s: reguła cykliczna ma nieprawidłową wartość interval_count"
 
 
 #: users/services.py:1642
 #, python-format
 msgid "%(name)s: recurring transaction references unknown account"
-msgstr "%(name)s: transakcja cykliczna odwołuje się do nieznanego rachunku"
+msgstr "%(name)s: reguła cykliczna odwołuje się do nieznanego rachunku"
 
 
 #: users/services.py:1648
 #, python-format
 msgid "%(name)s: account-less recurring transaction missing currency_code"
-msgstr "%(name)s: transakcja cykliczna bez rachunku nie zawiera currency_code"
+msgstr "%(name)s: reguła cykliczna bez rachunku nie zawiera currency_code"
 
 
 #: users/services.py:1690
 #, python-format
 msgid ""
 "%(name)s: recurring transaction materialize_all exceeds the occurrence cap"
-msgstr "%(name)s: materialize_all transakcji cyklicznej przekracza limit wystąpień"
+msgstr "%(name)s: materialize_all reguły cyklicznej przekracza limit wystąpień"
+
+
+#: users/services.py:1691
+#, python-format
+msgid "%(name)s: recurring transaction has invalid upfront_count"
+msgstr "%(name)s: reguła cykliczna ma nieprawidłową wartość upfront_count"
+
+
+#: users/services.py:1705
+#, python-format
+msgid "%(name)s: recurring transaction has end_date before start_date"
+msgstr "%(name)s: reguła cykliczna ma end_date przed start_date"
 
 
 #: users/services.py:1759
@@ -1533,3 +1495,26 @@ msgstr "Link do resetowania hasła został wysłany do %(email)s"
 #: workspaces/services.py:972
 msgid "Ownership transferred successfully"
 msgstr "Własność została pomyślnie przekazana"
+
+
+#: users/services.py:1111
+#, python-format
+msgid "This file was made by another version of the app (%(version)s) and cannot be restored here. Only files exported by a version with the same file format work."
+msgstr "Ten plik utworzyła inna wersja aplikacji (%(version)s) i nie można go tutaj przywrócić. Działają tylko pliki wyeksportowane przez wersję o tym samym formacie."
+
+
+#: users/services.py:2050
+#, python-format
+msgid "Invalid time in import data: %(value)r"
+msgstr "Nieprawidłowy czas w importowanych danych: %(value)r"
+
+
+#: notifications/schemas.py:31
+msgid "Unknown time zone"
+msgstr "Nieznana strefa czasowa"
+
+
+#: notifications/schemas.py:41
+#, python-format
+msgid "Choose 1 to %(count)s values between %(min)s and %(max)s"
+msgstr "Wybierz od 1 do %(count)s wartości z zakresu od %(min)s do %(max)s"

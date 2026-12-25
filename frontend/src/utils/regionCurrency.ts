@@ -54,16 +54,18 @@ export function regionFromLocale(): string | null {
  *  Codes missing from a caller's list are skipped by the caller, mirroring
  *  the picker's suggested-group contract.
  *
- *  Worked examples (docblock examples are the contract - the frontend has
- *  no test runner, so they are the review reference; region-dependent ones
- *  name the browser locale they assume):
+ *  Worked examples (docblock examples are the contract - no test file
+ *  pins these examples, so they are the review reference;
+ *  region-dependent ones name the browser locale they assume):
  *    pl-PL browser, lang 'pl': suggestedCurrencies('pl', 5)
  *      === ['PLN', 'EUR', 'USD']  (the region currency leads; the language
  *      defaults follow without duplicates)
  *    en-GB browser, lang 'en': suggestedCurrencies('en', 5)
  *      === ['GBP', 'EUR', 'USD']
- *    any browser, lang 'de' (no language defaults):
- *      suggestedCurrencies('de', 5) === [regionCurrency] or []
+ *    pl-PL browser, lang 'de' (no language defaults of its own; the
+ *      English defaults stand in): suggestedCurrencies('de', 5)
+ *      === ['PLN', 'EUR', 'USD', 'GBP']  (the region currency leads; the
+ *      English defaults follow without duplicates)
  *    slice cap: suggestedCurrencies('uk', 3) has at most 3 entries
  */
 export function suggestedCurrencies(lang: string, max: number): string[] {

@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { plannedTransactionsApi, type PlannedInput } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { PlannedTransaction } from '../types'
 import { useAccounts } from './useDomain'
 
@@ -45,6 +47,7 @@ export function usePlannedFieldSave(planned: PlannedTransaction): {
   isSaving: boolean
 } {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   // Active accounts resolve the coupled account -> currency rule.
   const { data: accounts = [] } = useAccounts(false)
 
@@ -77,14 +80,14 @@ export function usePlannedFieldSave(planned: PlannedTransaction): {
       // The ['planned'] prefix also refetches this record's own
       // ['planned', 'detail', id] entry (TanStack prefix match), which is
       // what re-renders the record with the saved row.
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
       // The summary's scheduled figures are derived from planned items, so
       // the budget ledger's Scheduled column refetches with them.
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
       // The server copies a paid item's save onto its transaction (the name
       // at least), so every cached view of that transaction refetches too:
       // the record's own link leads straight to one.
-      if (planned.transaction_id != null) queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      if (planned.transaction_id != null) queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
     },
   })
 

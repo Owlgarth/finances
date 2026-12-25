@@ -77,7 +77,10 @@ export default function MainCurrencyField({ value, onChange, currencies }: MainC
       <legend className={`${labelClass} px-0`}>
         {t('mainCurrency.question')}
       </legend>
-      <div className="space-y-1.5">
+      {/* Rows and the blocks around them sit tighter below 640px, where tall
+          hosts like the register's second step must fit a phone screen; the
+          desktop rhythm is unchanged. */}
+      <div className="space-y-1.5 max-sm:space-y-1">
         {choiceCodes.map((code) => {
           const row = byCode.get(code)
           const checked = value.main === code
@@ -107,7 +110,7 @@ export default function MainCurrencyField({ value, onChange, currencies }: MainC
         })}
       </div>
       {extrasCodes.length > 0 && (
-        <div className="mt-3">
+        <div className="mt-3 max-sm:mt-2">
           <p className={labelClass}>
             {t('mainCurrency.alsoUse')}
           </p>
@@ -133,7 +136,7 @@ export default function MainCurrencyField({ value, onChange, currencies }: MainC
           </div>
         </div>
       )}
-      <div className="mt-2">
+      <div className="mt-2 max-sm:mt-1.5">
         <CurrencyPicker
           mode="single"
           value={null}

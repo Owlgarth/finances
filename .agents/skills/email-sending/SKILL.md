@@ -102,4 +102,4 @@ unrecognized value fails at startup with `ImproperlyConfigured`.
 message) under `EMAIL_FILE_PATH` (default `backend/sent-emails/`, gitignored) -
 the dev way to inspect fully rendered emails.
 
-In tests, `EMAIL_BACKEND` is `locmem` (via `config/test_settings.py`) - inspect sent emails with `mail.outbox`.
+In tests, the `MAILERS` default is `locmem` (`config/test_settings.py` replaces the settings-module dict - Django rejects any deprecated `EMAIL_*` setting alongside `MAILERS`, so `EMAIL_BACKEND` is not an option) - inspect sent emails with `mail.outbox`.

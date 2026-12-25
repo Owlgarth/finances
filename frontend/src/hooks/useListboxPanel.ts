@@ -28,7 +28,7 @@ export interface UseListboxPanelOptions<T extends string | number> {
   searchable: boolean
   /** Mirrors the component's `disabled` prop; trigger keydown no-ops when set. */
   disabled: boolean
-  /** Current tier from `useBreakpoint()` — keys the sheet scroll-into-view effect. */
+  /** Current tier from `useBreakpoint()` - keys the sheet scroll-into-view effect. */
   isMobile: boolean
   /** Highlight index applied when the panel opens (caller derives it from its selection). */
   initialHighlightIndex: number
@@ -52,7 +52,11 @@ export interface UseListboxPanelOptions<T extends string | number> {
    * The coordinates are captured from the trigger at the open edge; any
    * scroll outside the panel closes it so they can never drift, and the
    * panel flips above the trigger - clamping its height - when there is not
-   * enough room below. The scroll-close is desktop-only: on mobile the
+   * enough room below. The same side preference runs horizontally: when the
+   * room to the right of the trigger is the tighter side, the panel anchors
+   * to the trigger's right edge and grows leftward, and its width caps at
+   * the chosen side's room so it stays inside the viewport. The scroll-close
+   * is desktop-only: on mobile the
    * consumer renders its sheet and there are no fixed coordinates to
    * protect (and no portaled panelRef to exempt), so scrolling never
    * closes it. Anchored consumers omit it and see no change.
@@ -69,13 +73,34 @@ export interface UseListboxPanelOptions<T extends string | number> {
 }
 
 /** Stringify an option for type-ahead matching (falls back to value for non-string labels). */
-function optionToString<T extends string | number>(opt: ListboxOption<T>): string {
+export function optionToString<T extends string | number>(opt: ListboxOption<T>): string {
   return typeof opt.label === 'string' ? opt.label : String(opt.value)
 }
 
 /** Case-insensitive substring match for the search box. */
 function matchesQuery<T extends string | number>(opt: ListboxOption<T>, query: string): boolean {
   return optionToString(opt).toLowerCase().includes(query.trim().toLowerCase())
+}
+
+/**
+ * The trigger's visible label text, for the mobile sheet's title: the
+ * associated label's first non-empty text node - not the whole
+ * textContent, which drags descendant marker spans into the header (a
+ * required-field label reading "Account *" would title the sheet
+ * "Account *"). Falls back to the whole textContent when the label has
+ * no text node of its own (all its text lives in descendant elements).
+ * An empty or absent read returns undefined so the caller's fallback
+ * chain applies. Reads the DOM: call from the open-edge handler the
+ * hook invokes for `getSheetTitle`, never in render.
+ */
+export function triggerLabelText(trigger: HTMLButtonElement | null): string | undefined {
+  const label = trigger?.labels?.[0]
+  if (!label) return undefined
+  const textNode = Array.from(label.childNodes).find(
+    (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== '',
+  )
+  const text = (textNode?.textContent ?? label.textContent)?.trim()
+  return text || undefined
 }
 
 const TYPE_AHEAD_RESET_MS = 500
@@ -91,6 +116,11 @@ const FLOATING_PANEL_MAX_HEIGHT = 280
 // Gap between the floating panel and its trigger, matching the anchored
 // panel's mt-1.
 const FLOATING_PANEL_GAP = 4
+
+// Breathing room the floating panel keeps from the viewport edge on the
+// side it opens toward: the horizontal maxWidth is derived from the
+// trigger's position, trimmed by this margin.
+const FLOATING_PANEL_VIEWPORT_MARGIN = 8
 
 /**
  * Center the selected sheet option in its scroll container. Shared by the
@@ -284,8 +314,16 @@ export function useListboxPanel<T extends string | number>({
   // more room; otherwise clamps below. The inline maxHeight derives from
   // the same cap as the panel class's, so it only ever matches or tightens
   // it; minWidth floors the panel at the trigger width because the class's
-  // min-w-full would resolve against the viewport at position: fixed; left
-  // mirrors the anchored panel's left-aligned static position.
+  // min-w-full would resolve against the viewport at position: fixed.
+  // Horizontally the same side preference: the default anchors the panel's
+  // left edge to the trigger (the anchored panel's static position), but a
+  // content-sized (w-max) panel under a trigger at a container's right
+  // edge - the amount row's 96px currency code button - would run past the
+  // viewport, so when the room to the right of the trigger is the tighter
+  // side the panel's right edge anchors to the trigger's instead and it
+  // grows leftward. maxWidth caps the panel at the chosen side's room
+  // (floored at the trigger width), so a label wider than both sides
+  // truncates inside the viewport instead of overflowing it.
   function captureFloatingPlacement() {
     const rect = triggerRef.current?.getBoundingClientRect()
     if (!rect) return
@@ -295,11 +333,17 @@ export function useListboxPanel<T extends string | number>({
       spaceBelow < FLOATING_PANEL_MAX_HEIGHT + FLOATING_PANEL_GAP && spaceAbove > spaceBelow
     const available = openAbove ? spaceAbove : spaceBelow
     const maxHeight = Math.max(0, Math.min(FLOATING_PANEL_MAX_HEIGHT, available - FLOATING_PANEL_GAP))
+    const openLeftward = window.innerWidth - rect.left < rect.right
+    const maxWidth = Math.max(
+      rect.width,
+      (openLeftward ? rect.right : window.innerWidth - rect.left) - FLOATING_PANEL_VIEWPORT_MARGIN,
+    )
     setFloatingPanelStyle({
       position: 'fixed',
-      left: rect.left,
       minWidth: rect.width,
+      maxWidth,
       maxHeight,
+      ...(openLeftward ? { right: window.innerWidth - rect.right } : { left: rect.left }),
       ...(openAbove
         ? { bottom: window.innerHeight - rect.top + FLOATING_PANEL_GAP }
         : { top: rect.bottom + FLOATING_PANEL_GAP }),
@@ -388,7 +432,7 @@ export function useListboxPanel<T extends string | number>({
   // The search inputs are focusable, so keys pressed there bypass the trigger
   // handler. Escape must be consumed here too (same reason as the trigger:
   // a surrounding Modal's document-level listener would close the dialog),
-  // and Enter must not trigger implicit submission of a surrounding <form> —
+  // and Enter must not trigger implicit submission of a surrounding <form> -
   // it picks the highlighted/first match instead.
   function handleSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Escape') {
@@ -407,7 +451,7 @@ export function useListboxPanel<T extends string | number>({
 
   /**
    * Search input onChange. `highlightFirst` resets the highlight to the first
-   * match — the desktop dropdown does this on each keystroke; the mobile sheet
+   * match - the desktop dropdown does this on each keystroke; the mobile sheet
    * has no visible highlight, so it passes `false`.
    */
   function handleSearchChange(value: string, highlightFirst: boolean) {

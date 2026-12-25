@@ -5,12 +5,15 @@ import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../api/client'
 import type { Account, CatalogCurrency, PlannedTransaction } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useWorkspaceCategories } from './useDomain'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
 import { resolveAccountId } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
 import { useAccountOptions } from '../components/accounts/accountOptions'
+import { recordGlyph } from '../components/common/IconColorPicker'
 import type { SelectOption } from '../components/common/Select'
 
 /** Field-keyed validation errors. Display-only: they never gate submit -
@@ -30,6 +33,10 @@ export interface PlannedFieldOption<T extends string | number> {
   /** A second value on the right of the label (an account's balance);
    *  absent on rows that have none. */
   secondary?: ReactNode
+  /** Glyph rendered before the label (a record's icon); nothing renders
+   *  when absent. The label stays a plain string, so Select's search and
+   *  type-ahead keep matching the text alone. */
+  leading?: ReactNode
 }
 
 /** The stored values of a planned row that may be missing from the active lists
@@ -49,8 +56,9 @@ export interface PlannedFieldOptions {
    *  the stored or current pick stays in the list. */
   currencies: CatalogCurrency[]
   /** The no-category sentinel first, then every active category of the
-   *  workspace - preceded by the stored category when no active category
-   *  has its id. */
+   *  workspace, each with its stored glyph leading - preceded by the
+   *  stored category (with its own glyph) when no active category has
+   *  its id. */
   categoryOptions: PlannedFieldOption<number>[]
   /** True when the workspace has more than one active budget. */
   multiBudget: boolean
@@ -61,9 +69,10 @@ export interface PlannedFieldOptions {
  *  or a category the active lists no longer hold (archived since the row was
  *  saved) is added back under its stored name, so the picker keeps showing
  *  the row's own value instead of reading as an emptied field. A stored
- *  account is labelled like an active one, "Name (CODE)" by the row's
- *  currency code (the bare name with no code or no name), so a copied
- *  account's label does not change when the accounts list lands. The
+ *  account is the one option whose label spells the currency out,
+ *  "Name (CODE)" (the bare name with no code or no name): unlike an
+ *  active account it has no kind icon or balance to show, so the label
+ *  carries the code itself. The
  *  server still rejects a save that names an archived one, so the user
  *  has to pick another before the save goes through. `currency` is the
  *  form's currency: the account hook floats that currency's
@@ -110,10 +119,10 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
   // holding that id, and a list never holds two entries for one id. A
   // stored account or a stored category sits ahead of its list's active
   // entries (the account's no-account sentinel comes last, inside the
-  // shared hook). A stored account
-  // carries the row's currency code the way an active one carries its own,
-  // so the two labels read alike; with an empty code or an empty name it is
-  // the bare name.
+  // shared hook). A stored account has no kind icon or balance to show,
+  // so its label spells the currency out, "Name (CODE)" - the one option
+  // whose label carries the code; with an empty code or an empty name it
+  // is the bare name.
   const storedAccountId = stored?.account_id ?? null
   const storedAccountName = stored?.account_name ?? null
   const storedCurrencyCode = stored?.currency_code ?? ''
@@ -127,7 +136,13 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
       : null
   const storedCategoryOption =
     storedCategory !== null && !categories.some((c) => c.id === storedCategory.id)
-      ? { value: storedCategory.id, label: categoryLabel(storedCategory.name, storedCategory.budget_id) }
+      ? {
+          value: storedCategory.id,
+          label: categoryLabel(storedCategory.name, storedCategory.budget_id),
+          // The stored row may carry no appearance keys on the wire;
+          // normalize to null so a category without an icon renders none.
+          leading: recordGlyph({ icon: storedCategory.icon ?? null, color: storedCategory.color ?? null }),
+        }
       : null
 
   return {
@@ -143,7 +158,7 @@ export function usePlannedFieldOptions(stored?: PlannedStoredValues, currency?: 
     categoryOptions: [
       { value: NO_CATEGORY, label: t('form.uncategorized') },
       ...(storedCategoryOption ? [storedCategoryOption] : []),
-      ...categories.map((c) => ({ value: c.id, label: categoryLabel(c.name, c.budget_id) })),
+      ...categories.map((c) => ({ value: c.id, label: categoryLabel(c.name, c.budget_id), leading: recordGlyph(c) })),
     ],
     multiBudget,
   }
@@ -217,6 +232,7 @@ interface SeedSnapshot {
  * and leaves after submit() resolves ok.
  */
 export function usePlannedForm({ open, copyFrom = null, initialAccountId = null, initialDate = null }: Options) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('planned')
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
@@ -369,12 +385,12 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
       return plannedTransactionsApi.create(payload, { idempotencyKey: idempotencyKey ?? undefined })
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['planned'] })
-      queryClient.invalidateQueries({ queryKey: ['budget-summary'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
       // The calendar's range windows aggregate planned rows in a separate
       // family (see useCalendar), so a create booked from /calendar
       // refetches them on return.
-      queryClient.invalidateQueries({ queryKey: ['calendar'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['calendar']) })
       toast.success(t('form.added'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('form.saveFailed'))),

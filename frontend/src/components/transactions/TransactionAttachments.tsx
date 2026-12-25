@@ -222,17 +222,26 @@ export default function TransactionAttachments({ transaction, save, isSaving }: 
                       )}
                     </span>
                   ) : (
-                    // Unlike the synchronous "From receipt" flow, this queues work:
-                    // the worker retries until the scanner is back, so it stays
-                    // clickable while offline.
+                    // Queues work: the worker retries until the scanner is
+                    // back, so the button stays clickable while offline and
+                    // says so in visible text (the title only repeats the
+                    // queueing detail for hover pointers).
                     <button
                       type="button"
                       onClick={() => startExtraction.mutate(a.id)}
                       title={extractionReachable ? undefined : t('attachments.scannerOfflineTitle')}
-                      className="flex items-center justify-center gap-1 w-full bg-surface/90 border border-border rounded-sm py-1 text-[10px] font-mono text-primary hover:bg-surface opacity-0 group-hover:opacity-100 touch-reveal transition-opacity"
+                      className="flex items-center justify-center gap-1 w-full bg-surface/90 border border-border rounded-sm py-1 text-[10px] text-primary hover:bg-surface opacity-0 group-hover:opacity-100 touch-reveal transition-opacity"
                     >
-                      {a.extraction_status === 'failed' ? <RotateCw size={11} /> : <Sparkles size={11} />}
-                      {a.extraction_status === 'failed' ? t('attachments.retry') : t('attachments.extractItems')}
+                      {extractionReachable ? (
+                        <>
+                          {a.extraction_status === 'failed' ? <RotateCw size={11} /> : <Sparkles size={11} />}
+                          {a.extraction_status === 'failed' ? t('attachments.retry') : t('attachments.extractItems')}
+                        </>
+                      ) : (
+                        <>
+                          <CloudOff size={11} strokeWidth={1.5} aria-hidden="true" /> {t('receipts.scanScannerOff')}
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
@@ -257,7 +266,7 @@ export default function TransactionAttachments({ transaction, save, isSaving }: 
         ref={closeButtonTargetRef}
         onClick={() => fileRef.current?.click()}
         disabled={upload.isPending}
-        className="bg-surface border border-border text-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-surface-hover transition-colors disabled:opacity-50 inline-flex items-center gap-1"
+        className={`${secondaryButtonClass} inline-flex items-center gap-1`}
       >
         <Upload size={13} /> {upload.isPending ? t('attachments.uploading') : t('attachments.addReceipt')}
       </button>

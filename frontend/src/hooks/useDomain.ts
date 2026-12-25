@@ -1,27 +1,36 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { accountsApi, budgetsApi, currenciesApi, plannedTransactionsApi, recurringTransactionsApi, reportsApi, transactionsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { AccountBalanceRow } from '../types'
 
 // List hooks set refetchOnWindowFocus: 'always': each tab keeps its own
 // query cache, so a mutation in another tab (or device) can't invalidate
-// this one — and the app-wide 5-min staleTime marks the list "fresh", so
+// this one - and the app-wide 5-min staleTime marks the list "fresh", so
 // the default focus refetch (stale-only) skips it. 'always' makes these
 // cheap list GETs converge whenever the user looks at the tab again.
 
-/** Active (non-archived) accounts for the current workspace. */
-export function useAccounts(includeArchived = false) {
+/** Active (non-archived) accounts for the current workspace. Pass
+ *  `{ refetchOnMount: 'always' }` to refetch on every mount even when the
+ *  cache entry is inside the staleTime - for a caller that must decide
+ *  against the list's current contents (an archived-reference check), not
+ *  against whatever a recent navigation left cached. */
+export function useAccounts(includeArchived = false, opts?: { refetchOnMount?: 'always' }) {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: ['accounts', includeArchived],
+    queryKey: wsKey(workspace?.id, ['accounts', includeArchived]),
     queryFn: () => accountsApi.list(includeArchived),
     refetchOnWindowFocus: 'always',
+    ...(opts?.refetchOnMount === 'always' ? { refetchOnMount: 'always' as const } : {}),
   })
 }
 
 /** Currencies enabled in the current workspace. */
 export function useEnabledCurrencies() {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: ['enabled-currencies'],
+    queryKey: wsKey(workspace?.id, ['enabled-currencies']),
     queryFn: () => currenciesApi.enabled(),
     refetchOnWindowFocus: 'always',
   })
@@ -29,19 +38,23 @@ export function useEnabledCurrencies() {
 
 /** Budgets for the current workspace. */
 export function useBudgets(includeInactive = false) {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: ['budgets', includeInactive],
+    queryKey: wsKey(workspace?.id, ['budgets', includeInactive]),
     queryFn: () => budgetsApi.list(includeInactive),
     refetchOnWindowFocus: 'always',
   })
 }
 
-/** Categories across all budgets of the workspace (cross-budget filter pickers). */
-export function useWorkspaceCategories(includeArchived = false) {
+/** Categories across all budgets of the workspace (cross-budget filter
+ *  pickers). Same `refetchOnMount: 'always'` opt-in as useAccounts. */
+export function useWorkspaceCategories(includeArchived = false, opts?: { refetchOnMount?: 'always' }) {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: ['workspace-categories', includeArchived],
+    queryKey: wsKey(workspace?.id, ['workspace-categories', includeArchived]),
     queryFn: () => budgetsApi.listAllCategories(includeArchived),
     refetchOnWindowFocus: 'always',
+    ...(opts?.refetchOnMount === 'always' ? { refetchOnMount: 'always' as const } : {}),
   })
 }
 
@@ -52,8 +65,9 @@ export function useWorkspaceCategories(includeArchived = false) {
  * cheap list GETs feeding dropdowns (file header above) - the detail query
  * keeps the app defaults, exactly like the copy query it shares the key with. */
 export function useTransaction(id: number | null) {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: ['transactions', 'detail', id],
+    queryKey: wsKey(workspace?.id, ['transactions', 'detail', id]),
     queryFn: () => transactionsApi.get(id!),
     enabled: id != null,
   })
@@ -64,8 +78,9 @@ export function useTransaction(id: number | null) {
  * matching (the useTransaction shape). No refetchOnWindowFocus override,
  * for the same reason as useTransaction. */
 export function useRecurringTransaction(id: number | null) {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: ['recurring', 'detail', id],
+    queryKey: wsKey(workspace?.id, ['recurring', 'detail', id]),
     queryFn: () => recurringTransactionsApi.get(id!),
     enabled: id != null,
   })
@@ -78,8 +93,9 @@ export function useRecurringTransaction(id: number | null) {
  * item done first and a background task links the transaction, so a short
  * bounded poll lets an open surface catch the link without a reload. */
 export function usePlannedTransaction(id: number | null) {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: ['planned', 'detail', id],
+    queryKey: wsKey(workspace?.id, ['planned', 'detail', id]),
     queryFn: () => plannedTransactionsApi.get(id!),
     enabled: id != null,
     refetchInterval: (query) => {
@@ -98,8 +114,9 @@ export function usePlannedTransaction(id: number | null) {
  *  finds no entry either. No focus-refetch override: the entry is shared with
  *  queries that keep the app defaults. */
 export function useCurrentBalances(): Map<number, AccountBalanceRow> {
+  const { workspace } = useWorkspace()
   const { data } = useQuery({
-    queryKey: ['current-balances', false],
+    queryKey: wsKey(workspace?.id, ['current-balances', false]),
     queryFn: () => reportsApi.currentBalances(false),
   })
   return useMemo(
