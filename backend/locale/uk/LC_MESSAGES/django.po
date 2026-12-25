@@ -774,26 +774,6 @@ msgid ""
 msgstr "Цим коригуванням керує його транзакція; редагуйте натомість саму транзакцію"
 
 
-#: transactions/exceptions.py:106
-msgid "All transactions and the target account must belong to the workspace"
-msgstr "Усі транзакції та цільовий рахунок мають належати робочому простору"
-
-
-#: transactions/exceptions.py:111
-msgid ""
-"Target account currency must match the currency of every moved transaction"
-msgstr ""
-"Валюта цільового рахунку має збігатися з валютою кожної перенесеної "
-"транзакції"
-
-
-#: transactions/exceptions.py:117
-msgid ""
-"Selected transactions include auto-generated adjustments; move the source "
-"transaction instead"
-msgstr "Вибрані транзакції містять автоматично створені коригування; перемістіть натомість початкову транзакцію"
-
-
 #: transactions/exceptions.py:128
 msgid "Attachment not found"
 msgstr "Вкладення не знайдено"
@@ -1543,3 +1523,19 @@ msgstr "Щоб змінити цей переказ, потрібен досту
 #: transfers/models.py:86
 msgid "Another workspace"
 msgstr "Інший робочий простір"
+
+
+#: accounts/exceptions.py:24
+msgid "An archived account cannot be the default. Unarchive it first."
+msgstr "Архівований рахунок не може бути типовим. Спочатку розархівуйте його."
+
+
+#: common/dates.py:20
+#, python-format
+msgid "The year must be between %(first)s and %(last)s"
+msgstr "Рік має бути від %(first)s до %(last)s"
+
+
+#: planned_transactions/exceptions.py:39
+msgid "This account uses another currency. Enter the amount paid in that currency."
+msgstr "Цей рахунок в іншій валюті. Введіть суму, сплачену в цій валюті."
