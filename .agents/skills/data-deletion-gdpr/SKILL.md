@@ -16,7 +16,7 @@ description: Model relationship map, deletion ordering (SET_NULL orphans, PROTEC
 | Workspace | TransactionFavorite | `workspace` | CASCADE | `transactionfavorite_set` |
 | WorkspaceCurrency | Currency (catalog) | `currency` | PROTECT | - |
 | Account | Transaction | `account` (nullable) | **PROTECT** | `transactions` |
-| Account | Transfer (from/to) | `from_account`/`to_account` | **PROTECT** | `transfers_out`/`_in` |
+| Account | Transfer (from/to) | `from_account`/`to_account` (nullable) | **PROTECT** | `transfers_out`/`_in` |
 | Account | PlannedTransaction | `account` (nullable) | **PROTECT** | `planned_transactions` |
 | Account | TransactionFavorite | `account` (nullable) | SET_NULL | `favorites` |
 | Category | TransactionFavorite | `category` (nullable) | SET_NULL | `favorites` |

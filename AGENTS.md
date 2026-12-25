@@ -4,7 +4,7 @@ Coding guidelines and commands for agentic coding agents working on the Owlgarth
 
 ## Project Overview
 
-Owlgarth Finances is a personal finance tracking application built with Django 6, Django Ninja, React 19, and PostgreSQL. It uses an account-based model: money-holding accounts (with computed balances), budgets that plan money over derived periods, transfers between accounts, and multi-currency support via a global ISO 4217 catalog. It also supports receipt attachments with optional automated line-item extraction, appearance customization (icons, colors, ordering, home layout), personal favorites and shared transaction tags, reminders about payments, budgets and balances, and collaborative team features. See `docs/architecture.md`.
+Owlgarth Finances is a personal finance tracking application built with Django 6, Django Ninja, React 19, and PostgreSQL. It uses an account-based model: money-holding accounts (with computed balances), budgets that plan money over derived periods, transfers between accounts or with a named person, and multi-currency support via a global ISO 4217 catalog. It also supports receipt attachments with optional automated line-item extraction, appearance customization (icons, colors, ordering, home layout), personal favorites and shared transaction tags, reminders about payments, budgets and balances, and collaborative team features. See `docs/architecture.md`.
 
 ## Build/Lint/Test Commands
 
