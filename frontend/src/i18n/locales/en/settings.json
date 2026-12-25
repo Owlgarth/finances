@@ -20,7 +20,6 @@
     "onlyForYou": "Only for you",
     "exportSuccess": "Data exported successfully!",
     "exportFailed": "Failed to export data. Please try again later.",
-    "importInvalidJson": "Invalid JSON file. Please select a valid export file.",
     "importFailed": "Failed to import data. Please try again.",
     "importToast_one": "Imported {{count}} workspace successfully!",
     "importToast_other": "Imported {{count}} workspaces successfully!",
@@ -28,7 +27,7 @@
   },
   "importSection": {
     "title": "Import Your Data",
-    "body": "Restore your data from an Owlgarth Finances export (v3.0) JSON file. If a workspace with the same name already exists, it will be renamed automatically.",
+    "body": "Restore a file that you exported from this version of the app. If a workspace with the same name already exists, the restored one gets a new name.",
     "importing": "Importing...",
     "submit": "Import Data",
     "summaryTitle": "Import Summary",
@@ -39,11 +38,19 @@
     "transactions": "Transactions: {{count}}",
     "transfers": "Transfers: {{count}}",
     "planned": "Planned Transactions: {{count}}",
-    "renamed": "Renamed: {{list}}"
+    "recurring": "Recurring payments: {{count}}",
+    "receipts": "Unsaved receipts: {{count}}",
+    "bookmarks": "Bookmarks: {{count}}",
+    "favorites": "Favorites: {{count}}",
+    "tags": "Tags: {{count}}",
+    "renamed": "Renamed: {{list}}",
+    "problemsTitle": "Not everything could be restored",
+    "filesNotRestored_one": "{{count}} photo or file is missing. File storage may be turned off.",
+    "filesNotRestored_other": "{{count}} photos or files are missing. File storage may be turned off."
   },
   "exportSection": {
     "title": "Export Your Data",
-    "body": "Download a complete copy of all your personal data in JSON format. This includes your profile, preferences, all transactions, budgets, and workspace data.",
+    "body": "Download a complete copy of all your personal data in JSON format. This includes your profile, preferences, all transactions, budgets, and workspace data. Only the app version that made the file can read it back, so export again after an update.",
     "exporting": "Exporting...",
     "submit": "Export All My Data"
   },

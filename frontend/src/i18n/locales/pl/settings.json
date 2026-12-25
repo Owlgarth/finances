@@ -20,7 +20,6 @@
     "onlyForYou": "Tylko dla Ciebie",
     "exportSuccess": "Dane wyeksportowano pomyślnie!",
     "exportFailed": "Nie udało się wyeksportować danych. Spróbuj ponownie później.",
-    "importInvalidJson": "Nieprawidłowy plik JSON. Wybierz poprawny plik eksportu.",
     "importFailed": "Nie udało się zaimportować danych. Spróbuj ponownie.",
     "importToast_one": "Pomyślnie zaimportowano {{count}} obszar roboczy!",
     "importToast_few": "Pomyślnie zaimportowano {{count}} obszary robocze!",
@@ -30,7 +29,7 @@
   },
   "importSection": {
     "title": "Importuj swoje dane",
-    "body": "Przywróć dane z pliku eksportu Owlgarth Finances (v3.0) w formacie JSON. Jeśli obszar roboczy o tej samej nazwie już istnieje, jego nazwa zostanie automatycznie zmieniona.",
+    "body": "Przywróć plik wyeksportowany z tej wersji aplikacji. Jeśli obszar roboczy o tej samej nazwie już istnieje, przywrócony otrzyma nową nazwę.",
     "importing": "Importowanie...",
     "submit": "Importuj dane",
     "summaryTitle": "Podsumowanie importu",
@@ -41,11 +40,21 @@
     "transactions": "Transakcje: {{count}}",
     "transfers": "Przelewy: {{count}}",
     "planned": "Zaplanowane transakcje: {{count}}",
-    "renamed": "Zmieniono nazwy: {{list}}"
+    "recurring": "Płatności cykliczne: {{count}}",
+    "receipts": "Niezapisane paragony: {{count}}",
+    "bookmarks": "Zakładki: {{count}}",
+    "favorites": "Ulubione: {{count}}",
+    "tags": "Tagi: {{count}}",
+    "renamed": "Zmieniono nazwy: {{list}}",
+    "problemsTitle": "Nie wszystko udało się przywrócić",
+    "filesNotRestored_one": "Brakuje {{count}} zdjęcia lub pliku. Magazyn plików może być wyłączony.",
+    "filesNotRestored_few": "Brakuje {{count}} zdjęć lub plików. Magazyn plików może być wyłączony.",
+    "filesNotRestored_many": "Brakuje {{count}} zdjęć lub plików. Magazyn plików może być wyłączony.",
+    "filesNotRestored_other": "Brakuje {{count}} zdjęć lub plików. Magazyn plików może być wyłączony."
   },
   "exportSection": {
     "title": "Eksportuj swoje dane",
-    "body": "Pobierz pełną kopię wszystkich swoich danych osobowych w formacie JSON. Obejmuje to twój profil, preferencje, wszystkie transakcje, budżety i dane obszarów roboczych.",
+    "body": "Pobierz pełną kopię wszystkich swoich danych osobowych w formacie JSON. Obejmuje to twój profil, preferencje, wszystkie transakcje, budżety i dane obszarów roboczych. Plik odczyta tylko ta wersja aplikacji, która go utworzyła, dlatego po aktualizacji wyeksportuj dane ponownie.",
     "exporting": "Eksportowanie...",
     "submit": "Wyeksportuj wszystkie moje dane"
   },

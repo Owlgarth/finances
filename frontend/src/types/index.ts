@@ -1180,40 +1180,23 @@ export interface FrequentDescriptionsResponse {
 }
 
 // ============= Import Types =============
+/** What an import brought in. The `imported_*` keys carry one count per kind of record. */
 export interface ImportResult {
   imported_workspaces: number;
   imported_accounts: number;
   imported_budgets: number;
   imported_categories: number;
+  imported_tags: number;
   imported_transactions: number;
   imported_transfers: number;
   imported_planned_transactions: number;
-  skipped: Record<string, string[]>;
+  imported_recurring_transactions: number;
+  imported_receipts: number;
+  imported_bookmarks: number;
+  imported_favorites: number;
+  /** Photos and PDFs the file named but could not bring back. */
+  files_not_restored: number;
+  skipped: { workspaces: string[]; errors: string[] };
   renamed: Record<string, string>;
 }
 
-export interface LegacyImportResult {
-  workspaces: Array<{
-    workspace_id: number;
-    workspace_name: string;
-    created: Record<string, number>;
-    budgets: Array<{ id: number; name: string }>;
-    deduped_transactions: Array<{
-      date: string | null;
-      description: string | null;
-      amount: string;
-      type: string;
-      currency_code: string | null;
-    }>;
-    balances: Array<{
-      currency_code: string;
-      account_name: string;
-      expected_closing_balance: string | null;
-      computed_balance: string;
-      matches: boolean;
-    }>;
-    warnings: string[];
-  }>;
-  renamed: Record<string, string>;
-  skipped_workspaces: string[];
-}
