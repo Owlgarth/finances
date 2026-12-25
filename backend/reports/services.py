@@ -270,7 +270,7 @@ class ReportService:
         One Trunc aggregate covers the whole window regardless
         of its length.
         """
-        today = timezone.now().date()
+        today = timezone.localdate()
         current_month = today.replace(day=1)
         first_month = current_month
         for _ in range(months - 1):
@@ -356,7 +356,7 @@ class ReportService:
         converted; `totals` are per-currency sums over the
         included accounts, aligned index-for-index with `months`.
         """
-        today = timezone.now().date()
+        today = timezone.localdate()
         current_month = today.replace(day=1)
         first_month = current_month
         for _ in range(months - 1):
@@ -553,7 +553,7 @@ class ReportService:
         """
         budget = BudgetService.get(budget_id, workspace_id)
         period = PeriodService._get_period(workspace_id, budget_id, period_id)
-        today = timezone.now().date()
+        today = timezone.localdate()
 
         planned_rows = (
             period.category_budgets
@@ -643,7 +643,7 @@ class ReportService:
         in the `ready` state - a parser result waiting to be checked
         (the receipts entry-point count, via ReceiptService.counts).
         """
-        today = timezone.now().date()
+        today = timezone.localdate()
         current_month = today.replace(day=1)
         next_month = (current_month + timedelta(days=32)).replace(day=1)
 
@@ -862,7 +862,7 @@ class ReportService:
         else:
             selected_layers = {layer for layer in layers if layer in frozenset(get_args(CalendarLayer))}
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         days = ReportService._days_through(start_date, end_date)
         cents = Decimal('0.01')
 

@@ -1755,7 +1755,7 @@ class UserService:
                             end_date=end_date,
                             materialize_all=True,
                             last_generated_date=last_generated_date,
-                            created_at_date=timezone.now().date(),
+                            created_at_date=timezone.localdate(),
                         )
                     except RecurringTransactionMaterializeAllLimitError:
                         materialize_all = False
