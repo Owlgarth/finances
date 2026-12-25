@@ -7,6 +7,7 @@ from typing import Any
 from django.utils.translation import gettext as _
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from common.dates import RecordDate
 from core.schemas.common import ColorKey, IconKey
 from currencies.schemas import CurrencyCode
 
@@ -23,7 +24,7 @@ class BudgetCreate(BaseModel):
     currency_codes: list[CurrencyCode] = Field(default_factory=list, max_length=10)
     cadence: str = Field(default='monthly', pattern=r'^(monthly|weeks|custom)$')
     cadence_weeks: int | None = Field(None, ge=1, le=52)
-    cadence_anchor: date | None = None
+    cadence_anchor: RecordDate | None = None
     # The day a MONTHLY period runs from. The 1-28 range is validated in
     # the service (house 400, cadence-dependent); other cadences ignore it.
     month_start_day: int | None = None
@@ -66,7 +67,7 @@ class BudgetUpdate(BaseModel):
     currency_codes: list[CurrencyCode] | None = Field(None, max_length=10)
     cadence: str | None = Field(None, pattern=r'^(monthly|weeks|custom)$')
     cadence_weeks: int | None = Field(None, ge=1, le=52)
-    cadence_anchor: date | None = None
+    cadence_anchor: RecordDate | None = None
     # The day a MONTHLY period runs from; 1-28 validated in the service
     # (house 400, cadence-dependent), other cadences ignore it.
     month_start_day: int | None = None
@@ -144,8 +145,8 @@ class PeriodCreate(BaseModel):
     """Schema for creating a custom period."""
 
     name: str = Field(..., max_length=100)
-    start_date: date
-    end_date: date
+    start_date: RecordDate
+    end_date: RecordDate
 
     @field_validator('name')
     @classmethod
@@ -165,8 +166,8 @@ class PeriodUpdate(BaseModel):
     """Schema for updating a custom period."""
 
     name: str | None = Field(None, max_length=100)
-    start_date: date | None = None
-    end_date: date | None = None
+    start_date: RecordDate | None = None
+    end_date: RecordDate | None = None
 
     @field_validator('name')
     @classmethod

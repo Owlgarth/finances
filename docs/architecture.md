@@ -199,8 +199,7 @@ backend/
 │   └── parser_client.py    # HTTP client for the optional receipt parser
 ├── transfers/              # Transfers between accounts, workspaces, or with a person
 ├── planned_transactions/   # Scheduled + recurring transactions
-│   └── tasks.py            # Celery tasks: execute_planned_transaction,
-│                           #   generate_recurring_transactions (daily beat)
+│   └── tasks.py            # Celery tasks: generate_recurring_transactions (daily beat)
 ├── bookmarks/              # Personal per-workspace bookmarks (budget +
 │                           #   currency, account, or saved list-filter params)
 ├── favorites/              # Personal transaction favorites (per-user quick
@@ -225,7 +224,8 @@ path included) create the `Transaction` and set `status='done'` + `payment_date`
 database transaction, and the response itself carries `transaction_id` - the booking is
 part of the request's transaction and works with the Celery worker stopped.
 An omitted request date books on the plan's own `planned_date` (or today when that is
-still ahead); a supplied amount is stored on `payment_amount` - NULL means as planned -
+still ahead; today is the user's calendar day - each request activates the user's
+timezone); a supplied amount is stored on `payment_amount` - NULL means as planned -
 and the plan's own `amount` is never rewritten; optional `account_id`/`category_id`
 overrides re-target where the transaction books (validated like a transaction create).
 The booking builds on `TransactionService.create`, so the transaction carries the picked
@@ -234,19 +234,16 @@ plan's own `type` (an income plan books income). Undoing a payment (`POST .../un
 deletes the linked transaction - attachment storage swept with it - and returns
 the item to pending with `payment_date`/`payment_amount` cleared; a done item is
 read-only over PUT (`planned_paid_read_only`) and reverting its status raises, so
-unpay is the way back. `POST .../restore` returns a cancelled item to pending. What
-stays async is narrow: nothing dispatches the Celery task `execute_planned_transaction`
-any more - the create-with-`status: 'done'` path books in-request like the other done
-paths, retiring the last deferred booking - but the task stays registered as a thin
-wrapper so messages queued before that deploy still drain, and its `transaction_id`
-idempotency guard makes every late call a no-op.
+unpay is the way back. `POST .../restore` returns a cancelled item to pending.
 
 **Recurring-rule materialization** - the daily beat entry `generate-recurring-transactions`
 (crontab `minute=5, hour=0` UTC - the codebase's first periodic task) runs
 `generate_recurring_transactions`, which delegates to
-`RecurringTransactionService.generate_due`: every active rule in every workspace
-materializes its due occurrences as pending `PlannedTransaction` rows via
-`PlannedTransactionService.create_from_recurring`. Each rule keeps an upfront window
+`RecurringTransactionService.generate_due` (the run's `today` is the UTC day: a
+Celery worker has no request, so no user timezone is activated): every active
+rule in every workspace materializes its due occurrences as pending
+`PlannedTransaction` rows via `PlannedTransactionService.create_from_recurring`.
+Each rule keeps an upfront window
 of `upfront_count` (1-24, default 1) pending rows with `planned_date > today`
 materialized: the nightly run tops the window back up whenever rows leave it -
 an occurrence coming due, paid early, or cancelled - while occurrences already

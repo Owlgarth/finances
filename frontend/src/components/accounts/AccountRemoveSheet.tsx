@@ -205,6 +205,9 @@ export default function AccountRemoveSheet({ account, onDeleted, onClose }: Acco
         ) : (
           <p className="text-sm text-text mb-3">{countPhrases.join(', ')}</p>
         )}
+        {usage != null && !account.is_archived && usage.recurring_count > 0 && (
+          <p className="text-xs text-text-muted mb-4">{t('removeSheet.rulesWait')}</p>
+        )}
         {usage != null && hasBalance && (
           <p className="text-xs text-text-muted mb-4">
             {t('removeSheet.leftOutOfTotals', { amount: formatAmount(usage.balance, usage.currency_code) })}

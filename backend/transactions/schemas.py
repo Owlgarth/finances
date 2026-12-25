@@ -7,6 +7,7 @@ from typing import Annotated, Optional
 from django.utils.translation import gettext as _
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
+from common.dates import RecordDate
 from core.schemas.common import ColorKey
 from currencies.schemas import CurrencyCode
 
@@ -83,7 +84,7 @@ class TransactionCreate(BaseModel):
     tags.
     """
 
-    date: date
+    date: RecordDate
     description: str = Field(..., max_length=500)
     note: Optional[str] = Field(None, max_length=2000)
     type: str = Field(..., pattern=r'^(income|expense|adjustment)$')
@@ -119,19 +120,6 @@ class TransactionCreate(BaseModel):
         if self.original_amount is not None and self.type == 'adjustment':
             raise ValueError(_('Adjustments cannot carry an original-currency facet'))
         return self
-
-
-class TransactionBulkAccountIn(BaseModel):
-    """Schema for bulk account reassignment."""
-
-    transaction_ids: list[int] = Field(..., min_length=1)
-    account_id: int
-
-
-class TransactionBulkAccountOut(BaseModel):
-    """Schema for bulk account reassignment response."""
-
-    updated: int
 
 
 class TransactionOut(BaseModel):

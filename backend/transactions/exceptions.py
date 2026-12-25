@@ -102,23 +102,6 @@ class TransactionAutoManagedError(ValidationError):
     default_code = 'transaction_auto_managed'
 
 
-class TransactionBulkAccountError(ValidationError):
-    default_message = gettext_lazy('All transactions and the target account must belong to the workspace')
-    default_code = 'bulk_account_invalid'
-
-
-class TransactionBulkCurrencyError(ValidationError):
-    default_message = gettext_lazy('Target account currency must match the currency of every moved transaction')
-    default_code = 'bulk_currency_mismatch'
-
-
-class TransactionBulkManagedError(ValidationError):
-    default_message = gettext_lazy(
-        'Selected transactions include auto-generated adjustments; move the source transaction instead'
-    )
-    default_code = 'bulk_auto_managed'
-
-
 class AttachmentNotFoundError(NotFoundError):
     default_message = gettext_lazy('Attachment not found')
     default_code = 'not_found'

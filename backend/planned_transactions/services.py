@@ -23,6 +23,7 @@ from planned_transactions.exceptions import (
     CalendarRangeTooLongError,
     PlannedTransactionAccountArchivedError,
     PlannedTransactionAlreadyExecutedError,
+    PlannedTransactionAmountRequiredError,
     PlannedTransactionCannotRevertError,
     PlannedTransactionCategoryNotFoundError,
     PlannedTransactionCurrencyMismatchError,
@@ -66,33 +67,41 @@ MAX_FORECAST_RANGE_DAYS = 62
 # income (reports folds these rows into its response shapes). An executed
 # plan books EFFECTIVE_AMOUNT - what was paid (payment_amount) when
 # recorded, else as planned - mirroring the model's effective_amount
-# property; a done plan paid on PAID_DATE - payment_date when recorded,
-# else the planned date.
+# property; a done plan paid on PAID_DATE - its transaction's date, else
+# the recorded payment_date, else the planned date.
 EFFECTIVE_AMOUNT = Coalesce('payment_amount', 'amount')
-PAID_DATE = Coalesce('payment_date', 'planned_date')
+PAID_DATE = Coalesce('transaction__date', 'payment_date', 'planned_date')
 
-# What a planned row books in a Sum: a done row books what was paid
-# (EFFECTIVE_AMOUNT), else as planned; a pending or cancelled row always
-# books its planned amount even when a stale payment_amount rides along
-# (the data import or a direct write can pair them), so an aggregate never
-# reads an unpaid row as paid. Every planned-amount sum in this module
-# shares the expression so the figures cannot drift.
-BOOKED_AMOUNT = Case(When(status='done', then=EFFECTIVE_AMOUNT), default=F('amount'))
+# What a planned row books in a Sum, always in the plan's own currency:
+# - done, paid in the plan's currency: the transaction's amount, so a later
+#   edit of the transaction counts;
+# - done, paid in another currency: the planned amount - the paid figure is
+#   money of another currency and must never be added to this one;
+# - done without a transaction (restored data): EFFECTIVE_AMOUNT;
+# - pending or cancelled: the planned amount, even when a stale
+#   payment_amount rides along.
+# Every planned-amount sum in this module shares the expression so the
+# figures cannot drift.
+BOOKED_AMOUNT = Case(
+    When(status='done', transaction__currency=F('currency'), then=F('transaction__amount')),
+    When(status='done', transaction__isnull=True, then=EFFECTIVE_AMOUNT),
+    default=F('amount'),
+)
 
 
 class PlannedTransactionService:
     @staticmethod
-    def _resolve_account(workspace_id: int, account_id: int | None) -> Account | None:
+    def _resolve_account(workspace_id: int, account_id: int | None, stored_id: int | None = None) -> Account | None:
         """Resolve the explicitly-set account; None means an account-less plan.
 
         There is no single-active-account default: an omitted account_id IS
-        the account-less request. An explicitly-set archived account still
-        raises.
+        the account-less request. An archived account raises, except the one
+        the edited row already has (`stored_id`).
         """
         if account_id is None:
             return None
         account = AccountService.get(account_id, workspace_id)
-        if account.is_archived:
+        if account.is_archived and account.id != stored_id:
             raise PlannedTransactionAccountArchivedError()
         return account
 
@@ -116,12 +125,16 @@ class PlannedTransactionService:
         return CurrencyCatalogService.get_enabled(workspace_id, currency_code)
 
     @staticmethod
-    def _validate_category(category_id: int | None, workspace_id: int) -> None:
-        """Raise if the category is missing, in another workspace, or archived."""
+    def _validate_category(category_id: int | None, workspace_id: int, stored_id: int | None = None) -> None:
+        """Raise if the category is missing, in another workspace, or archived.
+
+        An archived category stays valid on the row that already has it
+        (`stored_id`): only choosing it anew is refused.
+        """
         if not category_id:
             return
         category = Category.objects.for_workspace(workspace_id).filter(id=category_id).first()
-        if not category or category.is_archived:
+        if not category or (category.is_archived and category.id != stored_id):
             raise PlannedTransactionCategoryNotFoundError()
 
     @staticmethod
@@ -230,7 +243,7 @@ class PlannedTransactionService:
                     category_id=data.category_id,
                     planned_date=data.planned_date,
                     status='done',
-                    payment_date=data.planned_date,
+                    payment_date=PlannedTransactionService._derive_payment_date(data.planned_date, None),
                     created_by=user,
                     updated_by=user,
                 )
@@ -283,7 +296,7 @@ class PlannedTransactionService:
         """
         if payment_date is not None:
             return payment_date
-        today = timezone.now().date()
+        today = timezone.localdate()
         return planned_date if planned_date <= today else today
 
     @staticmethod
@@ -303,7 +316,8 @@ class PlannedTransactionService:
         Builds on
         TransactionService.create, so the payload is validated like a
         transaction create (account resolved and not archived, currency
-        derived from the account, category checked). Overrides apply to the
+        derived from the account, category checked; the plan's own category
+        may be archived since). Overrides apply to the
         transaction only: the plan's own values stay untouched. An
         account-less booking carries the plan's stored currency explicitly -
         a transaction without an account has no account to derive it from.
@@ -322,6 +336,7 @@ class PlannedTransactionService:
                 amount=planned.effective_amount,
                 type=planned.type,
             ),
+            stored_category_id=planned.category_id,
         )
 
     @staticmethod
@@ -707,9 +722,9 @@ class PlannedTransactionService:
         if planned.status == 'done':
             PlannedTransactionService._raise_if_paid_read_only(planned, data)
 
-        account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
+        account = PlannedTransactionService._resolve_account(workspace_id, data.account_id, planned.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
-        PlannedTransactionService._validate_category(data.category_id, workspace_id)
+        PlannedTransactionService._validate_category(data.category_id, workspace_id, planned.category_id)
 
         planned.account = account
         planned.currency = currency
@@ -772,15 +787,14 @@ class PlannedTransactionService:
 
         The transaction is created inside the same database transaction as
         the status change and returned with transaction_id set - no Celery
-        worker involved. A queued execute_planned_transaction message from
-        before the deploy still lands as a no-op on the task's
-        transaction_id guard. Optional overrides apply to the transaction
+        worker involved. Optional overrides apply to the transaction
         only: account_id and category_id re-target where it books
         (validated like a transaction create), a supplied amount records the
         actual paid (planned.payment_amount stores it; the plan's own amount
         is never rewritten), and an explicit payment_date is honored as
         given - the server-side default is the planned date, or today when
-        the planned date is still ahead.
+        the planned date is still ahead. An account in another currency needs
+        the amount in that currency.
         """
         # Unlocked fast path: the 404 and the already-executed 400 cost no
         # row lock. The locked re-check below closes the concurrent race.
@@ -798,6 +812,12 @@ class PlannedTransactionService:
         # amount), so the override must be on the instance first.
         if amount is not None:
             planned.payment_amount = amount
+        elif account_id is not None:
+            # The planned figure is money of the plan's currency: booking it
+            # as is on an account in another currency would change its value.
+            account = AccountService.get(account_id, workspace_id)
+            if account.currency_id != planned.currency_id:
+                raise PlannedTransactionAmountRequiredError()
         trans = PlannedTransactionService._book_executed_transaction(user, planned, paid_date, account_id, category_id)
         planned.status = 'done'
         planned.payment_date = paid_date
@@ -961,6 +981,18 @@ class RecurringTransactionService:
             search_from = occurrence + timedelta(days=1)
 
     @staticmethod
+    def skip_missed(rules) -> None:
+        """Let rules that start again continue from today.
+
+        Moves the pointer of every rule in the queryset that stands before
+        yesterday to yesterday, so the occurrences of the pause never appear.
+        """
+        yesterday = timezone.localdate() - timedelta(days=1)
+        rules.filter(Q(last_generated_date__isnull=True) | Q(last_generated_date__lt=yesterday)).update(
+            last_generated_date=yesterday, updated_at=timezone.now()
+        )
+
+    @staticmethod
     def _generate_for_rule(rule: RecurringTransaction, today: date) -> int:
         """Run the materialization loop for ONE rule; return rows created.
 
@@ -975,7 +1007,7 @@ class RecurringTransactionService:
         generates iff ALL hold:
           - D > last_generated_date (candidates step strictly past the pointer;
             a defensive break if the stepper ever fails to advance),
-          - D >= rule.created_at.date() (never backfill occurrences predating
+          - D >= the day the rule was created (never backfill occurrences predating
             the rule itself; a violation SKIPS forward - it does NOT break,
             because the pointer only advances on generation and a fixed seed
             would deadlock rules created with a past start_date),
@@ -1007,7 +1039,7 @@ class RecurringTransactionService:
         """
         with db_transaction.atomic():
             locked = RecurringTransaction.objects.select_for_update().filter(id=rule.id).first()
-            if locked is None or not locked.is_active:
+            if locked is None or not locked.is_active or locked.account_is_archived:
                 return 0
 
             created = 0
@@ -1017,7 +1049,7 @@ class RecurringTransactionService:
             search_from = (
                 locked.last_generated_date + timedelta(days=1)
                 if locked.last_generated_date is not None
-                else max(locked.start_date, locked.created_at.date())
+                else max(locked.start_date, timezone.localdate(locked.created_at))
             )
             while True:
                 occurrence = locked.next_occurrence_on_or_after(search_from)
@@ -1025,11 +1057,11 @@ class RecurringTransactionService:
                     break  # defensive: the stepper must advance past the pointer
                 if locked.end_date is not None and occurrence > locked.end_date:
                     break  # rule is finished
-                if occurrence < locked.created_at.date():
+                if occurrence < timezone.localdate(locked.created_at):
                     # Occurrence predates the rule: never generate, skip forward.
                     # Only reachable when the pointer predates created_at (adopt
                     # mechanic, GDPR import restore) - the never-generated seed
-                    # already starts at max(start_date, created_at.date()).
+                    # already starts at the later of start_date and that day.
                     search_from = occurrence + timedelta(days=1)
                     continue
                 if occurrence > today and not locked.materialize_all and future_pending >= locked.upfront_count:
@@ -1209,7 +1241,7 @@ class RecurringTransactionService:
             end_date=data.end_date,
             materialize_all=data.materialize_all,
             last_generated_date=planned.planned_date if planned is not None else None,
-            created_at_date=timezone.now().date(),
+            created_at_date=timezone.localdate(),
         )
 
         rule = RecurringTransaction.objects.create(
@@ -1243,9 +1275,8 @@ class RecurringTransactionService:
         # so the rows are visible the moment the create response returns.
         # Runs inline in the SAME transaction (same DB connection): it reads
         # the rule this transaction wrote, and nothing here dispatches to
-        # Celery (generated rows are pending, and pending rows never enqueue
-        # execute_planned_transaction) - so no on_commit deferral applies.
-        RecurringTransactionService._generate_for_rule(rule, timezone.now().date())
+        # Celery - so no on_commit deferral applies.
+        RecurringTransactionService._generate_for_rule(rule, timezone.localdate())
         # Fresh read: `rule` still holds its pre-generation state (the
         # generator ran on its own locked re-fetch), so the response
         # serializes the generated pointer and pending count through the
@@ -1267,18 +1298,20 @@ class RecurringTransactionService:
         immediately - extend end_date, raise upfront_count, toggle
         materialize_all, or resume a paused rule and the new rows land now;
         a rule saved with is_active=false generates nothing (the locked
-        re-check guard). After sync-generation the rule is re-read through
+        re-check guard). A resumed rule starts from today: what fell in the
+        pause was not wanted and is not created. After sync-generation the rule is re-read through
         get_recurring (the same annotated queryset list() uses), so the wire
         response serializes the POST-generation state: last_generated_date
         and pending_planned_count include the rows just materialized.
         """
         rule = RecurringTransactionService.get_recurring(rule_id, workspace_id)
+        is_resuming = data.is_active and not rule.is_active
         if data.adopt_planned_id is not None:
             raise RecurringTransactionAdoptNotAllowedError()
 
-        account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
+        account = PlannedTransactionService._resolve_account(workspace_id, data.account_id, rule.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
-        PlannedTransactionService._validate_category(data.category_id, workspace_id)
+        PlannedTransactionService._validate_category(data.category_id, workspace_id, rule.category_id)
         RecurringTransactionService._validate_end_date(data.start_date, data.end_date)
         # Before any mutation: the walk seeds from the rule's EXISTING pointer
         # and created_at (edits are future-only; the pointer never moves here)
@@ -1290,7 +1323,7 @@ class RecurringTransactionService:
             end_date=data.end_date,
             materialize_all=data.materialize_all,
             last_generated_date=rule.last_generated_date,
-            created_at_date=rule.created_at.date(),
+            created_at_date=timezone.localdate(rule.created_at),
         )
 
         rule.account = account
@@ -1308,12 +1341,14 @@ class RecurringTransactionService:
         rule.is_active = data.is_active
         rule.updated_by = user
         rule.save()
+        if is_resuming:
+            RecurringTransactionService.skip_missed(RecurringTransaction.objects.filter(id=rule.id))
 
         # Sync-generate with the same call create makes. The generator
         # re-fetches its own locked instance, so `rule` here still holds the
         # pre-generation state - the fresh read below is what reports the
         # generated one.
-        RecurringTransactionService._generate_for_rule(rule, timezone.now().date())
+        RecurringTransactionService._generate_for_rule(rule, timezone.localdate())
         return RecurringTransactionService.get_recurring(rule.id, workspace_id)
 
     @staticmethod
@@ -1350,8 +1385,8 @@ class RecurringTransactionService:
         Returns the number of planned transactions created.
         """
         if today is None:
-            today = timezone.now().date()
+            today = timezone.localdate()
         created = 0
-        for rule in RecurringTransaction.objects.filter(is_active=True):
+        for rule in RecurringTransaction.objects.filter(is_active=True).exclude(account__is_archived=True):
             created += RecurringTransactionService._generate_for_rule(rule, today)
         return created

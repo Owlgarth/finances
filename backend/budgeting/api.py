@@ -1,8 +1,7 @@
 """Django-Ninja API endpoints for the budgeting app."""
 
-from datetime import date
-
 from django.http import HttpRequest
+from django.utils import timezone
 from ninja import Query, Router, Status
 
 from budgeting.schemas import (
@@ -35,6 +34,7 @@ from categories.schemas import (
 )
 from categories.services import CategoryService
 from common.auth import WorkspaceJWTAuth
+from common.dates import RecordDate
 from common.permissions import require_role
 from core.schemas.common import DetailOut
 from workspaces.models import ADMIN_ROLES, WRITE_ROLES
@@ -132,11 +132,11 @@ def get_budget_usage(request: HttpRequest, budget_id: int):
 @router.get(
     '/{budget_id}/periods/current', response={200: PeriodOut, 400: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth()
 )
-def get_current_period(request: HttpRequest, budget_id: int, date_: date | None = Query(None, alias='date')):
+def get_current_period(request: HttpRequest, budget_id: int, date_: RecordDate | None = Query(None, alias='date')):
     """Get the period covering the given date (default today), materializing it lazily."""
     workspace_id = request.auth.current_workspace_id
     budget = BudgetService.get(budget_id, workspace_id)
-    target_date = date_ or date.today()
+    target_date = date_ or timezone.localdate()
     return PeriodService.get_or_create_for_date(request.auth, budget, target_date)
 
 

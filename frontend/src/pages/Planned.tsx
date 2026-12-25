@@ -1720,8 +1720,12 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="text-text truncate">{r.name}</span>
-                      <span className={`text-[9px] font-mono uppercase tracking-wider border rounded-sm px-1 ${r.is_active ? 'text-positive-text border-positive/40' : 'text-text-muted border-border'}`}>
-                        {r.is_active ? t('recurring.activeChip') : t('recurring.pausedChip')}
+                      <span className={`shrink-0 text-[9px] font-mono uppercase tracking-wider border rounded-sm px-1 ${r.is_active && !r.account_is_archived ? 'text-positive-text border-positive/40' : 'text-text-muted border-border'}`}>
+                        {!r.is_active
+                          ? t('recurring.pausedChip')
+                          : r.account_is_archived
+                            ? t('recurring.accountArchivedChip')
+                            : t('recurring.activeChip')}
                       </span>
                     </div>
                     <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">

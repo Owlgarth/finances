@@ -35,6 +35,11 @@ class PlannedTransactionAlreadyExecutedError(ValidationError):
     default_code = 'already_executed'
 
 
+class PlannedTransactionAmountRequiredError(ValidationError):
+    default_message = gettext_lazy('This account uses another currency. Enter the amount paid in that currency.')
+    default_code = 'pay_amount_required'
+
+
 class PlannedTransactionCannotRevertError(ValidationError):
     default_message = gettext_lazy('Cannot change status of an executed planned transaction')
     default_code = 'cannot_revert_executed'

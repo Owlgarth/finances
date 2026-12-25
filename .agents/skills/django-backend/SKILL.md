@@ -109,6 +109,14 @@ def request_email_change(user, new_email: str, password: str):
         raise SameEmailError()
     # ... rest of logic uses normalized new_email
 ```
+## Business Dates Use `timezone.localdate()` and `RecordDate`
+
+"Today" for every business decision is `timezone.localdate()`: the user's calendar
+day in requests (auth activates the timezone from the user's settings) and the UTC
+day in Celery tasks (no request, no zone activated). Every date a user enters is
+typed `RecordDate` (`common/dates.py`), never bare `date`: the annotated type runs
+the 1970-through-ten-years-ahead range check at the schema boundary.
+
 ## Email Lookups
 
 Emails are always stored as lowercase (`UserManager.normalize_email`, `User.save()`, and the `ValidatedEmail` schema handle this). Use exact match for email lookups.
@@ -204,6 +212,14 @@ twofa = UserTwoFactor.objects.filter(user_id=user_id).first()
 if not twofa or not twofa.is_enabled:
     raise TwoFactorNotEnabledError()
 ```
+## An Archived Reference Stays Valid on the Row That Has It
+
+Archiving must not strand existing rows: validators accept an archived account or
+category that the edited row already references (the stored id rides along as
+`stored_id` / `stored_ids` / `stored_category_id`), and raise only when the same
+archived reference is chosen for the row anew. The condition is "archived AND not
+already this row's", never "archived is always invalid".
+
 ## Validate Stateful Dependencies Before Operations
 
 When an endpoint or service depends on a resource being in a specific state, validate that state **before** the main operation - a specific error beats a misleading generic one (e.g., check 2FA is enabled before reporting "Invalid verification code").

@@ -300,12 +300,27 @@
     },
     "deleteFailed": "Nie udało się usunąć obszaru roboczego"
   },
+  "tags": {
+    "intro": "Etykiety, które każdy w tym obszarze roboczym może dodać do transakcji. Nowe tagi powstają w polu tagów transakcji.",
+    "empty": "Nie ma jeszcze tagów.",
+    "nameAria": "Nowa nazwa dla {{name}}",
+    "renameAria": "Zmień nazwę {{name}}",
+    "deleteAria": "Usuń {{name}}",
+    "save": "Zapisz",
+    "cancel": "Anuluj",
+    "renameFailed": "Nie udało się zmienić nazwy tagu",
+    "deleted": "Tag usunięty",
+    "deleteFailed": "Nie udało się usunąć tagu",
+    "deleteTitle": "Usuń tag",
+    "deleteMessage": "Usunąć „{{name}}”? Tag zniknie ze wszystkich transakcji, które go mają. Same transakcje zostaną."
+  },
   "workspacePage": {
     "title": "Obszar roboczy",
     "sections": {
       "overview": "Przegląd",
       "general": "Ogólne",
       "currencies": "Waluty",
+      "tags": "Tagi",
       "members": "Członkowie",
       "invitations": "Zaproszenia",
       "danger": "Strefa zagrożenia"
@@ -313,6 +328,7 @@
     "summaries": {
       "general": "Nazwa, ikona i kolor",
       "currencies": "Waluty tego obszaru roboczego",
+      "tags": "Zmiana nazw i usuwanie tagów",
       "members": "Osoby z dostępem i ich role",
       "invitations": "Oczekujące zaproszenia e-mail",
       "danger": "Przekazanie własności, opuszczenie lub usunięcie"

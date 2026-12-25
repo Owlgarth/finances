@@ -231,7 +231,7 @@ class WorkspaceService:
             for period in Period.objects.filter(budget_id__in=source_budget_ids).order_by('-start_date'):
                 periods_by_budget.setdefault(period.budget_id, []).append(period)
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         chosen: list[tuple[Period, Budget]] = []
         for source_budget, new_budget in budget_pairs:
             periods = periods_by_budget.get(source_budget.id, [])

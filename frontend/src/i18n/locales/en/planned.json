@@ -106,6 +106,7 @@
     "title": "Paid differently",
     "titleIncome": "Received differently",
     "context": "Planned: {{amount}} on {{date}}",
+    "otherCurrency": "The plan is in {{planned}}. Enter what was paid in {{code}}.",
     "submit": "Mark as paid",
     "submitIncome": "Mark as received",
     "submitting": "Marking as paid...",
@@ -146,6 +147,7 @@
     "empty": "No recurring rules yet.",
     "activeChip": "Active",
     "pausedChip": "Paused",
+    "accountArchivedChip": "Account archived",
     "badge": "Recurring",
     "makeRecurring": "Make recurring",
     "rowActions": {
@@ -209,7 +211,7 @@
       "intervalCountInvalid": "Interval must be a whole number between 1 and 365",
       "hintAria": "About {{field}}",
       "upfrontCountHint": "How many upcoming planned transactions this rule keeps created at once. When the earliest one comes due, the next one is created.",
-      "activeHint": "Pause the rule without deleting it: history is kept and no new planned transactions are generated until it is switched back on.",
+      "activeHint": "Pause the rule without deleting it: history is kept and no new planned transactions are generated until it is switched back on. Switched back on, it continues from today: payments that fell in the pause are not created.",
       "upfrontCountInvalid": "Plan ahead must be a whole number between 1 and 24",
       "materializeAllHint": "Create every occurrence between the start and end date immediately, instead of one at a time as each comes due."
     }

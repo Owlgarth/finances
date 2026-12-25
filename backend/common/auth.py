@@ -2,11 +2,13 @@
 
 import datetime
 import uuid
+from zoneinfo import ZoneInfo
 
 import jwt
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from ninja.errors import HttpError
 from ninja.security import HttpBearer
@@ -14,6 +16,17 @@ from ninja.security import HttpBearer
 from core.schemas import UserOut
 
 User = get_user_model()
+
+
+def _activate_time_zone(user: User) -> None:
+    """Make timezone.localdate() the user's own calendar day for this request.
+
+    The zone is the one the browser reported (NotificationSettings.timezone);
+    a user without one gets UTC. Always set, so no request inherits the zone
+    of the one before it.
+    """
+    row = getattr(user, 'notification_settings', None)
+    timezone.activate(ZoneInfo(row.timezone if row and row.timezone else 'UTC'))
 
 
 class JWTAuth(HttpBearer):
@@ -31,9 +44,10 @@ class JWTAuth(HttpBearer):
         user_id = payload.get('user_id')
         if user_id is None:
             return None
-        user = User.objects.filter(id=user_id).first()
+        user = User.objects.select_related('notification_settings').filter(id=user_id).first()
         if user is None or not user.is_active:
             return None
+        _activate_time_zone(user)
         return user
 
 

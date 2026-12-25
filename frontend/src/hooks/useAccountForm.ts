@@ -180,6 +180,11 @@ export function useAccountForm({ open, account = null }: Options) {
   const isFirstInCurrency =
     !isEdit && effectiveCurrency !== null && !accounts.some((a) => a.currency_code === effectiveCurrency)
   const defaultCode = isEdit ? storedCurrency : effectiveCurrency
+  // A currency always keeps a default, so the current one is changed by
+  // choosing another account, never by switching it off here. An archived
+  // account cannot be the default at all.
+  const isCurrentDefault = account !== null && account.is_default_for_currency
+  const canChooseDefault = !isFirstInCurrency && !isCurrentDefault && !(account?.is_archived ?? false)
 
   const mutation = useMutation({
     mutationFn: (normOpeningBalance: string) => {
@@ -285,6 +290,8 @@ export function useAccountForm({ open, account = null }: Options) {
     effectiveCurrency,
     isFirstInCurrency,
     defaultCode,
+    isCurrentDefault,
+    canChooseDefault,
     // Submit path. Errors stay quiet until a submit fails, then follow the
     // fields as the user corrects them.
     submit,

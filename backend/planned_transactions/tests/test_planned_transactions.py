@@ -25,7 +25,6 @@ from planned_transactions.factories import PlannedTransactionFactory, RecurringT
 from planned_transactions.models import PlannedTransaction, PlannedTransactionIdempotencyKey, RecurringTransaction
 from planned_transactions.schemas import PlannedTransactionCreate
 from planned_transactions.services import PlannedTransactionService
-from planned_transactions.tasks import execute_planned_transaction
 from transactions.models import Transaction
 from users.services import UserService
 from workspaces.factories import WorkspaceFactory, WorkspaceMemberFactory
@@ -934,7 +933,7 @@ class TestExecuteOverrides(PlannedTransactionTestCase):
     def test_execute_override_account_and_category_books_there(self):
         data = self.post(
             f'/api/planned-transactions/{self.planned1.id}/execute',
-            {'account_id': self.usd_account.id, 'category_id': self.groceries.id},
+            {'account_id': self.usd_account.id, 'category_id': self.groceries.id, 'amount': '310.00'},
             **self.auth_headers(),
         )
         self.assertStatus(200)
@@ -944,7 +943,7 @@ class TestExecuteOverrides(PlannedTransactionTestCase):
         self.assertEqual(created.account_id, self.usd_account.id)
         self.assertEqual(created.currency.code, 'USD')
         self.assertEqual(created.category_id, self.groceries.id)
-        self.assertEqual(created.amount, Decimal('1200.00'))
+        self.assertEqual(created.amount, Decimal('310.00'))
         # The plan's own values are untouched.
         self.planned1.refresh_from_db()
         self.assertEqual(self.planned1.account_id, self.account.id)
@@ -1168,90 +1167,6 @@ class TestPaidReadOnlyUpdate(PlannedTransactionTestCase):
         self.assertEqual(mirror.type, 'expense')
 
 
-class TestExecutePlannedTransactionTask(PlannedTransactionTestCase):
-    """Direct task invocation tests."""
-
-    def test_task_creates_transaction_on_planned_account(self):
-        initial_count = Transaction.objects.count()
-
-        self.planned3.status = 'done'
-        self.planned3.payment_date = date(2025, 2, 5)
-        self.planned3.save()
-
-        execute_planned_transaction(self.planned3.id)
-
-        self.assertEqual(Transaction.objects.count(), initial_count + 1)
-        self.planned3.refresh_from_db()
-        created = Transaction.objects.get(id=self.planned3.transaction_id)
-        # Lands on the planned row's own account, even with multiple accounts
-        self.assertEqual(created.account_id, self.usd_account.id)
-        # The executed transaction's currency is the account's, which equals
-        # the plan's stored currency by the match rule. Threading the stored
-        # currency onto the transaction itself (and with it account-less
-        # execution) lands with the transaction currency change.
-        self.assertEqual(created.account.currency.code, 'USD')
-
-    def test_task_idempotent_on_duplicate_call(self):
-        self.planned1.status = 'done'
-        self.planned1.payment_date = date(2025, 1, 5)
-        self.planned1.save()
-
-        execute_planned_transaction(self.planned1.id)
-        count_after_first = Transaction.objects.count()
-
-        execute_planned_transaction(self.planned1.id)
-        self.assertEqual(Transaction.objects.count(), count_after_first)
-
-    def test_task_handles_missing_planned_transaction_gracefully(self):
-        initial_count = Transaction.objects.count()
-        execute_planned_transaction(99999)
-        self.assertEqual(Transaction.objects.count(), initial_count)
-
-    def test_task_skips_without_payment_date(self):
-        initial_count = Transaction.objects.count()
-        execute_planned_transaction(self.planned1.id)  # payment_date is None
-        self.assertEqual(Transaction.objects.count(), initial_count)
-        self.planned1.refresh_from_db()
-        self.assertIsNone(self.planned1.transaction_id)
-
-    def test_task_uses_payment_amount_when_set(self):
-        self.planned3.status = 'done'
-        self.planned3.payment_date = date(2025, 2, 5)
-        self.planned3.payment_amount = Decimal('28.00')
-        self.planned3.save()
-
-        execute_planned_transaction(self.planned3.id)
-
-        self.planned3.refresh_from_db()
-        created = Transaction.objects.get(id=self.planned3.transaction_id)
-        self.assertEqual(created.amount, Decimal('28.00'))
-        self.assertEqual(self.planned3.amount, Decimal('30.00'))
-
-    def test_task_books_income_planned_as_income(self):
-        """The task reads the plan's own type (the former hard-coded expense)."""
-        self.planned3.status = 'done'
-        self.planned3.payment_date = date(2025, 2, 5)
-        self.planned3.type = 'income'
-        self.planned3.save()
-
-        execute_planned_transaction(self.planned3.id)
-
-        self.planned3.refresh_from_db()
-        created = Transaction.objects.get(id=self.planned3.transaction_id)
-        self.assertEqual(created.type, 'income')
-
-    def test_task_falls_back_to_planned_amount_when_payment_amount_null(self):
-        self.planned1.status = 'done'
-        self.planned1.payment_date = date(2025, 1, 5)
-        self.planned1.save()
-
-        execute_planned_transaction(self.planned1.id)
-
-        self.planned1.refresh_from_db()
-        created = Transaction.objects.get(id=self.planned1.transaction_id)
-        self.assertEqual(created.amount, Decimal('1200.00'))
-
-
 class TestExecutePlannedTransactionService(PlannedTransactionTestCase):
     """Direct service invocation - books in-request (no worker)."""
 
@@ -1412,15 +1327,6 @@ class TestRestorePlannedTransaction(PlannedTransactionTestCase):
         foreign = PlannedTransactionFactory()
         self.post(f'/api/planned-transactions/{foreign.id}/restore', {}, **self.auth_headers())
         self.assertStatus(404)
-
-
-class TestExecutePlannedTransactionConfig(TestCase):
-    """Task retry configuration stays unchanged."""
-
-    def test_retry_config(self):
-        self.assertEqual(execute_planned_transaction.max_retries, 3)
-        self.assertEqual(execute_planned_transaction.autoretry_for, (Exception,))
-        self.assertTrue(execute_planned_transaction.retry_backoff)
 
 
 class TestExportImportPlanned(PlannedTransactionTestCase):
@@ -1926,7 +1832,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
     def test_paid_values_come_from_the_transaction_overrides(self):
         """Overrides applied to the transaction only: the paid_* fields
         report where it actually booked, not the plan's own values."""
-        self._pay_planned1({'account_id': self.usd_account.id, 'category_id': self.groceries.id})
+        self._pay_planned1({'account_id': self.usd_account.id, 'category_id': self.groceries.id, 'amount': '310.00'})
 
         data = self.get(f'/api/planned-transactions/{self.planned1.id}', **self.auth_headers())
         self.assertStatus(200)
@@ -1956,7 +1862,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
         )
         self.post(
             f'/api/planned-transactions/{plan.id}/execute',
-            {'account_id': eur_account.id},
+            {'account_id': eur_account.id, 'amount': '23.50'},
             **self.auth_headers(),
         )
         self.assertStatus(200)
@@ -1966,7 +1872,7 @@ class TestPaidValuesReadFromTransaction(PlannedTransactionTestCase):
         self.assertEqual(len(data['items']), 1)
         paid = data['items'][0]
         self.assertEqual(paid['name'], 'Cross Currency Rent')
-        self.assertEqual(paid['paid_amount'], '100.00')
+        self.assertEqual(paid['paid_amount'], '23.50')
         self.assertEqual(paid['paid_currency_code'], 'EUR')
         self.assertEqual(paid['currency_code'], 'PLN')
 

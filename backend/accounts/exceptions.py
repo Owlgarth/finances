@@ -20,6 +20,11 @@ class AccountCurrencyImmutableError(ValidationError):
     default_code = 'account_currency_immutable'
 
 
+class AccountArchivedDefaultError(ValidationError):
+    default_message = gettext_lazy('An archived account cannot be the default. Unarchive it first.')
+    default_code = 'account_archived_default'
+
+
 class AccountInUseError(ValidationError):
     default_message = gettext_lazy(
         'This account has transactions, transfers, planned items or recurring rules. Archive it instead.'

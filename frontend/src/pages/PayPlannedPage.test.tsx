@@ -109,6 +109,10 @@ const ACCOUNT_A: Account = {
   created_at: '2026-01-01T00:00:00Z',
 }
 
+const ACCOUNT_EUR: Account = {
+  ...ACCOUNT_A, id: 12, name: 'Euro card', type: 'card', currency_code: 'EUR', display_order: 1,
+}
+
 const BUDGET: Budget = {
   id: 21,
   workspace_id: 1,
@@ -233,5 +237,72 @@ describe('PayPlannedPage enter-submit', () => {
       account_id: 11,
       category_id: null,
     })
+  })
+})
+
+describe('PayPlannedPage early payment', () => {
+  it('starts with today, not with the planned date still ahead', async () => {
+    vi.mocked(accountsApi.list).mockResolvedValue([ACCOUNT_A])
+    vi.mocked(plannedTransactionsApi.get).mockResolvedValue({ ...PENDING_ITEM, planned_date: '2999-01-31' })
+    vi.mocked(plannedTransactionsApi.execute).mockResolvedValue(PENDING_ITEM)
+    renderWithProviders(
+      <UserPreferencesProvider>
+        <LanguageProvider>
+          <Routes>
+            <Route path="/planned/:id/pay" element={<PayPlannedPage />} />
+            <Route path="/planned/:id" element={null} />
+          </Routes>
+        </LanguageProvider>
+      </UserPreferencesProvider>,
+      { route: '/planned/5/pay' },
+    )
+    const amount = await screen.findByLabelText(/Amount/)
+    fireEvent.submit(amount.closest('form') as HTMLFormElement)
+    await waitFor(() =>
+      expect(vi.mocked(plannedTransactionsApi.execute)).toHaveBeenCalledWith(5, expect.objectContaining({ payment_date: todayIsoDate() })),
+    )
+  })
+})
+
+describe('PayPlannedPage account in another currency', () => {
+  it('asks for the amount in that currency instead of reusing the planned figure', async () => {
+    vi.mocked(accountsApi.list).mockResolvedValue([ACCOUNT_A, ACCOUNT_EUR])
+    vi.mocked(plannedTransactionsApi.get).mockResolvedValue(PENDING_ITEM)
+    vi.mocked(plannedTransactionsApi.execute).mockResolvedValue(PENDING_ITEM)
+    renderWithProviders(
+      <UserPreferencesProvider>
+        <LanguageProvider>
+          <Routes>
+            <Route path="/planned/:id/pay" element={<PayPlannedPage />} />
+            <Route path="/planned/:id" element={null} />
+          </Routes>
+        </LanguageProvider>
+      </UserPreferencesProvider>,
+      { route: '/planned/5/pay' },
+    )
+    const amount = await screen.findByLabelText<HTMLInputElement>(/Amount/)
+    const pick = async (name: RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name: /^Account/ }))
+      fireEvent.click(await screen.findByRole('option', { name }))
+    }
+
+    await pick(/Euro card/)
+    expect(amount.value).toBe('')
+    expect(screen.getByRole('status').textContent).toBe('The plan is in USD. Enter what was paid in EUR.')
+
+    // Back to the plan's currency: the planned amount returns.
+    await pick(/Cash/)
+    expect(amount.value).toBe('50.00')
+    expect(screen.queryByRole('status')).toBeNull()
+
+    await pick(/Euro card/)
+    fireEvent.submit(amount.closest('form') as HTMLFormElement)
+    expect(vi.mocked(plannedTransactionsApi.execute)).not.toHaveBeenCalled()
+
+    fireEvent.change(amount, { target: { value: '46.10' } })
+    fireEvent.submit(amount.closest('form') as HTMLFormElement)
+    await waitFor(() =>
+      expect(vi.mocked(plannedTransactionsApi.execute)).toHaveBeenCalledWith(5, expect.objectContaining({ amount: '46.10', account_id: 12 })),
+    )
   })
 })

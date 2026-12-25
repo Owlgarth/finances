@@ -1059,8 +1059,8 @@ class TestPeriodsAPI(AuthMixin, APIClientMixin, TestCase):
 
     def test_delete_auto_created_period_returns_400(self):
         period = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
-        with mock.patch('budgeting.services.date') as mock_date:
-            mock_date.today.return_value = date(2026, 7, 20)  # the period has already started
+        # The period has already started.
+        with mock.patch('budgeting.services.timezone.localdate', return_value=date(2026, 7, 20)):
             self.delete(f'/api/budgets/{self.budget.id}/periods/{period.id}', **self.auth_headers())
         self.assertStatus(400)
 
@@ -1261,8 +1261,8 @@ class TestCustomPeriodServiceRules(TestCase):
     def test_delete_future_auto_period_succeeds(self):
         """An automatic period that has not started yet can be deleted."""
         period = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 7, 15))
-        with mock.patch('budgeting.services.date') as mock_date:
-            mock_date.today.return_value = date(2026, 6, 30)  # the period starts tomorrow (July 1)
+        # The period starts tomorrow (July 1).
+        with mock.patch('budgeting.services.timezone.localdate', return_value=date(2026, 6, 30)):
             PeriodService.delete(self.workspace.id, self.budget.id, period.id)
         self.assertFalse(Period.objects.filter(id=period.id).exists())
 

@@ -35,29 +35,29 @@ class FavoriteService:
             raise FavoriteDuplicateNameError()
 
     @staticmethod
-    def _resolve_account(workspace_id: int, account_id: int | None) -> Account | None:
+    def _resolve_account(workspace_id: int, account_id: int | None, stored_id: int | None = None) -> Account | None:
         """Resolve the account reference; None stays None (a favorite needs no account).
 
         The account must be an ACTIVE row of the workspace - unknown,
         foreign and archived ids all raise the same 404 (the bookmark
         budget-lookup precedent: a reference is indistinguishable from a
         missing row). A favorite whose account is archived LATER keeps the
-        reference - only create/update re-validate.
+        reference, also when it is edited (`stored_id`).
         """
         if account_id is None:
             return None
         account = Account.objects.for_workspace(workspace_id).filter(id=account_id).first()
-        if not account or account.is_archived:
+        if not account or (account.is_archived and account.id != stored_id):
             raise FavoriteAccountNotFoundError()
         return account
 
     @staticmethod
-    def _resolve_category(workspace_id: int, category_id: int | None) -> Category | None:
+    def _resolve_category(workspace_id: int, category_id: int | None, stored_id: int | None = None) -> Category | None:
         """Resolve the category reference; None stays None (same rules as the account)."""
         if category_id is None:
             return None
         category = Category.objects.for_workspace(workspace_id).select_related('budget').filter(id=category_id).first()
-        if not category or category.is_archived:
+        if not category or (category.is_archived and category.id != stored_id):
             raise FavoriteCategoryNotFoundError()
         return category
 
@@ -127,8 +127,8 @@ class FavoriteService:
         """
         favorite = FavoriteService.get(user, workspace_id, favorite_id)
 
-        account = FavoriteService._resolve_account(workspace_id, data.account_id)
-        category = FavoriteService._resolve_category(workspace_id, data.category_id)
+        account = FavoriteService._resolve_account(workspace_id, data.account_id, favorite.account_id)
+        category = FavoriteService._resolve_category(workspace_id, data.category_id, favorite.category_id)
         if data.name.lower() != favorite.name.lower():
             FavoriteService._check_ci_duplicate(user, workspace_id, data.name, exclude_id=favorite_id)
 

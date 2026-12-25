@@ -84,7 +84,6 @@ Two role groups drive enforcement:
 | View transactions | ✓ | ✓ | ✓ | ✓ |
 | Create / edit / delete transaction | ✓ | ✓ | ✓ | ✗ |
 | Attach / remove tags on a transaction | ✓ | ✓ | ✓ | ✗ |
-| Bulk-reassign account | ✓ | ✓ | ✓ | ✗ |
 | Manage line items | ✓ | ✓ | ✓ | ✗ |
 
 ### Tags (`WRITE_ROLES` to write)

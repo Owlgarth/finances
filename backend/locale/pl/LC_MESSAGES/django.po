@@ -770,28 +770,6 @@ msgid ""
 msgstr "Ta korekta jest zarządzana przez swoją transakcję; zamiast tego edytuj transakcję"
 
 
-#: transactions/exceptions.py:106
-msgid "All transactions and the target account must belong to the workspace"
-msgstr ""
-"Wszystkie transakcje i rachunek docelowy muszą należeć do przestrzeni "
-"roboczej"
-
-
-#: transactions/exceptions.py:111
-msgid ""
-"Target account currency must match the currency of every moved transaction"
-msgstr ""
-"Waluta rachunku docelowego musi zgadzać się z walutą każdej przenoszonej "
-"transakcji"
-
-
-#: transactions/exceptions.py:117
-msgid ""
-"Selected transactions include auto-generated adjustments; move the source "
-"transaction instead"
-msgstr "Wybrane transakcje zawierają automatycznie generowane korekty; zamiast tego przenieś transakcję źródłową"
-
-
 #: transactions/exceptions.py:128
 msgid "Attachment not found"
 msgstr "Nie znaleziono załącznika"
@@ -1543,3 +1521,19 @@ msgstr "Zmiana tego przelewu wymaga dostępu do obu przestrzeni roboczych"
 #: transfers/models.py:86
 msgid "Another workspace"
 msgstr "Inna przestrzeń robocza"
+
+
+#: accounts/exceptions.py:24
+msgid "An archived account cannot be the default. Unarchive it first."
+msgstr "Zarchiwizowany rachunek nie może być domyślny. Najpierw cofnij jego archiwizację."
+
+
+#: common/dates.py:20
+#, python-format
+msgid "The year must be between %(first)s and %(last)s"
+msgstr "Rok musi być między %(first)s a %(last)s"
+
+
+#: planned_transactions/exceptions.py:39
+msgid "This account uses another currency. Enter the amount paid in that currency."
+msgstr "Ten rachunek jest w innej walucie. Wpisz kwotę zapłaconą w tej walucie."
