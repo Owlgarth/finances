@@ -3,6 +3,7 @@
     "profile": "Profil",
     "security": "Bezpieczeństwo",
     "preferences": "Preferencje",
+    "notifications": "Powiadomienia",
     "lists": "Listy",
     "favorites": "Ulubione",
     "data": "Dane",
@@ -11,6 +12,7 @@
   "summaries": {
     "security": "Hasło i uwierzytelnianie dwuskładnikowe",
     "preferences": "Język, motyw, formaty i czcionka",
+    "notifications": "O czym i kiedy powiadamiać",
     "favorites": "Szablony szybkiego wypełniania nowych rekordów",
     "data": "Eksport i import twoich danych",
     "danger": "Reset lub usunięcie konta"
