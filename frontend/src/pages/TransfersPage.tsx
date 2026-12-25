@@ -602,6 +602,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
           with no panel open the wrapper renders the list pixel-identically,
           so one stable tree spans the 1024 crossing with no remount. */}
       <SplitView
+        bleed={!isLoading && items.length > 0}
         list={
           <>
             {isLoading ? (
@@ -617,7 +618,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                 />
               )
             ) : (
-              <div className="border border-border rounded-sm bg-surface divide-y divide-border">
+              <div className="border border-border rounded-sm bg-surface divide-y divide-border full-bleed:border-x-0 full-bleed:rounded-none">
                 {visibleItems.map((row) => {
                   // Selected and unselected are mutually exclusive class
                   // sets; every row reserves the 2px left border

@@ -1609,6 +1609,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           stable tree spans the 1024 crossing. The toolbar above keeps the
           page's full width. */}
       <SplitView
+        bleed={view === 'planned' ? !isLoading && items.length > 0 : !recurringIsLoading && recurringRules.length > 0}
         list={
           view === 'planned' ? (
             isLoading ? (
@@ -1643,7 +1644,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                 <p className="text-sm text-text-muted">{t('empty')}</p>
               )
             ) : (
-              <div ref={listRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
+              <div ref={listRef} className="border border-border rounded-sm bg-surface divide-y divide-border full-bleed:border-x-0 full-bleed:rounded-none">
                 {overdueItems.length > 0 && (
                   <div className="px-4 py-2 text-[10px] font-mono uppercase tracking-wider text-warning-text select-none">
                     {t('overdueGroup')}
@@ -1699,7 +1700,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           ) : recurringRules.length === 0 ? (
             <p className="text-sm text-text-muted">{t('recurring.empty')}</p>
           ) : (
-            <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
+            <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border full-bleed:border-x-0 full-bleed:rounded-none">
               {recurringRules.map((r) => (
                 // data-rule-id is the row's address for the panel close's
                 // focus return: the close carries the id in router state and

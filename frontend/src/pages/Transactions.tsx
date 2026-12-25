@@ -1199,6 +1199,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         </>
       ) : (
         <SplitView
+          bleed
           list={
             <>
               {/* Inline create row: desktop tier, writers only (the
