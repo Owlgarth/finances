@@ -509,7 +509,7 @@ export default function TransactionRecord({ transaction, canWrite, detailFetchin
       {/* 4. Items / 5. Receipt - the modal tabs' editors, gated to writers
           on directly-editable rows (their buttons assume write access). */}
       {showItems && (
-        <Section title={t('record.itemsTitle')}>
+        <Section title={t('items.title')}>
           <TransactionItemsEditor transaction={transaction} />
         </Section>
       )}
