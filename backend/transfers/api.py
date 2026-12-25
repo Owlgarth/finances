@@ -9,7 +9,7 @@ from common.auth import WorkspaceJWTAuth
 from common.permissions import require_role
 from core.schemas.common import DetailOut
 from core.schemas.pagination import DEFAULT_PAGE_SIZE, PageSize, PaginatedOut
-from transfers.schemas import TransferCreate, TransferOut
+from transfers.schemas import TransferCreate, TransferOut, TransferPersonOut
 from transfers.services import TransferService
 from workspaces.models import WRITE_ROLES
 
@@ -22,19 +22,27 @@ def list_transfers(
     date_from: date | None = Query(None),
     date_to: date | None = Query(None),
     account_id: int | None = Query(None),
+    counterparty: str | None = Query(None, max_length=120),
     page: int = Query(1, ge=1),
     page_size: PageSize = Query(DEFAULT_PAGE_SIZE),
 ):
-    """List transfers for the current workspace (account_id matches either side)."""
+    """List transfers for the current workspace (account_id matches either side, counterparty a person)."""
     workspace_id = request.auth.current_workspace_id
     return TransferService.list(
         workspace_id=workspace_id,
         date_from=date_from,
         date_to=date_to,
         account_id=account_id,
+        counterparty=counterparty,
         page=page,
         page_size=page_size,
     )
+
+
+@router.get('/people', response=list[TransferPersonOut], auth=WorkspaceJWTAuth())
+def list_people(request: HttpRequest):
+    """Everyone money was sent to or received from, with totals per currency."""
+    return TransferService.people(request.auth.current_workspace_id)
 
 
 @router.get('/{transfer_id}', response={200: TransferOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
@@ -46,7 +54,7 @@ def get_transfer(request: HttpRequest, transfer_id: int):
 
 @router.post('', response={201: TransferOut, 400: DetailOut, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
 def create_transfer(request: HttpRequest, data: TransferCreate):
-    """Create a transfer between two accounts (requires write access)."""
+    """Create a transfer between two accounts or with a person (requires write access)."""
     user = request.auth
     workspace_id = request.auth.current_workspace_id
     require_role(user, workspace_id, WRITE_ROLES)

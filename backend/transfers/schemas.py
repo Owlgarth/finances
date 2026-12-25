@@ -11,22 +11,44 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 class TransferCreate(BaseModel):
     """Schema for creating or fully replacing a transfer.
 
+    Both accounts: money moved inside the workspace. One account: money sent
+    to (only from_account_id) or received from (only to_account_id) the
+    person named in counterparty.
+
     to_amount may be omitted for same-currency transfers (defaults to
     from_amount); it is required for cross-currency transfers.
     """
 
-    from_account_id: int
-    to_account_id: int
+    from_account_id: int | None = None
+    to_account_id: int | None = None
+    counterparty: str = Field('', max_length=120)
     from_amount: Decimal = Field(..., gt=0)
     to_amount: Optional[Decimal] = Field(None, gt=0)
     date: date
     description: str = Field('', max_length=500)
 
     @model_validator(mode='after')
-    def accounts_must_differ(self):
+    def sides_are_known(self):
+        self.counterparty = ' '.join(self.counterparty.split())
+        if self.from_account_id is None and self.to_account_id is None:
+            raise ValueError(_('Choose at least one of your accounts'))
         if self.from_account_id == self.to_account_id:
             raise ValueError(_('From and to accounts must differ'))
+        if self.from_account_id is not None and self.to_account_id is not None:
+            self.counterparty = ''
+        elif not self.counterparty:
+            raise ValueError(_('Enter who sends or receives the money'))
         return self
+
+
+class TransferPersonOut(BaseModel):
+    """What went to and came from one person, per currency."""
+
+    name: str
+    currency_code: str
+    sent: Decimal
+    received: Decimal
+    last_date: date
 
 
 class TransferOut(BaseModel):
@@ -34,20 +56,24 @@ class TransferOut(BaseModel):
 
     rate is the implied exchange rate (to_amount / from_amount), present only
     for cross-currency transfers - it is computed, never stored.
+
+    A side without an account has a null id, the person's name as its
+    account name, and the currency of the other side.
     """
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     workspace_id: int
-    from_account_id: int
+    from_account_id: int | None
     from_account_name: str
     from_currency_code: str
     from_amount: Decimal
-    to_account_id: int
+    to_account_id: int | None
     to_account_name: str
     to_currency_code: str
     to_amount: Decimal
+    counterparty: str
     date: date
     description: str
     rate: str | None = None
@@ -59,23 +85,26 @@ class TransferOut(BaseModel):
         if isinstance(value, dict):
             return value
         # ORM instance: derive account/currency fields and the implied rate.
+        from_account = value.from_account or value.to_account
+        to_account = value.to_account or value.from_account
         derived = {
             'id': value.id,
             'workspace_id': value.workspace_id,
             'from_account_id': value.from_account_id,
-            'from_account_name': value.from_account.name,
-            'from_currency_code': value.from_account.currency.code,
+            'from_account_name': value.from_name,
+            'from_currency_code': from_account.currency.code,
             'from_amount': value.from_amount,
             'to_account_id': value.to_account_id,
-            'to_account_name': value.to_account.name,
-            'to_currency_code': value.to_account.currency.code,
+            'to_account_name': value.to_name,
+            'to_currency_code': to_account.currency.code,
             'to_amount': value.to_amount,
+            'counterparty': value.counterparty,
             'date': value.date,
             'description': value.description,
             'created_at': value.created_at,
             'rate': None,
         }
-        if value.from_account.currency_id != value.to_account.currency_id:
+        if from_account.currency_id != to_account.currency_id:
             derived['rate'] = str((value.to_amount / value.from_amount).quantize(Decimal('0.000001')))
         return derived
 

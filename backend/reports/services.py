@@ -732,19 +732,20 @@ class ReportService:
     @staticmethod
     def _calendar_transfer_entry(transfer: Transfer) -> tuple[tuple, dict]:
         """One transfer's (sort key, entry) pair: the from leg (the
-        outflow) is the entry's amount, currency and account."""
+        outflow) is the entry's amount, currency and account. Money received
+        from a person has no from leg; its own account stands in."""
         entry = {
             'kind': 'transfer',
             'id': transfer.id,
-            'name': transfer.description,
+            'name': transfer.description or transfer.counterparty,
             'amount': transfer.from_amount,
-            'currency_code': transfer.from_account.currency.code,
+            'currency_code': transfer.own_account.currency.code,
             'start_date': transfer.date,
             'end_date': transfer.date,
             'status': None,
             'type': None,
             'category': None,
-            'account_name': transfer.from_account.name,
+            'account_name': transfer.own_account.name,
             'planned_id': None,
             'rule_id': None,
         }
@@ -904,12 +905,11 @@ class ReportService:
             transfers = Transfer.objects.for_workspace(workspace_id).filter(date__gte=start_date, date__lte=end_date)
             if account_id:
                 transfers = transfers.filter(Q(from_account_id__in=account_id) | Q(to_account_id__in=account_id))
-            transfers = transfers.select_related('from_account', 'from_account__currency', 'to_account')
+            transfers = transfers.select_related('from_account__currency', 'to_account__currency')
             for transfer in transfers:
                 key, entry = ReportService._calendar_transfer_entry(transfer)
                 buckets[transfer.date].append((key, entry))
-                # Transfers move money between the workspace's own
-                # accounts - never an income/expense figure.
+                # A transfer is never an income/expense figure.
 
         if 'planned' in selected_layers:
             # Pending items only: a done item exists solely as its

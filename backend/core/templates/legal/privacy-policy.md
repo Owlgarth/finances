@@ -1,5 +1,5 @@
 ---
-version: "2.9"
+version: "2.10"
 effective_date: "2026-12-09"
 ---
 
@@ -21,7 +21,7 @@ By registering for Owlgarth Finances, you agree to the collection and use of inf
 
 - Accounts and their balances
 - Transactions (income, expense, and balance adjustments) and their line items
-- Transfers between your accounts
+- Transfers between your accounts, and the names you enter for people you send money to or receive it from
 - Budgets, categories, planned transactions, and recurring transaction rules
 - Account notes, icons and colors, and which accounts you leave out of totals
 - Category icons, colors and their order
