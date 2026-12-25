@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, Calendar, CornerDownLeft, Home, PieChart, Receipt, Search, Settings, Users, Wallet } from 'lucide-react'
+import { ArrowLeftRight, CalendarClock, CornerDownLeft, FileText, Landmark, LayoutDashboard, Search, Settings, Users, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi, transactionsApi } from '../../api/client'
@@ -38,7 +38,7 @@ interface PageEntry {
 /** Page labels the sidebar also renders, keyed into the nav catalog (read-only
  *  here - keyed, not inlined, so palette and sidebar can never drift). */
 type NavPageKey =
-  | 'dashboard'
+  | 'home'
   | 'accounts'
   | 'budgets'
   | 'transactions'
@@ -61,11 +61,11 @@ type StaticPageEntry =
 // Keys only: t() is resolved at render time inside the component (a
 // module-level t() call would freeze the language at load time).
 const STATIC_PAGES: StaticPageEntry[] = [
-  { ns: 'nav', labelKey: 'dashboard', to: '/', icon: Home, keywords: ['home'] },
-  { ns: 'nav', labelKey: 'accounts', to: '/accounts', icon: Wallet },
-  { ns: 'nav', labelKey: 'budgets', to: '/budgets', icon: PieChart },
-  { ns: 'nav', labelKey: 'transactions', to: '/transactions', icon: Receipt, keywords: ['txns'] },
-  { ns: 'nav', labelKey: 'planned', to: '/planned', icon: Calendar, keywords: ['scheduled', 'recurring'] },
+  { ns: 'nav', labelKey: 'home', to: '/', icon: LayoutDashboard, keywords: ['dashboard'] },
+  { ns: 'nav', labelKey: 'accounts', to: '/accounts', icon: Landmark },
+  { ns: 'nav', labelKey: 'budgets', to: '/budgets', icon: Wallet },
+  { ns: 'nav', labelKey: 'transactions', to: '/transactions', icon: FileText, keywords: ['txns'] },
+  { ns: 'nav', labelKey: 'planned', to: '/planned', icon: CalendarClock, keywords: ['scheduled', 'recurring'] },
   // The nav catalog has no page label for Transfers (the sidebar doesn't link
   // there), so this one label ships in the palette's own namespace.
   { ns: 'common', labelKey: 'palette.transfers', to: '/transfers', icon: ArrowLeftRight, keywords: ['move money'] },
@@ -211,7 +211,7 @@ export default function CommandPalette() {
       ...budgets.map<PageEntry>((b) => ({
         label: b.name,
         to: `/budgets/${b.id}`,
-        icon: PieChart,
+        icon: Wallet,
         group: 'Budgets',
       })),
     ],
@@ -260,7 +260,7 @@ export default function CommandPalette() {
             group: 'Accounts',
             label: a.name,
             to: '/accounts',
-            icon: Wallet,
+            icon: Landmark,
             meta: a.currency_code,
           })
         }
@@ -275,7 +275,7 @@ export default function CommandPalette() {
             group: 'Transactions',
             label: t.description,
             to: txResultsTo,
-            icon: Receipt,
+            icon: FileText,
             meta: t.date,
           })
         }
@@ -299,7 +299,7 @@ export default function CommandPalette() {
             group: 'Planned',
             label: p.name,
             to: plannedResultsTo,
-            icon: Calendar,
+            icon: CalendarClock,
             meta: p.planned_date,
           })
         }
