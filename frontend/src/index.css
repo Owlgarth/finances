@@ -32,6 +32,19 @@
    control floors are untouched. */
 @custom-variant density-compact (&:where([data-density="compact"], [data-density="compact"] *));
 
+/* Full-width tables: a `data-bleed` element (and anything inside it) drops
+   the page padding while that padding still costs it width. Content is at
+   most 1024px plus 48px of padding, so the switch sits at 1072px plus the
+   sidebar: 56px collapsed, 240px expanded (MainLayout's data-sidebar). */
+@custom-variant full-bleed {
+  @media (width >= 640px) and (width < 1128px) {
+    &:where([data-bleed], [data-bleed] *) { @slot; }
+  }
+  @media (width >= 640px) and (width < 1312px) {
+    &:where([data-sidebar='expanded'] [data-bleed], [data-sidebar='expanded'] [data-bleed] *) { @slot; }
+  }
+}
+
 /* Design tokens (design/tokens.md is the contract) - inline mode: utilities emit the
    :root/.dark runtime vars below, no duplicate :root emission. Key name == var name. */
 @theme inline {
