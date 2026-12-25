@@ -1789,10 +1789,12 @@ Progress checklists (staged setup panels): a completed step renders a Lucide `Ch
 
 Desktop shows numbered pages with prev/next; mobile uses "Load More". All styling uses the Architectural Ledger tokens.
 
+The pagination strip sits inside the list card, directly under the ledger rows: the container is `px-4 py-2` and it has no top border of its own.
+
 ### Desktop Pagination
 
 ```html
-<div class="flex flex-col sm:flex-row items-center justify-between gap-4 px-3 py-2 border-t border-border">
+<div class="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
   <!-- Left: info + page size -->
   <div class="flex items-center gap-3">
     <span class="font-mono text-[11px] text-text-muted">1–50 of 1,234</span>
@@ -1845,8 +1847,8 @@ Desktop shows numbered pages with prev/next; mobile uses "Load More". All stylin
 
 | Property | Value |
 |---|---|
-| Container border | `border-t border-border` |
-| Container padding | `px-3 py-2` |
+| Container border | none - the strip sits inside the list card and carries no top border of its own |
+| Container padding | `px-4 py-2` |
 | Count text | JetBrains Mono, 11px, `text-text-muted` |
 | "Rows" label | Geist, 10px, uppercase, `tracking-wider`, `text-text-muted` |
 | Page size select | `border border-border rounded-none`, JetBrains Mono 11px |

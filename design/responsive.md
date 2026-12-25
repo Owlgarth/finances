@@ -92,6 +92,23 @@ The sidebar uses Architectural Ledger tokens — no shadows, borders for structu
 - Balance cards: typically 2 per row
 - Table row height: **32px** strict (`h-8`)
 
+### Full-width tables (640px up)
+
+Tables go edge to edge from **640px** up, for as long as the page padding still takes width away from them:
+
+| Sidebar | Tables are full width | From this width on |
+|---|---|---|
+| collapsed (56px) | 640px to 1127px | normal card with borders |
+| expanded (240px) | 640px to 1311px | normal card with borders |
+
+Why these numbers and not one fixed 1200px: content is at most 1024px wide and has 48px of padding, so it needs 1072px of space beside the sidebar. 1072 + 56 = 1128 and 1072 + 240 = 1312. A fixed 1200px would switch too late with a collapsed sidebar and too early with an expanded one.
+
+Two more parts of the rule:
+- Only the table goes full width. Title, tabs, filters and totals keep their padding.
+- When a side panel is open the table keeps its normal card.
+
+Phones (below 640px) do not change.
+
 ### Mobile (≤640px)
 
 - Sidebar hidden entirely
