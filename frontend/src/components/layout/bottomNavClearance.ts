@@ -23,6 +23,13 @@ export const BOTTOM_NAV_PAD_CLASS = 'pb-[calc(4.5rem+env(safe-area-inset-bottom)
 /** FormPage's sticky footer pin (phones; plain bottom-0 rules above sm). */
 export const STICKY_FOOTER_PHONE_BOTTOM_CLASS = 'max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
 
+/** Paint shared by the sticky form footers: the page color, a top hairline,
+ *  and a filler strip under the band. The footer pins above the scroll
+ *  area's bottom padding, so without the filler page content shows in the
+ *  gap below it. */
+export const STICKY_FOOTER_BAND_CLASS =
+  'z-10 bg-background border-t border-border py-3 after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-background'
+
 /** Toast layer's phone offset, composed with FormPage's published footer
  *  height; the important suffix beats the toast library's inline bottom. */
 export const TOASTER_PHONE_BOTTOM_CLASS =
