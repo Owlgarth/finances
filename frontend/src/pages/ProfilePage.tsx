@@ -226,7 +226,7 @@ export default function ProfilePage() {
           {/* Recovery codes cannot be re-displayed once acknowledged: the
               2FA section stays mounted across section switches (CSS hidden,
               never the HTML attribute). */}
-          <div className={shownKey === 'security' ? '' : 'hidden'}>
+          <div className={shownKey === 'security' ? 'mt-6 border-t border-border pt-6' : 'hidden'}>
             <TwoFactorSection />
           </div>
 

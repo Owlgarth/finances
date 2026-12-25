@@ -4,7 +4,10 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { authApi } from '../../api/client'
 import { getApiErrorMessage } from '../../utils/errors'
-import { inputClass, labelClass } from '../common/formStyles'
+import { inputClass, labelClass, primaryButtonClass } from '../common/formStyles'
+
+/** The API's own minimum; the catalog texts name the same number. */
+const MIN_PASSWORD_LENGTH = 8
 
 export default function ChangePasswordForm() {
   const { t } = useTranslation('settings')
@@ -35,7 +38,7 @@ export default function ChangePasswordForm() {
     e.preventDefault()
     setError('')
 
-    if (formData.newPassword.length < 6) {
+    if (formData.newPassword.length < MIN_PASSWORD_LENGTH) {
       setError(t('changePassword.tooShort'))
       return
     }
@@ -80,7 +83,7 @@ export default function ChangePasswordForm() {
           className={inputClass}
           placeholder={t('changePassword.newPlaceholder')}
           required
-          minLength={6}
+          minLength={MIN_PASSWORD_LENGTH}
         />
         <p className="mt-1 text-sm text-text-muted">{t('changePassword.helper')}</p>
       </div>
@@ -97,7 +100,7 @@ export default function ChangePasswordForm() {
           className={inputClass}
           placeholder={t('changePassword.confirmPlaceholder')}
           required
-          minLength={6}
+          minLength={MIN_PASSWORD_LENGTH}
         />
       </div>
 
@@ -107,11 +110,11 @@ export default function ChangePasswordForm() {
         </div>
       )}
 
-      <div className="flex justify-end">
+      <div>
         <button
           type="submit"
           disabled={changePasswordMutation.isPending}
-          className="bg-primary text-white px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className={primaryButtonClass}
         >
           {changePasswordMutation.isPending ? t('changePassword.submitting') : t('changePassword.submit')}
         </button>
