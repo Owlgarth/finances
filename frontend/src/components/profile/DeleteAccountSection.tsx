@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { authApi, clearAuthToken } from '../../api/client';
 import { getApiErrorMessage } from '../../utils/errors';
+import { inputClass, labelClass } from '../common/formStyles';
 
 export default function DeleteAccountSection() {
   const { t } = useTranslation('settings');
@@ -36,11 +37,11 @@ export default function DeleteAccountSection() {
   };
 
   if (checkQuery.isLoading) {
-    return <p className="text-sm text-text-muted">{t('deleteAccount.loading')}</p>;
+    return <p className="text-sm text-text">{t('deleteAccount.loading')}</p>;
   }
 
   if (checkQuery.isError || !checkQuery.data) {
-    return <p className="text-sm text-text-muted">{t('deleteAccount.loadError')}</p>;
+    return <p className="text-sm text-text">{t('deleteAccount.loadError')}</p>;
   }
 
   const check = checkQuery.data;
@@ -48,8 +49,8 @@ export default function DeleteAccountSection() {
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="font-sans font-semibold text-negative text-sm mb-1">{t('deleteAccount.title')}</h3>
-        <p className="text-sm text-text-muted">
+        <h3 className="font-sans font-semibold text-negative-text text-sm mb-1">{t('deleteAccount.title')}</h3>
+        <p className="text-sm text-text">
           {t('deleteAccount.body')}
         </p>
       </div>
@@ -74,21 +75,21 @@ export default function DeleteAccountSection() {
 
       {check && check.can_delete && (
         <div className="bg-negative-bg rounded-sm p-4 space-y-2">
-          <p className="text-sm font-medium text-negative">{t('deleteAccount.willDelete')}</p>
+          <p className="text-sm font-medium text-negative-text">{t('deleteAccount.willDelete')}</p>
           {check.solo_workspaces.length > 0 && (
             <div>
-              <p className="text-sm text-negative">{t('deleteAccount.workspacesLabel')}</p>
-              <ul className="text-sm text-negative list-disc list-inside">
+              <p className="text-sm text-negative-text">{t('deleteAccount.workspacesLabel')}</p>
+              <ul className="text-sm text-negative-text list-disc list-inside">
                 {check.solo_workspaces.map(name => <li key={name}>{name}</li>)}
               </ul>
             </div>
           )}
           {check.shared_workspace_memberships > 0 && (
-            <p className="text-sm text-negative">
+            <p className="text-sm text-negative-text">
               {t('deleteAccount.sharedRemoval', { count: check.shared_workspace_memberships })}
             </p>
           )}
-          <p className="text-sm text-negative">
+          <p className="text-sm text-negative-text">
             {t('deleteAccount.totalAffected')}{' '}
             {t('deleteAccount.txnCount', { count: check.total_transactions })},{' '}
             {t('deleteAccount.plannedCount', { count: check.total_planned_transactions })}.
@@ -98,7 +99,7 @@ export default function DeleteAccountSection() {
 
       <form onSubmit={handleDelete} className="space-y-4">
         <div>
-          <label htmlFor="delete-password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-1">
+          <label htmlFor="delete-password" className={labelClass}>
             {t('deleteAccount.passwordLabel')}
           </label>
           <input
@@ -107,7 +108,7 @@ export default function DeleteAccountSection() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-all"
+            className={inputClass}
             placeholder={t('deleteAccount.passwordPlaceholder')}
           />
         </div>
@@ -115,7 +116,7 @@ export default function DeleteAccountSection() {
         <button
           type="submit"
           disabled={isDeleting || !check?.can_delete || !password}
-          className="bg-surface border border-negative/30 text-negative px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="bg-surface border border-negative/30 text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isDeleting ? t('deleteAccount.deleting') : t('deleteAccount.submit')}
         </button>

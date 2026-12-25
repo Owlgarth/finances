@@ -21,7 +21,7 @@ export default function FavoriteChips({ favorites, onApply }: Props) {
   const { t } = useTranslation('transactions')
   if (favorites.length === 0) return null
   return (
-    <div role="group" aria-label={t('favorites.chipsAria')} className="overflow-x-auto">
+    <div role="group" aria-label={t('favorites.chipsAria')} className="overflow-x-auto max-sm:scrollbar-none sm:scrollbar-thin">
       <div className="flex gap-2">
         {favorites.map((favorite) => (
           <button

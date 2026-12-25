@@ -17,7 +17,7 @@ from django.test import override_settings
 
 from common.auth import create_temp_token
 from core.api import _extract_2fa_user_key
-from core.legal import get_privacy
+from core.legal import get_privacy, get_terms
 from core.schemas import Verify2FAIn
 from currencies.services import CurrencyCatalogService
 from users.two_factor import TwoFactorService
@@ -58,7 +58,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'full_name': 'New User',
                 'workspace_name': 'My Workspace',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -83,7 +83,7 @@ class TestAuthRegister(AuthTestCase):
                 'email': 'workspace_test@example.com',
                 'password': 'securepassword123',
                 'workspace_name': 'Test Workspace',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -123,7 +123,7 @@ class TestAuthRegister(AuthTestCase):
                 'full_name': 'Demo User',
                 'workspace_name': 'Demo Workspace',
                 'start_with_sample_data': True,
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -161,7 +161,7 @@ class TestAuthRegister(AuthTestCase):
                 'email': 'duplicate@example.com',
                 'password': 'securepassword123',
                 'workspace_name': 'Workspace 1',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -174,7 +174,7 @@ class TestAuthRegister(AuthTestCase):
                 'email': 'duplicate@example.com',
                 'password': 'securepassword123',
                 'workspace_name': 'Workspace 2',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -202,7 +202,7 @@ class TestAuthRegister(AuthTestCase):
                 'email': 'taken@example.com',
                 'password': 'securepassword123',
                 'workspace_name': 'Not Yours',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -221,7 +221,7 @@ class TestAuthRegister(AuthTestCase):
             'email': 'flooded@example.com',
             'password': 'securepassword123',
             'workspace_name': 'Flood',
-            'accepted_terms_version': '2.1',
+            'accepted_terms_version': get_terms()['version'],
             'accepted_privacy_version': get_privacy()['version'],
         }
         for _ in range(settings.RATE_LIMIT_REGISTER_ACCOUNT):
@@ -268,7 +268,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Multi Workspace',
                 'currency_codes': ['PLN', 'EUR', 'USD'],
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -290,7 +290,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Dollar First',
                 'currency_codes': ['USD', 'PLN'],
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -312,7 +312,7 @@ class TestAuthRegister(AuthTestCase):
                 'email': 'default_currency@example.com',
                 'password': 'securepassword123',
                 'workspace_name': 'Default Workspace',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -332,7 +332,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Big Workspace',
                 'currency_codes': codes,
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -347,7 +347,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Empty Workspace',
                 'currency_codes': [],
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -362,7 +362,7 @@ class TestAuthRegister(AuthTestCase):
                 'password': 'securepassword123',
                 'workspace_name': 'Bad Workspace',
                 'currency_codes': ['PLN', 'XXX'],
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -399,7 +399,7 @@ class TestRegisterMessageLocalization(AuthTestCase):
                     'email': 'taken@example.com',
                     'password': 'securepassword123',
                     'workspace_name': 'Not Yours',
-                    'accepted_terms_version': '2.1',
+                    'accepted_terms_version': get_terms()['version'],
                     'accepted_privacy_version': get_privacy()['version'],
                 },
                 **kwargs,
@@ -613,7 +613,7 @@ class TestDemoMode(AuthTestCase):
                 'email': 'demouser@example.com',
                 'password': 'securepassword123',
                 'workspace_name': 'Demo Workspace',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -631,7 +631,7 @@ class TestDemoMode(AuthTestCase):
                 'email': 'normaluser@example.com',
                 'password': 'securepassword123',
                 'workspace_name': 'Normal Workspace',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -982,7 +982,7 @@ class TestRefreshToken(AuthTestCase):
                 'email': email,
                 'password': password,
                 'workspace_name': 'Refresh WS',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )
@@ -1060,7 +1060,7 @@ class TestRefreshToken(AuthTestCase):
                 'email': 'register_refresh@example.com',
                 'password': 'securepassword123',
                 'workspace_name': 'Register WS',
-                'accepted_terms_version': '2.1',
+                'accepted_terms_version': get_terms()['version'],
                 'accepted_privacy_version': get_privacy()['version'],
             },
         )

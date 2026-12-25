@@ -13,8 +13,11 @@ import ChartCard, {
 import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import Lines, { type LinePoint } from '../charts/Lines'
 import { ChartDetails, Tooltip, useChartDetails, useTip, type DetailRow } from '../charts/ChartDetails'
-import { axisTicks, compact, niceMax } from '../charts/ticks'
+import { axisScale, compact, scaleY } from '../charts/ticks'
+import { useAxisLabels } from '../charts/useAxisLabels'
 import { reportsApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { useIsTouch } from '../../hooks/useBreakpoint'
@@ -89,8 +92,10 @@ function BalanceTrendChart({ months, series, hidden, loading }: {
   // token 1, second line token 2, whatever the accounts are.
   const colors = new Map(series.map((s, i) => [s.key, i === 0 ? SERIES_1 : SERIES_2]))
 
-  const slotX = (i: number) => (months.length === 1 ? 50 : (i / (months.length - 1)) * 100)
-  const slotWidthPct = months.length === 1 ? 100 : 100 / (months.length - 1)
+  // Each point sits in the middle of its month's track, above the label.
+  const slotX = (i: number) => ((i + 0.5) / months.length) * 100
+  const slotWidthPct = 100 / months.length
+  const { labelRef, showsLabel, labelClass } = useAxisLabels(months.length)
 
   // Both accounts' figures in one screen-reader line.
   const monthAria = (i: number) =>
@@ -111,16 +116,16 @@ function BalanceTrendChart({ months, series, hidden, loading }: {
 
   if (loading) return <div className="h-44 bg-surface-muted rounded-sm animate-pulse" />
 
-  // Only the visible lines scale the chart. Every visible value at zero
-  // (or below): the scale would floor at 1 and draw an axis of fractions
-  // with no line to read against it.
-  const peak = Math.max(...visible.flatMap((s) => s.values.map((v) => parseFloat(v))))
-  if (months.length === 0 || visible.length === 0 || peak <= 0)
+  // Only the visible lines scale the chart. Every visible value at zero:
+  // the axis would show fractions with no line to read against it. Negative
+  // balances are data like any other and open the axis downwards.
+  const visibleValues = visible.flatMap((s) => s.values.map((v) => parseFloat(v)))
+  if (months.length === 0 || visible.length === 0 || visibleValues.every((v) => v === 0))
     return <p className="text-sm text-text-muted py-6 text-center">{t('balanceTrend.noFigures')}</p>
 
-  const max = niceMax(Math.max(peak, 1))
-  const ticks = axisTicks(max)
-  const y = (value: number) => PLOT_H - (value / max) * PLOT_H
+  const scale = axisScale(Math.min(...visibleValues), Math.max(...visibleValues))
+  const { ticks } = scale
+  const y = (value: number) => scaleY(scale, value, PLOT_H)
   const linePoints = (values: string[]) => values.map((v, i) => `${slotX(i)},${y(parseFloat(v))}`).join(' ')
 
   return (
@@ -134,7 +139,7 @@ function BalanceTrendChart({ months, series, hidden, loading }: {
               <span
                 key={tick}
                 className="absolute right-1.5 -translate-y-1/2 text-[9px] font-mono tabular-nums text-text-muted"
-                style={{ top: PLOT_H - (tick / max) * PLOT_H }}
+                style={{ top: y(tick) }}
               >
                 {compact(tick)}
               </span>
@@ -146,9 +151,10 @@ function BalanceTrendChart({ months, series, hidden, loading }: {
               <div
                 key={tick}
                 className="absolute left-0 right-0 border-t border-border/60"
-                style={{ top: PLOT_H - (tick / max) * PLOT_H }}
+                style={{ top: y(tick) }}
               />
             ))}
+            {scale.min < 0 && <div className="absolute left-0 right-0 border-t border-text-muted/60" style={{ top: y(0) }} />}
             <svg
               className="absolute inset-0 h-full w-full overflow-visible"
               viewBox={VIEW_BOX}
@@ -207,10 +213,10 @@ function BalanceTrendChart({ months, series, hidden, loading }: {
         {/* x labels */}
         <div className="flex">
           <div className="w-10 shrink-0" />
-          <div className="grid flex-1 mt-1" style={monthGrid(months.length)}>
+          <div ref={labelRef} className="grid flex-1 mt-1" style={monthGrid(months.length)}>
             {months.map((m, i) => (
-              <div key={i} className="min-w-0 text-center text-[10px] font-mono whitespace-normal break-words text-text-muted">
-                {formatMonthShort(m, labelNeedsYear(m, months.length))}
+              <div key={i} className={`min-w-0 text-center text-[10px] font-mono text-text-muted ${labelClass}`}>
+                {showsLabel(i) ? formatMonthShort(m, labelNeedsYear(m, months.length)) : null}
               </div>
             ))}
           </div>
@@ -222,6 +228,7 @@ function BalanceTrendChart({ months, series, hidden, loading }: {
 }
 
 export default function BalanceTrendWidget() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
   const { data: enabledCurrencies } = useEnabledCurrencies()
   const chartSettings = useChartSettings('balance-trend')
@@ -239,9 +246,9 @@ export default function BalanceTrendWidget() {
   // chart too. The months param rides the key so a range change can
   // never serve the other window's entry.
   const { data } = useQuery({
-    queryKey: ['current-balances', 'history', monthCount],
+    queryKey: wsKey(workspace?.id, ['current-balances', 'history', monthCount]),
     queryFn: () => reportsApi.balanceHistory(monthCount),
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // One currency per chart, never converted: the stored pick when the
@@ -307,7 +314,7 @@ export default function BalanceTrendWidget() {
   // exact cents (a float compare could flip the wording at exact zero).
   // The month is named by the window's first month end. A total view
   // figure only - per-account lines have no single figure to sentence
-  // about.
+  // about, so the single-line branch renders it only in the total view.
   const firstMonthLabel = months.length > 0 ? formatMonthPhrase(months[0]) : null
   const delta = total.length > 0 ? subtractAmounts(total[total.length - 1], total[0]) : null
   const changeNode = (() => {
@@ -342,10 +349,14 @@ export default function BalanceTrendWidget() {
   ])
   const table = <DataTable head={tableHead} rows={tableRows} />
 
-  // The scale the single-line view needs, so a flat or all-negative
-  // history renders the no-figures sentence in this widget's own words
-  // instead of the kit's budget-phrased one.
-  const totalsPeak = total.length > 0 ? Math.max(...total.map((v) => parseFloat(v))) : 0
+  // The no-figures gate reads the series the chart draws, not the
+  // currency total: in per-account scope two offsetting accounts have a
+  // zero total but real peaks. chartSeries is the total line in total
+  // scope, so one check over it covers both - the same test
+  // BalanceTrendChart runs on its visible series. A history of zeros
+  // renders the no-figures sentence in this widget's own words instead of
+  // the kit's budget-phrased one.
+  const hasFigures = chartSeries.some((s) => s.values.some((v) => parseFloat(v) !== 0))
 
   // The chart's settings groups: range, currency and the totals /
   // per-account choice. Choosing a field's built-in default stores null
@@ -368,7 +379,10 @@ export default function BalanceTrendWidget() {
   const currencyGroup: ChartSettingsGroup = {
     key: 'currency',
     label: t('chartSettings.groupCurrency'),
-    value: currency ?? NO_CURRENCY,
+    // The stored pick, not the resolved one: with nothing stored the
+    // Default row checks, and a stale stored code that matches no option
+    // checks no row at all.
+    value: storedCurrency ?? NO_CURRENCY,
     defaultOption: NO_CURRENCY,
     options: [
       { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
@@ -413,7 +427,7 @@ export default function BalanceTrendWidget() {
             </div>
           )
         }
-        if (currency == null || total.length === 0 || totalsPeak <= 0) {
+        if (currency == null || !hasFigures) {
           return <p className="text-sm text-text-muted py-6 text-center">{t('balanceTrend.noFigures')}</p>
         }
         if (chartSeries.length === 2) {
@@ -423,7 +437,7 @@ export default function BalanceTrendWidget() {
         }
         return (
           <div>
-            {changeNode != null && <p className="text-xs text-text-muted mb-3">{changeNode}</p>}
+            {!perAccount && changeNode != null && <p className="text-xs text-text-muted mb-3">{changeNode}</p>}
             <Lines points={points} series={lineSeries} hidden={hidden} loading={false} />
           </div>
         )

@@ -7,8 +7,9 @@ import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { getDateLocale } from '../../i18n/dateLocales'
 import type { Receipt } from '../../types'
-import { formatAmount, getNumberStyle } from '../../utils/format'
+import { formatAmount, getLanguage, getNumberStyle } from '../../utils/format'
 import { countValuesToCheck } from '../../utils/receiptMapping'
+import { useCheckedRowCount } from '../../hooks/useReceiptCheckedRows'
 
 // Every row reserves the 2px left border, transparent when unselected, so selection
 // never shifts the content. The two class sets swap whole, as the transaction table's
@@ -36,10 +37,13 @@ interface ReceiptRowProps {
   menuitem?: boolean
 }
 
-// The date part follows formatFullDate's two styles; the time is added because a queue
-// fills up within a day.
+// The date part reuses formatFullDate's per-language order - month-first in
+// English only, day-first in every other language, digits-and-dots for the eu
+// number style - with the time appended, because a queue fills up within a day.
 function formatCapturedAt(iso: string, locale: Locale): string {
-  const pattern = getNumberStyle() === 'eu' ? 'dd.MM.yyyy HH:mm' : 'MMM d y, HH:mm'
+  const pattern = getNumberStyle() === 'eu'
+    ? 'dd.MM.yyyy HH:mm'
+    : (getLanguage() === 'en' ? 'MMM d y, HH:mm' : 'd MMM y, HH:mm')
   return format(parseISO(iso), pattern, { locale })
 }
 
@@ -51,6 +55,11 @@ export default function ReceiptRow({ receipt, selected = false, onOpen, menuitem
   const { language } = useLanguage()
   const locale = getDateLocale(language)
   const { result } = receipt
+  // Rows the check screen retired lower the count here too: the queue and the
+  // check screen read the same store, so the two numbers agree while a receipt
+  // is being checked. The floor keeps a receipt left unsaved from reading a
+  // negative count on its way out.
+  const checkedRowCount = useCheckedRowCount(receipt.id)
 
   // A plain click on a queue row goes through the host. A click with a modifier key is the
   // browser's own (a new tab, a new window) and is left alone.
@@ -62,7 +71,7 @@ export default function ReceiptRow({ receipt, selected = false, onOpen, menuitem
 
   let headline: string
   if (receipt.state === 'ready' || receipt.state === 'saved') {
-    const toCheck = countValuesToCheck(result)
+    const toCheck = Math.max(0, countValuesToCheck(result) - checkedRowCount)
     headline = toCheck > 0 ? t('receipts.row.toCheck', { count: toCheck }) : t('receipts.row.ready')
   } else if (receipt.state === 'waiting') {
     headline = t('receipts.row.waiting')
@@ -85,7 +94,9 @@ export default function ReceiptRow({ receipt, selected = false, onOpen, menuitem
         className={selected ? ROW_SELECTED : ROW_UNSELECTED}
       >
         <span className="flex items-center justify-between gap-3 min-w-0">
-          <span className="min-w-0 truncate text-sm text-text">{headline}</span>
+          {/* The count leads the headline in every locale, and the floor keeps it past
+              any squeeze: the words yield to the amount, the number never does. */}
+          <span className="min-w-16 truncate text-sm text-text">{headline}</span>
           {total !== null && (
             <span className="shrink-0 font-mono text-sm text-text whitespace-nowrap">{total}</span>
           )}

@@ -2,18 +2,20 @@ import { Fragment } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { Budget } from '../../types'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
-import { useListboxPanel, type ListboxOption } from '../../hooks/useListboxPanel'
+import { triggerLabelText, useListboxPanel, type ListboxOption } from '../../hooks/useListboxPanel'
 import { useBudgets, useWorkspaceCategories } from '../../hooks/useDomain'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { NO_CATEGORY } from '../../utils/categorySelect'
 import BottomSheet from '../common/BottomSheet'
+import { recordGlyph } from '../common/IconColorPicker'
 import {
   DropdownOptionRow,
   EmptyOptions,
   PanelSearchInput,
   SheetOptionRow,
-  listboxPanelClass,
+  floatingListboxPanelClass,
   listboxTriggerBaseClass,
 } from '../common/listboxParts'
 
@@ -23,11 +25,16 @@ import {
 const NO_SELECTION_LABEL = '\u00A0'
 
 /** The minimal category shape the picker groups and renders. The wire's
- *  Category and an edited row's stored category both satisfy it. */
+ *  Category and an edited row's stored category both satisfy it. The
+ *  appearance keys are optional: a stored row named by id alone (the
+ *  transaction form's copy source, whose wire row carries only flat
+ *  category fields) has none and renders without a glyph. */
 interface PickerCategory {
   id: number
   budget_id: number
   name: string
+  icon?: string | null
+  color?: string | null
 }
 
 export interface CategoryPickerProps {
@@ -49,9 +56,9 @@ export interface CategoryPickerProps {
 }
 
 /** One budget's rows under one heading. A null heading renders the rows
- *  without one: the single-budget case omits headings entirely, and a
- *  stored category whose budget is no longer loaded (archived budget) gets
- *  a heading-less trailing group rather than disappearing. */
+ *  without one: the single-active-budget case omits headings entirely, and
+ *  rows whose budget is not even known by name (deleted) get a heading-less
+ *  trailing group rather than disappearing. */
 interface PickerGroup {
   budgetId: number
   heading: string | null
@@ -72,10 +79,14 @@ interface DisplayGroup {
  * Category picker for the transaction forms: one list of every active
  * category of the workspace, grouped under its budget's name (main budget
  * first, then budget order), searchable across all groups, with the
- * Uncategorized row first. With a single budget the headings are omitted
- * and the budget suffix drops off the chosen value with them. A sibling
- * consumer of useListboxPanel alongside Select and PeriodPicker: shared
- * trigger/panel machinery, picker-specific grouping.
+ * Uncategorized row first. Rows that outlive their budget - still-active
+ * categories of an archived budget, an edited row's stored category - trail
+ * after the active budgets under that budget's own name, so a same-named
+ * category in another budget stays distinguishable. With a single active
+ * budget the active headings are omitted and the budget suffix drops off
+ * the chosen value with them (archived budgets' groups always carry their
+ * name). A sibling consumer of useListboxPanel alongside Select and
+ * PeriodPicker: shared trigger/panel machinery, picker-specific grouping.
  */
 export default function CategoryPicker({
   value,
@@ -87,44 +98,75 @@ export default function CategoryPicker({
   const { t } = useTranslation('common')
   const { isMobile } = useBreakpoint()
   const { workspace } = useWorkspace()
-  const { data: budgets = [] } = useBudgets(false)
+  // Archived-inclusive under one key: the active budgets drive the groups,
+  // and the inactive ones lend their names to the groups of the rows that
+  // outlive them (still-active categories, an edited row's stored
+  // category). The active-only derivation filters is_active itself - the
+  // same one-query pattern the budget detail page applies to its
+  // categories.
+  const { data: allBudgets = [] } = useBudgets(true)
   const { data: categories = [] } = useWorkspaceCategories(false)
 
+  const budgets = allBudgets.filter((b) => b.is_active)
   const multiBudget = budgets.length > 1
   // Main budget first: the workspace's default, else the first by display
   // order (the list endpoint's order); the rest follow in list order.
   const mainBudget = budgets.find((b) => b.id === workspace?.default_budget_id) ?? budgets[0]
   const orderedBudgets = mainBudget ? [mainBudget, ...budgets.filter((b) => b !== mainBudget)] : []
 
+  // Group heading for a budget: an archived budget's group always carries
+  // its name (the only label those rows get); active groups are named only
+  // when there is more than one active budget. No budget (deleted) - no
+  // heading.
+  const headingForBudget = (budget: Budget | undefined): string | null => {
+    if (budget === undefined) return null
+    if (!budget.is_active) return budget.name
+    return multiBudget ? budget.name : null
+  }
+
   // Groups in display order. Empty budgets are omitted: a heading with
   // nothing under it has nothing to pick. The stored category joins its
-  // budget's group (after the active rows) or, when its budget is no longer
-  // loaded, a heading-less trailing group.
+  // budget's group (after the active rows) or, when even its budget's name
+  // is gone (deleted budget), a heading-less trailing group.
   const groups: PickerGroup[] = []
   for (const budget of orderedBudgets) {
     const items = categories.filter((c) => c.budget_id === budget.id)
     if (items.length === 0) continue
-    groups.push({ budgetId: budget.id, heading: multiBudget ? budget.name : null, items })
+    groups.push({ budgetId: budget.id, heading: headingForBudget(budget), items })
   }
-  // Active categories whose budget is not among the loaded (active) budgets
-  // keep their rows too, in one heading-less trailing group - the per-budget
-  // pickers they replace showed them, and dropping them here would read a
-  // chosen one as an empty field.
-  const knownBudgetIds = new Set(orderedBudgets.map((b) => b.id))
-  const orphanCategories = categories.filter((c) => !knownBudgetIds.has(c.budget_id))
-  if (orphanCategories.length > 0) {
-    groups.push({ budgetId: -1, heading: null, items: orphanCategories })
+  // Active categories whose budget is archived keep their rows too - the
+  // per-budget pickers they replaced showed them, and dropping them here
+  // would read a chosen one as an empty field. Each such budget gets its
+  // own named group after the active budgets, in list order.
+  for (const budget of allBudgets) {
+    if (budget.is_active) continue
+    const items = categories.filter((c) => c.budget_id === budget.id)
+    if (items.length === 0) continue
+    groups.push({ budgetId: budget.id, heading: headingForBudget(budget), items })
+  }
+  // Categories whose budget is not even known by name (deleted) trail in
+  // one heading-less group.
+  const knownBudgetIds = new Set(allBudgets.map((b) => b.id))
+  const namelessBudgetCategories = categories.filter((c) => !knownBudgetIds.has(c.budget_id))
+  if (namelessBudgetCategories.length > 0) {
+    groups.push({ budgetId: -1, heading: null, items: namelessBudgetCategories })
   }
   const storedMissing =
     storedCategory !== null && !categories.some((c) => c.id === storedCategory.id)
   if (storedCategory !== null && storedMissing) {
     const group = groups.find((g) => g.budgetId === storedCategory.budget_id)
     if (group) group.items.push(storedCategory)
-    else groups.push({ budgetId: storedCategory.budget_id, heading: null, items: [storedCategory] })
+    else
+      groups.push({
+        budgetId: storedCategory.budget_id,
+        heading: headingForBudget(allBudgets.find((b) => b.id === storedCategory.budget_id)),
+        items: [storedCategory],
+      })
   }
 
   // Category id -> the heading it renders under; also the chosen value's
-  // suffix source (null with one budget or an unloaded budget - no suffix).
+  // suffix source (null with one active budget or an unnamed budget - no
+  // suffix).
   const headingByCategoryId = new Map<number, string | null>()
   for (const group of groups) {
     for (const item of group.items) headingByCategoryId.set(item.id, group.heading)
@@ -133,10 +175,19 @@ export default function CategoryPicker({
   const uncategorizedLabel = t('categoryPicker.uncategorized')
   // The Uncategorized sentinel FIRST, then the groups' rows in display
   // order. Plain string labels so the search and type-ahead match the
-  // category names (and the sentinel) across all groups.
+  // category names (and the sentinel) across all groups; each category's
+  // glyph rides the leading slot, which the matcher never reads. A stored
+  // row without appearance keys normalizes to no glyph, like any category
+  // with none stored.
   const options: ListboxOption<number>[] = [
     { value: NO_CATEGORY, label: uncategorizedLabel },
-    ...groups.flatMap((group) => group.items.map((item) => ({ value: item.id, label: item.name }))),
+    ...groups.flatMap((group) =>
+      group.items.map((item) => ({
+        value: item.id,
+        label: item.name,
+        leading: recordGlyph({ icon: item.icon ?? null, color: item.color ?? null }),
+      })),
+    ),
   ]
 
   const chosenValue = value ?? NO_CATEGORY
@@ -201,7 +252,7 @@ export default function CategoryPicker({
   // the DOM, so it runs in the handler the hook calls at the open edge,
   // never in render; the associated `<label>` text wins over the default.
   function resolveSheetTitle(): string {
-    const labelText = triggerRef.current?.labels?.[0]?.textContent?.trim()
+    const labelText = triggerLabelText(triggerRef.current)
     if (labelText) return labelText
     return t('categoryPicker.sheetTitle')
   }
@@ -287,6 +338,7 @@ export default function CategoryPicker({
                     <SheetOptionRow
                       key={item.opt.value}
                       label={item.opt.label}
+                      leading={item.opt.leading}
                       selected={item.opt.value === chosenValue}
                       onClick={() => selectIndex(item.index)}
                     />
@@ -313,7 +365,7 @@ export default function CategoryPicker({
             ref={panelRef}
             role="listbox"
             aria-label={t('categoryPicker.ariaLabel')}
-            className={`${listboxPanelClass} z-popover`}
+            className={floatingListboxPanelClass}
             style={floatingPanelStyle}
           >
             <PanelSearchInput
@@ -341,6 +393,7 @@ export default function CategoryPicker({
                       key={item.opt.value}
                       id={optionId(item.index)}
                       label={item.opt.label}
+                      leading={item.opt.leading}
                       selected={item.opt.value === chosenValue}
                       highlighted={item.index === highlightedIndex}
                       onClick={() => selectIndex(item.index)}

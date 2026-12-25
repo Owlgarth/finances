@@ -1,15 +1,17 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { LanguageProvider } from './i18n/LanguageContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { WorkspaceProvider } from './contexts/WorkspaceContext'
-import { UserPreferencesProvider } from './contexts/UserPreferencesContext'
+import { UserPreferencesProvider, useUserPreferences } from './contexts/UserPreferencesContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import MainLayout from './components/layout/MainLayout'
 import Dashboard from './pages/Dashboard'
 import AccountsPage from './pages/AccountsPage'
 import AccountPage from './pages/AccountPage'
+import AccountFormPage from './pages/AccountFormPage'
 import BookmarksPage from './pages/BookmarksPage'
+import NotificationsPage from './pages/NotificationsPage'
 import BudgetsPage from './pages/BudgetsPage'
 import NewBudgetPage from './pages/NewBudgetPage'
 import BudgetDetailPage from './pages/BudgetDetailPage'
@@ -42,6 +44,7 @@ import VerifyEmailPage from './pages/VerifyEmailPage'
 import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage'
 import NotFoundPage from './pages/NotFoundPage'
 import { useBreakpoint } from './hooks/useBreakpoint'
+import { START_PAGE_PATHS } from './utils/startPage'
 
 /** The record route's host follows the tier: at 1024+ the list page hosts
  *  the record in its side panel (it reads :id itself, so both routes
@@ -100,13 +103,44 @@ function ReceiptRecordRoute() {
   return isDesktop ? <ReceiptsPage /> : <ReceiptPage />
 }
 
+/** The account form's host follows the tier: at 1024+ the accounts list
+ *  hosts the form in its side panel (it reads the form routes itself, so
+ *  both form routes render <AccountsPage /> there), below 1024 the form
+ *  is a full page. */
+function AccountFormRoute() {
+  const { isDesktop } = useBreakpoint()
+  return isDesktop ? <AccountsPage /> : <AccountFormPage />
+}
+
+/** The Start page preference decides where the app lands when it opens at
+ *  `/` - but only on the session's initial history entry (location.key
+ *  'default'): the Home link and `/` reached by later navigation must show
+ *  Home. Nothing renders while the preferences query loads - painting Home
+ *  first would flash the wrong landing before the replace. When the query
+ *  settles without data (the request failed, so no answer is coming), the
+ *  route falls back to Home as well: a blank content area would strand the
+ *  session, and a later successful load applies the stored start page. */
+function StartPageRoute() {
+  const location = useLocation()
+  const { preferences, isLoading } = useUserPreferences()
+  if (location.key !== 'default') return <Dashboard />
+  if (isLoading) return null
+  if (!preferences) return <Dashboard />
+  if (preferences.start_page !== 'home') {
+    return <Navigate to={START_PAGE_PATHS[preferences.start_page]} replace />
+  }
+  return <Dashboard />
+}
+
 function AppContent() {
   return (
     <MainLayout>
       <Routes>
-        <Route path="/" element={<Dashboard />} />
+        <Route path="/" element={<StartPageRoute />} />
         <Route path="/accounts" element={<AccountsPage />} />
+        <Route path="/accounts/new" element={<AccountFormRoute />} />
         <Route path="/accounts/:id" element={<AccountPage />} />
+        <Route path="/accounts/:id/edit" element={<AccountFormRoute />} />
         <Route path="/budgets" element={<BudgetsPage />} />
         <Route path="/budgets/new" element={<NewBudgetPage />} />
         <Route path="/budgets/:id" element={<BudgetDetailPage />} />
@@ -132,6 +166,7 @@ function AppContent() {
         <Route path="/workspace" element={<WorkspacePage />} />
         <Route path="/members" element={<Navigate to="/workspace?section=members" replace />} />
         <Route path="/bookmarks" element={<BookmarksPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/settings" element={<ProfilePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
@@ -143,9 +178,7 @@ function ProtectedApp() {
   return (
     <ProtectedRoute>
       <WorkspaceProvider>
-        <UserPreferencesProvider>
-          <AppContent />
-        </UserPreferencesProvider>
+        <AppContent />
       </WorkspaceProvider>
     </ProtectedRoute>
   )
@@ -157,7 +190,13 @@ function App() {
       <AuthProvider>
         <LanguageProvider>
           <ThemeProvider>
-            <Routes>
+            {/* Above the route split, beside the other account-wide
+                providers: the sign-in page's landing guard reads the stored
+                start page from here. Signed-out the query stays disabled and
+                the effects apply only the defaults, which match the
+                stylesheet's. */}
+            <UserPreferencesProvider>
+              <Routes>
             {/* Public routes */}
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
@@ -178,6 +217,7 @@ function App() {
             {/* Protected routes */}
             <Route path="/*" element={<ProtectedApp />} />
             </Routes>
+            </UserPreferencesProvider>
           </ThemeProvider>
         </LanguageProvider>
       </AuthProvider>

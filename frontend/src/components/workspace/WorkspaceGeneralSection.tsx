@@ -22,13 +22,28 @@ export default function WorkspaceGeneralSection() {
   const [isSaving, setIsSaving] = useState(false)
 
   // Sync the editable fields to the server's workspace (render-adjust):
-  // tracked against the previous {id, name} pair so the null -> object
-  // load, a workspace switch, or a server-side rename re-seeds the drafts.
-  // A same-value refetch (new identity, equal name) leaves an in-progress
-  // draft untouched.
-  const [syncedWorkspace, setSyncedWorkspace] = useState({ id: workspace?.id, name: workspace?.name })
-  if (workspace?.id !== syncedWorkspace.id || workspace?.name !== syncedWorkspace.name) {
-    setSyncedWorkspace({ id: workspace?.id, name: workspace?.name })
+  // tracked against the previous {id, name, icon, color} set so the null ->
+  // object load, a workspace switch, a server-side rename, or another
+  // member's icon/color change re-seeds the drafts. A same-value refetch
+  // (new identity, equal values) leaves an in-progress draft untouched.
+  const [syncedWorkspace, setSyncedWorkspace] = useState({
+    id: workspace?.id,
+    name: workspace?.name,
+    icon: workspace?.icon,
+    color: workspace?.color,
+  })
+  if (
+    workspace?.id !== syncedWorkspace.id ||
+    workspace?.name !== syncedWorkspace.name ||
+    workspace?.icon !== syncedWorkspace.icon ||
+    workspace?.color !== syncedWorkspace.color
+  ) {
+    setSyncedWorkspace({
+      id: workspace?.id,
+      name: workspace?.name,
+      icon: workspace?.icon,
+      color: workspace?.color,
+    })
     setNewName(workspace?.name || '')
     setNewIcon(workspace?.icon ?? null)
     setNewColor(workspace?.color ?? null)
@@ -37,9 +52,9 @@ export default function WorkspaceGeneralSection() {
   const handleSave = async () => {
     if (!newName.trim()) return
     // All three fields save together; skip the PUT when none changed. The
-    // update wire is assign-when-non-null: null keeps the stored value, so
-    // a null pick only ever re-saves the already-null state (the picker
-    // offers no unset choice - there is no clear-to-null on the wire).
+    // wire clears on an explicit null and keeps the stored value only for
+    // an omitted key, and the payload always sends both appearance keys -
+    // so picking None and saving really clears the stored icon/color.
     const appearanceUnchanged =
       newIcon === (workspace?.icon ?? null) && newColor === (workspace?.color ?? null)
     if (newName === workspace?.name && appearanceUnchanged) return

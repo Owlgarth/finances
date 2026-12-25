@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useWorkspaceSwitch } from '../../hooks/useWorkspaceSwitch'
 import { hasActiveOverlay } from '../../hooks/useOverlay'
+import { controlHeightClass } from '../common/formStyles'
 import RoleBadge from '../common/RoleBadge'
 import WorkspaceMark from '../workspace/WorkspaceMark'
 import CreateWorkspaceForm from './CreateWorkspaceForm'
@@ -54,15 +55,16 @@ export default function WorkspaceSelector({ collapsed = false }: WorkspaceSelect
           disabled={isLoading}
           title={workspace ? workspace.name : t('workspaceSelector.noWorkspace')}
           aria-label={workspace ? t('workspaceSelector.workspaceAria', { name: workspace.name }) : t('workspaceSelector.noWorkspace')}
-          className="flex items-center justify-center w-full py-2 min-h-[44px] rounded-sm text-text-muted hover:bg-surface-hover hover:text-text transition-colors disabled:opacity-50"
+          className="flex items-center justify-center w-full py-2 min-h-[44px] pointer-coarse:min-w-[44px] rounded-sm text-text-muted hover:bg-surface-hover hover:text-text transition-colors disabled:opacity-50"
         >
           <WorkspaceMark workspace={workspace} />
         </button>
       ) : (
         <button
+          type="button"
           onClick={() => setIsOpen(!isOpen)}
           disabled={isLoading}
-          className="flex items-center gap-2 w-full px-3 py-2 rounded-sm border border-border bg-surface hover:bg-surface-hover transition-colors disabled:opacity-50"
+          className={`flex items-center gap-2 w-full px-3 py-2 rounded-sm border border-border bg-surface hover:bg-surface-hover transition-colors disabled:opacity-50 ${controlHeightClass}`}
         >
           <WorkspaceMark workspace={workspace} />
           <span className="text-sm font-medium text-text truncate flex-1 text-left">
@@ -81,19 +83,21 @@ export default function WorkspaceSelector({ collapsed = false }: WorkspaceSelect
           {workspaces.map((ws) => (
             <button
               key={ws.id}
+              type="button"
               onClick={() => switchTo(ws, () => setIsOpen(false))}
               disabled={switchingToId !== null}
-              className={`flex items-center gap-2 w-full px-3 py-2 text-sm hover:bg-surface-hover transition-colors ${
+              className={`flex items-center gap-2 w-full px-3 py-2 text-sm ${controlHeightClass} hover:bg-surface-hover transition-colors ${
                 ws.id === workspace?.id ? 'bg-surface-hover' : ''
               }`}
             >
-              {ws.id === workspace?.id ? (
-                <Check size={14} className="text-text shrink-0" />
-              ) : switchingToId === ws.id ? (
-                <Loader2 size={14} className="animate-spin text-text shrink-0" />
-              ) : (
-                <div className="h-4 w-4" />
-              )}
+              <span className="w-4 shrink-0 flex items-center justify-center">
+                {ws.id === workspace?.id ? (
+                  <Check size={14} className="text-text" />
+                ) : switchingToId === ws.id ? (
+                  <Loader2 size={14} className="animate-spin text-text" />
+                ) : null}
+              </span>
+              <WorkspaceMark workspace={ws} />
               <span className="truncate flex-1 text-left text-text">{ws.name}</span>
               <RoleBadge role={ws.user_role} />
             </button>
@@ -110,17 +114,17 @@ export default function WorkspaceSelector({ collapsed = false }: WorkspaceSelect
                 setIsOpen(false)
                 setCreateOpen(true)
               }}
-              className="flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted hover:bg-surface-hover transition-colors"
+              className={`flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted ${controlHeightClass} hover:bg-surface-hover transition-colors`}
             >
               <Plus size={14} />
-              {t('workspaceSelector.createWorkspace')}
+              {t('createWorkspace.open')}
             </button>
             <button
               onClick={() => {
                 setIsOpen(false)
                 navigate('/workspace')
               }}
-              className="flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted hover:bg-surface-hover transition-colors"
+              className={`flex items-center gap-2 w-full px-3 py-2 text-sm text-text-muted ${controlHeightClass} hover:bg-surface-hover transition-colors`}
             >
               <Settings size={14} />
               {t('workspaceSelector.workspaceSettings')}

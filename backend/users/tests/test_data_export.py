@@ -87,10 +87,12 @@ class DataExportTests(AuthMixin, TestCase):
 
         required_keys = {
             'export_version',
+            'app_version',
             'exported_at',
             'profile',
             'preferences',
             'consents',
+            'notification_settings',
             'workspaces',
             'two_factor',
         }
@@ -120,7 +122,7 @@ class DataExportTests(AuthMixin, TestCase):
         self.assertIsNone(data['preferences'])
 
     def test_export_contains_display_preferences(self):
-        """Theme, start_page and density ride the preferences dict as v3 additive keys."""
+        """Theme, start_page and density ride the preferences dict of the export."""
         preferences = UserService.get_or_create_preferences(self.user)
         preferences.theme = 'dark'
         preferences.start_page = 'budget'
@@ -218,7 +220,7 @@ class DataExportTests(AuthMixin, TestCase):
         self.assertEqual(exported_pt['type'], 'expense')
 
     def test_export_contains_transaction_note(self):
-        """The optional transaction note serializes into the v3 export."""
+        """The optional transaction note serializes into the export."""
         account = AccountFactory(workspace=self.workspace)
         TransactionFactory(
             account=account,
@@ -319,7 +321,7 @@ class FacetAdjustmentExportTests(AuthMixin, TestCase):
 
 
 class ItemCategoryExportTests(AuthMixin, TestCase):
-    """Item categories and the remainder flag serialize into the v3 export."""
+    """Item categories and the remainder flag serialize into the export."""
 
     def test_export_contains_item_categories_and_remainder_flag(self):
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
@@ -358,9 +360,8 @@ class ItemCategoryExportTests(AuthMixin, TestCase):
             [('Bread', 'Food', False), ('Detergent', 'Home', False), ('Rest', None, True)],
         )
 
-    def test_export_item_keys_stay_additive(self):
-        """The item dict keeps the four legacy keys so older readers (and the
-        pre-change key set) stay stable - additive contract, no version bump."""
+    def test_export_item_keys(self):
+        """The exact key set of an item: a change here needs a new EXPORT_VERSION."""
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
         account = AccountFactory(workspace=self.workspace)
         shop = TransactionFactory(
@@ -384,7 +385,7 @@ class ItemCategoryExportTests(AuthMixin, TestCase):
 
 
 class RecurringExportTests(AuthMixin, TestCase):
-    """Recurring rules serialize into the v3 export with their pointer."""
+    """Recurring rules serialize into the export with their pointer."""
 
     def test_export_contains_recurring_rules_with_last_generated_date(self):
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
@@ -465,7 +466,7 @@ class RecurringExportTests(AuthMixin, TestCase):
 
 
 class BookmarkExportTests(AuthMixin, TestCase):
-    """Bookmarks serialize into the v3 export with params translated to names."""
+    """Bookmarks serialize into the export with params translated to names."""
 
     def test_export_contains_bookmarks_with_translated_params(self):
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
@@ -543,7 +544,6 @@ class BookmarkExportTests(AuthMixin, TestCase):
 
         data = UserService.export_all_data(self.user)
 
-        # Additive preferences key rides the existing preferences dict.
         self.assertEqual(data['preferences']['bookmark_visible_limit'], 8)
         bookmarks = data['workspaces'][0]['bookmarks']
         self.assertEqual([b['name'] for b in bookmarks], ['Household PLN', 'Card spends', 'All planned', 'Cash page'])
@@ -571,7 +571,7 @@ class BookmarkExportTests(AuthMixin, TestCase):
 
 
 class FavoriteExportTests(AuthMixin, TestCase):
-    """Favorites serialize into the v3 export name-referenced, personal rows only."""
+    """Favorites serialize into the export name-referenced, personal rows only."""
 
     def test_export_contains_favorites_with_names(self):
         account = AccountFactory(workspace=self.workspace, name='Cash')
@@ -639,7 +639,7 @@ class FavoriteExportTests(AuthMixin, TestCase):
 
 
 class TagExportTests(AuthMixin, TestCase):
-    """Tags serialize into the v3 export name-referenced; transactions carry tag_names."""
+    """Tags serialize into the export name-referenced; transactions carry tag_names."""
 
     def test_export_contains_tags_section_and_transaction_tag_names(self):
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')

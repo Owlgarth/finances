@@ -2,10 +2,16 @@
 
 from django.utils.translation import gettext_lazy
 
-from common.exceptions import AuthenticationError, NotFoundError, ValidationError
+from common.exceptions import NotFoundError, ValidationError
 
 
-class UserInvalidPasswordError(AuthenticationError):
+class UserInvalidPasswordError(ValidationError):
+    """A wrong password on an authenticated request is a business failure, not an auth failure.
+
+    The token is valid - 401 stays reserved for authentication failures, so the
+    client's token-expiry handling never fires on a user mistake.
+    """
+
     default_message = gettext_lazy('Invalid current password')
     default_code = 'invalid_password'
 
@@ -26,6 +32,11 @@ class UserConsentNotFoundError(NotFoundError):
 class TwoFactorNotEnabledError(NotFoundError):
     default_message = gettext_lazy('Two-factor authentication is not enabled for this user')
     default_code = 'two_factor_not_enabled'
+
+
+class TwoFactorInvalidCodeError(ValidationError):
+    default_message = gettext_lazy('Invalid verification code')
+    default_code = 'invalid_verification_code'
 
 
 class UserDeletionBlockedError(ValidationError):

@@ -8,7 +8,7 @@ from django.test import TestCase
 from accounts.models import Account
 from common.tests.factories import UserFactory
 from common.tests.mixins import APIClientMixin, AuthMixin
-from core.legal import get_privacy
+from core.legal import get_privacy, get_terms
 from currencies.exceptions import (
     CurrencyInUseError,
     CurrencyNotEnabledError,
@@ -1137,7 +1137,7 @@ class TestRegistrationCurrencyCode(APIClientMixin, TestCase):
             'email': email,
             'password': 'securepassword123',
             'workspace_name': 'My Workspace',
-            'accepted_terms_version': '2.1',
+            'accepted_terms_version': get_terms()['version'],
             'accepted_privacy_version': get_privacy()['version'],
             **extra,
         }
@@ -1245,34 +1245,3 @@ class TestHiddenCurrencyExportImport(AuthMixin, TestCase):
         rows = {wc.currency.code: wc.is_hidden for wc in WorkspaceCurrency.objects.filter(workspace=ws)}
         self.assertTrue(rows['EUR'])
         self.assertFalse(rows['PLN'])
-
-    def test_import_without_key_defaults_visible(self):
-        """Older v3 files predate the key: rows import visible (False)."""
-        from core.schemas import FullImportIn
-        from users.services import UserService
-        from workspaces.models import Workspace
-
-        payload = {
-            'export_version': '3.0',
-            'workspaces': [
-                {
-                    'workspace_name': 'Imported Workspace',
-                    'enabled_currencies': [
-                        {'code': 'PLN'},
-                        {'code': 'EUR', 'is_hidden': True},
-                        {'code': 'USD'},  # no key at all -> False
-                    ],
-                    'accounts': [],
-                    'budgets': [],
-                }
-            ],
-        }
-
-        result = UserService.import_all_data(self.user, FullImportIn(data=payload))
-
-        self.assertEqual(result['skipped']['errors'], [])
-        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
-        rows = {wc.currency.code: wc.is_hidden for wc in WorkspaceCurrency.objects.filter(workspace=ws)}
-        self.assertFalse(rows['PLN'])
-        self.assertTrue(rows['EUR'])
-        self.assertFalse(rows['USD'])

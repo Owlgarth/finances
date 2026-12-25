@@ -26,6 +26,13 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   product bug (an editor Escape that "closes the whole panel"). Verify focus with an
   `activeElement` assertion carrying a marker, never an unverified `el.focus()`, and scope
   reads and clicks to the same subtree.
+- Branches on OS focus state are not drivable: no driver moves OS focus, so a flow whose
+  code branches on `document.hasFocus()` (the form-error touched latch's window-switch
+  arm) cannot be exercised in-browser, and there is no workaround - `window.open` opens a
+  background tab without stealing OS focus, leaving `hasFocus()` true and the input
+  focused (proven while gating the form-error fixes). Verify such a branch at code-review
+  level and state the limitation in the gate verdict; attempting it burns gate cycles,
+  silently skipping it hides an unverified path.
 - `innerText` reflects applied `text-transform`: a section title styled `uppercase` reads
   "DETAILS" - assert case-insensitively against uppercase-styled chrome.
 - DOM-order field counting must exclude CSS-hidden inputs: a receipt-scan block's
@@ -237,3 +244,13 @@ Part of the `frontend-live-stack-probing` skill. Read when a probe result looks 
   behavior and burns a probe cycle on a phantom save defect - derive the untouched-row
   part of the expected payload from a fresh API read, and assert only the appended/new
   rows as literals.
+- Page-side instrumentation must be installed into the page's MAIN JavaScript world, and
+  read back from the same world: a history/`replaceState` wrapper, XHR hook or DOM-commit
+  observer patched in the default (isolated) world runs BESIDE the page's scripts, shares
+  no globals with them, and logs nothing - an empty timeline that reads as "no requests
+  fired" and misdirects the diagnosis toward the product when the harness is at fault (a
+  delete-refetch probe lost its whole first log this way). Patch with the
+  `world: "main"` option (`XMLHttpRequest.prototype.open/send` via
+  `evaluateOnNewDocument`), and read `window.__wireLog` from the main world too -
+  isolated and main globals are separate objects, so an isolated-world read-back returns
+  undefined even with the patch correctly installed.

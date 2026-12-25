@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { workspaceMembersApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -53,7 +54,7 @@ export default function WorkspaceMembersSection() {
 
   // Get workspace members (the same cache entry the workspace context reads)
   const { data: members, isLoading: membersLoading, error } = useQuery({
-    queryKey: ['workspace-members', workspaceId],
+    queryKey: wsKey(workspaceId, ['workspace-members']),
     queryFn: () => workspaceMembersApi.list(workspaceId!),
     enabled: !!workspaceId,
   })
@@ -71,7 +72,7 @@ export default function WorkspaceMembersSection() {
     mutationFn: ({ userId, role }: { userId: number; role: string }) =>
       workspaceMembersApi.updateRole(workspaceId!, userId, role),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-members']) })
       toast.success(t('toasts.roleUpdated'))
       setEditingMember(null)
     },
@@ -81,7 +82,7 @@ export default function WorkspaceMembersSection() {
   const removeMutation = useMutation({
     mutationFn: (userId: number) => workspaceMembersApi.remove(workspaceId!, userId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-members']) })
       toast.success(t('toasts.memberRemoved'))
       setRemovingMember(null)
     },
@@ -106,7 +107,7 @@ export default function WorkspaceMembersSection() {
   const reset2FAMutation = useMutation({
     mutationFn: (userId: number) => workspaceMembersApi.reset2FA(workspaceId!, userId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workspace-members'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspaceId, ['workspace-members']) })
       toast.success(t('toasts.twoFactorReset'))
       setResetting2FA(null)
     },
@@ -123,20 +124,22 @@ export default function WorkspaceMembersSection() {
 
   return (
     <div>
-      <div className="flex items-center justify-end gap-4 mb-4">
-        {/* Labelled at every width: an icon-only button has no accessible name
-            on its own, and the label fits beside the icon down to 320px. */}
-        {canManageMembers && (
+      {/* From sm up the row slides up beside the page's section heading
+          (20px line plus 12px margin). Labelled at every width: an icon-only
+          button has no accessible name on its own, and the label fits beside
+          the icon down to 320px. */}
+      {canManageMembers && (
+        <div className="flex items-center justify-end mb-4 sm:-mt-8">
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
             className={`flex items-center gap-2 ${primaryButtonClass}`}
           >
             <UserPlus size={14} />
-            <span>{t('page.addMember')}</span>
+            <span>{t('addModal.open')}</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {members && members.length === 0 ? (
         <EmptyState
@@ -159,8 +162,8 @@ export default function WorkspaceMembersSection() {
           })}
         </div>
       ) : (
-        <div className="bg-surface rounded-sm overflow-hidden border border-border">
-          <table className="min-w-full">
+        <div className="bg-surface rounded-sm overflow-x-auto border border-border">
+          <table className="min-w-full max-lg:[&_:is(th,td)]:px-2">
             <thead className="bg-surface-hover">
               <tr>
                 <th className="px-6 py-3 text-left font-mono text-[9px] uppercase tracking-widest text-text-muted">
@@ -206,7 +209,7 @@ export default function WorkspaceMembersSection() {
           actionMember
             ? [
                 ...(canEditMember(actionMember)
-                  ? [{ label: t('sheet.editRole'), icon: Pencil, onSelect: () => setEditingMember(actionMember) }]
+                  ? [{ label: t('editRoleModal.open'), icon: Pencil, onSelect: () => setEditingMember(actionMember) }]
                   : []),
                 ...(canResetPasswordFor(actionMember)
                   ? [{ label: t('sheet.resetPassword'), icon: KeyRound, onSelect: () => setResetPasswordMember(actionMember) }]
@@ -385,7 +388,7 @@ function MemberCard({ member, isCurrentUser, tappable, onTap }: MemberCardProps)
             className={`inline-flex px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider rounded-sm border ${
               member.is_active
                 ? 'bg-positive-bg text-positive-text border-positive/30'
-                : 'bg-negative-bg text-negative border-negative/30'
+                : 'bg-negative-bg text-negative-text border-negative/30'
             }`}
           >
             {member.is_active ? t('badges.active') : t('badges.inactive')}
@@ -447,7 +450,7 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
       </td>
       <td className="px-6 py-4 whitespace-nowrap">
         <span className={`inline-flex px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-wider rounded-sm border ${
-          member.is_active ? 'bg-positive-bg text-positive-text border-positive/30' : 'bg-negative-bg text-negative border-negative/30'
+          member.is_active ? 'bg-positive-bg text-positive-text border-positive/30' : 'bg-negative-bg text-negative-text border-negative/30'
         }`}>
           {member.is_active ? t('badges.active') : t('badges.inactive')}
         </span>
@@ -461,9 +464,10 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   type="button"
                   onClick={onEditRole}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
-                  title={t('row.editRole')}
+                  title={t('editRoleModal.open')}
+                  aria-label={t('editRoleModal.open')}
                 >
-                  <Pencil size={14} />
+                  <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
               {canResetPassword && (
@@ -472,8 +476,9 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   onClick={onResetPassword}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
                   title={t('row.resetPassword')}
+                  aria-label={t('row.resetPassword')}
                 >
-                  <KeyRound size={14} />
+                  <KeyRound size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
               {canReset2FA && (
@@ -482,8 +487,9 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   onClick={onReset2FA}
                   className="p-1.5 text-text-muted hover:text-text transition-colors"
                   title={t('row.reset2fa')}
+                  aria-label={t('row.reset2fa')}
                 >
-                  <ShieldOff size={14} />
+                  <ShieldOff size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
               {canEditThisMember && (
@@ -492,8 +498,9 @@ function MemberRow({ member, isCurrentUser, canResetPassword, onEditRole, onRemo
                   onClick={onRemove}
                   className="p-1.5 text-text-muted hover:text-negative transition-colors"
                   title={t('row.remove')}
+                  aria-label={t('row.remove')}
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -514,6 +521,10 @@ interface EditRoleModalProps {
 function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModalProps) {
   const { t } = useTranslation('members')
   const [role, setRole] = useState(member.role)
+  // The form's id: the pinned footer's submit button associates with the form
+  // through it, because the footer slot renders outside the form element that
+  // wraps the fields.
+  const formId = useId()
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -521,12 +532,38 @@ function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModa
   }
 
   return (
-    <Modal open={true} onClose={onClose} size="md" className="p-6" title={t('editRoleModal.title')}>
+    <Modal
+      open={true}
+      onClose={onClose}
+      size="md"
+      className="p-6"
+      title={t('editRoleModal.title')}
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className={secondaryButtonClass}
+            disabled={isSubmitting}
+          >
+            {t('editRoleModal.cancel')}
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            className={primaryButtonClass}
+            disabled={isSubmitting || role === member.role}
+          >
+            {isSubmitting ? t('editRoleModal.submitting') : t('editRoleModal.submit')}
+          </button>
+        </div>
+      }
+    >
         <p className="text-text-muted mb-4">
           {t('editRoleModal.updateFor')}{' '}
           <strong className="text-text">{member.full_name || member.email}</strong>
         </p>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form id={formId} onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className={labelClass}>
               {t('editRoleModal.roleLabel')}
@@ -542,24 +579,6 @@ function EditRoleModal({ member, onClose, onSubmit, isSubmitting }: EditRoleModa
               aria-label={t('editRoleModal.roleAria')}
               className="w-full"
             />
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className={`flex-1 ${secondaryButtonClass}`}
-              disabled={isSubmitting}
-            >
-              {t('editRoleModal.cancel')}
-            </button>
-            <button
-              type="submit"
-              className={`flex-1 ${primaryButtonClass}`}
-              disabled={isSubmitting || role === member.role}
-            >
-              {isSubmitting ? t('editRoleModal.submitting') : t('editRoleModal.submit')}
-            </button>
           </div>
         </form>
     </Modal>

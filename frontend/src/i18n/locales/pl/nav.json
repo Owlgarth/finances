@@ -1,5 +1,4 @@
 {
-  "dashboard": "Pulpit",
   "accounts": "Konta",
   "budgets": "Budżety",
   "transactions": "Transakcje",
@@ -9,7 +8,6 @@
   "settings": "Ustawienia",
   "home": "Start",
   "activity": "Aktywność",
-  "more": "Więcej",
   "search": "Szukaj",
   "expandSidebar": "Rozwiń panel boczny",
   "collapseSidebar": "Zwiń panel boczny",
@@ -23,7 +21,6 @@
   "languageSaveFailed": "Nie udało się zapisać preferencji języka",
   "themeSaveFailed": "Nie udało się zapisać preferencji motywu",
   "workspace": "Przestrzeń robocza",
-  "createWorkspace": "Utwórz przestrzeń roboczą",
   "switchWorkspace": "Przełącz przestrzeń roboczą",
   "workspacePageAria": "Strona obszaru roboczego: {{name}}",
   "you": "Ty",
@@ -38,5 +35,7 @@
   "leftOut": "Poza sumą",
   "favoritesTitle": "Ulubione",
   "calendar": "Kalendarz",
-  "receiptsWithCount": "Paragony (gotowe do sprawdzenia: {{count}})"
+  "receiptsWithCount": "Paragony (gotowe do sprawdzenia: {{count}})",
+  "notifications": "Powiadomienia",
+  "notificationsWithCount": "Powiadomienia, nowe: {{count}}"
 }

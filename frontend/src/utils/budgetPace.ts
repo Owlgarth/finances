@@ -23,8 +23,8 @@ function utcDay(isoDate: string): number {
  * (the budget page passes the local date it flags its periods with) passes
  * that same value here, so its tick and its flags can never disagree.
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - budgetPace.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the behavior ever changes):
  *   const nov = { start_date: '2026-11-01', end_date: '2026-11-30' }
  *   elapsedShare(nov, '2026-11-16') === 16 / 30   // 0.5333: day 16 of 30
@@ -54,8 +54,8 @@ const AHEAD_BAND_BPS = 500
  * elapsed share is rounded to whole basis points first. No tick (a null
  * elapsed share) and no plan (planned is 0) are never ahead.
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - budgetPace.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the behavior ever changes):
  *   isAheadOfPace('60.00', '100.00', 16 / 30) === true    // 60% is 6.67 points past 53.33%
  *   isAheadOfPace('58.00', '100.00', 16 / 30) === false   // 4.67 points past: inside the band
@@ -79,8 +79,8 @@ export function isAheadOfPace(spent: string, planned: string, elapsed: number | 
  * for the same day. Day and days are the period's own day counts
  * (day >= 1, days >= 1); the helper never answers for day 0.
  *
- * Worked examples (docblock examples are the contract - the frontend
- * has no test runner, so they are the review reference; keep them in
+ * Worked examples (docblock examples are the contract - budgetPace.test.ts
+ * pins them as hand-written tests; keep them in
  * sync if the behavior ever changes):
  *   evenPaceAmount('300.00', 17, 30) === '170.00'   // 300 x 17/30
  *   evenPaceAmount('300.00', 1, 30) === '10.00'

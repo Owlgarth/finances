@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { currenciesApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { CurrencyUsage } from '../../types'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { getApiErrorMessage } from '../../utils/errors'
@@ -44,7 +46,9 @@ function usagePhrases(usage: CurrencyUsage) {
  *    budget memberships it deleted are not restorable by re-enabling.
  * 3. Records reference it (accounts, transactions, plans, rules, category
  *    budgets): Remove is not offered at all - the sheet lists what uses it
- *    and offers Hide from new entries instead.
+ *    and offers Hide from new entries instead. On the main currency Hide
+ *    drops too (hiding it is rejected server-side), leaving Cancel as the
+ *    only action.
  *
  * A failing remove surfaces the server's own message, but with the
  * usage-first routing that is the race-only path.
@@ -53,6 +57,7 @@ function usagePhrases(usage: CurrencyUsage) {
  * open/close mechanism, so the usage fetch re-seeds on every open.
  */
 export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveSheetProps) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('settings')
   const queryClient = useQueryClient()
   // The pre-remove arrangement for the undo's reorder, and the row's name
@@ -63,7 +68,7 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
   // What references the code. Keyed inside the ['enabled-currencies']
   // family so the section's mutations refresh it too.
   const { data: usage } = useQuery({
-    queryKey: ['enabled-currencies', 'usage', code],
+    queryKey: wsKey(workspace?.id, ['enabled-currencies', 'usage', code]),
     queryFn: () => currenciesApi.usage(code),
   })
 
@@ -77,16 +82,21 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
       usage.transactions > 0 ||
       usage.recurring_rules > 0)
   const budgetOnly = usage != null && !blocksRemoval && usage.budget_currencies > 0
+  // The first enabled row is the main currency. Hiding it is rejected
+  // server-side, so its blocked sheet drops the Hide offer and Cancel is
+  // the only action - the row menu keeps its Hide item unreachable for
+  // the same reason.
+  const isMain = enabled[0]?.code === code
 
   const removeMutation = useMutation({
     mutationFn: (input: { removeFromBudgets: boolean; codesBefore: string[] }) =>
       currenciesApi.disable(code, input.removeFromBudgets),
     onSuccess: (_result, input) => {
       // Drop the sheet's own usage entry - the code is no longer enabled.
-      queryClient.removeQueries({ queryKey: ['enabled-currencies', 'usage', code] })
+      queryClient.removeQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies', 'usage', code]) })
       // Set-changing removal refreshes both the enabled set and the
       // catalog view (a removed workspace custom becomes addable again).
-      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
       queryClient.invalidateQueries({ queryKey: ['currency-catalog'] })
       onClose()
       if (input.removeFromBudgets) return
@@ -106,7 +116,7 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
               .enable(code)
               .then(() => currenciesApi.reorder(input.codesBefore))
               .then(() => {
-                queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+                queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
                 queryClient.invalidateQueries({ queryKey: ['currency-catalog'] })
               })
               .catch((error) => toast.error(getApiErrorMessage(error, t('currencies.undoFailed', { code }))))
@@ -123,7 +133,7 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
     onSuccess: () => {
       // Set- and order-preserving: only the list refetches, and the row's
       // hidden chip is the whole feedback - no success toast.
-      queryClient.invalidateQueries({ queryKey: ['enabled-currencies'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['enabled-currencies']) })
       onClose()
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('currencies.hideFailed'))),
@@ -136,7 +146,42 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
   const countPhrases = usage ? usagePhrases(usage).map((p) => t(p.key, { count: p.count })) : []
 
   return (
-    <Modal open onClose={onClose} title={t('currencies.removeSheetTitle', { code })} size="sm" className="p-6">
+    <Modal
+      open
+      onClose={onClose}
+      title={t('currencies.removeSheetTitle', { code })}
+      size="sm"
+      className="p-6"
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            {t('currencies.cancel')}
+          </button>
+          {usage != null && !blocksRemoval && (
+            <button
+              type="button"
+              onClick={() => handleRemove(budgetOnly)}
+              disabled={removeMutation.isPending}
+              className={solidNegativeButtonClass}
+            >
+              {t('currencies.menuRemove')}
+            </button>
+          )}
+          {usage != null && blocksRemoval && !isMain && (
+            /* Reversible (Show again restores it), so it stays in the
+                neutral register instead of a destructive fill. */
+            <button
+              type="button"
+              onClick={() => hideMutation.mutate()}
+              disabled={hideMutation.isPending}
+              className={secondaryButtonClass}
+            >
+              {t('currencies.menuHide')}
+            </button>
+          )}
+        </div>
+      }
+    >
       {usage == null ? (
         /* Usage not in yet: no action is offered while the sheet has not
             shown what the removal would touch. */
@@ -145,7 +190,7 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
         <div className="mb-4 space-y-2">
           <p className="text-sm text-text">{countPhrases.join(', ')}</p>
           <p className="text-xs text-text-muted">
-            {t('currencies.removeSheetKept', { code })}
+            {t(isMain ? 'currencies.removeSheetKeptMain' : 'currencies.removeSheetKept', { code })}
           </p>
         </div>
       ) : budgetOnly ? (
@@ -157,33 +202,6 @@ export default function CurrencyRemoveSheet({ code, onClose }: CurrencyRemoveShe
       ) : (
         <p className="text-sm text-text mb-4">{t('currencies.removeSheetUnused', { code })}</p>
       )}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className={secondaryButtonClass}>
-          {t('currencies.cancel')}
-        </button>
-        {usage != null && !blocksRemoval && (
-          <button
-            type="button"
-            onClick={() => handleRemove(budgetOnly)}
-            disabled={removeMutation.isPending}
-            className={solidNegativeButtonClass}
-          >
-            {t('currencies.menuRemove')}
-          </button>
-        )}
-        {usage != null && blocksRemoval && (
-          /* Reversible (Show again restores it), so it stays in the
-              neutral register instead of a destructive fill. */
-          <button
-            type="button"
-            onClick={() => hideMutation.mutate()}
-            disabled={hideMutation.isPending}
-            className={secondaryButtonClass}
-          >
-            {t('currencies.menuHide')}
-          </button>
-        )}
-      </div>
     </Modal>
   )
 }

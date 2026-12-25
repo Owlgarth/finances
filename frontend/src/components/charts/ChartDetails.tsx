@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useIsTouch } from '../../hooks/useBreakpoint'
@@ -25,10 +25,22 @@ export interface TipState {
    tooltip cannot be dismissed by a second touch and blocks the marks under
    it. Positions itself inside the nearest positioned chart container. */
 export function Tooltip({ tip }: { tip: TipState }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // Before paint: how far the centered box must move to stay inside the
+  // chart. A custom property, so React's own style writes never undo it.
+  useLayoutEffect(() => {
+    const el = ref.current
+    const host = el?.offsetParent
+    if (!el || !host) return
+    const half = el.offsetWidth / 2
+    const center = Math.max(half, Math.min(tip.x, host.clientWidth - half))
+    el.style.setProperty('--tip-shift', `${center - tip.x}px`)
+  }, [tip])
   return (
     <div
+      ref={ref}
       className="absolute z-10 pointer-events-none bg-surface border border-border rounded-sm px-2.5 py-2 text-xs"
-      style={{ left: tip.x, top: tip.y, transform: 'translate(-50%, calc(-100% - 6px))' }}
+      style={{ left: tip.x, top: tip.y, transform: 'translate(calc(-50% + var(--tip-shift, 0px)), calc(-100% - 6px))' }}
     >
       <p className="text-text-muted mb-1 whitespace-nowrap">{tip.title}</p>
       {tip.rows.map((r) => (

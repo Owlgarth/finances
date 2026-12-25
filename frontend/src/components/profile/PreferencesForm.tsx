@@ -39,6 +39,12 @@ const DENSITY_KEYS = [
   { value: 'compact', labelKey: 'preferences.densityCompact' },
 ] as const
 
+const START_PAGE_KEYS = [
+  { value: 'home', labelKey: 'preferences.startPageHome' },
+  { value: 'activity', labelKey: 'preferences.startPageActivity' },
+  { value: 'budget', labelKey: 'preferences.startPageBudget' },
+] as const
+
 // Catalog key of one option value, looked up in the same key array that
 // feeds the row's options. Keep in sync with labelKeyFor in
 // components/settings/WorkspaceDefaultsSection.tsx (byte-equivalent copy;
@@ -55,36 +61,49 @@ type PreferencesPatch = Parameters<typeof authApi.updatePreferences>[0]
 
 /** The Preferences section body: one autosaving row per account preference,
  *  with the browser-local settings mounted below them under their own
- *  heading. No Start page row: nothing in this phase consumes it. */
+ *  heading. The preference rows stay disabled until the preferences query
+ *  lands (neutral placeholders before that); the browser-local rows never
+ *  touch the server, so they render and work even while the query is
+ *  loading or has failed. */
 export default function PreferencesForm() {
   const { t } = useTranslation('settings')
   const { language, setLanguage } = useLanguage()
   const { preferences } = useUserPreferences()
   const queryClient = useQueryClient()
 
-  // Every row resolves only after the cache can serve the new value: the
-  // PATCH response lands in ['user-preferences'] first (every observer sees
-  // it on the next render), then the refetch runs to completion before this
-  // promise resolves. LanguageContext's server-wins effect picks language and
-  // number-format changes up from the same entry - no extra wiring here.
+  // The PATCH response is written into the ['user-preferences'] cache before
+  // the refetch is awaited, so every observer of that entry (this form,
+  // ThemeContext, LanguageContext) serves the new value from the next render
+  // on, without waiting for the network. The save promise settles only after
+  // the refetch, so a row's Saved line never shows while the cache is still
+  // settling.
   const savePreference = async (patch: PreferencesPatch) => {
     const updated = await authApi.updatePreferences(patch)
     queryClient.setQueryData(['user-preferences'], updated)
     await queryClient.invalidateQueries({ queryKey: ['user-preferences'] })
   }
 
-  if (!preferences) return null
+  // Preference rows stay disabled until real data has arrived: before that
+  // every row shows a neutral placeholder, and a save against it would look
+  // like the app silently switched the user's setting. The placeholders
+  // mirror UserPreferencesContext's own loading defaults.
+  const loaded = preferences !== null
 
   // Registry-backed fields clamp stored codes that match no option (a stale
   // or empty code) to the registry default - Select renders a blank trigger
   // for a value that matches no option.
-  const fontFamily = fontsRegistry.fonts.some((f) => f.code === preferences.font_family)
+  const fontFamily = preferences && fontsRegistry.fonts.some((f) => f.code === preferences.font_family)
     ? preferences.font_family
     : fontsRegistry.defaultFont
-  const numberFormat = preferences.number_format || registry.defaultNumberFormat
+  const numberFormat = preferences?.number_format || registry.defaultNumberFormat
+  const theme = preferences?.theme ?? 'system'
+  const calendarStartDay = preferences?.calendar_start_day ?? 7
+  const density = preferences?.density ?? 'comfortable'
+  const startPage = preferences?.start_page ?? 'home'
 
   const themeOptions = THEME_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   const densityOptions = DENSITY_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
+  const startPageOptions = START_PAGE_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))
   // Widened to plain number: the row's generic works over the wire type
   // (calendar_start_day is a number), not the option-array literal union.
   const weekdayOptions: SelectOption<number>[] = WEEKDAY_KEYS.map((d) => ({
@@ -112,16 +131,20 @@ export default function PreferencesForm() {
             await setLanguage(code)
             await savePreference({ language: code })
           }}
+          disabled={!loaded}
         />
 
-        {/* The theme row saves the preference; applying it to the page is the
-            account-menu row's job (this phase saves only). */}
+        {/* The theme row only saves the preference: ThemeContext watches the
+            same ['user-preferences'] entry and applies the stored mode to the
+            page each time it changes, so the page follows this row without
+            local wiring. */}
         <PreferenceRow<UserPreferences['theme']>
-          value={preferences.theme}
+          value={theme}
           label={t('preferences.themeLabel')}
-          display={<span className="truncate">{t(labelKeyFor(THEME_KEYS, preferences.theme))}</span>}
+          display={<span className="truncate">{t(labelKeyFor(THEME_KEYS, theme))}</span>}
           renderEditor={choiceEditor(themeOptions, t('preferences.themeAria'))}
-          onSave={(theme) => savePreference({ theme })}
+          onSave={(nextTheme) => savePreference({ theme: nextTheme })}
+          disabled={!loaded}
         />
 
         <PreferenceRow<string>
@@ -134,18 +157,20 @@ export default function PreferencesForm() {
           }
           renderEditor={choiceEditor(NUMBER_FORMAT_OPTIONS, t('preferences.numberFormatAria'))}
           onSave={(format) => savePreference({ number_format: format })}
+          disabled={!loaded}
         />
 
         <PreferenceRow<number>
-          value={preferences.calendar_start_day}
+          value={calendarStartDay}
           label={t('preferences.weekLabel')}
           display={
             <span className="truncate">
-              {t(`weekdays.${WEEKDAY_NAMES[preferences.calendar_start_day - 1]}`)}
+              {t(`weekdays.${WEEKDAY_NAMES[calendarStartDay - 1]}`)}
             </span>
           }
           renderEditor={choiceEditor(weekdayOptions, t('preferences.weekAria'))}
           onSave={(day) => savePreference({ calendar_start_day: day })}
+          disabled={!loaded}
         />
 
         <PreferenceRow<string>
@@ -158,14 +183,25 @@ export default function PreferencesForm() {
           }
           renderEditor={choiceEditor(FONT_OPTIONS, t('preferences.fontAria'))}
           onSave={(font) => savePreference({ font_family: font })}
+          disabled={!loaded}
         />
 
         <PreferenceRow<UserPreferences['density']>
-          value={preferences.density}
+          value={density}
           label={t('preferences.densityLabel')}
-          display={<span className="truncate">{t(labelKeyFor(DENSITY_KEYS, preferences.density))}</span>}
+          display={<span className="truncate">{t(labelKeyFor(DENSITY_KEYS, density))}</span>}
           renderEditor={choiceEditor(densityOptions, t('preferences.densityAria'))}
-          onSave={(density) => savePreference({ density })}
+          onSave={(nextDensity) => savePreference({ density: nextDensity })}
+          disabled={!loaded}
+        />
+
+        <PreferenceRow<UserPreferences['start_page']>
+          value={startPage}
+          label={t('preferences.startPageLabel')}
+          display={<span className="truncate">{t(labelKeyFor(START_PAGE_KEYS, startPage))}</span>}
+          renderEditor={choiceEditor(startPageOptions, t('preferences.startPageAria'))}
+          onSave={(nextStartPage) => savePreference({ start_page: nextStartPage })}
+          disabled={!loaded}
         />
       </div>
 

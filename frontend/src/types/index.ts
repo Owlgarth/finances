@@ -368,10 +368,12 @@ export interface ExtractionResult {
 }
 
 /**
- * `enabled` — a parser is configured at all; when false every extraction
- * affordance is hidden. `reachable` — it is answering right now; the parser is
- * self-hosted on a machine that is not always powered on, so configured but
- * offline is a normal state where affordances are shown disabled, not hidden.
+ * `enabled` - a parser is configured at all; when false the extraction
+ * affordances are hidden, except the receipts entry points while receipts are
+ * already stored: those stay until someone saves or deletes them.
+ * `reachable` - it is answering right now; the parser is self-hosted on a
+ * machine that is not always powered on, so configured but offline is a
+ * normal state where affordances are shown disabled, not hidden.
  */
 export interface ExtractionConfig {
   enabled: boolean;
@@ -471,7 +473,11 @@ export interface PlannedTransaction {
   amount: string;
   type: 'income' | 'expense';
   category_id: number | null;
-  category: { id: number; budget_id: number; name: string } | null;
+  /** The stored category when it is outside the active list (archived, or
+      another budget's). The endpoint that nests it sends a slim row with
+      only id, budget_id and name, so icon and color may be absent on the
+      wire; read them with `?? null`. */
+  category: { id: number; budget_id: number; name: string; icon?: string | null; color?: string | null } | null;
   planned_date: string;
   payment_date: string | null;
   payment_amount: string | null;
@@ -479,6 +485,7 @@ export interface PlannedTransaction {
       unpaid or once that transaction is gone. Optional so an older
       backend's absent field stays representable; read with `!= null`. */
   paid_amount?: string | null;
+  paid_currency_code?: string | null;
   paid_date?: string | null;
   paid_account_name?: string | null;
   paid_category?: { id: number; budget_id: number; name: string } | null;
@@ -502,7 +509,11 @@ export interface RecurringTransaction {
   amount: string;
   type: 'income' | 'expense';
   category_id: number | null;
-  category: { id: number; budget_id: number; name: string } | null;
+  /** The stored category when it is outside the active list (archived, or
+      another budget's). The endpoint that nests it sends a slim row with
+      only id, budget_id and name, so icon and color may be absent on the
+      wire; read them with `?? null`. */
+  category: { id: number; budget_id: number; name: string; icon?: string | null; color?: string | null } | null;
   interval_kind: 'daily' | 'weekly' | 'monthly';
   interval_count: number;
   start_date: string;
@@ -588,6 +599,8 @@ export interface BudgetSummaryItem {
   scheduled_pending: string;
   /** How many planned expense items make up the scheduled figure. */
   scheduled_count: number;
+  /** How many of them are still unpaid - the basis the phone card's "N items" plural counts. */
+  scheduled_pending_count: number;
   /** Name and date of the earliest pending planned item, null when none is pending. */
   next_scheduled: { name: string; planned_date: string } | null;
   /** Latest date a scheduled item of this category was paid, null when never. */
@@ -856,7 +869,8 @@ export interface Workspace {
   id: number;
   name: string;
   /** Appearance registry key (backend/common/appearance.json) or null.
-   *  The update wire is assign-when-non-null: no clear-to-null path. */
+   *  The update wire clears on an explicit null; an omitted key keeps the
+   *  stored value. */
   icon: string | null;
   color: string | null;
   owner_id?: number;
@@ -1136,7 +1150,7 @@ export interface TransactionTotalsResponse {
   by_category?: TransactionTotalItem[];
 }
 
-// Field-identical to TransactionTotalItem — planned-transaction totals return the
+// Field-identical to TransactionTotalItem - planned-transaction totals return the
 // same shape; aliased so the two names cannot drift apart.
 export type PlannedTransactionTotalItem = TransactionTotalItem;
 
@@ -1166,40 +1180,71 @@ export interface FrequentDescriptionsResponse {
 }
 
 // ============= Import Types =============
+/** What an import brought in. The `imported_*` keys carry one count per kind of record. */
 export interface ImportResult {
   imported_workspaces: number;
   imported_accounts: number;
   imported_budgets: number;
   imported_categories: number;
+  imported_tags: number;
   imported_transactions: number;
   imported_transfers: number;
   imported_planned_transactions: number;
-  skipped: Record<string, string[]>;
+  imported_recurring_transactions: number;
+  imported_receipts: number;
+  imported_bookmarks: number;
+  imported_favorites: number;
+  /** Photos and PDFs the file named but could not bring back. */
+  files_not_restored: number;
+  skipped: { workspaces: string[]; errors: string[] };
   renamed: Record<string, string>;
 }
 
-export interface LegacyImportResult {
-  workspaces: Array<{
-    workspace_id: number;
-    workspace_name: string;
-    created: Record<string, number>;
-    budgets: Array<{ id: number; name: string }>;
-    deduped_transactions: Array<{
-      date: string | null;
-      description: string | null;
-      amount: string;
-      type: string;
-      currency_code: string | null;
-    }>;
-    balances: Array<{
-      currency_code: string;
-      account_name: string;
-      expected_closing_balance: string | null;
-      computed_balance: string;
-      matches: boolean;
-    }>;
-    warnings: string[];
-  }>;
-  renamed: Record<string, string>;
-  skipped_workspaces: string[];
+export type NotificationKind = 'payment_due' | 'income_due' | 'overdue' | 'budget_limit' | 'low_balance';
+
+/** One notification. Planned kinds carry the payment as it is now. */
+export interface AppNotification {
+  id: number;
+  kind: NotificationKind;
+  workspace_id: number;
+  workspace_name: string;
+  event_date: string;
+  is_read: boolean;
+  created_at: string;
+  /** The planned payment's name, the category's or the account's. */
+  name: string;
+  amount: string;
+  currency_code: string;
+  planned_type: 'expense' | 'income' | null;
+  planned_id: number | null;
+  account_id: number | null;
+  budget_id: number | null;
+  percent: number | null;
+  planned_amount: string | null;
 }
+
+export interface NotificationRule {
+  in_app: boolean;
+  email: boolean;
+  /** Hours, percents or days: the kind's `unit` decides. */
+  steps: number[];
+}
+
+export interface NotificationLimits {
+  unit: 'hours_before' | 'hours_after' | 'percent' | 'days_ahead';
+  minimum: number;
+  maximum: number;
+  max_steps: number;
+}
+
+export interface NotificationSettings {
+  /** IANA name; empty until the app reports the browser's zone. */
+  timezone: string;
+  /** HH:MM:SS - the moment of a payment's date that hours are counted from. */
+  remind_at: string;
+  rules: Record<NotificationKind, NotificationRule>;
+  limits: Record<NotificationKind, NotificationLimits>;
+  muted_workspace_ids: number[];
+  can_email: boolean;
+}
+

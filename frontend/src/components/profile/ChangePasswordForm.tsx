@@ -4,6 +4,10 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { authApi } from '../../api/client'
 import { getApiErrorMessage } from '../../utils/errors'
+import { inputClass, labelClass, primaryButtonClass } from '../common/formStyles'
+
+/** The API's own minimum; the catalog texts name the same number. */
+const MIN_PASSWORD_LENGTH = 8
 
 export default function ChangePasswordForm() {
   const { t } = useTranslation('settings')
@@ -25,14 +29,16 @@ export default function ChangePasswordForm() {
         confirmPassword: ''
       })
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, t('changePassword.failed')))
+    // Server errors (e.g. a wrong current password) land in the form's
+    // error box, not a toast that disappears.
+    onError: (error) => setError(getApiErrorMessage(error, t('changePassword.failed')))
   })
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
-    if (formData.newPassword.length < 6) {
+    if (formData.newPassword.length < MIN_PASSWORD_LENGTH) {
       setError(t('changePassword.tooShort'))
       return
     }
@@ -51,7 +57,7 @@ export default function ChangePasswordForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div>
-        <label htmlFor="current_password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+        <label htmlFor="current_password" className={labelClass}>
           {t('changePassword.currentLabel')}
         </label>
         <input
@@ -59,14 +65,14 @@ export default function ChangePasswordForm() {
           id="current_password"
           value={formData.currentPassword}
           onChange={(e) => setFormData({ ...formData, currentPassword: e.target.value })}
-          className="w-full bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-all"
+          className={inputClass}
           placeholder={t('changePassword.currentPlaceholder')}
           required
         />
       </div>
 
       <div>
-        <label htmlFor="new_password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+        <label htmlFor="new_password" className={labelClass}>
           {t('changePassword.newLabel')}
         </label>
         <input
@@ -74,16 +80,16 @@ export default function ChangePasswordForm() {
           id="new_password"
           value={formData.newPassword}
           onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
-          className="w-full bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-all"
+          className={inputClass}
           placeholder={t('changePassword.newPlaceholder')}
           required
-          minLength={6}
+          minLength={MIN_PASSWORD_LENGTH}
         />
         <p className="mt-1 text-sm text-text-muted">{t('changePassword.helper')}</p>
       </div>
 
       <div>
-        <label htmlFor="confirm_password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+        <label htmlFor="confirm_password" className={labelClass}>
           {t('changePassword.confirmLabel')}
         </label>
         <input
@@ -91,24 +97,24 @@ export default function ChangePasswordForm() {
           id="confirm_password"
           value={formData.confirmPassword}
           onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-          className="w-full bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-all"
+          className={inputClass}
           placeholder={t('changePassword.confirmPlaceholder')}
           required
-          minLength={6}
+          minLength={MIN_PASSWORD_LENGTH}
         />
       </div>
 
       {error && (
         <div className="rounded-sm bg-negative-bg p-4">
-          <div className="text-sm text-negative">{error}</div>
+          <div className="text-sm text-negative-text">{error}</div>
         </div>
       )}
 
-      <div className="flex justify-end">
+      <div>
         <button
           type="submit"
           disabled={changePasswordMutation.isPending}
-          className="bg-primary text-white px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className={primaryButtonClass}
         >
           {changePasswordMutation.isPending ? t('changePassword.submitting') : t('changePassword.submit')}
         </button>

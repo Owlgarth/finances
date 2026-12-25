@@ -116,15 +116,17 @@ export default function Bars({ items, currency, loading, hidden, hrefFor }: {
             onBlur={() => setTip(null)}
           >
             <span className="w-24 shrink-0 text-xs text-text truncate">{r.name}</span>
-            <div className="flex-1 border-l border-border pl-px py-0.5 group-hover:bg-surface-hover rounded-r-sm transition-colors">
+            <div className="flex-1 min-w-0 border-l border-border pl-px pr-12 py-0.5 group-hover:bg-surface-hover rounded-r-sm transition-colors">
               {showPlanned && (
                 <div className="h-[7px] rounded-r-sm" style={{ width: `${(parseFloat(r.planned) / max) * 100}%`, background: SERIES_1 }} />
               )}
               {showPlanned && showActual && <div className="h-[2px]" />}
               {showActual && (
-                <div className="flex items-center gap-1.5">
-                  <div className="h-[7px] rounded-r-sm" style={{ width: `${(parseFloat(r.actual) / max) * 100}%`, background: SERIES_2 }} />
-                  <span className="text-[10px] font-mono text-text-muted leading-none">{compact(r.actual)}</span>
+                // The number hangs off the bar's end instead of sharing its
+                // line, so it never shortens the bar; the track's right
+                // padding is its room.
+                <div className="relative h-[7px] rounded-r-sm" style={{ width: `${(parseFloat(r.actual) / max) * 100}%`, background: SERIES_2 }}>
+                  <span className="absolute left-full top-1/2 ml-1.5 -translate-y-1/2 whitespace-nowrap text-[10px] font-mono text-text-muted leading-none">{compact(r.actual)}</span>
                 </div>
               )}
             </div>

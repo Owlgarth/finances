@@ -29,6 +29,42 @@ export function niceStep(max: number): number {
   return (f <= 1 ? 0.2 : f <= 2 ? 0.5 : f <= 5 ? 1 : 2) * exp
 }
 
+/** An axis range with its round tick values. */
+export interface AxisScale {
+  min: number
+  max: number
+  ticks: number[]
+}
+
+/**
+ * The axis for values between `low` and `high`. It always includes zero.
+ * Without negative values it is the zero-based axis of axisTicks, with no
+ * tick on the baseline. With negative values both ends land on a multiple
+ * of one shared step, and zero is one of the ticks.
+ *
+ * Worked examples (docblock examples are the contract - ticks.test.ts pins
+ * them; keep them in sync if the behavior ever changes):
+ *   axisScale(0, 900)      === { min: 0, max: 1000, ticks: [200, 400, 600, 800, 1000] }
+ *   axisScale(-3000, 900)  === { min: -3000, max: 1000, ticks: [-3000, -2000, -1000, 0, 1000] }
+ *   axisScale(-3000, -100) === { min: -3000, max: 0, ticks: [-3000, -2000, -1000, 0] }
+ */
+export function axisScale(low: number, high: number): AxisScale {
+  if (low >= 0) {
+    const max = niceMax(Math.max(high, 1))
+    return { min: 0, max, ticks: axisTicks(max) }
+  }
+  const step = Math.max(niceStep(niceMax(-low)), high > 0 ? niceStep(niceMax(high)) : 0)
+  const first = -Math.ceil(-low / step)
+  const last = high > 0 ? Math.ceil(high / step) : 0
+  const ticks = Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step)
+  return { min: first * step, max: last * step, ticks }
+}
+
+/** A value's distance from the top of a plot `height` pixels tall. */
+export function scaleY(scale: AxisScale, value: number, height: number): number {
+  return ((scale.max - value) / (scale.max - scale.min)) * height
+}
+
 /** The tick values for an axis scaled to `max`: quarters of a round maximum
  *  are not round (1250, 3750 on a 5K axis), so the step rides the same
  *  ladder as the maximum and every tick lands on a round number. */

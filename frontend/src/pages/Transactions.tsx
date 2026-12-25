@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Copy, Download, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { transactionsApi, type TransactionOrdering } from '../api/client'
+import { wsKey, wsPlaceholder } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { Bookmark, Transaction, UserWorkspaceSettings } from '../types'
 import { useAccounts, useBudgets, useEnabledCurrencies, useMultiCurrency, useTransaction, useWorkspaceCategories } from '../hooks/useDomain'
 import { useBookmarks } from '../hooks/useBookmarks'
@@ -14,7 +16,8 @@ import { usePermissions } from '../hooks/usePermissions'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
-import { formatAmount } from '../utils/format'
+import { signedAmountClass } from '../utils/amountStyle'
+import { formatAmount, formatShortDate } from '../utils/format'
 import { isCalendarMonth, shiftMonth } from '../utils/dates'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
@@ -51,20 +54,12 @@ import SavedViewChips from '../components/bookmarks/SavedViewChips'
 import PageHeader from '../components/layout/PageHeader'
 import DetailPanel from '../components/layout/DetailPanel'
 import SplitView from '../components/layout/SplitView'
+import FavoriteFormModal, { type FavoriteDefaults } from '../components/transactions/FavoriteFormModal'
 import TransactionAddRow from '../components/transactions/TransactionAddRow'
 import TransactionFormFields from '../components/transactions/TransactionFormFields'
 import TransactionRecord from '../components/transactions/TransactionRecord'
 import TransactionsTable from '../components/transactions/TransactionsTable'
 import { primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
-
-// Same semantic color mapping as TYPE_STYLE in transactions/TransactionRecord.tsx
-// and transactions/TransactionsTable.tsx (keep in sync; with a third consumer
-// the copy belongs in a shared module at the next touch of all three).
-const TYPE_STYLE: Record<string, string> = {
-  income: 'text-positive-text',
-  expense: 'text-negative',
-  adjustment: 'text-warning-text',
-}
 
 const TYPE_OPTIONS = [
   { value: 'income', labelKey: 'type.income' },
@@ -300,7 +295,7 @@ export default function Transactions() {
   }
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto [&>header]:max-sm:mb-2">
       {/* The title row and the Activity tab row stay mounted through the gate:
           route changes move focus to the page h1, and chrome that pops in
           after the gate is churn. The gated region is everything below the
@@ -338,8 +333,11 @@ export default function Transactions() {
       />
       {/* Tab row: navigation chrome like the title row, mounted above the
           arrival gate. Later header actions append at this row's end - the
-          control sizes to its segments and leaves the row's end free. */}
-      <div className="flex items-center gap-2 mb-3">
+          control sizes to its segments and leaves the row's end free.
+          Below sm the row wraps when the one-line content does not fit:
+          the tab control keeps the first line and the trailing buttons
+          take a second line at the row's end. */}
+      <div className="flex max-sm:flex-wrap items-center gap-2 mb-3">
         <ActivityTabs />
       </div>
       {/* Saved-view chips: phone navigation chrome like the tab row, so it
@@ -380,6 +378,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const { t } = useTranslation('transactions')
   const { t: tCommon } = useTranslation('common')
   const { canWrite } = usePermissions()
+  const { workspace } = useWorkspace()
   const multiCurrency = useMultiCurrency()
   const { data: accounts = [] } = useAccounts(false)
   const { data: currencies = [] } = useEnabledCurrencies()
@@ -399,15 +398,23 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const params = useParams()
   const recordId = params.id && /^\d+$/.test(params.id) ? Number(params.id) : null
   // The create panel opens on the exact ?new=transaction value at 1024+
-  // (garbage reads as unset, the page's garbage-filter idiom). Precedence:
-  // the create panel wins the panel slot over a selected record - every
-  // create-open write drops the selection path, so the two states are
-  // never both visible.
-  const createOpen = isDesktop && searchParams.get('new') === 'transaction'
+  // (garbage reads as unset, the page's garbage-filter idiom). Viewers
+  // never create, so their ?new= is inert: the panel never opens for
+  // them and the first row open strips the param from the URL. The
+  // below-1024 wrapper redirect lands on /new, which redirects
+  // non-writers on its own. Precedence: the create panel wins the panel
+  // slot over a selected record - every create-open write drops the
+  // selection path, so the two states are never both visible.
+  const createOpen = canWrite && isDesktop && searchParams.get('new') === 'transaction'
   // Shares the ['transactions','detail',id] cache entry with the record page
   // and the /new copy query - one entry per id, refreshed by every
   // family-wide invalidation.
-  const { data: record, isLoading: recordLoading, isError: recordError } = useTransaction(recordId)
+  const {
+    data: record,
+    isLoading: recordLoading,
+    isError: recordError,
+    isFetching: recordFetching,
+  } = useTransaction(recordId)
   // Remembered search: when the URL carries no ?search= param (fresh visit),
   // the last committed term fills the box. Seeded once at mount (the lazy
   // useState initializer reads storage exactly once); after that the URL
@@ -698,7 +705,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   const openedFromBookmark = useOpenedFromBookmark(bookmarks)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: wsKey(workspace?.id, ['transactions', page, pageSize, ordering, search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo]),
     queryFn: () =>
       transactionsApi.getAll({
         page,
@@ -717,9 +724,11 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         date_to: dateTo || undefined,
         ordering: ordering || undefined,
       }),
-    // Previous page stays rendered while the next one loads — no skeleton
-    // flash on page/filter changes (v5 placeholderData pattern).
-    placeholderData: keepPreviousData,
+    // Previous page stays rendered while the next one loads - no skeleton
+    // flash on page/filter changes (v5 placeholderData pattern). The
+    // workspace check keeps a switch from showing the previous workspace's
+    // rows while the new workspace's page loads.
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // A stale ?page= beyond the (possibly shrunken) range resets to page 1 once
@@ -731,7 +740,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // Same dependency values as the list query minus page/pageSize/ordering -
   // totals do not depend on pagination or sort.
   const { data: totalsData, isLoading: totalsIsLoading } = useQuery({
-    queryKey: ['transactions', 'totals', search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo],
+    queryKey: wsKey(workspace?.id, ['transactions', 'totals', search, accountFilter.join(','), typeFilter.join(','), currencyFilter.join(','), budgetFilter.join(','), categoryFilter.join(','), uncategorizedFilter, tagFilter.join(','), amountMin, amountMax, dateFrom, dateTo]),
     queryFn: () =>
       transactionsApi.getTotals({
         search: search || undefined,
@@ -1003,16 +1012,14 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // inside the split view's list slot - at 1024+ the strip must sit under
   // the table, not span the panel too).
   const pagination = data && data.total > 0 ? (
-    <div className="mt-4">
-      <Pagination
-        page={data.page}
-        total_pages={data.total_pages}
-        total={data.total}
-        page_size={data.page_size}
-        onPageChange={(p) => updateParams({ page: p })}
-        onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
-      />
-    </div>
+    <Pagination
+      page={data.page}
+      total_pages={data.total_pages}
+      total={data.total}
+      page_size={data.page_size}
+      onPageChange={(p) => updateParams({ page: p })}
+      onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
+    />
   ) : null
 
   return (
@@ -1029,19 +1036,17 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
           onOpenEditor={() => setSheetOpen(true)}
         />
       </div>
-      {/* Below sm the row holds the search box (full wrap line) and the
-          phone Filters trigger; the bookmark/save/sort actions live in the
-          phone filter sheet's save rows. The wrap recipe is unchanged: the
-          search box claims the full first line (max-sm:basis-full), the
-          trigger flows onto the next. min-w-0 lets the search box shrink
-          where the row still holds one line. */}
-      <div className="flex max-sm:flex-wrap gap-2 mb-3 sm:hidden">
+      {/* Below sm one line holds the search box and the phone Filters
+          trigger, which sits at the row's right end on every Activity list.
+          The bookmark/save/sort actions live in the phone filter sheet's
+          save rows. min-w-0 lets the search box shrink. */}
+      <div className="flex gap-2 mb-3 sm:hidden">
         <SearchInput
           value={search}
           onChange={handleSearchChange}
           placeholder={t('searchPlaceholder')}
           aria-label={t('searchAria')}
-          className="flex-1 min-w-0 max-w-sm max-sm:max-w-none max-sm:basis-full"
+          className="flex-1 min-w-0"
         />
         <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
       </div>
@@ -1100,6 +1105,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
           tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           help={t('totals.help')}
           isLoading={totalsIsLoading || pendingId != null}
+          lineCountHint={currencies.length}
         />
       )}
 
@@ -1111,9 +1117,11 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
         </p>
       ) : isMobile ? (
         <>
-          {/* Phone list (unchanged): two-line div rows; the touch row tap
-              pushes the full record page (openRecord carries the
-              click-time search in router state). */}
+          {/* Phone list: two-line div rows; the touch row tap pushes the
+              full record page (openRecord carries the click-time search in
+              router state). Opening a record is read-only navigation, so
+              every role taps through; the copy/delete affordances on the
+              row stay writer-gated. */}
           <div className="border border-border rounded-sm bg-surface divide-y divide-border">
             {visibleItems.map((tx) => {
               // Auto-created facet adjustments are managed by their source
@@ -1129,9 +1137,9 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                   ]}
                 >
                   <div
-                    {...(!auto && isTouch && canWrite ? tappableProps(() => openRecord(tx)) : {})}
+                    {...(!auto && isTouch ? tappableProps(() => openRecord(tx)) : {})}
                     className={`flex items-center justify-between px-4 py-2.5 text-sm group density-compact:h-8 ${
-                      !auto && isTouch && canWrite ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
+                      !auto && isTouch ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
                     }`}
                   >
                   <div className="min-w-0 flex-1">
@@ -1144,24 +1152,24 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                         <span title={t('autoBadgeTitle')} className="text-[9px] font-mono uppercase tracking-wider text-text-muted border border-border rounded-sm px-1">{t('autoBadge')}</span>
                       )}
                     </div>
-                    {/* Single truncating string — a flex row here would wrap on long
+                    {/* Single truncating string - a flex row here would wrap on long
                         category/account names and grow the row past spec height.
                         Tag names ride after the other segments; an empty list
                         adds nothing. */}
                     <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">
-                      {[tx.date, tx.category_name, showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null, ...tx.tags.map((tag) => tag.name)]
+                      {[formatShortDate(tx.date), tx.category_name, showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null, ...tx.tags.map((tag) => tag.name)]
                         .filter(Boolean)
                         .join(' · ')}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 pl-3">
                     <div className="text-right">
-                      <span className={`font-mono whitespace-nowrap ${TYPE_STYLE[tx.type]}`}>
+                      <span className={`font-mono whitespace-nowrap ${signedAmountClass(tx.type)}`}>
                         {tx.type === 'expense' ? '−' : tx.type === 'income' ? '+' : ''}
                         {formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
                       </span>
                       {tx.original_amount && tx.original_currency_code && (
-                        <div className="text-[10px] font-mono text-text-muted">
+                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">
                           {formatAmount(tx.original_amount)} {tx.original_currency_code}
                         </div>
                       )}
@@ -1182,11 +1190,12 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                 </SwipeRow>
               )
             })}
+            {pagination}
           </div>
-          {pagination}
         </>
       ) : (
         <SplitView
+          bleed
           list={
             <>
               {/* Inline create row: desktop tier, writers only (the
@@ -1209,18 +1218,17 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                     hotkeyEnabled={recordId == null && !searchParams.has('new')}
                   />
                 ) : null}
+                footer={pagination}
               />
-              {pagination}
             </>
           }
           panel={createOpen ? (
             <CreateTransactionPanel onClose={closeCreatePanel} />
           ) : isDesktop && recordId != null ? (
             // The record renders its own footer internally (Duplicate and
-            // Delete), so the panel shell passes no footer. The title falls
-            // back to the generic record label only for the loading window;
-            // once loaded the description is the title.
-            <DetailPanel title={record?.description ?? t('record.title')} onClose={handleClosePanel}>
+            // Delete), so the panel shell passes no footer. The title is
+            // the generic label: the record's own first lines name it.
+            <DetailPanel title={t('record.title')} onClose={handleClosePanel}>
               {recordLoading ? (
                 // Hold, never flash: fields would flash unstyled while the
                 // row loads. A record that errors out (deleted, foreign)
@@ -1233,6 +1241,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                 <TransactionRecord
                   transaction={record}
                   canWrite={canWrite}
+                  detailFetching={recordFetching}
                   onDuplicate={openCopy}
                   onDelete={(tx) => {
                     // The panel closes at once (the row is already hidden);
@@ -1290,9 +1299,11 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
  *  the open state; the page passes the close write). Single form flavor:
  *  the fields component renders its full layout (no shared rows), no
  *  transfer flavor, no receipt-first prefill - that entry stays /new's
- *  Scan action at every width; the fields component's own More-details
- *  receipt affordance needs no host wiring. */
+ *  Scan action at every width. The fields component holds no receipt
+ *  upload of its own (its More-details disclosure is the note and the
+ *  tags), so the panel needs no receipt wiring either. */
 function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('transactions')
   const [searchParams] = useSearchParams()
 
@@ -1307,7 +1318,7 @@ function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
   // terminal error counts as known - a failed copy fetch degrades to plain
   // create mode (the URL keeps ?copy=; the user can retry by reloading).
   const copyQuery = useQuery({
-    queryKey: ['transactions', 'detail', copyId],
+    queryKey: wsKey(workspace?.id, ['transactions', 'detail', copyId]),
     queryFn: () => transactionsApi.get(copyId!),
     enabled: copyId !== null,
   })
@@ -1318,6 +1329,33 @@ function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
   // validationToasts: the fields component owns inline error timing via
   // the hook's submit counter, and the toasts still fire from submit().
   const form = useTransactionForm({ open: copyKnown, copyFrom: copyQuery.data ?? null })
+
+  // Save-as-favorite: the snapshot needs the account/category display names,
+  // read from the same cache-backed list hooks the page already subscribes
+  // to - no extra fetch. The panel is single-flavor (never a transfer), so
+  // the snapshot type is always income/expense.
+  const { data: accounts = [] } = useAccounts(false)
+  const { data: workspaceCategories = [] } = useWorkspaceCategories(false)
+  const [favoriteDefaults, setFavoriteDefaults] = useState<FavoriteDefaults | null>(null)
+
+  // Snapshot the form's current values into the prompt. The name seeds from
+  // the description (the prompt's editable field). The save button only
+  // renders off adjustment mode, so type is income/expense here.
+  const openFavoritePrompt = () => {
+    const account = form.accountId !== null ? accounts.find((a) => a.id === form.accountId) : undefined
+    const category = form.categoryId !== null ? workspaceCategories.find((c) => c.id === form.categoryId) : undefined
+    setFavoriteDefaults({
+      name: form.description,
+      type: form.type === 'income' ? 'income' : 'expense',
+      description: form.description,
+      amount: form.amount !== '' ? form.amount : null,
+      account_id: form.accountId,
+      account_name: account?.name ?? null,
+      category_id: form.categoryId,
+      category_name: category?.name ?? null,
+      note: form.note,
+    })
+  }
 
   const [confirmOpen, setConfirmOpen] = useState(false)
   // An accidental Escape/X over typed text must not lose data the /new
@@ -1364,7 +1402,7 @@ function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
           contract: a session change (copy re-target, open flip) remounts
           it, resetting its local state and re-firing the amount
           autoFocus. */}
-      <TransactionFormFields key={form.sessionKey} form={form} />
+      <TransactionFormFields key={form.sessionKey} form={form} onSaveFavorite={openFavoritePrompt} />
     </DetailPanel>
   )
 
@@ -1383,6 +1421,12 @@ function CreateTransactionPanel({ onClose }: { onClose: () => void }) {
         }}
         onCancel={() => setConfirmOpen(false)}
       />
+
+      {/* Save-as-favorite prompt: mount-per-use, the snapshot state IS the
+          open state; the null gap between opens unmounts and re-seeds. */}
+      {favoriteDefaults !== null && (
+        <FavoriteFormModal defaults={favoriteDefaults} onClose={() => setFavoriteDefaults(null)} />
+      )}
     </>
   )
 }

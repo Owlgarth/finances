@@ -24,10 +24,6 @@ from workspaces.factories import WorkspaceFactory
 from workspaces.models import Workspace
 from workspaces.services import WorkspaceService
 
-# English source message of the account delete guard, asserted verbatim on
-# the no-Accept-Language fallback path.
-IN_USE_MESSAGE = 'This account has transactions, transfers, planned items or recurring rules. Archive it instead.'
-
 
 class TestAccountsAPI(AuthMixin, APIClientMixin, TestCase):
     """CRUD + balance endpoint tests as owner."""
@@ -151,11 +147,11 @@ class TestAccountsAPI(AuthMixin, APIClientMixin, TestCase):
         TransactionFactory(account=account)
         self.delete(f'/api/accounts/{account.id}', **self.auth_headers())
         self.assertStatus(400)
-        # The global handler returns {'detail': ..., 'code': ...}; with no
-        # Accept-Language header the detail is the English source message.
+        # Locale-independent: the guard detail is gettext-translated; the wire
+        # code and a present detail are the contract.
         body = self.response.json()
         self.assertEqual(body['code'], 'account_in_use')
-        self.assertEqual(body['detail'], IN_USE_MESSAGE)
+        self.assertTrue(body['detail'])
         self.assertTrue(Account.objects.filter(id=account.id).exists())
 
     def test_balance_endpoint_returns_opening_balance(self):

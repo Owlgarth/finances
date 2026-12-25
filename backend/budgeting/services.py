@@ -35,6 +35,7 @@ from budgeting.schemas import (
 from currencies.services import CurrencyCatalogService
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from transactions.models import Transaction, TransactionItem
+from workspaces.models import Workspace
 
 
 class BudgetService:
@@ -304,6 +305,11 @@ class BudgetService:
         budget.is_active = data.is_active
         budget.updated_by = user
         budget.save()
+        if not data.is_active:
+            # An archived budget cannot stay the workspace's default (the
+            # setter only accepts active budgets); unarchive does not restore
+            # the pointer - the workspace falls back to its first active one.
+            Workspace.objects.filter(id=workspace_id, default_budget_id=budget_id).update(default_budget=None)
         return budget
 
     @staticmethod
@@ -352,6 +358,16 @@ class BudgetService:
 
 class PeriodService:
     @staticmethod
+    def _weeks_range_name(start: date, end: date) -> str:
+        """Stored-name template of a weeks range: zero-padded days, abbreviated months, en dash.
+
+        The frontend's formatPeriodName mirrors this byte for byte, and
+        displayPeriodName localizes a stored name only when it matches this
+        template, so the name must be built from the dates actually stored.
+        """
+        return f'{start:%d %b} – {end:%d %b %Y}'
+
+    @staticmethod
     def compute_range(budget: Budget, target_date: date) -> tuple[date, date, str]:
         """Compute the (start, end, name) of the period covering target_date per the budget cadence.
 
@@ -384,7 +400,7 @@ class PeriodService:
             k = (target_date - budget.cadence_anchor).days // span
             start = budget.cadence_anchor + timedelta(days=k * span)
             end = start + timedelta(days=span - 1)
-            return start, end, f'{start:%d %b} – {end:%d %b %Y}'
+            return start, end, PeriodService._weeks_range_name(start, end)
 
         raise NoPeriodForDateError()
 
@@ -415,15 +431,21 @@ class PeriodService:
 
     @staticmethod
     def _create_derived_period(budget: Budget, user, target_date: date) -> Period:
-        """Compute, clamp and create the derived period covering target_date.
+        """Compute, clamp, name and create the derived period covering target_date.
 
         The single constructor for derived (non-custom) periods: clamp math,
-        plan copy and the plan_copied_from stamp stay together so the
+        naming, plan copy and the plan_copied_from stamp stay together so the
         gap-fill loop and the target creation cannot drift. Runs inside the
         caller's atomic block.
         """
         start, end, name = PeriodService.compute_range(budget, target_date)
         start, end = PeriodService._clamp_range(budget, start, end, target_date)
+        if budget.cadence == Cadence.WEEKS:
+            # Clamping can shrink a weeks window on either side, so the name is
+            # derived from the clamped range: displayPeriodName localizes a
+            # stored name only when it byte-matches the template of the stored
+            # dates. Monthly keeps compute_range's name.
+            name = PeriodService._weeks_range_name(start, end)
         period = Period.objects.create(
             budget=budget,
             workspace_id=budget.workspace_id,

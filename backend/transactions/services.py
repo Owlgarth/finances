@@ -35,7 +35,6 @@ from transactions.exceptions import (
     TransactionCategoryNotFoundError,
     TransactionCurrencyMismatchError,
     TransactionCurrencyRequiredError,
-    TransactionImportError,
     TransactionItemCategoryBudgetError,
     TransactionItemCategoryWithoutTransactionError,
     TransactionItemsOverSumError,
@@ -46,7 +45,7 @@ from transactions.exceptions import (
     TransactionTagNotFoundError,
 )
 from transactions.models import Tag, Transaction, TransactionIdempotencyKey, TransactionItem
-from transactions.schemas import TagCreate, TransactionCreate, TransactionImport
+from transactions.schemas import TagCreate, TransactionCreate
 
 # Effective-value read-side math for TransactionItem aggregates, shared by
 # budget actuals (reports) and totals-by-category (totals/totals_combined):
@@ -1352,58 +1351,6 @@ class TransactionService:
             }
             for t in queryset.order_by('-date')
         ]
-
-    @staticmethod
-    @db_transaction.atomic
-    def import_data(user, workspace_id: int, account_id: int, data: list, budget_id: int | None = None) -> int:
-        """Bulk-create transactions into one explicit account. Returns count of created records.
-
-        Categories are matched by name within budget_id when given, else left null.
-        """
-        account = TransactionService._resolve_account(workspace_id, account_id)
-
-        category_map: dict[str, int] = {}
-        if budget_id is not None:
-            category_map = {
-                name.lower(): pk
-                for pk, name in Category.objects.for_workspace(workspace_id)
-                .filter(budget_id=budget_id, is_archived=False)
-                .values_list('id', 'name')
-            }
-
-        new_transactions = []
-        for item in data:
-            try:
-                import_item = TransactionImport(**item)
-            except Exception as e:
-                raise TransactionImportError(_('Invalid data format: %(error)s') % {'error': e})
-
-            category_id = None
-            if import_item.type != 'income' and import_item.category_name:
-                category_id = category_map.get(import_item.category_name.lower())
-
-            new_transactions.append(
-                Transaction(
-                    workspace_id=workspace_id,
-                    account=account,
-                    currency=account.currency,
-                    date=import_item.date,
-                    description=import_item.description,
-                    note=import_item.note,
-                    category_id=category_id,
-                    amount=import_item.amount,
-                    type=import_item.type,
-                    created_by=user,
-                    updated_by=user,
-                )
-            )
-
-        Transaction.objects.bulk_create(new_transactions)
-        # Imported rows carry no items; give each an amount-sized remainder so
-        # the coverage invariant holds from the moment they exist.
-        for trans in new_transactions:
-            TransactionService._normalize_coverage(trans)
-        return len(new_transactions)
 
 
 class TagService:

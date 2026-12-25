@@ -2,6 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { Category } from '../../types'
 import { formatAmount } from '../../utils/format'
 import { getApiErrorMessage } from '../../utils/errors'
@@ -12,6 +14,12 @@ interface CategoryDeleteSheetProps {
   budgetId: number
   /** The category being deleted: named by the title. */
   category: Category
+  /** Whether the merge hand-off has anywhere to go (an ACTIVE category
+      other than this one exists). The sheet never fetches the category
+      list, so the caller decides; without a target the "Move them to..."
+      choice is hidden - offering it would open the merge sheet with an
+      empty Select. */
+  hasMoveTargets: boolean
   /** The "Move them to..." hand-off: the caller closes this sheet and
       opens the merge sheet with this category as the source, so the rows
       land in a picked category instead of going uncategorized. */
@@ -45,13 +53,14 @@ function joinWithAnd(parts: string[], and: string): string {
  * latched, so the usage query re-seeds on every open with zero
  * open-effects.
  */
-export default function CategoryDeleteSheet({ budgetId, category, onMoveThemTo, onDeleted, onClose }: CategoryDeleteSheetProps) {
+export default function CategoryDeleteSheet({ budgetId, category, hasMoveTargets, onMoveThemTo, onDeleted, onClose }: CategoryDeleteSheetProps) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('budgets')
 
   // What the delete would touch. Mounted only while the sheet is open, so
   // the fetch runs once per open session.
   const { data: usage } = useQuery({
-    queryKey: ['category-usage', budgetId, category.id],
+    queryKey: wsKey(workspace?.id, ['category-usage', budgetId, category.id]),
     queryFn: () => budgetsApi.categoryUsage(budgetId, category.id),
   })
 
@@ -92,7 +101,28 @@ export default function CategoryDeleteSheet({ budgetId, category, onMoveThemTo, 
       : t('detail.deleteLeaveConfirm', { count: usage.transactions_count })
 
   return (
-    <Modal open onClose={onClose} size="sm" className="p-6" title={t('detail.deleteTitle', { name: category.name })}>
+    <Modal
+      open
+      onClose={onClose}
+      size="sm"
+      className="p-6"
+      title={t('detail.deleteTitle', { name: category.name })}
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>
+            {t('detail.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={() => deleteCategory.mutate()}
+            disabled={usage == null || deleteCategory.isPending}
+            className={solidNegativeButtonClass}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      }
+    >
       {usage == null ? (
         /* Counts not in yet: the destructive button stays disabled - the
             sheet never enables a delete whose outcome it has not shown. */
@@ -102,9 +132,11 @@ export default function CategoryDeleteSheet({ budgetId, category, onMoveThemTo, 
       ) : (
         <>
           <p className="text-sm text-text mb-3">{usageSentence}</p>
-          <button type="button" onClick={onMoveThemTo} className={`${secondaryButtonClass} w-full mb-3`}>
-            {t('detail.deleteChoiceMerge')}
-          </button>
+          {hasMoveTargets && (
+            <button type="button" onClick={onMoveThemTo} className={`${secondaryButtonClass} w-full mb-3`}>
+              {t('detail.deleteChoiceMerge')}
+            </button>
+          )}
           {usage.plans.length > 0 && (
             /* These plans cascade away with the category - one line per
                 (period, currency), amounts in the line's currency. */
@@ -128,19 +160,6 @@ export default function CategoryDeleteSheet({ budgetId, category, onMoveThemTo, 
           <p className="text-xs text-text-muted mb-4">{t('detail.deleteCatIrreversible')}</p>
         </>
       )}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className={secondaryButtonClass}>
-          {t('detail.cancel')}
-        </button>
-        <button
-          type="button"
-          onClick={() => deleteCategory.mutate()}
-          disabled={usage == null || deleteCategory.isPending}
-          className={solidNegativeButtonClass}
-        >
-          {confirmLabel}
-        </button>
-      </div>
     </Modal>
   )
 }

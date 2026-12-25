@@ -3,18 +3,21 @@ import { useQuery } from '@tanstack/react-query'
 import { Wallet } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { reportsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAccounts, useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
 import { formatAmount, sumAmounts } from '../../utils/format'
 import { recordGlyph } from '../common/IconColorPicker'
 
 export default function AccountsWidget() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   const { data: currencies = [] } = useEnabledCurrencies()
   const { data: accountsList = [] } = useAccounts()
   const accountsById = new Map(accountsList.map((a) => [a.id, a]))
   const { data, isLoading } = useQuery({
-    queryKey: ['current-balances', false],
+    queryKey: wsKey(workspace?.id, ['current-balances', false]),
     queryFn: () => reportsApi.currentBalances(false),
   })
   // Enabled-currency creation order (the workspace's primary first), stable
@@ -40,11 +43,11 @@ export default function AccountsWidget() {
 
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-medium text-text flex items-center gap-2">
+      <div className="flex items-center justify-between min-h-8 pointer-coarse:min-h-[44px] mb-3">
+        <h3 className="min-w-0 text-sm font-medium text-text flex items-center gap-2">
           <Wallet size={14} strokeWidth={1.5} /> {t('balances.title')}
         </h3>
-        <Link to="/accounts" className="text-xs text-primary hover:text-primary-hover touch-hit">{t('viewAll')}</Link>
+        <Link to="/accounts" className="shrink-0 whitespace-nowrap text-xs text-primary hover:text-primary-hover touch-hit">{t('viewAll')}</Link>
       </div>
       {isLoading ? (
         <div className="space-y-2">{[0, 1].map((i) => <div key={i} className="h-6 bg-surface-muted rounded-sm animate-pulse" />)}</div>
@@ -82,10 +85,21 @@ export default function AccountsWidget() {
           <div className="border-t border-border mt-3 pt-3 space-y-1.5">
             {totals.map(({ code, total }) => (
               <div key={code} className="flex items-center justify-between text-sm">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                <span className="min-w-0 truncate text-[10px] font-mono uppercase tracking-wider text-text-muted">
                   {t('balances.total')} {code}
                 </span>
-                <span className="font-mono text-text whitespace-nowrap">{formatAmount(total)}</span>
+                <span className="shrink-0 font-mono text-text whitespace-nowrap">{formatAmount(total)}</span>
+              </div>
+            ))}
+            {/* The rows flagged out of the totals keep their balances above;
+                one muted line per currency shows the money the totals leave
+                out. Nothing renders while no account is flagged out. */}
+            {Object.entries(data?.excluded_totals ?? {}).map(([code, amount]) => (
+              <div key={`left-out-${code}`} className="flex items-center justify-between text-sm">
+                <span className="min-w-0 truncate text-[10px] font-mono uppercase tracking-wider text-text-muted">
+                  {t('balances.leftOut')} {code}
+                </span>
+                <span className="shrink-0 font-mono text-text-muted whitespace-nowrap">{formatAmount(amount)}</span>
               </div>
             ))}
           </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { useSearchParams } from 'react-router-dom'
 
@@ -24,8 +24,8 @@ interface PlannedCreatePanelProps {
 }
 
 /** In-flow create/copy host for the side panel beside the planned list: the
- *  create page's form in a DetailPanel, with Cancel and Add at the end of
- *  the scrolling body and an unsaved-changes confirm on close. The host
+ *  create page's form in a DetailPanel, with Cancel and Add in the panel's
+ *  pinned footer and an unsaved-changes confirm on close. The host
  *  passes the mode and the copy source on every render, so a copy opened
  *  while the panel is already open re-targets it in place. */
 export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCreatePanelProps) {
@@ -62,6 +62,10 @@ export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCre
   const form = usePlannedForm({ open: copyKnown, copyFrom: copyQuery.data ?? null, initialAccountId, initialDate })
 
   const [confirmOpen, setConfirmOpen] = useState(false)
+  // The form's id: the footer's submit button associates with the form
+  // through it, because the DetailPanel footer slot renders outside the
+  // form element that wraps the fields.
+  const formId = useId()
   // Escape, X and Cancel over typed text must not lose data the create page
   // protects - the same unsaved-changes guard.
   const dirtyClose = () => (form.isDirty ? setConfirmOpen(true) : onClose())
@@ -88,28 +92,35 @@ export default function PlannedCreatePanel({ mode, copyId, onClose }: PlannedCre
         // While the copy seed is still loading nothing of the user's is on
         // screen, so X and Escape close without asking.
         onClose={copyKnown ? dirtyClose : onClose}
+        footer={
+          // Only with the copy seed resolved - during the hold the panel
+          // shows no actions at all (the transactions create panel's
+          // loading window is the same shape). The footer slot pins the
+          // actions below the scrolling body - the same placement as every
+          // create panel. Enter in any text field submits the form; the
+          // footer primary is its submit button, associated through the
+          // form id.
+          copyKnown ? (
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={dirtyClose} disabled={form.isSaving} className={secondaryButtonClass}>
+                {cancelLabel}
+              </button>
+              <button type="submit" form={formId} disabled={form.isSaving} className={primaryButtonClass}>
+                {addLabel}
+              </button>
+            </div>
+          ) : undefined
+        }
       >
         {copyKnown ? (
-          <>
-            {/* Keyed on the hook's session key: a new session (a copy
-                re-target) remounts the fields, resetting their local error
-                latches and re-firing the name autofocus. */}
+          // Enter in any text field submits the form; the footer primary is
+          // its submit button, associated through the form id. Keyed on the
+          // hook's session key: a new session (a copy re-target) remounts
+          // the fields, resetting their local error latches and re-firing
+          // the name autofocus.
+          <form id={formId} onSubmit={(e) => { e.preventDefault(); handleAdd() }}>
             <PlannedFormFields key={form.sessionKey} form={form} />
-            {/* Action row at the end of the scrolling body, in the footer's
-                own classes with negative margins: the panel stretches to
-                the list's height, so a row pinned below the body would land
-                at the list's bottom, below the fold on a long list. */}
-            <div className="-mx-4 -mb-4 mt-4 border-t border-border p-4">
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={dirtyClose} disabled={form.isSaving} className={secondaryButtonClass}>
-                  {cancelLabel}
-                </button>
-                <button type="button" onClick={handleAdd} disabled={form.isSaving} className={primaryButtonClass}>
-                  {addLabel}
-                </button>
-              </div>
-            </div>
-          </>
+          </form>
         ) : (
           // Copy-seed arrival hold, the create page's skeleton idiom.
           <div className="space-y-3 pt-2" aria-hidden="true">

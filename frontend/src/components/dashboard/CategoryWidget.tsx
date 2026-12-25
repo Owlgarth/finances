@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { budgetsApi, reportsApi, transactionsApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
 import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -47,9 +48,9 @@ const PLAN_NEUTRAL = 'var(--color-text-muted)'
 // selector, not UI text).
 const SHORT_DATE_VARIANT = 'date' as const
 
-/** How many expenses the drill-down lists. The request takes the page-size
- *  floor (a disallowed page_size silently falls back to a full default
- *  page) and this cap is a client-side slice. */
+/** How many expenses the drill-down lists. The request takes the smallest
+ *  allowlisted page size (anything off the allowlist is rejected with a
+ *  422) and this cap is a client-side slice. */
 const DRILL_DOWN_COUNT = 3
 
 /** One row the chart draws. The money values stay the exact backend
@@ -100,7 +101,7 @@ function attentionShare(row: DisplayRow): number {
  *  extent as a dashed marker when one sits on this scale. */
 function RowBar({ fill, tick }: { fill: number; tick: number | null }) {
   return (
-    <div className="flex-1 border-l border-border pl-px py-0.5 rounded-r-sm">
+    <div className="border-l border-border pl-px py-0.5 rounded-r-sm">
       <div className="relative h-[7px]">
         <div className="h-full rounded-r-sm" style={{ width: `${fill}%`, background: SERIES_1 }} />
         {tick != null && (
@@ -141,7 +142,7 @@ function CategoryRow({ row, fill, tick, selected, onOpen, currency }: {
     <div
       tabIndex={0}
       aria-label={t('category.rowAriaLabel', { name: row.name, spent: formatAmount(row.actual), planned: formatAmount(row.planned), currency })}
-      className={`flex items-center gap-2 rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 -mx-1.5 ${selected ? 'bg-surface-hover' : ''}`}
+      className={`rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 py-1 -mx-1.5 ${selected ? 'bg-surface-hover' : ''}`}
       onClick={() => onOpen(row)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
@@ -151,10 +152,12 @@ function CategoryRow({ row, fill, tick, selected, onOpen, currency }: {
         }
       }}
     >
-      <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: bookmarkColorVar(row.color) }} aria-hidden="true" />
-      <span className="w-20 shrink-0 text-xs text-text truncate">{row.name}</span>
+      <div className="flex items-center gap-2">
+        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: bookmarkColorVar(row.color) }} aria-hidden="true" />
+        <span className="min-w-0 flex-1 text-xs text-text truncate">{row.name}</span>
+        <RowLabel row={row} />
+      </div>
       <RowBar fill={fill} tick={tick} />
-      <RowLabel row={row} />
     </div>
   )
 }
@@ -169,11 +172,12 @@ function CategoryDrilldown({ category, period, multiCurrency }: {
   multiCurrency: boolean
 }) {
   const { t } = useTranslation('dashboard')
+  const { workspace } = useWorkspace()
   // Nested under the 'transactions' family: every transaction mutation's
   // invalidation refetches this preview too. The period bounds sit in the
   // key so a different period can never serve this entry.
   const { data, isPending } = useQuery({
-    queryKey: ['transactions', 'category-top', category.id, period.start_date, period.end_date],
+    queryKey: wsKey(workspace?.id, ['transactions', 'category-top', category.id, period.start_date, period.end_date]),
     queryFn: () =>
       transactionsApi.getAll({
         category_id: [category.id],
@@ -207,7 +211,7 @@ function CategoryDrilldown({ category, period, multiCurrency }: {
                 {formatQuickPickDate(tx.date, SHORT_DATE_VARIANT)}
                 {tx.description !== '' && ` · ${tx.description}`}
               </span>
-              <span className="font-mono tabular-nums text-text whitespace-nowrap">
+              <span className="shrink-0 font-mono tabular-nums text-text whitespace-nowrap">
                 {formatAmount(tx.amount)} {multiCurrency ? tx.currency_code : ''}
               </span>
             </li>
@@ -242,7 +246,7 @@ export default function CategoryWidget() {
   // Data-presence gate: `budget?.cadence !== 'custom'` alone is TRUE while
   // budget is undefined and fires a doomed GET on every visit.
   const { data: currentPeriod } = useQuery({
-    queryKey: ['current-period', budgetId],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId]),
     queryFn: () => budgetsApi.currentPeriod(budgetId!),
     enabled: budgetId != null && budget != null && budget.cadence !== 'custom',
     retry: false,
@@ -251,17 +255,17 @@ export default function CategoryWidget() {
   // Same family key as the budget widget and the detail page: every save
   // that refreshes those figures refetches this chart too.
   const { data: summary } = useQuery({
-    queryKey: ['budget-summary', budgetId, currentPeriod?.id ?? null],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, currentPeriod?.id ?? null]),
     queryFn: () => reportsApi.budgetSummary(budgetId!, currentPeriod!.id),
     enabled: budgetId != null && currentPeriod != null,
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // The budget's active categories: the dot colors and the display order
   // the sorts fall back on for ties. Same family key as the detail page's
   // list, so the manager's move invalidation refetches this query too.
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', budgetId],
+    queryKey: wsKey(workspace?.id, ['categories', budgetId]),
     queryFn: () => budgetsApi.listCategories(budgetId),
     enabled: budgetId != null,
   })
@@ -395,7 +399,10 @@ export default function CategoryWidget() {
   const currencyGroup: ChartSettingsGroup = {
     key: 'currency',
     label: t('chartSettings.groupCurrency'),
-    value: currency ?? NO_CURRENCY,
+    // The stored pick, not the resolved one: with nothing stored the
+    // Default row checks, and a stale stored code that matches no option
+    // checks no row at all.
+    value: storedCurrency ?? NO_CURRENCY,
     defaultOption: NO_CURRENCY,
     options: [
       { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
@@ -498,20 +505,22 @@ export default function CategoryWidget() {
                   aria-expanded={otherOpen}
                   aria-controls={otherRegionId}
                   onClick={() => setOtherOpen((v) => !v)}
-                  className="flex w-full items-center gap-2 rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 -mx-1.5 text-left"
+                  className="block w-full rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-border-focus cursor-pointer transition-colors hover:bg-surface-hover px-1.5 py-1 -mx-1.5 text-left"
                 >
-                  <span className="w-2 shrink-0" aria-hidden="true" />
-                  <span className="w-20 shrink-0 text-xs text-text-muted flex items-center gap-1 min-w-0">
-                    <span className="truncate">{t('category.other')}</span>
-                    <ChevronDown
-                      size={12}
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                      className={`shrink-0 transition-transform ${otherOpen ? 'rotate-180' : ''}`}
-                    />
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 text-xs text-text-muted flex items-center gap-1">
+                      <span className="truncate">{t('category.other')}</span>
+                      <ChevronDown
+                        size={12}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                        className={`shrink-0 transition-transform ${otherOpen ? 'rotate-180' : ''}`}
+                      />
+                    </span>
+                    <RowLabel row={other} />
+                  </div>
                   <RowBar fill={fillPct(other)} tick={planPct(other)} />
-                  <RowLabel row={other} />
                 </button>
               )}
               <div

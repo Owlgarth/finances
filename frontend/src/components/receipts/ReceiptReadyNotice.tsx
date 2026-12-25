@@ -5,6 +5,9 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { usePermissions } from '../../hooks/usePermissions'
 import { receiptDetailKey, useReceiptsList } from '../../hooks/useReceipts'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { getActivePaneGuard, leaveThroughPaneGuard } from './ReceiptPaneGuardContext'
+import ToastActions from '../common/ToastActions'
 
 // The route of a receipt shown on its own page, at every width.
 const OPEN_RECEIPT_PATH = /^\/receipts\/(\d+)\/?$/
@@ -20,6 +23,7 @@ export default function ReceiptReadyNotice() {
   const { canWrite } = usePermissions()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
   const { pathname } = useLocation()
   const { data } = useReceiptsList(canWrite)
   const knownReadyRef = useRef<Set<number> | null>(null)
@@ -48,27 +52,35 @@ export default function ReceiptReadyNotice() {
       toast.success(
         <span className="flex items-center">
           <span>{t('receipts.notice.ready')}</span>
-          {/* Part of the message, not a custom toast component: the library has no
-              action option, so the default skin, position and the app Toaster stay. */}
-          <button
-            type="button"
-            onClick={() => {
-              toast.dismiss(toastId)
-              // The user may already be on this receipt's page while its row still
-              // reads `waiting` in the cache: a same-route navigate refetches
-              // nothing, so the detail is marked stale first.
-              queryClient.invalidateQueries({ queryKey: receiptDetailKey(id) })
-              navigate(`/receipts/${id}`)
-            }}
-            className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
-          >
-            {t('receipts.notice.check')}
-          </button>
+          <ToastActions
+            actions={[
+              {
+                label: t('receipts.notice.check'),
+                onClick: () => {
+                  toast.dismiss(toastId)
+                  // The toast can fire while a receipt sits open in the three-pane host,
+                  // whose guard this layout-mounted notice cannot reach through context;
+                  // the host publishes it at module scope, and reading it here, at click
+                  // time, always finds the live one. Beside an open receipt the open
+                  // replaces the entry, as the host's own selection does; everywhere else
+                  // it pushes.
+                  const paneGuard = getActivePaneGuard()
+                  leaveThroughPaneGuard(paneGuard, () => {
+                    // The user may already be on this receipt's page while its row still
+                    // reads `waiting` in the cache: a same-route navigate refetches
+                    // nothing, so the detail is marked stale first.
+                    queryClient.invalidateQueries({ queryKey: receiptDetailKey(workspace?.id, id) })
+                    navigate(`/receipts/${id}`, { replace: paneGuard !== null })
+                  })
+                },
+              },
+            ]}
+          />
         </span>,
         { id: toastId },
       )
     }
-  }, [data, navigate, pathname, t, queryClient])
+  }, [data, navigate, pathname, t, queryClient, workspace?.id])
 
   return null
 }

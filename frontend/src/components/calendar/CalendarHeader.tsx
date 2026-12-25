@@ -9,16 +9,10 @@ import { weekRange } from '../../utils/dates'
 import DatePicker from '../DatePicker'
 import PageHeader from '../layout/PageHeader'
 import SegmentedControl, { type SegmentOption } from '../common/SegmentedControl'
-import { controlHeightClass, secondaryButtonClass } from '../common/formStyles'
+import { controlHeightClass, secondaryButtonClass, stepButtonClass } from '../common/formStyles'
 import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import ShowMenu from './ShowMenu'
 import type { CalendarLayerValue, CalendarViewValue } from '../../types'
-
-// Previous/Next chevrons: the shared icon-button register (ring on focus,
-// thinnest stroke, enlarged hit area) with the unit named in the label.
-const STEP_BUTTON_CLASS =
-  'w-8 h-8 flex items-center justify-center rounded-sm text-text-muted hover:bg-surface-hover transition-colors touch-hit ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
 
 // The range label is the date picker's trigger; it keeps the stepper
 // label's register (mono caption, wide enough for a week range).
@@ -110,7 +104,7 @@ export default function CalendarHeader({ view, date, layers, onViewChange, onTog
             <ShowMenu variant="menu" layers={layers} onToggle={onToggleLayers} />
           </div>
           <div className="flex items-center gap-1" role="group" aria-label={t('navGroupAria')}>
-            <button type="button" onClick={() => onShift(-1)} aria-label={prevAria} className={STEP_BUTTON_CLASS}>
+            <button type="button" onClick={() => onShift(-1)} aria-label={prevAria} className={stepButtonClass}>
               <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
             </button>
             <button
@@ -128,7 +122,7 @@ export default function CalendarHeader({ view, date, layers, onViewChange, onTog
                 must not be live regions). Exactly one such region lives
                 in this component. */}
             <span className="sr-only" aria-live="polite">{label}</span>
-            <button type="button" onClick={() => onShift(1)} aria-label={nextAria} className={STEP_BUTTON_CLASS}>
+            <button type="button" onClick={() => onShift(1)} aria-label={nextAria} className={stepButtonClass}>
               <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
             </button>
             <button type="button" onClick={onToday} className={secondaryButtonClass}>

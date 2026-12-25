@@ -22,9 +22,8 @@
   "emptyMessage": "Створіть переказ зі сторінки рахунків або з меню створення; він з'явиться тут.",
   "row": {
     "repeat": "Повторити",
-    "repeatAria": "Повторити переказ",
     "delete": "Видалити",
-    "deleteAria": "Видалити переказ"
+    "moreAria": "Дії для {{name}}"
   },
   "toast": {
     "deleted": "Переказ видалено",
@@ -53,6 +52,7 @@
     "accountsTitle": "Рахунки",
     "noDescription": "Немає опису",
     "savesHint": "Зміни зберігаються під час редагування",
+    "saveAndAddAnother": "Зберегти та додати ще один",
     "openAccountAria": "Відкрити рахунок {{name}}"
   },
   "validation": {

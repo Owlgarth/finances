@@ -14,6 +14,7 @@ import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useWorkspaceSwitch } from '../../hooks/useWorkspaceSwitch'
 import { getApiErrorMessage } from '../../utils/errors'
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import ToastActions from '../common/ToastActions'
 import WorkspaceMark from '../workspace/WorkspaceMark'
 
 interface CreateWorkspaceFormProps {
@@ -66,8 +67,10 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
   // with workspace == null is unreachable).
   const [startFrom, setStartFrom] = useState<'empty' | 'copy'>('empty')
   // Workspace appearance keys; a null pair creates the workspace without one
-  // (the update path has no clear-to-null either, so the picker never offers
-  // an unset choice - picking a key is the only way a value appears).
+  // (nothing is stored yet to clear - clearing happens on the update wire
+  // via an explicit null - so the picker offers no unset choice: a new
+  // workspace starts unset, and picking a key is the only way a value
+  // appears).
   const [icon, setIcon] = useState<string | null>(null)
   const [color, setColor] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -127,16 +130,17 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
       toast(
         <span className="flex items-center">
           <span>{t('createWorkspace.created', { name: created.name })}</span>
-          <button
-            type="button"
-            onClick={() => {
-              toast.dismiss(CREATED_NOTICE_TOAST_ID)
-              void switchTo(created)
-            }}
-            className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
-          >
-            {t('createWorkspace.switchNow')}
-          </button>
+          <ToastActions
+            actions={[
+              {
+                label: t('createWorkspace.switchNow'),
+                onClick: () => {
+                  toast.dismiss(CREATED_NOTICE_TOAST_ID)
+                  void switchTo(created)
+                },
+              },
+            ]}
+          />
         </span>,
         { id: CREATED_NOTICE_TOAST_ID, duration: CREATED_NOTICE_MS },
       )
@@ -158,8 +162,33 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
   return (
     // `open` hardcoded: mount-per-use, the caller's render IS the open state
     // (see docblock). Default size 'md' - wide enough for the ordered
-    // currency list; the height cap keeps long catalogs scrollable.
-    <Modal open onClose={onClose} title={t('createWorkspace.title')} className="p-6 max-h-[85vh] overflow-y-auto">
+    // currency list; the panel's own cap keeps long catalogs scrollable.
+    <Modal
+      open
+      onClose={onClose}
+      title={t('createWorkspace.title')}
+      className="p-6"
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className={secondaryButtonClass}
+          >
+            {t('createWorkspace.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={isSubmitting || !name.trim() || (startFrom === 'empty' && !currencyChoice.main)}
+            className={primaryButtonClass}
+          >
+            {isSubmitting ? t('createWorkspace.submitting') : t('createWorkspace.submit')}
+          </button>
+        </div>
+      }
+    >
       <div className="space-y-4">
         {/* What a workspace IS and when a budget is the right answer instead -
             said before the first field, so the decision to create at all is
@@ -249,23 +278,6 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
             currencies={catalog}
           />
         )}
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className={secondaryButtonClass}
-          >
-            {t('createWorkspace.cancel')}
-          </button>
-          <button
-            onClick={handleCreate}
-            disabled={isSubmitting || !name.trim() || (startFrom === 'empty' && !currencyChoice.main)}
-            className={primaryButtonClass}
-          >
-            {isSubmitting ? t('createWorkspace.submitting') : t('createWorkspace.submit')}
-          </button>
-        </div>
       </div>
     </Modal>
   )
@@ -280,7 +292,7 @@ function CreateWorkspaceButton({ onClick }: { onClick: () => void }) {
       className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary text-white text-xs font-medium rounded-sm hover:bg-primary-hover transition-colors"
     >
       <Plus size={14} />
-      {t('createWorkspace.createButton')}
+      {t('createWorkspace.open')}
     </button>
   )
 }

@@ -35,7 +35,7 @@ export default function VerifyEmailPage() {
 
       try {
         await authApi.verifyEmail(token)
-        // Only refresh the user context when actually logged in — an
+        // Only refresh the user context when actually logged in - an
         // anonymous visitor has no token and getCurrentUser() would 401 and
         // redirect to /login via the interceptor, hiding the success screen.
         if (getAuthToken()) {

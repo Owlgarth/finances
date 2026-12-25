@@ -27,7 +27,7 @@ export type HiddenSeries = ReadonlySet<string>
 function Legend({ items, hidden, onToggle }: { items: ChartSeries[]; hidden: HiddenSeries; onToggle: (key: string) => void }) {
   const visibleCount = items.filter((s) => !hidden.has(s.key)).length
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-wrap items-center gap-x-1 gap-y-0">
       {items.map((s) => {
         const off = hidden.has(s.key)
         return (
@@ -154,8 +154,14 @@ export default function ChartCard({ title, legend, table, onOpenSettings, settin
   const toggleLabel = showTable ? t('charts.showChart') : t('charts.showTable')
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h3 className="text-sm font-medium text-text">{title}</h3>
+      {/* The title never shrinks to make room beside the controls: a long
+          title (uk) wrapped to several lines squeezed against the legend
+          sitting vertically centered next to it. shrink-0 keeps the title
+          at its own width and the control row wraps UNDER it instead;
+          max-w-full lets a title wider than the card still wrap within
+          its own line, never overflowing it. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0 mb-3">
+        <h3 className="shrink-0 max-w-full text-sm font-medium text-text">{title}</h3>
         <div className="flex items-center gap-1">
           {legend && <Legend items={legend} hidden={hidden} onToggle={toggleSeries} />}
           {settings ? (

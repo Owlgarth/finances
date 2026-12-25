@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle } from 'lucide-react'
 import Select from '../common/Select'
 import Disclosure from '../common/Disclosure'
 import type { UseTransferFormReturn } from '../../hooks/useTransferForm'
 import { useAccountOptions } from '../accounts/accountOptions'
+import { useButtonBlurGuard } from '../../hooks/useButtonBlurGuard'
 import { inputClass, labelClass } from '../common/formStyles'
 
 interface Props {
@@ -41,6 +42,56 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
   // the user closed it on purpose.
   const [userClosedDetails, setUserClosedDetails] = useState(false)
   const [touched, setTouched] = useState({ from: false, to: false, toAmount: false })
+
+  // Save-and-add-another clears the form without a remount (the page keys
+  // this component on sessionKey, which a reset does not change), so the
+  // touched map follows the hook's reset tick: the fresh form's errors
+  // wait for their own picks and blurs, exactly like the host's
+  // showAllErrors reset. Render-adjust (setState during render, the
+  // sanctioned shape for resets no single event handler observes): the
+  // write lands on the consumed tick, so it disproves its own guard on
+  // the re-render and StrictMode is idempotent for free; a sessionKey
+  // remount re-initializes both states.
+  const [consumedResetCount, setConsumedResetCount] = useState(form.resetCount)
+  if (consumedResetCount !== form.resetCount) {
+    setConsumedResetCount(form.resetCount)
+    setTouched({ from: false, to: false, toAmount: false })
+  }
+
+  // The received amount is the only blur-latched field here (From and To
+  // latch on their picks, which a window switch cannot fire). Only a real
+  // USER blur latches it. Three blurs are not that:
+  // - one a form button caused: pressing Save or Cancel is the button's
+  //   own action, and an error row raised by it would move the button
+  //   between the press and the release;
+  // - one that lands while the document has lost focus: a window or
+  //   browser-chrome switch blurs the field without the user doing
+  //   anything here (hasFocus is false exactly while focus sits outside
+  //   the document);
+  // - one the page's own focus moves fire before any user input: a
+  //   failed submit can drop focus into this input programmatically (the
+  //   focus-first-invalid effect), and a blur that precedes any user
+  //   input is a machinery blur, not a field exit.
+  const isButtonBlur = useButtonBlurGuard()
+  const userInteractedRef = useRef(false)
+  useEffect(() => {
+    const mark = () => {
+      userInteractedRef.current = true
+    }
+    document.addEventListener('pointerdown', mark, true)
+    document.addEventListener('keydown', mark, true)
+    return () => {
+      document.removeEventListener('pointerdown', mark, true)
+      document.removeEventListener('keydown', mark, true)
+    }
+  }, [])
+  const markTouched = (key: 'toAmount', e: FocusEvent<HTMLElement>) => {
+    if (!document.hasFocus()) return
+    if (!userInteractedRef.current) return
+    if (isButtonBlur(e)) return
+    setTouched((prev) => ({ ...prev, [key]: true }))
+  }
+
   const showFrom = touched.from || showAllErrors
   const showTo = touched.to || showAllErrors
   const showToAmount = touched.toAmount || showAllErrors
@@ -162,9 +213,13 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
                 inputMode="decimal"
                 value={form.toAmount}
                 onChange={(e) => form.setToAmount(e.target.value)}
-                onBlur={() => setTouched((p) => ({ ...p, toAmount: true }))}
+                onBlur={(e) => markTouched('toAmount', e)}
                 className={inputClass}
               />
+              {/* The error row renders only when shown, so the implied-rate
+                  line below sits at the input's natural height until an
+                  error appears - which shifts it down by the row's height,
+                  deliberate, not a slot to re-add. */}
               {toAmountError && (
                 <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
                   <AlertCircle size={12} className="shrink-0" />

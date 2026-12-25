@@ -85,9 +85,10 @@ and terms of service; see [GDPR Compliance](../README.md#gdpr-compliance).
 ### Everything else
 
 `API_PORT` and `UI_PORT` are the only published host ports; `DEMO_MODE` stays
-`false` on a private instance (true disables registration); the remaining
-database/Redis/storage values point at compose service names and need no
-changes.
+`false` on a private instance (true disables registration); data import takes
+the export as a file upload capped at `DATA_IMPORT_MAX_MB` MB (default 200);
+the remaining database/Redis/storage values point at compose service names and
+need no changes.
 
 ## The ui image and API_URL
 
@@ -162,11 +163,20 @@ network the backend containers do not share. In the dev stack, set
 `PARSER_NETWORK` in the root `.env` (next to `PARSER_URL`; documented in
 `example.env`) and the dev compose attaches `api`, `worker` and `beat`
 to that external network at their next recreate - no manual `docker
-network connect`, and the join survives later recreates. The prod compose
-declares no parser network: there, connect the running backend container
-by hand (`docker network connect <network> <container>`) or through a
-compose override file - a manual connect survives restarts but is lost
-when the container is recreated.
+network connect`, and the join survives later recreates. This works
+because `./dev.sh` derives the compose external-network flag from the
+setting: run `docker compose up` directly with `PARSER_NETWORK` set and
+that flag is never exported, so compose creates a local network of that
+name instead of joining the parser's network and the backend silently
+cannot reach the parser - start the stack through `./dev.sh`. The prod compose
+carries the same optional network declaratively: set `PARSER_NETWORK` to
+the parser network's name and `PARSER_NETWORK_EXTERNAL=true` in
+`prod/.env` (both documented in `prod/.env.example`) and `docker compose
+up -d` attaches `api`, `worker` and `beat` to it - a join that survives
+later recreates. Unlike the dev stack there is no wrapper deriving the
+external flag, so the two variables must be set together: a name without
+the flag creates a local network of that name that nothing uses. Leave
+both unset and the prod stack behaves exactly as before.
 
 Receipt photos are stored before they are read, so uploading one and saving
 it as a transaction by hand work whether or not a parser is configured: with
@@ -219,6 +229,16 @@ pin the new tag, pull, restart. How tags are produced and what a `vX.Y.Z` tag
 guarantees (test gate, dual-arch images) is in
 [Releasing](workflow.md#releasing).
 
+This update ships privacy policy 2.9 and the reminders feature, with two follow-ups:
+
+- The privacy policy is now version 2.9. The boot-time entrypoint seeds legal
+  documents, so the restart above puts it in place (or run `docker compose exec api
+  python manage.py seed_legal_documents` by hand); every user is then asked to accept
+  the new policy at next sign-in.
+- Reminders about payments, budgets and balances need the `beat` service running -
+  the compose file already defines it, and its `send-notifications` job runs every
+  15 minutes.
+
 ## TLS and the reverse proxy (deferred)
 
 Nothing in this stack terminates TLS or routes domains - that layer is
@@ -235,5 +255,8 @@ proxy, the backend's client-IP parsing expects `TRUSTED_PROXY_COUNT`
 (documented in the environment table in
 [Architecture](architecture.md#environment-configuration)); it is not in
 `prod/.env.example` - add it to your `.env` when your proxy chain is nonzero.
+The proxy must also allow large uploads: a data import sends the export file
+to the api container as one request, up to `DATA_IMPORT_MAX_MB` MB (default
+200; in nginx, `client_max_body_size`).
 Backups, monitoring and a deploy runbook remain yours to own; this guide
 documents the mechanics, not an opinionated hardening checklist.

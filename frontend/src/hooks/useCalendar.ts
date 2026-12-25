@@ -8,6 +8,8 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { reportsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { CalendarLayerValue } from '../types'
 
 export interface CalendarQuery {
@@ -32,6 +34,7 @@ export interface CalendarQuery {
 const PER_DAY = 50
 
 export function useCalendar({ from, to, layers, accountId, categoryId, currencyCode }: CalendarQuery) {
+  const { workspace } = useWorkspace()
   // Every request param rides the cache key with the same value the
   // queryFn sends, so a layers or filter change can never serve another
   // selection's window from cache. The two empty layers shapes get
@@ -39,12 +42,12 @@ export function useCalendar({ from, to, layers, accountId, categoryId, currencyC
   // different data than the omitted param would.
   const layersKey = layers.length > 0 ? layers.join(',') : 'none'
   return useQuery({
-    queryKey: [
+    queryKey: wsKey(workspace?.id, [
       'calendar', from, to, layersKey,
       accountId?.join(',') ?? '',
       categoryId?.join(',') ?? '',
       currencyCode?.join(',') ?? '',
-    ],
+    ]),
     queryFn: () =>
       reportsApi.calendar({
         start_date: from,

@@ -70,28 +70,6 @@ class PlannedTransactionExecute(BaseModel):
     category_id: Optional[int] = None
 
 
-class PlannedTransactionImport(BaseModel):
-    """Schema for importing a planned transaction.
-
-    type is income | expense: it rides the export payload and
-    restores verbatim; an old file without the key imports as expense
-    (the model default, same tolerance as the GDPR importer).
-    """
-
-    name: str = Field(..., max_length=200)
-    amount: Decimal = Field(..., gt=0)
-    type: str = Field(default='expense', pattern=r'^(income|expense)$')
-    category_name: Optional[str] = Field(None, max_length=100)
-    planned_date: date
-
-    @field_validator('name')
-    @classmethod
-    def name_not_empty(cls, v):
-        if not v.strip():
-            raise ValueError(_('Name cannot be empty'))
-        return v.strip()
-
-
 class CategoryOut(BaseModel):
     """Schema for category in planned transaction response."""
 
@@ -108,10 +86,10 @@ class PlannedTransactionOut(BaseModel):
     recurring_id is set when the row was materialized by (or adopted into) a
     recurring rule - the frontend recurring badge keys on it.
 
-    paid_amount/paid_date/paid_account_name/paid_category describe what
-    actually booked: read from the linked transaction, null when the
-    item is unpaid or its transaction is gone. is_overdue is a pending item
-    whose planned_date is before today.
+    paid_amount/paid_currency_code/paid_date/paid_account_name/paid_category
+    describe what actually booked: read from the linked transaction, null
+    when the item is unpaid or its transaction is gone. is_overdue is a
+    pending item whose planned_date is before today.
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -130,6 +108,7 @@ class PlannedTransactionOut(BaseModel):
     payment_date: Optional[date]
     payment_amount: Optional[Decimal] = None
     paid_amount: Optional[Decimal] = None
+    paid_currency_code: Optional[str] = None
     paid_date: Optional[date] = None
     paid_account_name: Optional[str] = None
     paid_category: Optional[CategoryOut] = None

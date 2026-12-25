@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlertCircle, ChevronDown, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
-import { useListboxPanel, type ListboxOption } from '../../hooks/useListboxPanel'
+import { triggerLabelText, useListboxPanel, type ListboxOption } from '../../hooks/useListboxPanel'
 import { getLanguage } from '../../utils/format'
 import {
   currencyName,
@@ -17,7 +17,7 @@ import {
   EmptyOptions,
   PanelSearchInput,
   SheetOptionRow,
-  listboxPanelClass,
+  floatingListboxPanelClass,
   listboxTriggerBaseClass,
 } from '../common/listboxParts'
 
@@ -32,16 +32,16 @@ const NO_SELECTION_LABEL = '\u00A0'
  *  (3-8 uppercase letters), so no currency row can ever match it. */
 const ADD_ACTION_VALUE = '__add__'
 
-/** Desktop panel class for modal hosts: the shared listboxPanelClass
- *  treatment (dropdown tier, trigger-gap margin, hairline border, 280px
- *  cap with internal scrolling) anchored inside the component's DOM, at
- *  exactly the trigger's width - the modal hosts' triggers are
+/** Desktop panel class for modal hosts: the shared anchored listbox
+ *  panel treatment (popover tier, trigger-gap margin, hairline border,
+ *  280px cap with internal scrolling) anchored inside the component's
+ *  DOM, at exactly the trigger's width - the modal hosts' triggers are
  *  full-width, and a w-max panel could overflow the modal panel it has
  *  to stay inside. A local string rather than listboxPanelClass plus an
  *  appended width, so the element carries one width utility, never two
  *  competing ones. */
 const ANCHORED_PANEL_CLASS =
-  'absolute z-dropdown mt-1 w-full ' +
+  'absolute z-popover mt-1 w-full ' +
   'bg-surface border border-border rounded-sm ' +
   'max-h-[280px] overflow-y-auto'
 
@@ -90,6 +90,9 @@ interface CurrencyPickerBase {
    *  Form hosts open their add-currency sheet from it; the permission gate
    *  is the caller's (the row renders only for owners and admins). */
   onAdd?: () => void
+  /** The trigger shows the code alone ("PLN"), for a narrow field beside an
+   *  amount. The list keeps the full names. */
+  codeOnly?: boolean
   /** Error message. Applies the error treatment to the trigger + renders the message below. */
   error?: string
   /** Width/layout pass-through. The base carries no width: pass `w-full`
@@ -134,6 +137,7 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
     disabled = false,
     anchored = false,
     onAdd,
+    codeOnly = false,
     error,
     className,
   } = props
@@ -211,7 +215,7 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
           ? (options.find((opt) => opt.value === multi.values[0])?.label ?? countLabel(1))
           : countLabel(multi.values.length)
       : singleCode !== null
-        ? (options.find((opt) => opt.value === singleCode)?.label ?? (placeholder ?? NO_SELECTION_LABEL))
+        ? codeOnly ? singleCode : (options.find((opt) => opt.value === singleCode)?.label ?? (placeholder ?? NO_SELECTION_LABEL))
         : (placeholder ?? NO_SELECTION_LABEL)
   const hasSelection = multi !== null ? multi.values.length > 0 : singleCode !== null
 
@@ -298,7 +302,7 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
   function resolveSheetTitle(): string | undefined {
     if (sheetTitle) return sheetTitle
     if (ariaLabel) return ariaLabel
-    const labelText = triggerRef.current?.labels?.[0]?.textContent?.trim()
+    const labelText = triggerLabelText(triggerRef.current)
     if (labelText) return labelText
     return placeholder || t('currencyPicker.defaultSheetLabel')
   }
@@ -501,7 +505,7 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
           across the portal. Anchored (Modal hosts): rendered inside the
           component's DOM like Select's listbox - a portaled panel would
           paint behind the modal's scrim, and its next click would land on
-          the modal wrapper and dismiss the dialog. Anchored, the dropdown
+          the modal wrapper and dismiss the dialog. Anchored, the popover
           tier still paints above the modal's own content because the
           modal wrapper's tier owns the contest against the scrim, and the
           panel moves with its trigger through the modal's own scrolling
@@ -513,7 +517,7 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
             role="listbox"
             aria-multiselectable={multi !== null ? true : undefined}
             aria-label={resolvedSheetTitle ?? t('currencyPicker.defaultSheetLabel')}
-            className={`${listboxPanelClass} z-popover`}
+            className={floatingListboxPanelClass}
             style={floatingPanelStyle}
           >
             {desktopPanelBody}
@@ -532,8 +536,13 @@ export default function CurrencyPicker(props: CurrencyPickerProps) {
         </div>
       )}
 
+      {/* The error row renders only when an error exists, so an errorless
+          picker ends at the trigger and the controls below it sit at their
+          natural height. An error appearing late (a failed submit) shifts
+          the content below down by the row's height - deliberate, not a
+          slot to re-add. */}
       {error && (
-        <div className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+        <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
           <AlertCircle size={12} className="shrink-0" />
           <span>{error}</span>
         </div>

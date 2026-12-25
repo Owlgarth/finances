@@ -11,7 +11,7 @@ interface BottomSheetProps {
   open: boolean
   /** Called when the user requests close (scrim tap, Escape, drag handle, close handle under reduced motion). */
   onClose: () => void
-  /** Sheet body — caller provides header/form/footer/list markup. */
+  /** Sheet body - caller provides header/form/footer/list markup. */
   children: ReactNode
   /** Content pinned under the drag handle: a sheet's title, a Close control, a
       search field. It stays visible while the panel scrolls and its background
@@ -19,6 +19,14 @@ interface BottomSheetProps {
       the band's bottom edge once content has scrolled under it. A sheet without
       it keeps the plain drag-handle band of today. */
   header?: ReactNode
+  /** Content pinned above the sheet's bottom edge: a form's action row. It
+      stays visible while the panel scrolls, its background spans the panel's
+      full width behind the caller's padding, and a hairline marks the band's
+      top edge once content has scrolled under it. The band paints over the
+      caller's padding-bottom below it (the header band's cap, mirrored), so
+      nothing scrolled shows under a pinned footer on a padded sheet. A sheet
+      without it keeps the plain bottom edge of today. */
+  footer?: ReactNode
   /** Extra classes appended to the PANEL div (padding, flex layout). Never the scrim. */
   className?: string
   /** Accessible dialog name; set it when the children don't start with a heading. */
@@ -72,13 +80,16 @@ function useDelayedUnmount(open: boolean, exitMs: number): boolean {
  * The same band is the sheet's pinned header when a `header` is passed: the
  * header renders under the drag handle, the band's background spans the
  * panel's full width, and a hairline shows at its bottom edge while the panel
- * is scrolled.
+ * is scrolled. A `footer` pins symmetrically in a band above the sheet's
+ * bottom edge with the same bleed, a reserved top hairline, and a cap over
+ * the caller's padding-bottom.
  */
 export default function BottomSheet({
   open,
   onClose,
   children,
   header,
+  footer,
   className = '',
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
@@ -98,18 +109,21 @@ export default function BottomSheet({
   })
 
   const bandRef = useRef<HTMLDivElement>(null)
-  // A header slot counts as set when React would render something for it
-  // (null, undefined and false render nothing).
+  // A header or footer slot counts as set when React would render something
+  // for it (null, undefined and false render nothing).
   const hasHeader = header != null && header !== false
-  // Whether the panel is scrolled. The band's hairline is reserved (always
-  // 1px tall, transparent at the top) and only its colour changes, so the
+  const hasFooter = footer != null && footer !== false
+  // Whether the panel is scrolled. The bands' hairlines are reserved (always
+  // 1px tall, transparent at the top) and only their colour changes, so the
   // first scroll moves nothing by a pixel.
   const [scrolled, setScrolled] = useState(false)
 
-  // Mirror the panel's left and right padding onto the band so a header
-  // band's background spans the panel's inner width while its content keeps
+  // Mirror the panel's padding onto the panel element itself (the bands and
+  // their pseudo-elements read the custom properties through inheritance) so
+  // a band's background spans the panel's inner width while its content keeps
   // the body's text alignment. The top padding is read too because it is the
-  // height of the strip the cap above the band covers. The padding is the
+  // height of the strip the cap above the header band covers; the bottom
+  // padding feeds the footer band's cap below it. The padding is the
   // caller's (the className) and changes with the breakpoint, so it is read
   // from the computed style and re-read whenever the panel's box or the
   // window changes size. DOM only, no React state. A layout effect: the
@@ -118,12 +132,13 @@ export default function BottomSheet({
   useLayoutEffect(() => {
     const panel = panelRef.current
     const band = bandRef.current
-    if (!hasHeader || !mounted || !panel || !band) return
+    if ((!hasHeader && !hasFooter) || !mounted || !panel || !band) return
     const sync = () => {
-      const { paddingLeft, paddingRight, paddingTop } = getComputedStyle(panel)
-      band.style.setProperty('--sheet-bleed-left', paddingLeft)
-      band.style.setProperty('--sheet-bleed-right', paddingRight)
-      band.style.setProperty('--sheet-bleed-top', paddingTop)
+      const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(panel)
+      panel.style.setProperty('--sheet-bleed-left', paddingLeft)
+      panel.style.setProperty('--sheet-bleed-right', paddingRight)
+      panel.style.setProperty('--sheet-bleed-top', paddingTop)
+      panel.style.setProperty('--sheet-bleed-bottom', paddingBottom)
     }
     sync()
     const observer = new ResizeObserver(sync)
@@ -133,7 +148,7 @@ export default function BottomSheet({
       observer.disconnect()
       window.removeEventListener('resize', sync)
     }
-  }, [hasHeader, mounted, panelRef])
+  }, [hasHeader, hasFooter, mounted, panelRef])
 
   // A panel that is not mounted cannot be scrolled. A reopened sheet gets a
   // fresh panel at the top and no scroll event fires for it, so the hairline
@@ -150,7 +165,7 @@ export default function BottomSheet({
   const motion = dismissed || (dragging && !open) ? '' : open ? 'animate-sheet-in' : 'animate-sheet-out'
   const scrimMotion = open ? 'animate-scrim-in' : 'animate-scrim-out'
 
-  // The band's classes. Headerless: the plain drag-handle band, byte-identical
+  // The bands' classes. Headerless: the plain drag-handle band, byte-identical
   // to the band every picker sheet has today. With a header the band bleeds
   // into the caller's left and right padding (the layout effect writes the
   // custom properties) and its bottom border is the reserved hairline,
@@ -160,16 +175,23 @@ export default function BottomSheet({
   // of scrolled content above the band (the caller's padding-top, mirrored by
   // the layout effect): paint only, so the band's rest position and the
   // handle row stay unchanged and a headerless sheet gets no cap. Tailwind's
-  // before: variant supplies the pseudo-element's content by itself.
+  // before: variant supplies the pseudo-element's content by itself. The
+  // footer band mirrors all of it below the panel: sticky bottom, reserved
+  // top hairline, and an after:* cap over the caller's padding-bottom.
   const bandClass = hasHeader
     ? `sticky top-0 z-10 bg-surface border-b -ml-[var(--sheet-bleed-left)] -mr-[var(--sheet-bleed-right)] ${
         scrolled ? 'border-border' : 'border-transparent'
       } before:absolute before:inset-x-0 before:bottom-full before:h-[var(--sheet-bleed-top)] before:bg-surface`
     : 'sticky top-0 z-10 bg-surface'
+  const footerBandClass = hasFooter
+    ? `sticky bottom-0 z-10 bg-surface border-t -ml-[var(--sheet-bleed-left)] -mr-[var(--sheet-bleed-right)] ${
+        scrolled ? 'border-border' : 'border-transparent'
+      } after:absolute after:inset-x-0 after:top-full after:h-[var(--sheet-bleed-bottom)] after:bg-surface`
+    : ''
 
   return (
     <>
-      {/* Backdrop — visual scrim only (dismiss lives on the wrapper below, same
+      {/* Backdrop - visual scrim only (dismiss lives on the wrapper below, same
           structure as Modal.tsx and for the same z-order reason). */}
       <div
         className={`fixed inset-0 z-modal-backdrop bg-scrim backdrop-blur-sm ${scrimMotion}`}
@@ -192,7 +214,7 @@ export default function BottomSheet({
           tabIndex={-1}
           {...panelProps}
           onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
-          className={`relative w-full bg-surface border border-border rounded-t-sm max-h-[92dvh] overflow-y-auto overscroll-contain pb-safe outline-hidden ${motion} ${className}`}
+          className={`relative w-full bg-surface border border-border rounded-t-sm max-h-[92dvh] overflow-y-auto overscroll-contain ${hasFooter ? 'pb-safe' : 'pb-[max(1rem,env(safe-area-inset-bottom))]'} outline-hidden ${motion} ${className}`}
           style={keyboardInset ? { maxHeight: `calc(100dvh - ${keyboardInset}px)` } : undefined}
           onClick={(e) => e.stopPropagation()}
         >
@@ -235,6 +257,21 @@ export default function BottomSheet({
           </div>
 
           {children}
+
+          {/* Footer band - the pinned footer row, mirrored from the header
+              band: sticky at the scrollport's bottom edge so it stays the
+              resting place of the actions at any scroll depth, with the
+              flow-root keeping the row's own margins inside the band and the
+              padding re-applying what the band's negative margins took away. */}
+          {hasFooter && (
+            <div className={footerBandClass}>
+              {/* pb-4: pb-safe on the panel overrides the caller's bottom
+                  padding, so the buttons need their own space below. */}
+              <div className="flow-root pb-4 pl-[var(--sheet-bleed-left)] pr-[var(--sheet-bleed-right)]">
+                {footer}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </>

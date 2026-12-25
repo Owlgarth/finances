@@ -21,6 +21,7 @@ declare module 'i18next' {
       calendar: typeof import('./locales/en/calendar.json')
       bookmarks: typeof import('./locales/en/bookmarks.json')
       dashboard: typeof import('./locales/en/dashboard.json')
+      notifications: typeof import('./locales/en/notifications.json')
       members: typeof import('./locales/en/members.json')
       settings: typeof import('./locales/en/settings.json')
       common: typeof import('./locales/en/common.json')

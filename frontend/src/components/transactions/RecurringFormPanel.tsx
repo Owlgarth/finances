@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +25,11 @@ export interface RecurringFormPanelProps {
   /** A saved make-recurring: the host replaces to the adopted item's record,
    *  which now links to its rule. Called in no other session. */
   onAdopted: (plannedId: number) => void
+  /** Threads to the form body's focusNameOnMount: the panel host on the
+   *  planned list passes false so the list's restored row focus survives
+   *  the form's late mount (the seed resolves one commit after the panel);
+   *  every other host keeps the default. */
+  focusNameOnMount?: boolean
 }
 
 /** In-flow host of the recurring rule form in the Planned list's panel slot
@@ -34,7 +39,7 @@ export interface RecurringFormPanelProps {
  *  resolve, titles by mode, guards the close against unsaved changes and,
  *  in edit mode, offers Delete with its "also delete pending rows" confirm.
  *  Writers only: the host never mounts it for a viewer. */
-export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }: RecurringFormPanelProps) {
+export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted, focusNameOnMount = true }: RecurringFormPanelProps) {
   const { t } = useTranslation('planned')
   // The shared unsaved-changes strings live in the transactions namespace
   // (the /new page's own keys); all namespaces are eagerly loaded.
@@ -71,6 +76,10 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteRulePending, setDeleteRulePending] = useState(false)
+  // The form's id: the footer's submit button associates with the form
+  // through it, because the DetailPanel footer slot renders outside the
+  // form element that wraps the fields.
+  const formId = useId()
 
   // The request, the refetches and the toasts are the shared hook's; the
   // per-call callbacks say what this host does next.
@@ -119,32 +128,40 @@ export default function RecurringFormPanel({ mode, ruleId, onClose, onAdopted }:
 
   return (
     <>
-      <DetailPanel title={title} onClose={handleClose}>
-        <RecurringFormFields form={form} />
-        {/* The actions close the body instead of riding the pinned footer:
-            the panel is as tall as the list, so a footer row lands at the
-            list's bottom, far below the fields on a long list. The negative
-            margins undo the body's padding, so the row spans the panel from
-            edge to edge; Delete (edit only) sits left, Cancel and the
-            primary right. */}
-        <div className="-mx-4 -mb-4 mt-4 flex flex-wrap justify-end gap-2 border-t border-border p-4">
-          {storedRule && (
-            <button
-              type="button"
-              onClick={() => { setDeleteRulePending(false); setDeleteDialogOpen(true) }}
-              className={`${destructiveButtonClass} mr-auto inline-flex items-center gap-1.5`}
-            >
-              <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
-              {t('form.delete')}
+      <DetailPanel
+        title={title}
+        onClose={handleClose}
+        footer={
+          // The actions ride the pinned footer slot - the same placement as
+          // every create panel; Delete (edit only) sits left. Enter in any
+          // text field submits the form; the footer primary is its submit
+          // button, associated through the form id.
+          <div className="flex flex-wrap justify-end gap-2">
+            {storedRule && (
+              <button
+                type="button"
+                onClick={() => { setDeleteRulePending(false); setDeleteDialogOpen(true) }}
+                className={`${destructiveButtonClass} mr-auto inline-flex items-center gap-1.5`}
+              >
+                <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
+                {t('form.delete')}
+              </button>
+            )}
+            <button type="button" onClick={handleClose} className={secondaryButtonClass}>
+              {t('form.cancel')}
             </button>
-          )}
-          <button type="button" onClick={handleClose} className={secondaryButtonClass}>
-            {t('form.cancel')}
-          </button>
-          <button type="button" onClick={handleSave} disabled={form.isSaving} className={primaryButtonClass}>
-            {submitLabel}
-          </button>
-        </div>
+            <button type="submit" form={formId} disabled={form.isSaving} className={primaryButtonClass}>
+              {submitLabel}
+            </button>
+          </div>
+        }
+      >
+        {/* Enter in any text field submits the form; the footer primary is
+            its submit button, associated through the form id. The fields
+            stay in the scrolling body. */}
+        <form id={formId} onSubmit={(e) => { e.preventDefault(); handleSave() }}>
+          <RecurringFormFields form={form} focusNameOnMount={focusNameOnMount} />
+        </form>
       </DetailPanel>
       <ConfirmDialog
         isOpen={confirmOpen}

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import type { AxiosError } from 'axios';
 import { useAuth } from './AuthContext';
 import { workspacesApi, workspaceMembersApi } from '../api/client';
+import { wsKey } from '../api/queryKeys';
 import { landingPathAfterSwitch } from '../utils/workspaceLanding';
 import type { Workspace, WorkspaceMember, Role } from '../types';
 
@@ -32,12 +33,12 @@ const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefi
 
 // Queries that are NOT workspace-scoped: the signed-in user and the parser
 // deployment do not change on a workspace switch, so their caches stay valid.
-// `user-preferences` must specifically NOT be removed — it is observed at the
+// `user-preferences` must specifically NOT be removed - it is observed at the
 // app root and its fallback would flash the font (UserPreferencesContext).
 // Exported: a workspace LEAVE reuses the same keep-set predicate (the
 // workspace-scoped cache is equally stale after leaving), and the set must
 // have exactly one authored copy.
-export const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extraction-config']);
+export const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extraction-config', 'notifications']);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated } = useAuth();
@@ -82,7 +83,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     error: membersError,
     refetch: refetchMembers,
   } = useQuery({
-    queryKey: ['workspace-members', workspace?.id],
+    queryKey: wsKey(workspace?.id, ['workspace-members']),
     queryFn: () => workspaceMembersApi.list(workspace!.id),
     enabled: !!workspace?.id,
   });
@@ -91,15 +92,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const userRole = currentMembership?.role || null;
 
   const clearWorkspaceScopedQueries = () => {
-    // Every data query is workspace-scoped but keyed without the workspace id
-    // (the API always serves the *current* workspace), so a switch/create/
-    // delete makes them all stale at once. Drop the whole workspace cache
-    // instead of invalidating a hardcoded key list — that list had already
-    // drifted (six dead keys, a dozen missing ones) and re-drifts whenever a
-    // query is added. Removal refetches mounted queries immediately and
-    // remounts the rest fresh. Forgetting a future *user-scoped* key in the
-    // keep-set only costs one extra refetch (safe direction); the old list
-    // drifted towards stale data (the bug this fixes).
+    // Workspace-scoped queries are keyed with the workspace id
+    // (api/queryKeys.ts wsKey), so an entry of the workspace being left can
+    // never be served to the workspace being entered - the keys differ at
+    // position 0. The purge stays anyway: it drops the left workspace's
+    // entries (cache size - they would otherwise sit until gc) and the
+    // unprefixed families that are not in the keep set ('workspace-current',
+    // 'workspaces', 'currency-catalog', 'public-currencies',
+    // 'account-delete-check'), which mounted observers then refetch. Keeping
+    // only the user/deployment-scoped families in the keep set is unchanged:
+    // forgetting a future *user-scoped* key there costs one extra refetch
+    // (safe direction), and the keep-set predicate reads queryKey[0], which
+    // is why the keep-set families must never gain a prefix. The purge is a
+    // predicate, not a key list: a hardcoded list had already drifted (six
+    // dead keys, a dozen missing ones) and re-drifts whenever a query is
+    // added.
     queryClient.removeQueries({
       predicate: (query) => !userScopedQueryKeys.has(query.queryKey[0] as string),
     });
@@ -188,7 +195,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const refetch = () => {
     refetchWorkspace();
     refetchWorkspaces();
-    // refetch() bypasses `enabled` — calling it without a workspace would run
+    // refetch() bypasses `enabled` - calling it without a workspace would run
     // the queryFn and dereference `workspace!.id` on null (TypeError).
     if (workspace?.id) {
       refetchMembers();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
@@ -22,7 +22,19 @@ export default function BudgetsPage() {
   const queryClient = useQueryClient()
   const { canManageAccounts } = usePermissions()
   const [showArchived, setShowArchived] = useState(false)
-  const { data: budgets = [], isLoading } = useBudgets(showArchived)
+  // One archived-inclusive query feeds both lists: the toggle swaps which
+  // derivation renders instead of swapping the query key, and the archived
+  // count decides whether the toggle shows at all (an empty archive has
+  // nothing to reveal). Active-only consumers filter is_active at their own
+  // derivation, like the budget detail page's categories.
+  const { data: allBudgets = [], isLoading } = useBudgets(true)
+  // Memoized because the active list feeds the first-visit auto-save
+  // effect's dep array: a fresh filter() reference per render would re-run
+  // it on every render (the ref latch makes that harmless, but the runs
+  // are still waste).
+  const budgets = useMemo(() => allBudgets.filter((b) => b.is_active), [allBudgets])
+  const archivedCount = allBudgets.length - budgets.length
+  const visibleBudgets = showArchived ? allBudgets : budgets
   const { workspace } = useWorkspace()
   // Add-period modal (mount-per-use, PeriodFormModal docblock): the
   // per-session key forces a fresh remount so the modal's lazy useState
@@ -97,16 +109,16 @@ export default function BudgetsPage() {
 
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{[0, 1].map((i) => <div key={i} className="h-20 bg-surface-muted rounded-sm animate-pulse" />)}</div>
-      ) : budgets.length === 0 ? (
+      ) : visibleBudgets.length === 0 ? (
         <EmptyState
           icon={<PiggyBank size={48} strokeWidth={1.5} className="text-text-muted/30" />}
           heading={t('noBudgetsYet')}
-          message={t('definition')}
+          message={t('noBudgetsHint')}
           action={canManageAccounts ? { label: t('setUpBudget'), onClick: openNewBudget } : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {budgets.map((b) => (
+          {visibleBudgets.map((b) => (
             <BudgetCard
               key={b.id}
               budget={b}
@@ -117,12 +129,14 @@ export default function BudgetsPage() {
         </div>
       )}
 
-      <div className="mt-4">
-        <label className="inline-flex items-center gap-2 text-xs text-text-muted cursor-pointer max-sm:min-h-[44px]">
-          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-          {t('showArchived')}
-        </label>
-      </div>
+      {archivedCount > 0 && (
+        <div className="mt-4">
+          <label className="inline-flex items-center gap-2 text-xs text-text-muted cursor-pointer max-sm:min-h-[44px]">
+            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+            {t('showArchived')}
+          </label>
+        </div>
+      )}
 
       {periodModalBudget && (
         <PeriodFormModal

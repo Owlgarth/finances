@@ -41,13 +41,14 @@ class TestRequestEmailChange(AuthTestCase):
     def test_request_email_change_wrong_password(self):
         token = self.register_and_login('wrongpw@example.com', 'testpass123', 'Wrong PW')
 
-        self.post(
+        data = self.post(
             '/api/auth/request-email-change',
             {'password': 'wrongpassword', 'new_email': 'new@example.com'},
             **self.auth_headers(token),
         )
-        self.assertStatus(401)
-        self.assertIn('invalid', self.response.json()['detail'].lower())
+        self.assertStatus(400)
+        self.assertIn('invalid', data['detail'].lower())
+        self.assertEqual(data['code'], 'invalid_password')
 
     def test_request_email_change_same_email(self):
         token = self.register_and_login('same@example.com', 'testpass123', 'Same Email')

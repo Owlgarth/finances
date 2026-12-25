@@ -22,13 +22,42 @@ export const listboxTriggerBaseClass =
   'focus:border-border-focus focus:outline-hidden focus:ring-1 focus:ring-border-focus ' +
   'transition-colors disabled:opacity-50 disabled:cursor-not-allowed '
 
-// Anchored desktop panel container. w-max fits the panel to the widest
-// option row (rows are w-full buttons with nowrap spans, so the widest
-// natural label drives the max-content width) so no label truncates;
-// min-w-full floors the panel at the trigger width, so a dropdown can
-// only grow past its trigger, never render narrower than it.
+// Anchored desktop panel container. The popover tier, not the dropdown
+// tier: these panels open across sticky in-flow chrome - the toolbar sort
+// Select opens over the ledger's sticky thead - and any band a sticky
+// element covers would eat the panel's clicks at the dropdown tier
+// (below sticky, the TH wins the paint). w-max fits the panel to the
+// widest option row (rows are w-full buttons whose labels lay out on one
+// line naturally, so the widest natural label drives the max-content
+// width) so no label truncates; min-w-full floors the panel at the
+// trigger width, so a dropdown can only grow past its trigger, never
+// render narrower than it; the viewport cap keeps a very wide option list
+// from spilling past the screen when the trigger sits near its right edge
+// (labels wrap under the cap instead of clipping - the floating
+// placement's side-aware inline maxWidth is the fuller treatment for that
+// case).
 export const listboxPanelClass =
-  'absolute z-dropdown mt-1 w-max min-w-full ' +
+  'absolute z-popover mt-1 w-max min-w-full max-w-[calc(100vw_-_1rem)] ' +
+  'bg-surface border border-border rounded-sm ' +
+  'max-h-[280px] overflow-y-auto' // thin scrollbars applied globally (index.css)
+
+// Floating desktop panel container: the anchored treatment for a panel
+// body-portaled at fixed viewport coordinates (the hook's
+// captureFloatingPlacement), minus the trigger-gap margin. The hook's
+// fixed `top` already places the panel 4px below the trigger, and `top`
+// offsets the margin box, so the anchored class's mt-1 would land the
+// border box 8px out AND push the clamped panel 4px past the viewport
+// edge whenever its max-height fills the space below. Same popover tier
+// as the anchored class: a floating panel crosses sticky bands by
+// construction. Width placement is the hook's inline style entirely:
+// minWidth floors the panel at the trigger (the class's min-w-full would
+// resolve against the viewport at position: fixed), maxWidth caps it at
+// the room on the side it opened toward, and both beat the class's
+// w-max/min-w-full - so this class carries no viewport cap: its width
+// utilities stay, and only the anchored class's max-w-[calc(100vw_-_1rem)]
+// is dropped.
+export const floatingListboxPanelClass =
+  'absolute z-popover w-max min-w-full ' +
   'bg-surface border border-border rounded-sm ' +
   'max-h-[280px] overflow-y-auto' // thin scrollbars applied globally (index.css)
 
@@ -41,7 +70,7 @@ interface PanelSearchInputProps {
 }
 
 /**
- * The panel search input. `aria-label` covers BOTH variants — the desktop copy
+ * The panel search input. `aria-label` covers BOTH variants - the desktop copy
  * was missing it in both components (fixed once, here).
  */
 export function PanelSearchInput({ value, onChange, onKeyDown, variant }: PanelSearchInputProps) {
@@ -70,7 +99,7 @@ export function PanelSearchInput({ value, onChange, onKeyDown, variant }: PanelS
 
 // A second value on the right of an option label (a balance, a currency code):
 // right-aligned mono so figures line up down the list, never shrinking or
-// wrapping, so the label truncates first.
+// wrapping, so the label wraps to a second line before the figures ever do.
 const optionSecondaryClass = 'ml-auto shrink-0 pl-3 font-mono text-xs font-normal tabular-nums whitespace-nowrap '
 
 interface SheetOptionRowProps {
@@ -105,12 +134,16 @@ export function SheetOptionRow({ label, secondary, leading, selected, mono = fal
         <span className="w-4 shrink-0" />
       )}
       {leading}
-      <span className="truncate">{label}</span>
+      {/* The label wraps instead of truncating: uk/pl strings run ~30%
+          longer than English and a clipped option name is unreadable. The
+          secondary keeps its full width (shrink-0, nowrap) and the label
+          takes a second line when the row cannot fit both. */}
+      <span className="min-w-0 break-words">{label}</span>
       {secondary != null && (
         // font-normal holds against a selected row's font-medium. The colour
         // is the row's own (muted while unselected); a caller that wraps its
-        // value in a colour class (text-negative for a negative amount) wins
-        // over it.
+        // value in a colour class (text-negative-text for a negative amount)
+        // wins over it.
         <span className={optionSecondaryClass + (selected ? 'text-text' : 'text-text-muted')}>{secondary}</span>
       )}
     </button>
@@ -130,7 +163,11 @@ interface DropdownOptionRowProps {
   onClick: () => void
 }
 
-/** Compact desktop dropdown row. */
+/**
+ * Compact desktop dropdown row. min-height (not a fixed height) so a label
+ * that wraps under the viewport cap grows the row; a single-line row renders
+ * exactly at the 32px floor, as a fixed height would.
+ */
 export function DropdownOptionRow({ id, label, secondary, leading, selected, highlighted, onClick }: DropdownOptionRowProps) {
   return (
     <button
@@ -141,7 +178,7 @@ export function DropdownOptionRow({ id, label, secondary, leading, selected, hig
       tabIndex={-1}
       onClick={onClick}
       className={
-        'w-full flex items-center gap-2 px-2 h-8 text-left text-xs transition-colors ' +
+        'w-full flex items-center gap-2 px-2 min-h-8 text-left text-xs transition-colors ' +
         (selected
           ? 'text-text font-medium bg-surface-muted '
           : highlighted
@@ -155,7 +192,10 @@ export function DropdownOptionRow({ id, label, secondary, leading, selected, hig
         <span className="w-3 shrink-0" />
       )}
       {leading}
-      <span className="truncate">{label}</span>
+      {/* Wraps instead of truncating (see SheetOptionRow): labels clip only
+          when the viewport cap squeezes a wide panel, and a wrapped second
+          line beats a clipped one. */}
+      <span className="min-w-0 break-words">{label}</span>
       {secondary != null && (
         <span className={optionSecondaryClass + (selected ? 'text-text' : 'text-text-muted')}>{secondary}</span>
       )}

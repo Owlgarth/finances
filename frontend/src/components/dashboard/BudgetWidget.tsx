@@ -9,6 +9,7 @@ import ChartCard, { DataTable, SERIES_1, type TableCell } from '../charts/ChartC
 import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import Lines, { type LinePoint, type NeutralLine } from '../charts/Lines'
 import { budgetsApi, reportsApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
 import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
 import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -59,7 +60,7 @@ export default function BudgetWidget() {
   const budget = budgets.find((b) => b.id === budgetId) ?? null
 
   const { data: currentPeriod } = useQuery({
-    queryKey: ['current-period', budgetId],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId]),
     queryFn: () => budgetsApi.currentPeriod(budgetId!),
     // Data-presence gate: `budget?.cadence !== 'custom'` alone is TRUE while
     // budget is undefined and fires a doomed GET on every visit.
@@ -70,17 +71,19 @@ export default function BudgetWidget() {
   // Same family key as the detail page and the history view, so the periods
   // page's delete invalidations and every save refresh this widget too.
   const { data: summary } = useQuery({
-    queryKey: ['budget-summary', budgetId, currentPeriod?.id ?? null],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, currentPeriod?.id ?? null]),
     queryFn: () => reportsApi.budgetSummary(budgetId!, currentPeriod!.id),
     enabled: budgetId != null && currentPeriod != null,
-    placeholderData: (prev) => prev,
+    // The workspace check keeps a switch from showing the previous
+    // workspace's figures while the new workspace's summary loads.
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // The budget's active categories in display order - the input for the
   // item re-sort below. Same family key as the detail page's list, so the
   // manager's move invalidation refetches this query too.
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', budgetId],
+    queryKey: wsKey(workspace?.id, ['categories', budgetId]),
     queryFn: () => budgetsApi.listCategories(budgetId),
     enabled: budgetId != null,
   })
@@ -117,20 +120,20 @@ export default function BudgetWidget() {
   // cache entry, and the param mirrors the query (the derived-query
   // rule).
   const { data: paceData } = useQuery({
-    queryKey: ['budget-summary', budgetId, currentPeriod?.id ?? null, 'pace', compare],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, currentPeriod?.id ?? null, 'pace', compare]),
     queryFn: () => reportsApi.periodPace(budgetId!, currentPeriod!.id, compare),
     enabled: budgetId != null && currentPeriod != null,
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // One currency per chart, never converted: the stored pick when the
   // pace data carries it, else the budget's first configured currency
   // when the pace data carries it, else the pace data's own first code.
+  const storedCurrency = chartSettings.settings.currency
   const paceCurrency = paceData
     ? (() => {
         const codes = Object.keys(paceData.currencies)
-        const stored = chartSettings.settings.currency
-        if (stored != null && codes.includes(stored)) return stored
+        if (storedCurrency != null && codes.includes(storedCurrency)) return storedCurrency
         return (budget?.currency_codes ?? []).find((c) => c in paceData.currencies) ?? codes[0] ?? null
       })()
     : null
@@ -207,15 +210,15 @@ export default function BudgetWidget() {
   // The chart's points: one per day of data. The axis spans the period's
   // full length, so today sits where it belongs in the period and the
   // dashed plan line runs past it to the planned total. Labels are bare
-  // day numbers at a weekly stride (the period name above carries the
-  // month); every point's tooltip and screen-reader label carries the
-  // full date.
+  // day numbers at a weekly stride plus today, minus a weekly one that
+  // would touch today's (the period name above carries the month);
+  // every point's tooltip and screen-reader label carries the full date.
   const pacePoints: LinePoint[] =
     paceData != null && pace != null
       ? pace.cumulative.map((value, i) => {
           const dayIso = toIsoDate(addDays(parseISO(paceData.period.start_date), i))
           return {
-            label: i === 0 || i === elapsedDays - 1 || i % 7 === 0 ? dayIso.slice(8) : '',
+            label: i === elapsedDays - 1 || (i % 7 === 0 && elapsedDays - 1 - i >= 3) ? dayIso.slice(8) : '',
             ariaLabel: formatDayMonth(dayIso),
             value,
           }
@@ -285,7 +288,10 @@ export default function BudgetWidget() {
   const currencyGroup: ChartSettingsGroup = {
     key: 'currency',
     label: t('chartSettings.groupCurrency'),
-    value: paceCurrency ?? NO_CURRENCY,
+    // The stored pick, not the resolved one: with nothing stored the
+    // Default row checks, and a stale stored code that matches no option
+    // checks no row at all.
+    value: storedCurrency ?? NO_CURRENCY,
     defaultOption: NO_CURRENCY,
     options: [
       { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },
@@ -328,13 +334,13 @@ export default function BudgetWidget() {
 
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-medium text-text flex items-center gap-2">
+      <div className="flex items-center justify-between min-h-8 pointer-coarse:min-h-[44px] mb-3">
+        <h3 className="min-w-0 text-sm font-medium text-text flex items-center gap-2">
           {recordGlyph(budget ?? { icon: null, color: null }) ?? <PieChart size={14} strokeWidth={1.5} />}
           {budget ? budget.name : t('budget.title')}
         </h3>
         {budgetId != null && (
-          <Link to={`/budgets/${budgetId}/periods`} className="text-xs text-primary hover:text-primary-hover touch-hit">
+          <Link to={`/budgets/${budgetId}/periods`} className="shrink-0 whitespace-nowrap text-xs text-primary hover:text-primary-hover touch-hit">
             {t('budget.historyLink')}
           </Link>
         )}
@@ -378,45 +384,55 @@ export default function BudgetWidget() {
                 {freeBelowRemaining && (
                   <p className="font-mono text-xs text-text-muted">
                     {t('budget.freeAfterScheduled', { amount: formatAmount(tot.free_after_scheduled) })}
+                    {multiCurrency ? ` ${code}` : ''}
                   </p>
                 )}
               </div>
             )
           })}
           {paceSection}
-          <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{t('budget.attention')}</p>
-          {attention.length === 0 ? (
-            <p className="text-sm text-text-muted">{t('budget.allOnTrack')}</p>
-          ) : (
-            attention.map(({ item, pct, over }) => (
-              <Link
-                key={`${item.category_id}-${item.currency_code}`}
-                to={`/transactions?category=${item.category_id}&from=${currentPeriod!.start_date}&to=${currentPeriod!.end_date}`}
-                className="block rounded-sm hover:bg-surface-hover transition-colors px-1.5 -mx-1.5"
-              >
-                <div className="flex items-baseline justify-between gap-2 mb-1">
-                  <span className="text-xs font-medium text-text truncate">{item.category_name}</span>
-                  <span className="font-mono text-xs tabular-nums text-text whitespace-nowrap">
-                    {formatAmount(item.actual)} <span className="text-[10px] text-text-muted">{t('budget.of')} {formatAmount(item.planned)}</span>
-                  </span>
-                </div>
-                {/* Budget category bar: the shared bar owns the period tick,
-                    the pace word and the status row. Severity still lives on
-                    the fill this widget passes - over = bg-negative,
-                    75%+ = bg-warning. */}
-                <BudgetBar
-                  spent={item.actual}
-                  planned={item.planned}
-                  fillClass={over ? 'bg-negative' : 'bg-warning'}
-                  elapsed={paceElapsed}
-                  className="mb-1"
-                  statusWord={over ? t('budget.statusOver') : t('budget.statusNearLimit')}
-                  statusWordClass={over ? 'text-negative' : 'text-warning-text'}
-                  trailing={`${Math.round(pct)}%`}
-                  trailingClass="text-text-muted"
-                />
-              </Link>
-            ))
+          {/* The attention rows link into the period's date range, so they
+              render only when a current period is loaded: a stale budget
+              cache during a workspace switch can land here with no period,
+              and the rows would otherwise read dates off nothing. */}
+          {currentPeriod != null && (
+            <>
+              <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">{t('budget.attention')}</p>
+              {attention.length === 0 ? (
+                <p className="text-sm text-text-muted">{t('budget.allOnTrack')}</p>
+              ) : (
+                attention.map(({ item, pct, over }) => (
+                  <Link
+                    key={`${item.category_id}-${item.currency_code}`}
+                    to={`/transactions?category=${item.category_id}&from=${currentPeriod!.start_date}&to=${currentPeriod!.end_date}`}
+                    className="block rounded-sm hover:bg-surface-hover transition-colors px-1.5 -mx-1.5"
+                  >
+                    <div className="flex items-baseline justify-between gap-2 mb-1">
+                      <span className="min-w-0 text-xs font-medium text-text truncate">{item.category_name}</span>
+                      <span className="shrink-0 font-mono text-xs tabular-nums text-text whitespace-nowrap">
+                        {formatAmount(item.actual)} <span className="text-[10px] text-text-muted">{t('budget.of')} {formatAmount(item.planned)}</span>
+                        {multiCurrency ? ` ${item.currency_code}` : ''}
+                      </span>
+                    </div>
+                    {/* Budget category bar: the shared bar owns the period tick,
+                        the pace word and the status row. Severity still lives on
+                        the fill this widget passes - over = bg-negative,
+                        75%+ = bg-warning. */}
+                    <BudgetBar
+                      spent={item.actual}
+                      planned={item.planned}
+                      fillClass={over ? 'bg-negative' : 'bg-warning'}
+                      elapsed={paceElapsed}
+                      className="mb-1"
+                      statusWord={over ? t('budget.statusOver') : t('budget.statusNearLimit')}
+                      statusWordClass={over ? 'text-negative-text' : 'text-warning-text'}
+                      trailing={`${Math.round(pct)}%`}
+                      trailingClass="text-text-muted"
+                    />
+                  </Link>
+                ))
+              )}
+            </>
           )}
         </div>
       )}

@@ -470,23 +470,23 @@ class WorkspaceService:
 
         Caller is responsible for role authorization. ``user_role`` is the
         validated role of the acting user, threaded through so the response
-        can include ``user_role`` without re-querying. An absent key is
-        untouched (name's partial-update semantics extended to the two
-        appearance keys); only present keys join the save's update_fields.
+        can include ``user_role`` without re-querying. Partial update by key
+        presence: an omitted key is untouched; an explicit null clears an
+        appearance key, while name (no null state) is only assigned when
+        non-null. Only touched keys join the save's update_fields.
         """
         workspace = Workspace.objects.filter(id=workspace_id).first()
         if not workspace:
             raise WorkspaceNotFoundError()
+        update_data = data.model_dump(exclude_unset=True)
         update_fields = []
-        if data.name is not None:
-            workspace.name = data.name
+        if update_data.get('name') is not None:
+            workspace.name = update_data['name']
             update_fields.append('name')
-        if data.icon is not None:
-            workspace.icon = data.icon
-            update_fields.append('icon')
-        if data.color is not None:
-            workspace.color = data.color
-            update_fields.append('color')
+        for field in ('icon', 'color'):
+            if field in update_data:
+                setattr(workspace, field, update_data[field])
+                update_fields.append(field)
         if update_fields:
             workspace.save(update_fields=update_fields)
         return WorkspaceService._to_response(workspace, user_role)
@@ -497,15 +497,22 @@ class WorkspaceService:
         """Set (or clear with None) the workspace's default budget.
 
         Caller is responsible for role authorization. The budget must belong
-        to the workspace and be active.
+        to the workspace and be active. The budget row is locked before it is
+        validated: the archive path holds the same lock from its write until
+        commit and then clears the pointer conditionally, so the two cannot
+        interleave validate-then-write - either the pointer write commits
+        first and the conditional clear removes it, or the locked read
+        already sees an archived budget and rejects. Both paths take the
+        budget lock before the workspace row, one uniform order.
         """
         workspace = Workspace.objects.filter(id=workspace_id).first()
         if not workspace:
             raise WorkspaceNotFoundError()
         budget = None
         if budget_id is not None:
-            budget = Budget.objects.filter(id=budget_id, workspace_id=workspace_id, is_active=True).first()
-            if not budget:
+            try:
+                budget = Budget.objects.select_for_update().get(id=budget_id, workspace_id=workspace_id, is_active=True)
+            except Budget.DoesNotExist:
                 raise ValidationError(_('Budget not found in this workspace'))
         workspace.default_budget = budget
         workspace.save(update_fields=['default_budget'])
