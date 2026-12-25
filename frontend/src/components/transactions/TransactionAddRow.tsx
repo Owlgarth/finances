@@ -23,9 +23,10 @@ interface TransactionAddRowProps {
 }
 
 /** The ledger table's inline create row: a compact always-open create
- *  form as the table's first body row, followed by a reserved
- *  fixed-height status row so a validation error can never shift the
- *  table. The account and category cells carry the same container-gate
+ *  form as the table's first body row, followed by a status row that
+ *  takes height only while a validation error shows, so no blank
+ *  strip sits above the first record. The account and category cells
+ *  carry the same container-gate
  *  classes as the data cells, so the row mirrors the visible column set
  *  at every table width. Enter saves and re-arms for the next entry; the
  *  amount's leading sign ('+' income, '-' or none expense) picks the
@@ -46,7 +47,7 @@ export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: T
 
   // Mount IS open - the row stays mounted while visible, so the form runs
   // in create mode from the first render. Validation toasts are off:
-  // errors render in the reserved status row instead. The save success
+  // errors render in the status row instead. The save success
   // toast stays on (the hook keeps it either way).
   const form = useTransactionForm({
     open: true,
@@ -82,7 +83,7 @@ export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: T
   const showAll = form.submitCount > 0
   const showError = (key: 'description' | 'amount'): string | undefined =>
     (touched[key] || showAll) && form.errors[key] ? form.errors[key] : undefined
-  // The reserved row shows the FIRST error whose display gate is open -
+  // The status row shows the FIRST error whose display gate is open -
   // the form hook's precedence: description before amount.
   const statusError = showError('description') ?? showError('amount')
 
@@ -316,15 +317,14 @@ export default function TransactionAddRow({ initialAccountId, hotkeyEnabled }: T
           </div>
         </td>
       </tr>
-      {/* Reserved status row: always present at a fixed height so an
-          error can never shift the table - no absolutely-positioned
-          overlay fighting the collapsed borders and the sticky header.
-          The alert region stays mounted empty: a region that exists
-          before its text arrives announces reliably. The cell spans the
-          full possible column count - a span wider than the currently
-          rendered set is valid HTML and renders fine at each width. */}
-      <tr className="h-5">
-        <td colSpan={5} className="h-5 px-3 py-0">
+      {/* Status row: takes height only while an error shows, so no blank
+          strip sits above the first record. The alert region stays mounted
+          empty: a region that exists before its text arrives announces
+          reliably. The cell spans the full possible column count - a span
+          wider than the currently rendered set is valid HTML and renders
+          fine at each width. */}
+      <tr className={statusError ? 'h-5' : undefined}>
+        <td colSpan={5} className={statusError ? 'h-5 px-3 py-0' : 'p-0'}>
           <div role="alert" className="flex items-center gap-1 text-[11px] text-negative font-medium">
             {statusError && (
               <>

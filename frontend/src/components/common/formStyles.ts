@@ -58,6 +58,11 @@ export const iconButtonClass =
   'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
   `${controlHeightClass} pointer-coarse:min-w-[44px]`
 
+// Previous/next arrows beside a month, range or period label: square at the
+// shared control height on every pointer, so they line up with the label.
+export const stepButtonClass =
+  `${iconButtonClass} min-w-8 disabled:opacity-30 disabled:cursor-not-allowed`
+
 // Chevron move buttons that sit in adjacent pairs (reorder rows, the period
 // tools): real padded hit areas - .touch-hit's expanded absolute hit area
 // would overlap the neighboring button - with pointer-coarse 44px floors and
