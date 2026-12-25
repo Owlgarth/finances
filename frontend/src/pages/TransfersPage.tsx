@@ -24,6 +24,7 @@ import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
 import { createUpdateParams, intParam, useStalePageReset } from '../utils/params'
 import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
 import { activeFilterCount, buildTransfersFilters, clearAllFilters, type FilterDef, type TransfersFilterLookups, type TransfersFilterValues } from '../utils/listFilters'
+import { canRepeatTransfer } from '../utils/transferKind'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useTransferDeferredDelete } from '../hooks/useDeferredDelete'
 import { stopActivationKeys, tappableProps } from '../utils/tappable'
@@ -662,7 +663,9 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                   return (
                     <SwipeRow
                       key={row.id}
-                      enabled={isTouch && canWrite}
+                      // Between workspaces a delete reaches further than this list,
+                      // so it waits for the record, which says so.
+                      enabled={isTouch && canWrite && !row.is_cross_workspace}
                       actions={[
                         { key: 'repeat', label: t('row.repeat'), icon: Repeat, onSelect: () => navigate(`/new?type=transfer&copy_transfer=${row.id}`) },
                         { key: 'delete', label: t('row.delete'), icon: Trash2, destructive: true, onSelect: () => requestDelete(row) },
@@ -707,8 +710,10 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                             <OverflowMenu
                               label={t('row.moreAria', { name: `${row.from_account_name} → ${row.to_account_name}` })}
                               actions={[
-                                { label: t('row.repeat'), icon: Repeat, onSelect: () => navigate(`/new?type=transfer&copy_transfer=${row.id}`) },
-                                { label: t('row.delete'), icon: Trash2, destructive: true, onSelect: () => requestDelete(row) },
+                                ...(canRepeatTransfer(row)
+                                  ? [{ label: t('row.repeat'), icon: Repeat, onSelect: () => navigate(`/new?type=transfer&copy_transfer=${row.id}`) }]
+                                  : []),
+                                { label: row.is_cross_workspace && !row.locked && row.other_account_id !== null ? t('row.deleteBoth') : t('row.delete'), icon: Trash2, destructive: true, onSelect: () => requestDelete(row) },
                               ]}
                             />
                           </div>

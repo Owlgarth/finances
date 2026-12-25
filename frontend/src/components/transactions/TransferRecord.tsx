@@ -9,7 +9,7 @@ import { FieldEditorShell, Section } from './recordParts'
 import { useAccounts, useCurrentBalances, useMultiCurrency } from '../../hooks/useDomain'
 import { useTransferFieldSave } from '../../hooks/useTransferFieldSave'
 import type { Transfer } from '../../types'
-import { transferKind } from '../../utils/transferKind'
+import { canRepeatTransfer, transferKind } from '../../utils/transferKind'
 import { balanceSecondary } from '../../utils/accountBalance'
 import { normalizeAmountInput } from '../../utils/amountInput'
 import { formatAmount } from '../../utils/format'
@@ -57,7 +57,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
   // revert the first. The gate only blocks opening an editor - one already
   // in progress keeps its draft and settles on its own (EditableField's
   // disabled reaches only the idle display button).
-  const rowsDisabled = !canWrite || isSaving
+  const rowsDisabled = !canWrite || isSaving || transfer.locked
 
   // Balances for the two account rows and for the editors' option lists - the
   // shared current-balances entry, found by account id.
@@ -85,8 +85,32 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
     ? t('fields.amountSent', { code: transfer.from_currency_code })
     : t('fields.amount')
 
-  // The side without an account: the person's name, editable in place.
-  const personRow = (
+  // Between workspaces the note says who else a change reaches.
+  const kindNote =
+    kind !== 'workspace'
+      ? t(`record.kindNote.${kind}`)
+      : transfer.locked
+        ? t('record.workspaceNote.locked')
+        : transfer.other_account_id !== null
+          ? t('record.workspaceNote.linked')
+          : t('record.workspaceNote.alone')
+
+  // The side without an account: another workspace, or the person's name,
+  // editable in place.
+  const otherSideRow = kind === 'workspace' ? (
+    <EditableField<string>
+      label={transfer.from_account_id === null ? t('fields.fromWorkspace') : t('fields.toWorkspace')}
+      value=""
+      display={
+        <span className="truncate">
+          {transfer.from_account_id === null ? transfer.from_account_name : transfer.to_account_name}
+        </span>
+      }
+      disabled
+      renderEditor={() => null}
+      onSave={async () => undefined}
+    />
+  ) : (
     <EditableField<string>
       label={kind === 'received' ? t('fields.fromPerson') : t('fields.toPerson')}
       value={transfer.counterparty}
@@ -102,7 +126,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
         />
       )}
       onSave={(name) => {
-        if (kind !== 'own' && !name.trim()) throw new Error(t(`validation.enterPerson.${kind}`))
+        if ((kind === 'sent' || kind === 'received') && !name.trim()) throw new Error(t(`validation.enterPerson.${kind}`))
         return save({ counterparty: name.trim() })
       }}
     />
@@ -131,7 +155,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
             {transfer.from_account_name} → {transfer.to_account_name}
           </span>
         </div>
-        <p className="text-xs text-text-muted">{t(`record.kindNote.${kind}`)}</p>
+        <p className="text-xs text-text-muted">{kindNote}</p>
         <span className="font-mono text-base whitespace-nowrap block">
           <span className="whitespace-nowrap">{formatAmount(transfer.from_amount)} {transfer.from_currency_code}</span>
           {crossCurrency && (
@@ -230,7 +254,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
       {/* 3. Accounts (the Belongs-to analog): From and To, each row both
            editable and a link to that account's page. */}
       <Section title={t('record.accountsTitle')}>
-        {transfer.from_account_id === null ? personRow : (
+        {transfer.from_account_id === null ? otherSideRow : (
         <LinkedRow<number>
           to={`/accounts/${transfer.from_account_id}`}
           linkLabel={t('record.openAccountAria', { name: transfer.from_account_name })}
@@ -246,7 +270,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
               )}
             </span>
           }
-          disabled={rowsDisabled}
+          disabled={rowsDisabled || kind === 'workspace'}
           renderEditor={(bag) => (
             <FieldEditorShell bag={bag} escapeOnly>
               <Select
@@ -266,7 +290,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
           onSave={(from_account_id) => save({ from_account_id })}
         />
         )}
-        {transfer.to_account_id === null ? personRow : (
+        {transfer.to_account_id === null ? otherSideRow : (
         <LinkedRow<number>
           to={`/accounts/${transfer.to_account_id}`}
           linkLabel={t('record.openAccountAria', { name: transfer.to_account_name })}
@@ -282,7 +306,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
               )}
             </span>
           }
-          disabled={rowsDisabled}
+          disabled={rowsDisabled || kind === 'workspace'}
           renderEditor={(bag) => (
             <FieldEditorShell bag={bag} escapeOnly>
               <Select
@@ -310,10 +334,12 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
            side panel the row stays in flow. */}
       {canWrite && (
         <div className="flex flex-wrap items-center gap-2 pt-1 max-sm:sticky max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:-mx-4 max-sm:px-4 max-sm:pt-3 max-sm:pb-3 max-sm:bg-background max-sm:border-t max-sm:border-border max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:top-full max-sm:after:h-6 max-sm:after:bg-background">
-          <span className="mr-auto text-xs text-text-muted">{t('record.savesHint')}</span>
-          <button type="button" onClick={() => onRepeat(transfer)} className={secondaryButtonClass}>
-            <Repeat size={13} className="mr-1 inline" aria-hidden="true" /> {t('row.repeat')}
-          </button>
+          <span className="mr-auto text-xs text-text-muted">{!transfer.locked && t('record.savesHint')}</span>
+          {canRepeatTransfer(transfer) && (
+            <button type="button" onClick={() => onRepeat(transfer)} className={secondaryButtonClass}>
+              <Repeat size={13} className="mr-1 inline" aria-hidden="true" /> {t('row.repeat')}
+            </button>
+          )}
           <button type="button" onClick={() => onDelete(transfer)} className={destructiveButtonClass}>
             <Trash2 size={13} className="mr-1 inline" aria-hidden="true" /> {t('row.delete')}
           </button>
