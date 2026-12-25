@@ -9,6 +9,7 @@
 export const WORKSPACE_SECTIONS = [
   { key: 'general', labelKey: 'workspacePage.sections.general', summaryKey: 'workspacePage.summaries.general' },
   { key: 'currencies', labelKey: 'workspacePage.sections.currencies', summaryKey: 'workspacePage.summaries.currencies' },
+  { key: 'tags', labelKey: 'workspacePage.sections.tags', summaryKey: 'workspacePage.summaries.tags' },
   { key: 'members', labelKey: 'workspacePage.sections.members', summaryKey: 'workspacePage.summaries.members' },
   { key: 'invitations', labelKey: 'workspacePage.sections.invitations', summaryKey: 'workspacePage.summaries.invitations' },
   { key: 'danger', labelKey: 'workspacePage.sections.danger', summaryKey: 'workspacePage.summaries.danger' },

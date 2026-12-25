@@ -8,6 +8,7 @@ import PageHeader from '../components/layout/PageHeader'
 import WorkspaceOverview from '../components/workspace/WorkspaceOverview'
 import WorkspaceGeneralSection from '../components/workspace/WorkspaceGeneralSection'
 import WorkspaceMembersSection from '../components/workspace/WorkspaceMembersSection'
+import WorkspaceTagsSection from '../components/workspace/WorkspaceTagsSection'
 import WorkspaceDangerSection from '../components/workspace/WorkspaceDangerSection'
 import PendingInvitations from '../components/workspace/PendingInvitations'
 import CurrenciesSettingsSection from '../components/currencies/CurrenciesSettingsSection'
@@ -18,7 +19,7 @@ import {
 } from '../components/workspace/workspaceSections'
 
 /** The workspace page: one home for everything shared - overview, general
- *  appearance, currencies, members and the danger zone. Personal settings
+ *  appearance, currencies, tags, members and the danger zone. Personal settings
  *  never appear here (they live in Settings), which the subtitle says: this
  *  page's settings are for everyone in the workspace. Sections follow the
  *  settings page's shape: a section list on phones (each section its own
@@ -122,6 +123,8 @@ export default function WorkspacePage() {
           {shownKey === 'general' && <WorkspaceGeneralSection />}
 
           {shownKey === 'currencies' && <CurrenciesSettingsSection />}
+
+          {shownKey === 'tags' && <WorkspaceTagsSection />}
 
           {shownKey === 'members' && <WorkspaceMembersSection />}
 
