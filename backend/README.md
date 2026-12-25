@@ -37,6 +37,7 @@ backend/
 | `transfers` | Money moved between accounts, incl. cross-currency with implied rate |
 | `planned_transactions` | Scheduled transactions with status tracking (pending/done/cancelled); `RecurringTransaction` rules that materialize planned rows ahead of their due date |
 | `favorites` | Personal transaction favorites - one user's saved create-form quick fills per workspace, position-ordered |
+| `notifications` | Reminder settings (`NotificationSettings`: per-kind in-app/email rules, remind-at time, timezone, muted workspaces) and derived `Notification` rows (pending payments, budget limits, low balances; deduplicated per user, swept after 90 days); management command `check_notifications` |
 | `reports` | Read models for the dashboards: budget summary (planned vs actual), budget history, current balances (per account + per currency), balance history (month-end), cash flow (monthly income/spending/net), period pace (cumulative daily actuals with optional comparison), home attention counts, the calendar grid (day entries + per-currency day totals over a range of at most 42 days) |
 
 ## Common Module (`common/`)
@@ -88,9 +89,9 @@ transactions/
 
 Endpoints should not contain database operations beyond workspace validation. All logic that involves multiple model writes, balance updates, or atomic operations lives in services.
 
-Apps with service files: `accounts`, `budgeting`, `categories`, `transactions`, `transfers`, `planned_transactions`, `currencies`, `reports`, `workspaces`.
+Apps with service files: `accounts`, `budgeting`, `categories`, `transactions`, `transfers`, `planned_transactions`, `currencies`, `reports`, `notifications`, `workspaces`.
 
-Apps with Celery tasks: `common` (`send_email_task`), `transactions` (`extract_attachment`, `read_receipt`, `resume_waiting_receipts`), `planned_transactions` (`execute_planned_transaction`, `generate_recurring_transactions`), `categories` (`cleanup_category_merges`) - consistent with `docs/architecture.md`. `generate_recurring_transactions` is the codebase's first periodic task: `CELERY_BEAT_SCHEDULE` runs it nightly (crontab `minute=5, hour=0`, `CELERY_TIMEZONE='UTC'`) to materialize due recurring rules; creating a rule also generates its first due row inline. The same schedule runs `resume_waiting_receipts` every 15 minutes (entry `resume-waiting-receipts`): when the parser is reachable it re-queues `waiting` receipts - and in-flight rows (`queued`, `reading`) stuck longer than batch size times the parse timeout plus one beat interval - for reading, oldest first, at most `RECEIPT_RESUME_BATCH_SIZE` (default 50) per run, and deletes nothing. The same schedule also runs `cleanup-category-merges` daily at 00:30 (crontab `hour=0, minute=30`, kept off the 00:05 materialization slot): it deletes `CategoryMerge` undo records past their 24-hour undo window across all workspaces (idempotent, no retry semantics). Services dispatch tasks via `task.delay()` directly - no wrapper methods. Tasks delegate DB operations to service classes (e.g., `TransactionService.create()`).
+Apps with Celery tasks: `common` (`send_email_task`), `transactions` (`extract_attachment`, `read_receipt`, `resume_waiting_receipts`), `planned_transactions` (`execute_planned_transaction`, `generate_recurring_transactions`), `categories` (`cleanup_category_merges`), `notifications` (`send_notifications`, `check_user_notifications`) - consistent with `docs/architecture.md`. `generate_recurring_transactions` is the codebase's first periodic task: `CELERY_BEAT_SCHEDULE` runs it nightly (crontab `minute=5, hour=0`, `CELERY_TIMEZONE='UTC'`) to materialize due recurring rules; creating a rule also generates its first due row inline. The same schedule runs `resume_waiting_receipts` every 15 minutes (entry `resume-waiting-receipts`): when the parser is reachable it re-queues `waiting` receipts - and in-flight rows (`queued`, `reading`) stuck longer than batch size times the parse timeout plus one beat interval - for reading, oldest first, at most `RECEIPT_RESUME_BATCH_SIZE` (default 50) per run, and deletes nothing. The same schedule also runs `cleanup-category-merges` daily at 00:30 (crontab `hour=0, minute=30`, kept off the 00:05 materialization slot): it deletes `CategoryMerge` undo records past their 24-hour undo window across all workspaces (idempotent, no retry semantics). The same schedule also runs `send-notifications` every 15 minutes (crontab `minute='*/15'`): it sweeps reminders older than 90 days, then queues one `check_user_notifications` per active user with workspaces, so one user's failure never holds up the others; the kinds with email enabled go out as one email per run to a verified address (the reminder rules in `docs/architecture.md`, the user-facing behavior in `docs/workflow.md`). Services dispatch tasks via `task.delay()` directly - no wrapper methods. Tasks delegate DB operations to service classes (e.g., `TransactionService.create()`).
 
 ## JWT Authentication
 
@@ -351,6 +352,19 @@ referenced record clears the reference instead of blocking.
 | POST | `/api/favorites/{id}/move` | Swap the favorite one slot (`direction` up/down; moving past the end is a no-op) |
 | DELETE | `/api/favorites/{id}` | Delete the favorite |
 
+### Notifications (personal - any role, own rows only)
+
+Notifications are one user's reminders, spanning all their workspaces - the
+bookmarks rule: every role, viewers included, manages only its own rows.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/notifications` | The user's newest reminders from every workspace they belong to (with the unread count; rows about a paid, skipped or rescheduled planned payment drop out of the list on their own) |
+| GET | `/api/notifications/unread-count` | The bell's unread count |
+| POST | `/api/notifications/read` | Mark the given reminders read (all of them when `ids` is left out) |
+| GET | `/api/notifications/settings` | The user's reminder settings plus the limits each kind allows |
+| PATCH | `/api/notifications/settings` | Update reminder settings (in-app/email per kind, the moments each kind fires at, remind-at time, timezone, muted workspaces; email needs a verified address) |
+
 ### Receipts (write / member+)
 
 A stored receipt is a photo uploaded before any transaction exists: a Celery
@@ -441,14 +455,19 @@ categories, category budgets, transactions with line items + attachments,
 open (unsaved) receipts with their photos, transfers, planned transactions,
 recurring transaction rules, workspace-shared tags (name-referenced; the
 transaction rows carry `tag_names`), plus the member's personal rows:
-bookmarks, favorites and per-workspace view settings). Appearance keys ride
+bookmarks, favorites, per-workspace view settings and the reminder settings
+(`notification_settings` - the reminder rows themselves are derived and not
+exported)). Appearance keys ride
 beside the names (workspace icon/color, category color/icon/display_order).
 
 `POST /api/users/me/import` takes the export as a file upload and restores it
 (same-system restore). Receipt
 attachments and open (unsaved) receipts - photos as base64, with their read
 result - are recreated when object storage is configured; a restored receipt is
-`ready` when the export carries a result for it and `waiting` otherwise.
+`ready` when the export carries a result for it and `waiting` otherwise. The
+`notification_settings` block restores with the import (unusable values keep
+the current ones); reminders themselves are never imported - the app makes
+them again from the restored settings.
 - **Conflict strategy**: `rename` (default) renames duplicate workspaces; `skip` skips them.
 - **Response**: counts of imported records plus any renamed workspaces and per-row
   `skipped.errors` entries. Restored receipts are counted only service-side:
