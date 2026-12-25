@@ -354,9 +354,11 @@ frontend/src/
 │   ├── charts/             # The shared chart kit: ChartCard (card chrome, legend,
 │   │                       #   chart/table toggle, settings menu host) +
 │   │                       #   ChartSettingsMenu, ChartDetails (hover details),
-│   │                       #   Bars, Columns, Lines, ticks (axis helpers)
+│   │                       #   Bars, Columns, Lines, ticks (axis helpers),
+│   │                       #   useAxisLabels (axis label stride)
 │   ├── dashboard/          # Home widgets (Accounts, Budget, Upcoming, RecentActivity,
 │   │                       #   CashFlow, BalanceTrend, Category, PinnedCategories),
+│   │                       #   MasonryGrid (the Home masonry column grid),
 │   │                       #   CustomizeHomeSheet (reorder + show/hide + width the
 │   │                       #   Home sections), SetupChecklist (first-run checklist
 │   │                       #   card), AttentionStrip (the Home attention-count row),

@@ -16,7 +16,7 @@ This file holds the rules every frontend task needs. The detailed patterns live 
 | `Modal`, `BottomSheet`, popovers, Escape handling, focus return | `references/modals-and-overlays.md` |
 | drag and swipe handlers, delete-with-Undo, scroll restoration | `references/gestures-undo-scroll.md` |
 | building or changing a component: buttons, rows, editors, disclosures, sticky rows, ARIA and live regions | `references/components.md` |
-| extracting a shared component or hook, variant props, domain hooks modules | `references/shared-components.md` |
+| extracting a shared component or hook, editing a shared component's layout classes, variant props, domain hooks modules | `references/shared-components.md` |
 | `useState`/`useEffect`, seeding or resetting state, contexts | `references/state-and-effects.md` |
 | form hooks, host-controlled fields, localStorage drafts, unsaved-changes (leave) guards, multi-step submits, form-field error rows | `references/forms.md` |
 | URL search params, cross-route query carries, stored page defaults | `references/url-state.md` |
