@@ -207,6 +207,7 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
   ]
 
   return (
+    <>
     <Link to={`/budgets/${budget.id}`} className="border border-border rounded-sm bg-surface p-4 hover:bg-surface-hover active:bg-surface-hover transition-colors">
       <div className="flex items-center gap-2 min-w-0">
         {recordGlyph(budget) ?? <PieChart size={16} className="text-text-muted shrink-0" />}
@@ -225,21 +226,21 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
             {t('mainChip')}
           </span>
         )}
-        {/* The menu lives inside the card's Link. The wrapper cancels the
-            link for every click in it, the touch sheet included, and keeps
-            Enter and Space on the menu from following the link. */}
+        {/* The menu trigger lives inside the card's Link. The wrapper cancels
+            the link for every click in it and keeps Enter and Space on the
+            trigger from following the link. The touch sheet renders outside
+            the link (a sibling below) so clicks in it can never trigger the
+            anchor: the sheet's panel stops click propagation, which would cut
+            the event off before this wrapper's cancel could run. */}
         <span
           className="ml-auto shrink-0"
           onClick={(e) => { e.preventDefault(); e.stopPropagation() }}
           onKeyDown={stopActivationKeys}
         >
           {isTouch ? (
-            <>
-              <button type="button" aria-label={menuLabel} onClick={() => setMenuOpen(true)} className={OVERFLOW_TRIGGER_CLASS}>
-                <MoreHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
-              </button>
-              <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={budget.name} actions={menuActions} />
-            </>
+            <button type="button" aria-label={menuLabel} onClick={() => setMenuOpen(true)} className={OVERFLOW_TRIGGER_CLASS}>
+              <MoreHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>
           ) : (
             <OverflowMenu label={menuLabel} actions={menuActions} />
           )}
@@ -276,5 +277,9 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
         <div className={`mt-2 ${METADATA_LINE_CLASS}`}>{t('card.categories', { count: categories.length })}</div>
       )}
     </Link>
+    {isTouch && (
+      <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={budget.name} actions={menuActions} />
+    )}
+    </>
   )
 }
