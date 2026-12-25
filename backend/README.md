@@ -17,7 +17,7 @@ backend/
 ├── categories/             # Budget-scoped categories
 │   └── tasks.py            # Celery task: cleanup_category_merges (daily beat)
 ├── transactions/           # Transactions, line items, attachments, extraction, receipts
-├── transfers/              # Transfers between accounts
+├── transfers/              # Transfers between accounts, or with a person
 ├── planned_transactions/   # Scheduled + recurring transactions
 └── reports/                # Budget summaries, balances, cash flow, pace, home attention, calendar
 ```
@@ -34,7 +34,7 @@ backend/
 | `budgeting` | `Budget` (plan + cadence), `BudgetCurrency` (ordered per-budget currency set), derived `Period`, `CategoryBudget` (planned amount per period) |
 | `categories` | Persistent, budget-scoped categories; `CategoryMerge` (a merge's transient undo record, deleted after its 24-hour window by a daily beat) |
 | `transactions` | Income/expense/adjustment records; `TransactionItem` (line items carrying category spending); `TransactionAttachment` (+ receipt extraction); `ReceiptCapture` (a receipt photo stored and read in the background before it becomes a transaction); `Tag` (workspace-shared transaction labels, M2M to transactions) |
-| `transfers` | Money moved between accounts, incl. cross-currency with implied rate |
+| `transfers` | Money moved between accounts or with a person (`counterparty`), incl. cross-currency with implied rate |
 | `planned_transactions` | Scheduled transactions with status tracking (pending/done/cancelled); `RecurringTransaction` rules that materialize planned rows ahead of their due date |
 | `favorites` | Personal transaction favorites - one user's saved create-form quick fills per workspace, position-ordered |
 | `notifications` | Reminder settings (`NotificationSettings`: per-kind in-app/email rules, remind-at time, timezone, muted workspaces) and derived `Notification` rows (pending payments, budget limits, low balances; deduplicated per user, swept after 90 days); management command `check_notifications` |
@@ -388,8 +388,9 @@ can still be saved by hand.
 
 | Method | Endpoint | Query Params | Description |
 |--------|----------|--------------|-------------|
-| GET | `/api/transfers` | `date_from`, `date_to`, `account_id`, `page`, `page_size` | List transfers (paginated) |
-| GET/POST/PUT/DELETE | `/api/transfers[/{id}]` | - | Get / create / update / delete transfer |
+| GET | `/api/transfers` | `date_from`, `date_to`, `account_id`, `counterparty`, `page`, `page_size` | List transfers (paginated; `account_id` matches either side, `counterparty` a person) |
+| GET | `/api/transfers/people` | - | Everyone money was sent to or received from, latest first - one row per person and currency with all-time `sent`/`received` totals and `last_date` |
+| GET/POST/PUT/DELETE | `/api/transfers[/{id}]` | - | Get / create / update / delete transfer (create/update take one null account side + `counterparty` for a person) |
 
 ### Planned Transactions (write / member+)
 
