@@ -301,6 +301,7 @@
   "workspacePage": {
     "title": "Obszar roboczy",
     "sections": {
+      "overview": "Przegląd",
       "general": "Ogólne",
       "currencies": "Waluty",
       "members": "Członkowie",
@@ -355,7 +356,6 @@
     "switchFailed": "Nie udało się przełączyć obszaru roboczego"
   },
   "currencies": {
-    "title": "Waluty",
     "custom": "Własna",
     "mainChip": "Główna",
     "hiddenChip": "Ukryta",

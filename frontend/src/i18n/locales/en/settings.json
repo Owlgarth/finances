@@ -283,6 +283,7 @@
   "workspacePage": {
     "title": "Workspace",
     "sections": {
+      "overview": "Overview",
       "general": "General",
       "currencies": "Currencies",
       "members": "Members",
@@ -335,7 +336,6 @@
     "switchFailed": "Failed to switch workspace"
   },
   "currencies": {
-    "title": "Currencies",
     "custom": "Custom",
     "mainChip": "Main",
     "hiddenChip": "Hidden",

@@ -301,6 +301,7 @@
   "workspacePage": {
     "title": "Робочий простір",
     "sections": {
+      "overview": "Огляд",
       "general": "Загальні",
       "currencies": "Валюти",
       "members": "Учасники",
@@ -355,7 +356,6 @@
     "switchFailed": "Не вдалося перейти до іншого робочого простору"
   },
   "currencies": {
-    "title": "Валюти",
     "custom": "Власна",
     "mainChip": "Основна",
     "hiddenChip": "Прихована",
