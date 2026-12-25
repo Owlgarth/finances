@@ -38,7 +38,6 @@ import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import Pagination from '../components/common/Pagination'
 import SearchInput from '../components/common/SearchInput'
-import Select from '../components/common/Select'
 import SwipeRow from '../components/common/SwipeRow'
 import ListTotalsStrip from '../components/common/ListTotalsStrip'
 import { recordGlyph } from '../components/common/IconColorPicker'
@@ -1080,20 +1079,15 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
             onChange={handleSearchChange}
             placeholder={t('searchPlaceholder')}
             aria-label={t('searchAria')}
-            className="flex-1 min-w-48 max-w-sm"
+            className="flex-1 min-w-40 max-w-sm"
             inputRef={searchInputRef}
           />
         }
-        sort={
-          <Select
-            value={ordering}
-            onChange={(v) => updateParams({ ordering: v === DEFAULT_SORT ? null : v })}
-            options={sortOptions}
-            placeholder={t('sort.newest')}
-            aria-label={t('sortAria')}
-            className="w-48 shrink-0"
-          />
-        }
+        sort={{
+          value: ordering ?? DEFAULT_SORT,
+          options: sortOptions,
+          onChange: (v) => updateParams({ ordering: v === DEFAULT_SORT ? null : v }),
+        }}
         saveView={saveViewSpec}
       />
 

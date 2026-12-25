@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Plus } from 'lucide-react'
+import { Check, SlidersHorizontal } from 'lucide-react'
 import AppliedFilters, { type AppliedFilterChip } from '../common/AppliedFilters'
 import { controlHeightClass, secondaryButtonClass } from '../common/formStyles'
-import { listboxPanelClass } from '../common/listboxParts'
 import SaveViewMenu, { type SaveViewMenuSpec } from '../bookmarks/SaveViewMenu'
 import type { FilterDef } from '../../utils/listFilters'
 
@@ -32,15 +31,22 @@ const menuRowClass =
   `hover:bg-surface-hover transition-colors ${controlHeightClass} ` +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
 
+const menuHeadingClass = 'px-3 pb-1 pt-1 text-[11px] text-text-muted'
+
+/** The Filters menu's panel. It holds three groups, so it is taller than a
+ *  listbox panel. */
+const menuPanelClass =
+  'absolute left-0 z-popover mt-1 w-max min-w-full max-w-[calc(100vw-3rem)] divide-y divide-border ' +
+  'bg-surface border border-border rounded-sm max-h-[min(720px,calc(100dvh-14rem))] overflow-y-auto'
+
 /** One open popover at a time across the whole row, by construction: a
  *  single state slot every trigger swaps into. The `via` member records
- *  which surface opened an editor so the panel anchors under it (the Add
- *  filter trigger or the chip that was clicked). */
+ *  which surface opened an editor so the panel anchors under it (the Filters
+ *  button or the chip that was clicked). */
 type ToolbarPopover =
   | { kind: 'date' }
-  | { kind: 'editor'; defId: string; via: 'add' | 'chip' }
-  | { kind: 'addMenu' }
-  | { kind: 'saveMenu' }
+  | { kind: 'editor'; defId: string; via: 'menu' | 'chip' }
+  | { kind: 'menu' }
 
 interface FilterChipsBarProps<V, L> {
   /** The page's registry list (display order). */
@@ -72,11 +78,11 @@ interface FilterChipsBarProps<V, L> {
   /** Search member (pages with a search param). Give it a min-width floor
    *  so the wrapping row wraps instead of collapsing it. */
   search?: ReactNode
-  /** Sort member (pages with an ordering param) - the existing select,
-   *  pinned width, unmodified. The bar wraps it in a capture-phase seam
-   *  so opening the select while a bar popover is open closes that
-   *  popover first - the row never shows two floating surfaces at once. */
-  sort?: ReactNode
+  /** A page's own always-visible control (Planned's status), after the
+   *  Filters button. */
+  children?: ReactNode
+  /** The page's orderings, listed in the Filters menu. */
+  sort?: { value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }
   /** The Save view menu's rows (see SaveViewMenu): the save-default action
    *  with its hint, the matched/opened-from bookmark facts, and the
    *  bookmark form handlers. Every row the popover renders closes it
@@ -100,22 +106,19 @@ const deferFocus = (ref: { current: HTMLElement | null }) => {
 }
 
 /**
- * The 640px-and-up filter toolbar for the three Activity lists: month
- * stepper (its label opens the date editor popover), applied chips (a
- * chip body opens that filter's editor), an "Add filter" menu of inactive
- * filters, optional search and sort members, and a "Save view" menu.
+ * The 640px-and-up filter toolbar for the three Activity lists and the
+ * calendar: month stepper (its label opens the date editor popover), one
+ * Filters button, the page's own control, search, and under them the applied
+ * chips (a chip body opens that filter's editor). The Filters menu holds the
+ * filters not yet applied, the order and Save view.
  * One wrapping flex row; CSS-gated (hidden below sm, where the phone
  * filter sheet owns filtering); one popover open at a time, tracked in a
- * single state slot, with the sort member seam-wrapped so opening it
- * closes an open bar popover (the select's own outside-tap close covers
- * the reverse direction). Shared chrome self-translates through the
+ * single state slot. Shared chrome self-translates through the
  * transactions namespace (the established cross-page filter home);
  * page-specific members arrive as slots.
  *
  * Escape is consumed here (document bubble-phase preventDefault +
- * stopPropagation) so nothing beneath the row reacts; the sort member's
- * own Escape handling is consumed inside its trigger and stops at the
- * React root, so it never reaches this listener. The editors themselves
+ * stopPropagation) so nothing beneath the row reacts. The editors themselves
  * carry no Escape handling by contract - this row owns it for every
  * popover it hosts.
  */
@@ -130,9 +133,13 @@ export default function FilterChipsBar<V, L>({
   renderStepper,
   search,
   sort,
+  children,
   saveView,
 }: FilterChipsBarProps<V, L>) {
   const { t } = useTranslation('transactions')
+  const { t: tCommon } = useTranslation('common')
+  // Hoisted: the literal-string lint knows only the unaliased t().
+  const filtersLabel = tCommon('filters.toggle')
   const [openPopover, setOpenPopover] = useState<ToolbarPopover | null>(null)
   // The row wrapper contains every trigger AND every panel: one
   // outside-click listener on it closes the popover only for clicks that
@@ -141,17 +148,13 @@ export default function FilterChipsBar<V, L>({
   const rowRef = useRef<HTMLDivElement>(null)
   // Focus return on close for the triggers this row owns (chip-opened
   // editors return focus inside the chips row, its own contract).
-  const addTriggerRef = useRef<HTMLButtonElement>(null)
-  const saveTriggerRef = useRef<HTMLButtonElement>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const stepperWrapRef = useRef<HTMLDivElement>(null)
 
   const closePopover = (refocus = true) => {
-    if (openPopover?.kind === 'addMenu' || (openPopover?.kind === 'editor' && openPopover.via === 'add')) {
+    if (openPopover?.kind === 'menu' || (openPopover?.kind === 'editor' && openPopover.via === 'menu')) {
       setOpenPopover(null)
-      if (refocus) deferFocus(addTriggerRef)
-    } else if (openPopover?.kind === 'saveMenu') {
-      setOpenPopover(null)
-      if (refocus) deferFocus(saveTriggerRef)
+      if (refocus) deferFocus(menuTriggerRef)
     } else if (openPopover?.kind === 'date') {
       setOpenPopover(null)
       if (refocus) {
@@ -206,7 +209,7 @@ export default function FilterChipsBar<V, L>({
     }
   }, [open])
 
-  // Only offerable defs may enter the Add-filter menu: an unavailable
+  // Only offerable defs may enter the Filters menu: an unavailable
   // facet (single account, mono-currency, no budgets) cannot bind
   // anything on this workspace. Active defs are excluded by definition -
   // an entry here is never a no-op. The search def never enters either:
@@ -221,12 +224,11 @@ export default function FilterChipsBar<V, L>({
   // comparisons inside JSX expression containers, and each state drives
   // several JSX arms.
   const dateEditorOpen = openPopover?.kind === 'date'
-  const addMenuOpen = openPopover?.kind === 'addMenu'
-  const saveMenuOpen = openPopover?.kind === 'saveMenu'
+  const menuOpen = openPopover?.kind === 'menu'
   // Narrowed alias for the popover's defaults row: the close-first closure
   // below re-reads the slot, and null-narrowing cannot follow it in.
   const saveDefaults = saveView.defaults
-  const editorViaAdd = openPopover?.kind === 'editor' && openPopover.via === 'add'
+  const editorViaMenu = openPopover?.kind === 'editor' && openPopover.via === 'menu'
   const chipEditorId =
     openPopover?.kind === 'editor' && openPopover.via === 'chip' ? openPopover.defId : null
 
@@ -267,143 +269,129 @@ export default function FilterChipsBar<V, L>({
         </div>
       )}
 
-      {/* Applied chips: the chips group also hosts chip-opened editors
-          (anchored under the chip that was clicked). */}
-      <AppliedFilters
-        inline
-        chips={chips}
-        onClearAll={onClearAll}
-        onOpenEditor={(defId) =>
-          setOpenPopover((p) => (p?.kind === 'editor' && p.defId === defId ? null : { kind: 'editor', defId, via: 'chip' }))
-        }
-        editorOpenId={chipEditorId}
-        renderEditorPanel={(defId) => {
-          const def = filters.find((f) => f.id === defId)
-          return def ? editorPanel(def) : null
-        }}
-      />
-
-      {/* Add filter: a menu of inactive defs; picking one swaps straight
-          into that def's editor (one transition - the menu closes as the
-          editor opens). Disabled when every offerable def is active. */}
+      {/* One button for everything that shapes the list: the filters not yet
+          applied (picking one swaps straight into its editor), the order,
+          and saving the view. */}
       <div className="relative shrink-0">
         <button
-          ref={addTriggerRef}
+          ref={menuTriggerRef}
           type="button"
-          disabled={inactiveDefs.length === 0}
           aria-haspopup="menu"
-          aria-expanded={addMenuOpen}
-          onClick={() => setOpenPopover((p) => (p?.kind === 'addMenu' ? null : { kind: 'addMenu' }))}
-          className={`${secondaryButtonClass} shrink-0`}
+          aria-expanded={menuOpen}
+          onClick={() => setOpenPopover((p) => (p?.kind === 'menu' ? null : { kind: 'menu' }))}
+          className={`${secondaryButtonClass} inline-flex items-center gap-1.5`}
         >
-          <Plus size={13} className="inline mr-1" aria-hidden="true" /> {t('listFilters.addFilter')}
+          <SlidersHorizontal size={13} aria-hidden="true" />
+          {filtersLabel}
+          {chips.length > 0 && (
+            <span className="min-w-[16px] h-4 px-1 rounded-sm bg-primary text-white text-[10px] font-mono inline-flex items-center justify-center">
+              {chips.length}
+            </span>
+          )}
         </button>
-        {addMenuOpen && (
-          // z-popover appended over the verbatim listboxPanelClass (the
-          // right-0/py-1 composition precedent): the panel's built-in
-          // z-dropdown sits below the sticky THEAD; the append raises the
-          // menu over the sticky band.
-          <div role="menu" aria-label={t('listFilters.addFilter')} className={`${listboxPanelClass} z-popover py-1`}>
-            {inactiveDefs.map((def) => (
-              <button
-                key={def.id}
-                type="button"
-                role="menuitem"
-                onClick={() => setOpenPopover({ kind: 'editor', defId: def.id, via: 'add' })}
-                className={menuRowClass}
-              >
-                <span className="truncate">{filterLabel(def.labelKey)}</span>
-              </button>
-            ))}
+        {menuOpen && (
+          <div role="menu" aria-label={filtersLabel} className={menuPanelClass}>
+            {inactiveDefs.length > 0 && (
+              <div role="group" aria-label={filtersLabel} className="py-1">
+                {inactiveDefs.map((def) => (
+                  <button
+                    key={def.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setOpenPopover({ kind: 'editor', defId: def.id, via: 'menu' })}
+                    className={menuRowClass}
+                  >
+                    <span className="truncate">{filterLabel(def.labelKey)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {sort !== undefined && (
+              <div role="group" aria-label={t('listFilters.sortLabel')} className="py-1">
+                <div className={menuHeadingClass} aria-hidden="true">{t('listFilters.sortLabel')}</div>
+                {sort.options.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={option.value === sort.value}
+                    onClick={() => {
+                      closePopover()
+                      sort.onChange(option.value)
+                    }}
+                    className={menuRowClass}
+                  >
+                    <span className="flex-1 truncate">{option.label}</span>
+                    {option.value === sort.value && <Check size={14} className="shrink-0" aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            )}
+            {/* The menu closes BEFORE a save row runs (no focus return): the
+                bookmark modal mounting next, or the save mutation's toast,
+                owns the next focus state - and Escape always faces one
+                layer. */}
+            <div role="group" aria-label={t('listFilters.saveView')} className="py-1">
+              <div className={menuHeadingClass} aria-hidden="true">{t('listFilters.saveView')}</div>
+              <SaveViewMenu
+                variant="menu"
+                defaults={saveDefaults && {
+                  ...saveDefaults,
+                  onSelect: () => {
+                    closePopover(false)
+                    saveDefaults.onSelect()
+                  },
+                }}
+                matched={saveView.matched}
+                openedFrom={saveView.openedFrom}
+                actions={{
+                  onCreate: () => {
+                    closePopover(false)
+                    saveView.actions.onCreate()
+                  },
+                  onEdit: (bookmark) => {
+                    closePopover(false)
+                    saveView.actions.onEdit(bookmark)
+                  },
+                  onUpdate: (bookmark) => {
+                    closePopover(false)
+                    saveView.actions.onUpdate(bookmark)
+                  },
+                }}
+              />
+            </div>
           </div>
         )}
         {/* An editor opened through the menu anchors under the menu's own
             trigger. */}
-        {editorViaAdd && openDef !== null && editorPanel(openDef)}
+        {editorViaMenu && openDef !== null && editorPanel(openDef)}
       </div>
+
+      {children}
 
       {search}
 
-      {/* The sort member joins the one-floating-surface rule: opening it
-          (a press on its trigger, or the Enter/Space/Arrow keys its
-          trigger opens with) while a bar popover is open closes the bar
-          popover first. The reverse direction needs no seam - the
-          select's own outside-tap close fires when a bar trigger is
-          pressed. The arms stay gated on a bar popover actually being
-          open, so they are inert while the select's own panel interacts,
-          and the close skips focus return: the press itself is about to
-          move focus to the sort trigger. */}
-      {sort !== undefined && (
-        <div
-          onMouseDownCapture={() => {
-            if (openPopover !== null) closeRef.current(false)
-          }}
-          onKeyDownCapture={(e) => {
-            if (openPopover === null) return
-            if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              closeRef.current(false)
+      {/* Applied chips, on a line of their own and only while there are any.
+          The group also hosts chip-opened editors (anchored under the chip
+          that was clicked). */}
+      {chips.length > 0 && (
+        <div className="basis-full">
+          <AppliedFilters
+            inline
+            chips={chips}
+            onClearAll={onClearAll}
+            onOpenEditor={(defId) =>
+              setOpenPopover((p) => (p?.kind === 'editor' && p.defId === defId ? null : { kind: 'editor', defId, via: 'chip' }))
             }
-          }}
-        >
-          {sort}
+            editorOpenId={chipEditorId}
+            renderEditorPanel={(defId) => {
+              const def = filters.find((f) => f.id === defId)
+              return def ? editorPanel(def) : null
+            }}
+          />
         </div>
       )}
 
-      {/* Save view menu: row-end member, its panel anchored to the row's
-          right edge. The menu closes BEFORE the bookmark modal mounts so
-          Escape always faces one layer. */}
-      <div className="relative shrink-0">
-        <button
-          ref={saveTriggerRef}
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={saveMenuOpen}
-          onClick={() => setOpenPopover((p) => (p?.kind === 'saveMenu' ? null : { kind: 'saveMenu' }))}
-          className={`${secondaryButtonClass} shrink-0`}
-        >
-          {t('listFilters.saveView')}{' '}
-          <ChevronDown
-            size={12}
-            className={`inline ml-1 transition-transform ${saveMenuOpen ? 'rotate-180' : ''}`}
-            aria-hidden="true"
-          />
-        </button>
-        {saveMenuOpen && (
-          // Same z-popover append as the Add-filter menu - overlays the
-          // sticky THEAD band. The menu closes BEFORE any row runs (no
-          // focus return): the bookmark modal mounting next, or the save
-          // mutation's toast, owns the next focus state - and Escape
-          // always faces one layer.
-          <div role="menu" aria-label={t('listFilters.saveView')} className={`${listboxPanelClass} z-popover right-0 py-1`}>
-            <SaveViewMenu
-              variant="menu"
-              defaults={saveDefaults && {
-                ...saveDefaults,
-                onSelect: () => {
-                  closePopover(false)
-                  saveDefaults.onSelect()
-                },
-              }}
-              matched={saveView.matched}
-              openedFrom={saveView.openedFrom}
-              actions={{
-                onCreate: () => {
-                  closePopover(false)
-                  saveView.actions.onCreate()
-                },
-                onEdit: (bookmark) => {
-                  closePopover(false)
-                  saveView.actions.onEdit(bookmark)
-                },
-                onUpdate: (bookmark) => {
-                  closePopover(false)
-                  saveView.actions.onUpdate(bookmark)
-                },
-              }}
-            />
-          </div>
-        )}
-      </div>
     </div>
   )
 }
