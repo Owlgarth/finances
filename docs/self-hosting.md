@@ -85,9 +85,10 @@ and terms of service; see [GDPR Compliance](../README.md#gdpr-compliance).
 ### Everything else
 
 `API_PORT` and `UI_PORT` are the only published host ports; `DEMO_MODE` stays
-`false` on a private instance (true disables registration); the remaining
-database/Redis/storage values point at compose service names and need no
-changes.
+`false` on a private instance (true disables registration); data import takes
+the export as a file upload capped at `DATA_IMPORT_MAX_MB` MB (default 200);
+the remaining database/Redis/storage values point at compose service names and
+need no changes.
 
 ## The ui image and API_URL
 
@@ -244,5 +245,8 @@ proxy, the backend's client-IP parsing expects `TRUSTED_PROXY_COUNT`
 (documented in the environment table in
 [Architecture](architecture.md#environment-configuration)); it is not in
 `prod/.env.example` - add it to your `.env` when your proxy chain is nonzero.
+The proxy must also allow large uploads: a data import sends the export file
+to the api container as one request, up to `DATA_IMPORT_MAX_MB` MB (default
+200; in nginx, `client_max_body_size`).
 Backups, monitoring and a deploy runbook remain yours to own; this guide
 documents the mechanics, not an opinionated hardening checklist.

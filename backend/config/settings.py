@@ -241,6 +241,13 @@ else:
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024  # 5MB
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024  # 5MB
 
+# Largest data export file the import accepts. The file arrives as an upload, so
+# DATA_UPLOAD_MAX_MEMORY_SIZE does not apply to it.
+DATA_IMPORT_MAX_MB = int(os.getenv('DATA_IMPORT_MAX_MB', '200'))
+
+# The released version this build came from; the image build sets it.
+APP_VERSION = os.getenv('APP_VERSION', 'dev')
+
 # Workspace limits
 WORKSPACE_MAX_MEMBERS = int(os.getenv('WORKSPACE_MAX_MEMBERS', '10'))
 

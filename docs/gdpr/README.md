@@ -51,13 +51,10 @@ This directory contains documentation for Owlgarth Finances' GDPR compliance imp
 Users can restore data from a previously exported JSON file:
 
 - **Service:** `UserService.import_all_data` in `backend/users/services.py`
-- **Endpoint:** `POST /api/users/me/import` - imports all data from JSON export file
+- **Endpoint:** `POST /api/users/me/import` - imports all data from an export file
+  upload (size capped by `DATA_IMPORT_MAX_MB`, default 200 MB)
 - **Frontend:** Import Data button in Settings → Data section
-- **Version support:** v3.0 exports only (same-system restore). Pre-redesign
-  (v1/v2) data must use the legacy endpoint instead: `POST /api/users/import-legacy`
-  ([Legacy Import](../../backend/README.md#legacy-import-pre-redesign-data)),
-  which converts it to the account-based model and returns a per-account
-  balance verification report
+- **Version support:** only files of the current `EXPORT_VERSION`; every change of the file's content raises it
 - **Conflict handling:** Duplicate workspace names are renamed automatically (or skipped)
 - **Malformed currency rows:** An enabled currency, account, budget currency, or category
   budget row whose `code`/`currency_code` is missing or empty is skipped with a per-row
@@ -100,5 +97,5 @@ To update policies:
 | Rectification (Art. 16) | `/api/users/me` (PATCH) |
 | Erasure (Art. 17) | `/api/users/me` (DELETE) |
 | Portability (Art. 20) | `/api/users/me/export` (JSON download) |
-| Data Import | `/api/users/me/import` (v3.0 JSON upload); pre-redesign data via `/api/users/import-legacy` |
+| Data Import | `/api/users/me/import` (export file upload) |
 | Withdraw Consent (Art. 7) | `/api/users/me/consents/{type}` (DELETE) |

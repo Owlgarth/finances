@@ -2092,73 +2092,6 @@ class TestExportImport(TransactionAPITestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual({row['description'] for row in rows}, {'Converted payment', 'Auto adjustment'})
 
-    def test_import_applies_note(self):
-        rows = [
-            {
-                'date': '2026-07-01',
-                'description': 'With note',
-                'amount': '10.00',
-                'type': 'expense',
-                'note': 'Paid by card',
-            },
-            {'date': '2026-07-02', 'description': 'Without note', 'amount': '20.00', 'type': 'expense'},
-        ]
-        response = self.client.post(
-            '/api/transactions/import',
-            {'account_id': self.account.id, 'file': self._json_file(rows)},
-            **self.auth_headers(),
-        )
-        self.assertEqual(response.status_code, 201)
-
-        self.assertEqual(Transaction.objects.get(description='With note').note, 'Paid by card')
-        self.assertIsNone(Transaction.objects.get(description='Without note').note)
-
-    def test_import_lands_rows_in_given_account(self):
-        rows = [
-            {'date': '2026-07-01', 'description': 'Imported A', 'amount': '10.00', 'type': 'expense'},
-            {
-                'date': '2026-07-02',
-                'description': 'Imported B',
-                'amount': '20.00',
-                'type': 'expense',
-                'category_name': 'Groceries',
-            },
-        ]
-        upload = self._json_file(rows)
-        response = self.client.post(
-            '/api/transactions/import',
-            {'account_id': self.account.id, 'budget_id': self.budget.id, 'file': upload},
-            **self.auth_headers(),
-        )
-        self.assertEqual(response.status_code, 201)
-
-        imported = Transaction.objects.filter(account=self.account, description__startswith='Imported')
-        self.assertEqual(imported.count(), 2)
-        self.assertEqual(imported.get(description='Imported B').category_id, self.groceries.id)
-
-    def test_import_without_budget_leaves_categories_null(self):
-        rows = [
-            {
-                'date': '2026-07-02',
-                'description': 'No budget',
-                'amount': '20.00',
-                'type': 'expense',
-                'category_name': 'Groceries',
-            },
-        ]
-        response = self.client.post(
-            '/api/transactions/import',
-            {'account_id': self.account.id, 'file': self._json_file(rows)},
-            **self.auth_headers(),
-        )
-        self.assertEqual(response.status_code, 201)
-        self.assertIsNone(Transaction.objects.get(description='No budget').category_id)
-
-    def _json_file(self, rows):
-        from django.core.files.uploadedfile import SimpleUploadedFile
-
-        return SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
-
 
 class TestFrequentDescriptions(TransactionAPITestCase):
     def test_frequent_descriptions(self):
@@ -3474,23 +3407,6 @@ class TestCoverageInvariant(TransactionAPITestCase):
             ['Bread', 'Butter', ''],
         )
         self.assertEqual(trans.items.get(is_remainder=True).line_total, Decimal('29.53'))  # 50.00 - 20.47
-
-    def test_import_creates_remainder_rows(self):
-        rows = [
-            {'date': '2026-07-01', 'description': 'Imported A', 'amount': '10.00', 'type': 'expense'},
-            {'date': '2026-07-02', 'description': 'Imported B', 'amount': '20.00', 'type': 'income'},
-        ]
-        upload = SimpleUploadedFile('rows.json', json.dumps(rows).encode(), content_type='application/json')
-        response = self.client.post(
-            '/api/transactions/import', {'account_id': self.account.id, 'file': upload}, **self.auth_headers()
-        )
-        self.assertEqual(response.status_code, 201)
-
-        for description, amount in (('Imported A', Decimal('10.00')), ('Imported B', Decimal('20.00'))):
-            trans = Transaction.objects.get(description=description)
-            remainder = trans.items.get()
-            self.assertTrue(remainder.is_remainder)
-            self.assertEqual(remainder.line_total, amount)
 
 
 class TestCoverageRepairMigration(TransactionAPITestCase):

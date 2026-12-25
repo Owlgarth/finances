@@ -371,12 +371,10 @@ unlocking leave and account deletion.
 
 ## Data Export / Import
 
-- **Export** (`GET /users/me/export`): a v3.0 JSON of all workspaces, including line
+- **Export** (`GET /users/me/export`): a JSON of all workspaces, including line
   items, base64 receipt attachments and unsaved receipts with their photos.
-- **Import** (`POST /users/me/import`): restores a v3.0 export (same-system),
+- **Import** (`POST /users/me/import`): restores a file made by the same app version,
   unsaved receipts included; `rename`/`skip` conflict strategies.
-- **Legacy import** (`POST /users/import-legacy`): converts a pre-redesign export to
-  the account-based model and returns a per-account balance verification report.
 
 ## Development
 
