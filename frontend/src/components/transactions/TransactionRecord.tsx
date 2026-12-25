@@ -703,7 +703,7 @@ function FacetModal({ transaction, otherCurrencyOptions, accounts, onClose, save
       onClose={onClose}
       title={t('record.otherCurrency')}
       size="sm"
-      className="p-4"
+      className="p-6"
       footer={
         <div className="flex items-center gap-2 pt-1">
           <button
