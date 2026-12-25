@@ -216,7 +216,7 @@ interface IconColorPickerProps {
 /**
  * Shared icon + color picker for the customizable records (accounts,
  * budgets, categories, workspaces). An icon radiogroup over the registry's
- * 30 keys (6 columns, 44px coarse cells), a swatch radiogroup over the 10
+ * 30 keys (6 columns on phones, fixed 44px cells above), a swatch radiogroup over the 10
  * palette keys, and a live preview line. Each group leads with a None cell
  * (the Ban glyph) that clears that half, so a record can go back to no
  * icon or no color; the None cell also holds the group's tab stop whenever
@@ -247,7 +247,7 @@ export default function IconColorPicker({ icon, color, name, onChange, disabled 
           role="radiogroup"
           aria-label={t('iconLabel')}
           onKeyDown={(e) => radioGroupKeyDown(e, ICON_KEYS, icon, (key) => onChange({ icon: key === NONE_KEY ? null : key, color }), iconCellRefs)}
-          className="grid grid-cols-6 gap-1"
+          className="grid grid-cols-6 sm:grid-cols-[repeat(auto-fill,2.75rem)] gap-1"
         >
           {/* The None cell: roving index 0, clears the icon. It keeps the
               group's tab stop whenever no registry cell is selected (a
