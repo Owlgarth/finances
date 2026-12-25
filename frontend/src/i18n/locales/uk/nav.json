@@ -8,6 +8,7 @@
   "settings": "Налаштування",
   "home": "Головна",
   "activity": "Активність",
+  "groupItems": "Показати пункти в розділі {{name}}",
   "search": "Пошук",
   "expandSidebar": "Розгорнути бічну панель",
   "collapseSidebar": "Згорнути бічну панель",

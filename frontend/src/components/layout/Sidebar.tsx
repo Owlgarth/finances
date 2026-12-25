@@ -32,6 +32,7 @@ import { recordGlyph } from '../common/IconColorPicker'
 import { isMacLike, openPageSearch } from '../common/CommandPalette'
 import { controlHeightClass } from '../common/formStyles'
 import WorkspaceMark from '../workspace/WorkspaceMark'
+import NavGroup from './NavGroup'
 import UserMenu from './UserMenu'
 import WorkspaceSelector from './WorkspaceSelector'
 
@@ -41,6 +42,13 @@ import WorkspaceSelector from './WorkspaceSelector'
 // still sets aria-current from its own match - the class carries the
 // visual state on the other two routes.
 const ACTIVITY_ROUTES = ['/transactions', '/planned', '/transfers', '/receipts'] as const
+
+// The rows under Activity, named as the page's own tabs and titles are.
+const ACTIVITY_ROWS = [
+  { to: '/transactions', labelKey: 'transactions' },
+  { to: '/planned', labelKey: 'planned' },
+  { to: '/transfers', labelKey: 'transfers' },
+] as const
 
 // Sub-lists cap at six rows; a View-all link covers the rest.
 const SUB_ROW_CAP = 6
@@ -148,16 +156,29 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
         )}
         <NotificationBadge count={unreadCount} className={collapsed ? 'absolute top-0 right-0' : ''} />
       </NavLink>
-      <NavLink
-        to="/transactions"
-        className={() =>
-          navRowClass(ACTIVITY_ROUTES.some((route) => location.pathname.startsWith(route)))
+      <NavGroup
+        id="activity"
+        name={t('activity')}
+        collapsed={collapsed}
+        row={
+          <NavLink
+            to="/transactions"
+            className={() =>
+              navRowClass(ACTIVITY_ROUTES.some((route) => location.pathname.startsWith(route)))
+            }
+            title={collapsed ? t('activity') : undefined}
+          >
+            <FileText size={14} className="shrink-0" />
+            {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('activity')}</span>}
+          </NavLink>
         }
-        title={collapsed ? t('activity') : undefined}
       >
-        <FileText size={14} className="shrink-0" />
-        {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('activity')}</span>}
-      </NavLink>
+        {ACTIVITY_ROWS.map(({ to, labelKey }) => (
+          <NavLink key={to} to={to} className={({ isActive }) => subRowClass(isActive)}>
+            <span className="font-mono text-xs uppercase tracking-wider truncate">{t(labelKey)}</span>
+          </NavLink>
+        ))}
+      </NavGroup>
       {/* The calendar sits right after Activity - it is Activity's view
           across dates, not a fifth destination. It owns /calendar alone,
           so NavLink's own active match is the right signal here. */}
@@ -169,19 +190,25 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
         <CalendarDays size={14} className="shrink-0" />
         {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('calendar')}</span>}
       </NavLink>
-      <NavLink
-        to="/accounts"
-        className={({ isActive }) => navRowClass(isActive)}
-        title={collapsed ? t('accounts') : undefined}
+      <NavGroup
+        id="accounts"
+        name={t('accounts')}
+        collapsed={collapsed}
+        row={
+          <NavLink
+            to="/accounts"
+            className={({ isActive }) => navRowClass(isActive)}
+            title={collapsed ? t('accounts') : undefined}
+          >
+            <Landmark size={14} className="shrink-0" />
+            {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('accounts')}</span>}
+          </NavLink>
+        }
       >
-        <Landmark size={14} className="shrink-0" />
-        {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('accounts')}</span>}
-      </NavLink>
-      {/* Per-account destinations (the budget sub-row precedent): NavLink
-          with no end - segment-aware matching lights only the open
-          account's row and cannot collide /accounts/5 with /accounts/55. */}
-      {!collapsed &&
-        cappedAccounts.map((a) => (
+        {/* Per-account destinations (the budget sub-row precedent): NavLink
+            with no end - segment-aware matching lights only the open
+            account's row and cannot collide /accounts/5 with /accounts/55. */}
+        {cappedAccounts.map((a) => (
           <NavLink
             key={a.account_id}
             to={`/accounts/${a.account_id}`}
@@ -215,21 +242,28 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
             )}
           </NavLink>
         ))}
-      {!collapsed && accountRows.length > SUB_ROW_CAP && (
-        <Link to="/accounts" className={subRowClass(false)}>
-          <span className="font-mono text-xs uppercase tracking-wider">{t('viewAllAccounts')}</span>
-        </Link>
-      )}
-      <NavLink
-        to="/budgets"
-        className={({ isActive }) => navRowClass(isActive)}
-        title={collapsed ? t('budgets') : undefined}
+        {accountRows.length > SUB_ROW_CAP && (
+          <Link to="/accounts" className={subRowClass(false)}>
+            <span className="font-mono text-xs uppercase tracking-wider">{t('viewAllAccounts')}</span>
+          </Link>
+        )}
+      </NavGroup>
+      <NavGroup
+        id="budgets"
+        name={t('budgets')}
+        collapsed={collapsed}
+        row={
+          <NavLink
+            to="/budgets"
+            className={({ isActive }) => navRowClass(isActive)}
+            title={collapsed ? t('budgets') : undefined}
+          >
+            <Wallet size={14} className="shrink-0" />
+            {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('budgets')}</span>}
+          </NavLink>
+        }
       >
-        <Wallet size={14} className="shrink-0" />
-        {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('budgets')}</span>}
-      </NavLink>
-      {!collapsed &&
-        cappedBudgets.map((b) => (
+        {cappedBudgets.map((b) => (
           <NavLink
             key={b.id}
             to={`/budgets/${b.id}`}
@@ -239,11 +273,12 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
             <span className="font-mono text-xs uppercase tracking-wider truncate">{b.name}</span>
           </NavLink>
         ))}
-      {!collapsed && budgets.length > SUB_ROW_CAP && (
-        <Link to="/budgets" className={subRowClass(false)}>
-          <span className="font-mono text-xs uppercase tracking-wider">{t('viewAllBudgets')}</span>
-        </Link>
-      )}
+        {budgets.length > SUB_ROW_CAP && (
+          <Link to="/budgets" className={subRowClass(false)}>
+            <span className="font-mono text-xs uppercase tracking-wider">{t('viewAllBudgets')}</span>
+          </Link>
+        )}
+      </NavGroup>
       {anyBookmarks && (
         <>
           <div className="border-t border-border mx-1 my-2" aria-hidden="true" />
