@@ -16,8 +16,8 @@
  * list it used to refresh.
  *
  * Keys that are NOT workspace-scoped stay unprefixed, with the family name at
- * position 0: 'user-preferences', '2fa-status' and 'extraction-config' (kept
- * across a switch by WorkspaceContext's keep set), plus 'workspaces',
+ * position 0: 'user-preferences', '2fa-status', 'extraction-config' and
+ * 'notifications' (kept across a switch by WorkspaceContext's keep set), plus 'workspaces',
  * 'workspace-current', 'currency-catalog', 'public-currencies' and
  * 'account-delete-check' (dropped and refetched on a switch like every other
  * unprefixed family). The keep-set predicate reads queryKey[0], so those

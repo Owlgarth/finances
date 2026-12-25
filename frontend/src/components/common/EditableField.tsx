@@ -8,10 +8,14 @@ import { getApiErrorMessage } from '../../utils/errors'
 import BottomSheet from './BottomSheet'
 import { controlHeightClass, labelClass, primaryButtonClass, secondaryButtonClass } from './formStyles'
 
-/** First tabbable control inside an editor slot, in DOM order: the text
- *  editors are bare inputs/textareas, the shell-wrapped ones (Select,
- *  DateQuickPick, TagInput) start at their trigger/type controls. Hidden
- *  inputs are excluded so a display:none anchor input can never win. */
+/** Where an editor session's caret belongs: a text-like control (an input
+ *  or textarea) first, so editors whose removable controls sit before the
+ *  input in DOM order (TagInput's chips) still open on the input rather
+ *  than on a chip's remove button. Editors without a text-like control
+ *  (Select, DateQuickPick, SegmentedControl) fall back to the first
+ *  tabbable control in DOM order. Hidden inputs are excluded so a
+ *  display:none anchor input can never win. */
+const TEXT_LIKE_SELECTOR = 'input:not([type="hidden"]), textarea'
 const FOCUSABLE_SELECTOR =
   'input:not([type="hidden"]), textarea, select, button, [tabindex]:not([tabindex="-1"])'
 
@@ -78,15 +82,16 @@ export default function EditableField<T>({
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<T>(value)
 
-  // Focus contract: opening a session puts the caret in the editor's first
-  // focusable control (text inputs also get their content selected), and
-  // closing one returns focus to the idle display button - unless the user
-  // already moved focus themselves (a blur-commit click on another control
-  // must not be stolen back). The editor mounts in exactly one slot per
-  // viewport - inline on fine pointers, the one-field sheet on phones - so
-  // both arms probe whichever slot is in the document. The sheet's slot is
-  // still mounted through its 80ms exit animation, which is exactly when its
-  // focused input is about to be detached and needs the hand-back.
+  // Focus contract: opening a session puts the caret in the editor's
+  // text-like control, else its first focusable one (text inputs also get
+  // their content selected), and closing one returns focus to the idle
+  // display button - unless the user already moved focus themselves (a
+  // blur-commit click on another control must not be stolen back). The
+  // editor mounts in exactly one slot per viewport - inline on fine
+  // pointers, the one-field sheet on phones - so both arms probe whichever
+  // slot is in the document. The sheet's slot is still mounted through its
+  // 80ms exit animation, which is exactly when its focused input is about
+  // to be detached and needs the hand-back.
   const displayButtonRef = useRef<HTMLButtonElement | null>(null)
   const inlineSlotRef = useRef<HTMLDivElement | null>(null)
   const sheetSlotRef = useRef<HTMLDivElement | null>(null)
@@ -99,7 +104,9 @@ export default function EditableField<T>({
     wasEditingRef.current = editing
     if (editing) {
       const slot = inlineSlotRef.current ?? sheetSlotRef.current
-      const first = slot?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? null
+      const textLike = slot?.querySelector<HTMLElement>(TEXT_LIKE_SELECTOR) ?? null
+      const first =
+        textLike ?? slot?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? null
       if (!first) return
       first.focus()
       if (first instanceof HTMLInputElement && first.type === 'text') first.select()
@@ -230,7 +237,7 @@ export default function EditableField<T>({
             type="button"
             onClick={startEdit}
             disabled={disabled}
-            className="min-w-0 flex-1 truncate text-right pointer-coarse:min-h-[44px] pointer-coarse:-my-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-default"
+            className="min-w-0 flex-1 truncate text-right text-[13px] pointer-coarse:min-h-[44px] pointer-coarse:-my-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus disabled:cursor-default"
           >
             {display}
           </button>

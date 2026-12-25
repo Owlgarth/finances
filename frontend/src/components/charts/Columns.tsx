@@ -69,9 +69,9 @@ function columnGrid(count: number): React.CSSProperties {
  * is the month of the newest column that was cut (the caption names it),
  * or null when nothing was cut.
  *
- * Worked examples (docblock examples are the contract - the frontend has
- * no test runner, so they are the review reference; keep them in sync if
- * the behavior ever changes):
+ * Worked examples (docblock examples are the contract - Columns.test.tsx
+ * pins them as hand-written tests; keep them in sync if the behavior
+ * ever changes):
  *   monthly, one month missing, nothing cut:
  *     withMonthGaps([Aug 2026, Sep 2026, Nov 2026], 'monthly')
  *       === { columns: [period Aug, period Sep, gap '2026-10-01', period Nov], newestHiddenMonth: null }

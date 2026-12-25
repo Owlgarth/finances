@@ -58,6 +58,7 @@
   },
   "form": {
     "titleCreate": "New account",
+    "openCreate": "New account",
     "titleEdit": "Edit account"
   },
   "kindLabels": {

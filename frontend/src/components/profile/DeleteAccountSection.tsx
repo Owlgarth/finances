@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { authApi, clearAuthToken } from '../../api/client';
 import { getApiErrorMessage } from '../../utils/errors';
-import { inputClass } from '../common/formStyles';
+import { inputClass, labelClass } from '../common/formStyles';
 
 export default function DeleteAccountSection() {
   const { t } = useTranslation('settings');
@@ -37,11 +37,11 @@ export default function DeleteAccountSection() {
   };
 
   if (checkQuery.isLoading) {
-    return <p className="text-sm text-text-muted">{t('deleteAccount.loading')}</p>;
+    return <p className="text-sm text-text">{t('deleteAccount.loading')}</p>;
   }
 
   if (checkQuery.isError || !checkQuery.data) {
-    return <p className="text-sm text-text-muted">{t('deleteAccount.loadError')}</p>;
+    return <p className="text-sm text-text">{t('deleteAccount.loadError')}</p>;
   }
 
   const check = checkQuery.data;
@@ -50,7 +50,7 @@ export default function DeleteAccountSection() {
     <div className="space-y-6">
       <div>
         <h3 className="font-sans font-semibold text-negative-text text-sm mb-1">{t('deleteAccount.title')}</h3>
-        <p className="text-sm text-text-muted">
+        <p className="text-sm text-text">
           {t('deleteAccount.body')}
         </p>
       </div>
@@ -99,7 +99,7 @@ export default function DeleteAccountSection() {
 
       <form onSubmit={handleDelete} className="space-y-4">
         <div>
-          <label htmlFor="delete-password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-1">
+          <label htmlFor="delete-password" className={labelClass}>
             {t('deleteAccount.passwordLabel')}
           </label>
           <input

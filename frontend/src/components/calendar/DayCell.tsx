@@ -122,7 +122,7 @@ export default function DayCell({
           arm stops ONLY the activation keys, so Escape, Tab and every
           other shortcut still reach the page. */}
       <div
-        className="flex flex-col gap-0.5 min-w-0"
+        className="@container flex flex-col gap-1 min-w-0"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()

@@ -1,0 +1,87 @@
+{
+  "title": "Notifications",
+  "unread": "(new)",
+  "markAll": "Mark all as read",
+  "openSettings": "Settings",
+  "markFailed": "Could not mark as read",
+  "loadFailed": "Could not load notifications",
+  "emptyTitle": "Nothing to look at",
+  "emptyBody": "Upcoming and late payments, spent budgets and low balances show up here. Paid payments disappear on their own.",
+  "text": {
+    "dueToday": "Due today",
+    "dueTomorrow": "Due tomorrow",
+    "dueIn_one": "Due in {{count}} day",
+    "dueIn_other": "Due in {{count}} days",
+    "overdue_one": "{{count}} day late",
+    "overdue_other": "{{count}} days late",
+    "incomeToday": "Expected today",
+    "incomeTomorrow": "Expected tomorrow",
+    "incomeIn_one": "Expected in {{count}} day",
+    "incomeIn_other": "Expected in {{count}} days",
+    "incomeLate_one": "Expected {{count}} day ago",
+    "incomeLate_other": "Expected {{count}} days ago",
+    "budgetLimit": "{{percent}}% of the plan is spent: {{spent}} of {{planned}}",
+    "lowBalance": "Planned payments are {{amount}} more than the balance by {{date}}"
+  },
+  "step": {
+    "onTheDay": "On the day",
+    "daysBefore_one": "{{count}} day before",
+    "daysBefore_other": "{{count}} days before",
+    "hoursBefore_one": "{{count}} hour before",
+    "hoursBefore_other": "{{count}} hours before",
+    "daysAfter_one": "{{count}} day after",
+    "daysAfter_other": "{{count}} days after",
+    "hoursAfter_one": "{{count}} hour after",
+    "hoursAfter_other": "{{count}} hours after"
+  },
+  "settings": {
+    "intro": "Choose what to be told about. Changes save on their own.",
+    "verifyEmail": "Verify your email address to get notifications by email.",
+    "saveFailed": "Could not save the notification settings",
+    "kind": {
+      "payment_due": "Upcoming payments",
+      "overdue": "Late payments",
+      "income_due": "Expected income",
+      "budget_limit": "Budget limits",
+      "low_balance": "Low balance"
+    },
+    "hint": {
+      "payment_due": "Planned payments that are not paid yet.",
+      "overdue": "Planned payments and income whose date has passed.",
+      "income_due": "Planned income that has not arrived yet.",
+      "budget_limit": "When a category has used this much of its plan.",
+      "low_balance": "When an account does not hold enough for its planned payments."
+    },
+    "channel": {
+      "in_app": "In the app",
+      "email": "Email"
+    },
+    "channelAria": {
+      "in_app": "{{kind}}: in the app",
+      "email": "{{kind}}: by email"
+    },
+    "stepsLabel": {
+      "payment_due": "Tell me",
+      "overdue": "Tell me",
+      "income_due": "Tell me",
+      "budget_limit": "Tell me at",
+      "low_balance": "Days to look ahead"
+    },
+    "newStep": "How many",
+    "unit": "Unit",
+    "days": "Days",
+    "hours": "Hours",
+    "addStep": "Add",
+    "removeStep": "Remove: {{step}}",
+    "stepRange": "Enter a whole number from {{min}} to {{max}}",
+    "zeroHint": "0 means on the day itself.",
+    "timeTitle": "Time of day",
+    "timeBody": "Planned payments have a date but no time. Days and hours are counted from this time on that date.",
+    "timeLabel": "Time",
+    "zoneLabel": "Time zone",
+    "zonePlaceholder": "Select time zone",
+    "workspacesTitle": "Workspaces",
+    "workspacesBody": "Switch a workspace off to get nothing from it.",
+    "workspaceAria": "Notifications from {{name}}"
+  }
+}

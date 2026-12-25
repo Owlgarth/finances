@@ -20,6 +20,15 @@ interface Options {
   account?: Account | null
 }
 
+/** Messages by field, already translated. */
+export interface AccountFormErrors {
+  name?: string
+  currency?: string
+  openingBalance?: string
+}
+
+const NO_ERRORS: AccountFormErrors = {}
+
 /** Seed snapshot for isDirty: every field a save sends, captured at the
  *  seeding boundary. The starting-balance reveal is deliberately absent -
  *  exposing the edit field is presentation, not user work worth a
@@ -70,6 +79,9 @@ export function useAccountForm({ open, account = null }: Options) {
   const [color, setColor] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [excludeFromTotals, setExcludeFromTotals] = useState(false)
+  // Submits refused by validation in this session: above zero the errors
+  // show, and each new one moves focus to the first field in error.
+  const [failedSubmits, setFailedSubmits] = useState(0)
 
   // Session tracker for the render-adjust below: the open flip or a
   // mid-open source swap starts a new seeding session. The source is
@@ -117,6 +129,7 @@ export function useAccountForm({ open, account = null }: Options) {
       setExcludeFromTotals(false)
     }
     setShowOpeningBalance(false)
+    setFailedSubmits(0)
   }
 
   // Snapshot render-adjust: on the pass after the seeding boundary the
@@ -208,25 +221,23 @@ export function useAccountForm({ open, account = null }: Options) {
     onError: (error) => toast.error(getApiErrorMessage(error, t('toast.saveFailed'))),
   })
 
+  // The opening balance may be left empty (the empty payload is sent
+  // as-is); a typed value must parse in the active number style.
+  const normOpeningBalance = openingBalance === '' ? '' : normalizeAmountInput(openingBalance)
+  const allErrors: AccountFormErrors = {
+    ...(name.trim() ? {} : { name: t('validation.nameRequired') }),
+    ...(isEdit || effectiveCurrency ? {} : { currency: t('validation.currencyRequired') }),
+    ...(normOpeningBalance === null ? { openingBalance: tCommon('validation.amountInvalid') } : {}),
+  }
+
   /** Runs the validation gates and the save. Resolves after the mutation's
    *  invalidations and toasts have run; hosts await this and close on ok.
-   *  ok is false when a gate failed (no request is sent, its message
-   *  toasted here) or the request failed (the mutation's onError already
-   *  toasted). */
+   *  ok is false when a gate failed (no request is sent; `errors` carries
+   *  the messages from then on) or the request failed (the mutation's
+   *  onError already toasted). */
   const submit = async (): Promise<{ ok: boolean }> => {
-    if (!name.trim()) {
-      toast.error(t('validation.nameRequired'))
-      return { ok: false }
-    }
-    if (!isEdit && !effectiveCurrency) {
-      toast.error(t('validation.currencyRequired'))
-      return { ok: false }
-    }
-    // The opening balance may be left empty (today's empty payload is kept
-    // as-is); a typed value must parse in the active number style.
-    const normOpeningBalance = openingBalance === '' ? '' : normalizeAmountInput(openingBalance)
-    if (normOpeningBalance === null) {
-      toast.error(tCommon('validation.amountInvalid'))
+    if (normOpeningBalance === null || Object.keys(allErrors).length > 0) {
+      setFailedSubmits((count) => count + 1)
       return { ok: false }
     }
     try {
@@ -274,8 +285,11 @@ export function useAccountForm({ open, account = null }: Options) {
     effectiveCurrency,
     isFirstInCurrency,
     defaultCode,
-    // Submit path
+    // Submit path. Errors stay quiet until a submit fails, then follow the
+    // fields as the user corrects them.
     submit,
+    errors: failedSubmits > 0 ? allErrors : NO_ERRORS,
+    failedSubmits,
     isSaving: mutation.isPending,
     // Session lifecycle
     isDirty,

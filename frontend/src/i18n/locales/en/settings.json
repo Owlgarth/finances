@@ -3,6 +3,7 @@
     "profile": "Profile",
     "security": "Security",
     "preferences": "Preferences",
+    "notifications": "Notifications",
     "lists": "Lists",
     "favorites": "Favorites",
     "data": "Data",
@@ -11,6 +12,7 @@
   "summaries": {
     "security": "Password and two-factor authentication",
     "preferences": "Language, theme, formats and font",
+    "notifications": "What to be told about, and when",
     "favorites": "Quick-fill presets for new records",
     "data": "Export and import your data",
     "danger": "Reset or delete your account"
@@ -20,7 +22,6 @@
     "onlyForYou": "Only for you",
     "exportSuccess": "Data exported successfully!",
     "exportFailed": "Failed to export data. Please try again later.",
-    "importInvalidJson": "Invalid JSON file. Please select a valid export file.",
     "importFailed": "Failed to import data. Please try again.",
     "importToast_one": "Imported {{count}} workspace successfully!",
     "importToast_other": "Imported {{count}} workspaces successfully!",
@@ -28,7 +29,7 @@
   },
   "importSection": {
     "title": "Import Your Data",
-    "body": "Restore your data from an Owlgarth Finances export (v3.0) JSON file. If a workspace with the same name already exists, it will be renamed automatically.",
+    "body": "Restore a file that you exported from this version of the app. If a workspace with the same name already exists, the restored one gets a new name.",
     "importing": "Importing...",
     "submit": "Import Data",
     "summaryTitle": "Import Summary",
@@ -39,38 +40,19 @@
     "transactions": "Transactions: {{count}}",
     "transfers": "Transfers: {{count}}",
     "planned": "Planned Transactions: {{count}}",
-    "renamed": "Renamed: {{list}}"
-  },
-  "legacySection": {
-    "title": "Import from an older Denarly version",
-    "body": "Migrating from a previous version? Upload the JSON export from the old app. It will be converted to the new account-based model \u2014 exchanges become transfers, and a verification report shows each account's balance. Reconcile any warnings with a \u201cSet balance…\u201d on the Accounts page.",
-    "open": "Import legacy export"
-  },
-  "legacyModal": {
-    "intro": "Upload the JSON export from the old app. It will be converted to the new account-based model \u2014 exchanges become transfers, and a verification report shows each account's balance. Afterwards you'll pick a default budget for each imported workspace, so new transactions come pre-filled with a budget and its categories.",
-    "cancel": "Cancel",
-    "chooseFile": "Choose export file",
-    "importing": "Importing your data…",
-    "created": "Created: {{list}}",
-    "skippedLinked_one": "Skipped {{count}} linked exchange transaction to avoid double-counting.",
-    "skippedLinked_other": "Skipped {{count}} linked exchange transactions to avoid double-counting.",
-    "balanceVerification": "Balance verification:",
-    "expectedReconcile": "(expected {{amount}} \u2014 reconcile)",
-    "defaultBudget": "Default budget",
-    "defaultBudgetHelper": "Pre-selected in transaction forms so its categories are immediately available.",
-    "skippedExisting": "Skipped (already exist): {{list}}",
-    "choosePrompt": "Select a default budget for each workspace to finish.",
-    "saving": "Saving…",
-    "finish": "Finish",
-    "imported_one": "Imported {{count}} workspace.",
-    "imported_other": "Imported {{count}} workspaces.",
-    "invalidJson": "Invalid JSON file. Please select a valid export file.",
-    "importFailed": "Failed to import legacy data. Please try again.",
-    "saveFailed": "Failed to save default budgets"
+    "recurring": "Recurring payments: {{count}}",
+    "receipts": "Unsaved receipts: {{count}}",
+    "bookmarks": "Bookmarks: {{count}}",
+    "favorites": "Favorites: {{count}}",
+    "tags": "Tags: {{count}}",
+    "renamed": "Renamed: {{list}}",
+    "problemsTitle": "Not everything could be restored",
+    "filesNotRestored_one": "{{count}} photo or file is missing. File storage may be turned off.",
+    "filesNotRestored_other": "{{count}} photos or files are missing. File storage may be turned off."
   },
   "exportSection": {
     "title": "Export Your Data",
-    "body": "Download a complete copy of all your personal data in JSON format. This includes your profile, preferences, all transactions, budgets, and workspace data.",
+    "body": "Download a complete copy of all your personal data in JSON format. This includes your profile, preferences, all transactions, budgets, and workspace data. Only the app version that made the file can read it back, so export again after an update.",
     "exporting": "Exporting...",
     "submit": "Export All My Data"
   },
@@ -81,8 +63,8 @@
     "newPlaceholder": "Enter your new password",
     "confirmLabel": "Confirm New Password",
     "confirmPlaceholder": "Confirm your new password",
-    "helper": "Password must be at least 6 characters long",
-    "tooShort": "New password must be at least 6 characters long",
+    "helper": "Password must be at least 8 characters long",
+    "tooShort": "New password must be at least 8 characters long",
     "mismatch": "New password and confirmation do not match",
     "submitting": "Changing Password...",
     "submit": "Change Password",
@@ -303,6 +285,7 @@
   "workspacePage": {
     "title": "Workspace",
     "sections": {
+      "overview": "Overview",
       "general": "General",
       "currencies": "Currencies",
       "members": "Members",
@@ -319,6 +302,7 @@
   },
   "createWorkspace": {
     "title": "Create workspace",
+    "open": "Create workspace",
     "explanation": "A workspace is a separate set of books: its own accounts, budgets, categories, currencies and members. Nothing is shared between workspaces.",
     "whenBudget": "Most people need one. Create another only for money you keep fully apart, such as a business. For a different plan inside the same money, create a budget instead.",
     "nameLabel": "Name",
@@ -354,7 +338,6 @@
     "switchFailed": "Failed to switch workspace"
   },
   "currencies": {
-    "title": "Currencies",
     "custom": "Custom",
     "mainChip": "Main",
     "hiddenChip": "Hidden",

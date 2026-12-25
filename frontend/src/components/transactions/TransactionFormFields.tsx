@@ -220,6 +220,12 @@ export default function TransactionFormFields({
   // event, so every blur that can follow one is a user blur, while the
   // mount-time steals precede any input. One-way ref, no re-render; the
   // sessionKey remount re-arms it per open.
+  //
+  // A window or browser-chrome switch also blurs the focused field
+  // without the user doing anything here, and after the arm is set that
+  // blur would pass the check above. hasFocus gates it: it is false
+  // exactly while focus sits outside the document, so a blur received
+  // then is never one the user made inside the form.
   const userInteractedRef = useRef(false)
   useEffect(() => {
     const mark = () => {
@@ -233,6 +239,7 @@ export default function TransactionFormFields({
     }
   }, [])
   const markTouched = (key: FieldKey) => {
+    if (!document.hasFocus()) return
     if (!userInteractedRef.current) return
     setTouched((prev) => ({ ...prev, [key]: true }))
   }
@@ -241,20 +248,18 @@ export default function TransactionFormFields({
     (touched[key] || showAll) && form.errors[key] ? form.errors[key] : undefined
   const errorInput = (key: FieldKey): string =>
     showError(key) ? 'bg-negative-bg border-negative ring-1 ring-negative ' : ''
-  // Reserved-slot error row: the space exists before any error can, so a
-  // late error (first invalid blur, failed submit) never moves the
-  // controls below it. Always returns the slot; the message renders
-  // inside it only when shown.
+  // The error row renders only when its message is shown, so an errorless
+  // field ends at its control and the content below sits at its natural
+  // height. A late error (first invalid blur, failed submit) shifts the
+  // content below the field down by the row's height - deliberate, not a
+  // slot to re-add.
   const fieldError = (key: FieldKey) => {
     const message = showError(key)
+    if (!message) return null
     return (
-      <div className="mt-1 min-h-[17px]">
-        {message && (
-          <div role="alert" className="flex items-center gap-1 text-[11px] text-negative font-medium">
-            <AlertCircle size={12} className="shrink-0" />
-            <span>{message}</span>
-          </div>
-        )}
+      <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+        <AlertCircle size={12} className="shrink-0" />
+        <span>{message}</span>
       </div>
     )
   }
@@ -263,6 +268,13 @@ export default function TransactionFormFields({
   // rows in the body and the JSX embeds the result.
   const amountError = showError('amount')
   const currencyError = showError('currencyCode')
+  // The currency-as-text row's error line: with the currency rendered as
+  // plain text there is no control to focus or style, so without a row a
+  // null currency on submit surfaces nowhere (the focus lands on the
+  // account select instead and /new suppresses the validation toast). The
+  // picker branch carries its message through CurrencyPicker's own error
+  // row.
+  const currencyTextError = fieldError('currencyCode')
   const descriptionError = fieldError('description')
   const originalAmountError = fieldError('originalAmount')
   // The currency-as-text row: with a real account picked, the currency
@@ -466,9 +478,12 @@ export default function TransactionFormFields({
       <div>
         <label htmlFor="tx-amount-currency" className={labelClass}>{t('form.currencyLabel')}</label>
         {currencyAsText ? (
-          <p className="py-1.5 text-sm font-mono text-text">
-            {currencyLocked ? currencyText : form.currencies[0].code}
-          </p>
+          <>
+            <p className="py-1.5 text-sm font-mono text-text">
+              {currencyLocked ? currencyText : form.currencies[0].code}
+            </p>
+            {currencyTextError}
+          </>
         ) : (
           <CurrencyPicker
             id="tx-amount-currency"
@@ -665,8 +680,8 @@ export default function TransactionFormFields({
                     </div>
                   </div>
                   {/* Below the grid, not inside it: a grid cell here would
-                      push the account block down a whole row the moment the
-                      slot reserves its height. */}
+                      push the account block down a whole row when the error
+                      appears. */}
                   {originalAmountError}
                 </>
               )}

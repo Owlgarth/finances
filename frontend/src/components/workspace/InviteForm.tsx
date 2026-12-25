@@ -60,11 +60,11 @@ export default function InviteForm({ workspaceId, onClose }: InviteFormProps) {
       className="p-6"
       title={t('addModal.title')}
       footer={
-        <div className="flex gap-3 pt-4">
+        <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className={`flex-1 ${secondaryButtonClass}`}
+            className={secondaryButtonClass}
             disabled={addMutation.isPending}
           >
             {t('addModal.cancel')}
@@ -72,7 +72,7 @@ export default function InviteForm({ workspaceId, onClose }: InviteFormProps) {
           <button
             type="submit"
             form={formId}
-            className={`flex-1 ${primaryButtonClass}`}
+            className={primaryButtonClass}
             disabled={addMutation.isPending}
           >
             {addMutation.isPending ? t('addModal.submitting') : t('addModal.submit')}
@@ -83,7 +83,7 @@ export default function InviteForm({ workspaceId, onClose }: InviteFormProps) {
       <form id={formId} onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className={labelClass}>
-            {t('addModal.emailLabel')}
+            {t('addModal.emailLabel')} <span className="text-negative">*</span>
           </label>
           <input
             type="email"
@@ -100,7 +100,7 @@ export default function InviteForm({ workspaceId, onClose }: InviteFormProps) {
 
         <div>
           <label className={labelClass}>
-            {t('addModal.roleLabel')}
+            {t('addModal.roleLabel')} <span className="text-negative">*</span>
           </label>
           <Select
             value={role}

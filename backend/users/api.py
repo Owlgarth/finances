@@ -6,11 +6,13 @@ from typing import Literal
 from django.conf import settings
 from django.http import HttpResponse
 from django.utils.translation import gettext as _
-from ninja import Router, Status
+from ninja import File, Form, Router, Status
+from ninja.files import UploadedFile
 
 from common.auth import JWTAuth, user_to_schema
+from common.exceptions import ValidationError
 from common.json_encoder import GDPREncoder
-from common.throttle import rate_limit
+from common.throttle import rate_limit, validate_file_size
 from common.utils import get_client_ip
 from core.schemas import (
     AccountDeleteCheckOut,
@@ -23,9 +25,8 @@ from core.schemas import (
     ConsentStatusOut,
     DetailOut,
     FullImportIn,
+    ImportConflictStrategy,
     ImportResultOut,
-    LegacyImportIn,
-    LegacyImportResultOut,
     MessageOut,
     TwoFADisableIn,
     TwoFARegenerateIn,
@@ -240,35 +241,27 @@ def export_my_data(request):
     '/me/import', auth=JWTAuth(), response={200: ImportResultOut, 400: DetailOut, 401: DetailOut, 429: DetailOut}
 )
 @rate_limit('data_import', limit=settings.RATE_LIMIT_DATA_IMPORT, period=settings.RATE_LIMIT_DATA_IMPORT_PERIOD)
-def import_my_data(request, data: FullImportIn):
+def import_my_data(
+    request,
+    file: UploadedFile = File(...),
+    conflict_strategy: ImportConflictStrategy = Form('rename'),
+):
     """
-    Import all data from GDPR export.
+    Restore an export file of the current format.
 
-    Restores workspaces, accounts, periods, and all financial records.
-    Rate limited to 3 imports per hour.
+    Takes the file as an upload: exports carry receipt photos, so they outgrow
+    the size limit for request bodies. Rate limited to 3 imports per hour.
     """
-    result = services.UserService.import_all_data(request.auth, data)
-    return Status(200, result)
-
-
-@router.post(
-    '/import-legacy',
-    auth=JWTAuth(),
-    response={200: LegacyImportResultOut, 400: DetailOut, 401: DetailOut, 429: DetailOut},
-)
-@rate_limit('data_import', limit=settings.RATE_LIMIT_DATA_IMPORT, period=settings.RATE_LIMIT_DATA_IMPORT_PERIOD)
-def import_legacy_data(request, data: LegacyImportIn):
-    """
-    Import data from an old-format (v1/v2) Denarly export.
-
-    Converts the pre-redesign export into the account-based model (accounts,
-    budgets, categories, transactions, transfers) and returns a verification
-    report with per-currency balance checks and deduplicated exchange
-    transactions. Rate limited like the standard import.
-    """
-    from users.legacy_import import LegacyImportService
-
-    result = LegacyImportService.import_legacy(request.auth, data.data, data.conflict_strategy)
+    validate_file_size(file, max_size_mb=settings.DATA_IMPORT_MAX_MB)
+    try:
+        data = json.load(file)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValidationError(_('Invalid JSON file.'))
+    if not isinstance(data, dict):
+        raise ValidationError(_('Invalid JSON file.'))
+    result = services.UserService.import_all_data(
+        request.auth, FullImportIn(data=data, conflict_strategy=conflict_strategy)
+    )
     return Status(200, result)
 
 

@@ -34,6 +34,7 @@ import { tappableProps, stopActivationKeys } from '../utils/tappable'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
+import OverflowMenu from '../components/common/OverflowMenu'
 import Pagination from '../components/common/Pagination'
 import SegmentedControl from '../components/common/SegmentedControl'
 import SearchInput from '../components/common/SearchInput'
@@ -1493,56 +1494,58 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
       {/* View switch for 640px and up, above the status control: it swaps
           the whole page surface. Below 640 the header's recurring-rules
           button owns the toggle instead. */}
-      <div className="mb-3 hidden sm:block">
-        <SegmentedControl
-          value={view}
-          onChange={switchView}
-          options={[
-            { value: 'planned', label: t('recurring.tabPlanned') },
-            { value: 'recurring', label: t('recurring.tabRecurring') },
-          ]}
-          aria-label={t('recurring.viewAria')}
-        />
-      </div>
-
-      {/* Month window above the status control (scope nesting: view picks
-          the surface, month scopes the dataset, status narrows within).
-          Phone-only row: its 640+ twin is the toolbar's stepper member
-          below (CSS-gated dual embed; the state is the URL). Always
-          present in the planned view: custom ranges and All time keep the
-          label-only stepper as the date entry point, with arrows only
-          while the range is an exact calendar month. The label opens the
-          phone filter sheet. */}
-      {view === 'planned' && (
-        // Phone-only: the shared stepper bakes a non-inline bottom margin
-        // into its root div; this wrapper tightens it under 640 without
-        // editing MonthStepper (the toolbar's inline twin has no margin to
-        // tighten and never matches this selector).
-        <div className="sm:hidden [&>div]:max-sm:mb-1.5">
-          <MonthStepper
-            label={stepperLabel}
-            onShift={exactMonth ? handleMonthShift : undefined}
-            onOpenEditor={() => setSheetOpen(true)}
-          />
-        </div>
-      )}
-
-      {view === 'planned' && (
-        <div className="mb-3 max-sm:mb-1.5 flex items-center gap-2">
-          {/* The Filters trigger rides the status row on phones: the two
-              control rows between the Activity tabs and the list are the
-              month stepper and this row. The trigger hides itself from sm
-              up (its own gate), where the status control keeps the row. */}
+      <div className="sm:flex sm:flex-wrap sm:items-center sm:gap-x-4">
+        <div className="mb-3 hidden sm:flex">
           <SegmentedControl
-            value={statusFilter}
-            onChange={(v) => updateParams({ status: v === 'all' ? null : v })}
-            options={statusOptions}
-            aria-label={t('statusAria')}
-            className="flex-1 min-w-0"
+            value={view}
+            onChange={switchView}
+            options={[
+              { value: 'planned', label: t('recurring.tabPlanned') },
+              { value: 'recurring', label: t('recurring.tabRecurring') },
+            ]}
+            aria-label={t('recurring.viewAria')}
           />
-          <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
         </div>
-      )}
+
+        {/* Month window above the status control (scope nesting: view picks
+            the surface, month scopes the dataset, status narrows within).
+            Phone-only row: its 640+ twin is the toolbar's stepper member
+            below (CSS-gated dual embed; the state is the URL). Always
+            present in the planned view: custom ranges and All time keep the
+            label-only stepper as the date entry point, with arrows only
+            while the range is an exact calendar month. The label opens the
+            phone filter sheet. */}
+        {view === 'planned' && (
+          // Phone-only: the shared stepper bakes a non-inline bottom margin
+          // into its root div; this wrapper tightens it under 640 without
+          // editing MonthStepper (the toolbar's inline twin has no margin to
+          // tighten and never matches this selector).
+          <div className="sm:hidden [&>div]:max-sm:mb-1.5">
+            <MonthStepper
+              label={stepperLabel}
+              onShift={exactMonth ? handleMonthShift : undefined}
+              onOpenEditor={() => setSheetOpen(true)}
+            />
+          </div>
+        )}
+
+        {view === 'planned' && (
+          <div className="mb-3 max-sm:mb-1.5 flex max-sm:flex-wrap items-center justify-end gap-2">
+            {/* The Filters trigger rides the status row on phones: the two
+                control rows between the Activity tabs and the list are the
+                month stepper and this row. The trigger hides itself from sm
+                up (its own gate), where the status control keeps the row. */}
+            <SegmentedControl
+              value={statusFilter}
+              onChange={(v) => updateParams({ status: v === 'all' ? null : v })}
+              options={statusOptions}
+              aria-label={t('statusAria')}
+              className="max-sm:flex-auto min-w-0 [&>*]:whitespace-nowrap"
+            />
+            <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
+          </div>
+        )}
+      </div>
 
       {/* 640+ toolbar (planned view only - the recurring view has no
           filter UI at all): stepper (its label opens the date editor
@@ -1599,6 +1602,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           groupLabel={(group) => typeOptions.find((o) => o.value === group)?.label ?? group}
           tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           isLoading={totalsIsLoading}
+          lineCountHint={currencies.length}
         />
       )}
 
@@ -1608,6 +1612,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           stable tree spans the 1024 crossing. The toolbar above keeps the
           page's full width. */}
       <SplitView
+        bleed={view === 'planned' ? !isLoading && items.length > 0 : !recurringIsLoading && recurringRules.length > 0}
         list={
           view === 'planned' ? (
             isLoading ? (
@@ -1642,7 +1647,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                 <p className="text-sm text-text-muted">{t('empty')}</p>
               )
             ) : (
-              <div ref={listRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
+              <div ref={listRef} className="border border-border rounded-sm bg-surface divide-y divide-border full-bleed:border-x-0 full-bleed:rounded-none">
                 {overdueItems.length > 0 && (
                   <div className="px-4 py-2 text-[10px] font-mono uppercase tracking-wider text-warning-text select-none">
                     {t('overdueGroup')}
@@ -1698,7 +1703,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
           ) : recurringRules.length === 0 ? (
             <p className="text-sm text-text-muted">{t('recurring.empty')}</p>
           ) : (
-            <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border">
+            <div ref={rulesListRef} className="border border-border rounded-sm bg-surface divide-y divide-border full-bleed:border-x-0 full-bleed:rounded-none">
               {recurringRules.map((r) => (
                 // data-rule-id is the row's address for the panel close's
                 // focus return: the close carries the id in router state and
@@ -1710,7 +1715,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                   aria-current={r.id === selectedRuleId ? 'true' : undefined}
                   className={`flex items-center justify-between px-4 py-3 text-sm group border-l-2 density-compact:h-8 ${
                     canWrite ? 'active:bg-surface-hover transition-colors cursor-pointer' : ''
-                  }${r.id === selectedRuleId ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'}`}
+                  } ${r.id === selectedRuleId ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'}`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -1728,28 +1733,32 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                       {r.type === 'expense' ? '−' : '+'}
                       {formatAmount(r.amount)}{multiCurrency ? ' ' + r.currency_code : ''}
                     </span>
-                    {/* Hover reveals are pointer-fine only; at every pointer type
+                    {/* The menu is pointer-fine only; at every pointer type
                         the writer's row itself is a button that opens the rule
                         page (click, tap, Enter or Space). A viewer's row is inert:
                         the rule page sends a viewer straight back to this list.
-                        The group also shows while the row or one of its buttons
-                        holds focus, so a keyboard user sees the actions they tab
-                        through. The wrapper stops a button's click, and Enter
+                        The wrapper stops a button's click, and Enter
                         and Space pressed on it, before they bubble into the
                         row's handlers: the action must run alone, never
                         double-fire. Every other key still reaches the page, so
                         Escape can close an open panel. */}
                     {canWrite && !isTouch && (
                       <div
-                        className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
                         onClick={(e) => e.stopPropagation()}
                         onKeyDown={stopActivationKeys}
                       >
-                        <button type="button" onClick={() => handleOpenRule(r)} title={t('recurring.rowActions.edit')} aria-label={t('recurring.rowActions.edit')} className="text-text-muted hover:text-text p-1"><Pencil size={13} /></button>
-                        <button type="button" onClick={() => toggleActiveMutation.mutate(r)} title={r.is_active ? t('recurring.rowActions.pause') : t('recurring.rowActions.resume')} aria-label={r.is_active ? t('recurring.rowActions.pause') : t('recurring.rowActions.resume')} className="text-text-muted hover:text-text p-1">
-                          {r.is_active ? <Pause size={13} /> : <Play size={13} />}
-                        </button>
-                        <button type="button" onClick={() => openDeleteRule(r)} title={t('recurring.rowActions.delete')} aria-label={t('recurring.rowActions.delete')} className="text-text-muted hover:text-negative p-1"><Trash2 size={13} /></button>
+                        <OverflowMenu
+                          label={t('rowActions.moreAria', { name: r.name })}
+                          actions={[
+                            { label: t('recurring.rowActions.edit'), icon: Pencil, onSelect: () => handleOpenRule(r) },
+                            {
+                              label: r.is_active ? t('recurring.rowActions.pause') : t('recurring.rowActions.resume'),
+                              icon: r.is_active ? Pause : Play,
+                              onSelect: () => toggleActiveMutation.mutate(r),
+                            },
+                            { label: t('recurring.rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => openDeleteRule(r) },
+                          ]}
+                        />
                       </div>
                     )}
                   </div>
@@ -1792,13 +1801,12 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               </DetailPanel>
             ) : (
               // The record renders its own actions in the body, so the
-              // panel shell passes no footer. The title falls back to the
-              // generic record label only for the loading window; once
-              // loaded the item's name is the title.
+              // panel shell passes no footer. The title is the generic
+              // label: the record's own first lines name it.
               // On the pay path the record holds until the role is known:
               // a writer must not see their own record flash read-only
               // before the pay form.
-              <DetailPanel title={record?.name ?? t('record.title')} onClose={handleClosePanel}>
+              <DetailPanel title={t('record.title')} onClose={handleClosePanel}>
                 {recordLoading || (payOpen && workspaceLoading) ? (
                   <PanelHold />
                 ) : record ? (

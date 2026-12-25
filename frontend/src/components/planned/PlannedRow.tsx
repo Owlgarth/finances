@@ -80,6 +80,9 @@ export default function PlannedRow({
   const paidDiffers =
     planned.paid_amount != null &&
     (planned.paid_currency_code !== planned.currency_code || subtractAmounts(planned.paid_amount, planned.amount) !== '0.00')
+  const dateClass = `shrink-0 font-mono text-xs whitespace-nowrap ${
+    planned.is_overdue === true ? 'text-warning-text' : 'text-text-muted'
+  }`
   const markPaidLabel = t(planned.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')
 
   // Menu order is fixed: the primary pay actions first, Delete always last.
@@ -112,7 +115,7 @@ export default function PlannedRow({
         // panel-close focus return.
         data-planned-row-id={planned.id}
         aria-current={selected ? 'true' : undefined}
-        className={`flex items-center gap-3 px-4 py-3 text-sm border-l-2 density-compact:h-8 active:bg-surface-hover transition-colors cursor-pointer ${
+        className={`flex items-center gap-3 px-4 py-3 text-sm border-l-2 density-compact:py-1 @min-[560px]:density-compact:h-8 active:bg-surface-hover transition-colors cursor-pointer ${
           selected ? 'border-l-primary bg-surface-hover' : 'border-l-transparent'
         }`}
       >
@@ -131,17 +134,18 @@ export default function PlannedRow({
             <Check size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         )}
-        <span
-          className={`shrink-0 font-mono text-xs whitespace-nowrap ${
-            planned.is_overdue === true ? 'text-warning-text' : 'text-text-muted'
-          }`}
-        >
-          {formatWeekdayDate(displayDate)}
-        </span>
+        <span className={`hidden @min-[560px]:inline ${dateClass}`}>{formatWeekdayDate(displayDate)}</span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-text truncate">{planned.name}</span>
-            <PlannedStatusChip planned={planned} />
+          {/* Narrow list (phones, or beside an open panel): the name takes
+              the first line alone, the date moves to the second, and the
+              status chip sits under the amount. From 560px of list width
+              everything shares one line and the date leads the row. */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 @min-[560px]:flex-nowrap">
+            <span className="basis-full text-text truncate @min-[560px]:basis-auto">{planned.name}</span>
+            <span className={`@min-[560px]:hidden ${dateClass}`}>{formatWeekdayDate(displayDate)}</span>
+            <span className="hidden @min-[560px]:inline-flex">
+              <PlannedStatusChip planned={planned} />
+            </span>
             {planned.recurring_id != null && (
               <span className="text-text-muted" title={t('recurring.badge')}>
                 <Repeat size={12} className="inline" aria-hidden="true" />
@@ -159,6 +163,9 @@ export default function PlannedRow({
               {formatAmount(displayAmount)}
               {multiCurrency ? ' ' + displayCurrency : ''}
             </span>
+            <div className="mt-0.5 @min-[560px]:hidden">
+              <PlannedStatusChip planned={planned} />
+            </div>
             {paidDiffers && (
               <div className="text-[10px] font-mono text-text-muted whitespace-nowrap density-compact:hidden">
                 {t('record.plannedValue', { value: formatAmount(planned.amount, planned.currency_code) })}

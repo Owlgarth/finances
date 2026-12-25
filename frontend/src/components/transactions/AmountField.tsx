@@ -87,7 +87,7 @@ export default function AmountField({
   hint,
 }: Props) {
   return (
-    <>
+    <div>
       <div className="flex items-end gap-2">
         <div className="flex-1 min-w-0">
           <label htmlFor={id} className={labelClass}>
@@ -140,6 +140,7 @@ export default function AmountField({
                 aria-label={currency.ariaLabel}
                 aria-describedby={currency['aria-describedby']}
                 disabled={currency.locked}
+                codeOnly
                 error={currency.error}
                 className="w-full"
               />
@@ -149,24 +150,21 @@ export default function AmountField({
       </div>
       {/* The error row lives OUTSIDE the items-end row: reserving space
           inside the amount column would sink the currency column's bottom
-          alignment below the input. The slot reserves the error row's
-          height even while empty, so an error appearing after a blur or a
-          failed submit never moves the controls below it - a row inserted
-          between a button's press and its release lands the release off
-          the button and eats the click. Only error-capable callers
-          reserve the space (they pass an onBlur for the display gate, or
-          an error); display-only editors render no slot. One line of 11px
-          text at the app's 1.5 leading fills the slot. */}
-      {(onBlur !== undefined || error !== undefined) && (
-        <div className="mt-1 min-h-[17px]">
-          {error && (
-            <div role="alert" className="flex items-center gap-1 text-[11px] text-negative font-medium">
-              <AlertCircle size={12} className="shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+          alignment below the input. It renders only when an error exists,
+          so an errorless field ends at its control and the content below
+          sits at its natural height - an error appearing late (first
+          invalid blur, failed submit) shifts that content down by the
+          row's height, which is deliberate, not a slot to re-add. Row and
+          error row share one wrapper element: as fragment children they
+          became direct siblings in the caller's spaced container, whose
+          sibling gap outweighed the row's own margin and rendered the
+          error low. */}
+      {error && (
+        <div role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+          <AlertCircle size={12} className="shrink-0" />
+          <span>{error}</span>
         </div>
       )}
-    </>
+    </div>
   )
 }

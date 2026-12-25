@@ -6,7 +6,7 @@ import type { Category } from '../../types'
 import type { ActionSheetAction } from '../common/ActionSheet'
 import { formatAmount, formatQuickPickDate, subtractAmounts } from '../../utils/format'
 import { useIsTouch } from '../../hooks/useBreakpoint'
-import { controlHeightClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
+import { controlHeightClass, inputClass, planInputClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../common/OverflowMenu'
 import ArchivedBadge from '../common/ArchivedBadge'
 import Disclosure from '../common/Disclosure'
@@ -312,7 +312,7 @@ export default function BudgetCategoryList({
                                   onCancelEdit()
                                 }
                               }}
-                              className="w-24 pointer-coarse:min-h-[44px] bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                              className={planInputClass}
                             />
                             {scheduledOffers[cellKey] && (
                               /* Offer the row's scheduled total: one tap

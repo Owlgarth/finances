@@ -55,10 +55,11 @@
   },
   "addModal": {
     "title": "Dodawanie użytkownika",
-    "emailLabel": "Adres e-mail *",
+    "open": "Dodaj użytkownika",
+    "emailLabel": "Adres e-mail",
     "emailPlaceholder": "jan@example.com",
     "inviteHelper": "Ta osoba otrzyma zaproszenie e-mail i ustawi własne hasło.",
-    "roleLabel": "Rola *",
+    "roleLabel": "Rola",
     "roleAria": "Rola",
     "roleViewer": "Obserwator - może wyświetlać wszystkie dane",
     "roleMember": "Użytkownik - może wyświetlać i edytować dane",
@@ -69,6 +70,7 @@
   },
   "editRoleModal": {
     "title": "Zmiana roli",
+    "open": "Zmień rolę",
     "updateFor": "Aktualizacja roli dla",
     "roleLabel": "Rola",
     "roleAria": "Rola",

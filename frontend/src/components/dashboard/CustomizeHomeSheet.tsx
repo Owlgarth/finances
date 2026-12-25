@@ -147,7 +147,7 @@ export default function CustomizeHomeSheet({ onClose }: CustomizeHomeSheetProps)
 
   return (
     <>
-      <Modal open onClose={onClose} size="md" className="p-4" title={t('customize.title')}>
+      <Modal open onClose={onClose} size="md" className="p-6" title={t('customize.title')}>
         <div className="divide-y divide-border">
           {sections.map((section, index) => {
             const label = t(SECTION_LABEL_KEYS[section.key])

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import CalendarDayList from '../components/calendar/CalendarDayList'
@@ -13,6 +13,7 @@ import WeekAgenda from '../components/calendar/WeekAgenda'
 import WeekColumns from '../components/calendar/WeekColumns'
 import DatePicker from '../components/DatePicker'
 import EmptyState from '../components/common/EmptyState'
+import { iconButtonClass } from '../components/common/formStyles'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import FilterChipsBar from '../components/filters/FilterChipsBar'
 import FilterSheet from '../components/filters/FilterSheet'
@@ -35,14 +36,15 @@ import {
 } from '../utils/listFilters'
 import { rangeFor, shiftDate } from '../utils/calendarGrid'
 import { todayIsoDate } from '../utils/dates'
+import { formatWeekdayDate } from '../utils/format'
 import type { AppliedFilterChip } from '../components/common/AppliedFilters'
 import type { CalendarDay, CalendarEntry } from '../types'
 
 /** The /calendar page: view, focused date and visible layers live in the
  *  URL, and the data covers exactly the range the visible view names.
  *  Month renders the whole-month grid from 640px and the compact month
- *  below that, with the focused day's list beside the grid in a side
- *  panel at 1024px and up, or under the compact grid on a phone; Week
+ *  below that. Opening a day at 1024px and up shows its list beside the
+ *  grid in a side panel; a phone has the focused day's list under the compact grid on a phone; Week
  *  renders seven day columns from 640px and a day strip above the week's
  *  agenda below that; Day resolves to the focused day's list. Under the
  *  header sits the range's per-currency summary, then the filter row -
@@ -112,12 +114,23 @@ export default function CalendarPage() {
 
   // Opening a day from the month grid: at 1024px and up the focused day's
   // list is the side panel, so the write stays in Month; below it the Day
-  // view shows the day. The tier fork lives inside the handler - a render
+  // view shows the day. The panel stays closed until a day is opened, so
+  // the cells get the whole width. The tier fork lives inside the handler - a render
   // branch would unmount and remount the grid across the 1024px crossing.
+  const [dayPanelOpen, setDayPanelOpen] = useState(false)
   const openDay = (iso: string) => {
-    if (isDesktop) setDate(iso)
-    else openDayView(iso)
+    if (isDesktop) {
+      setDate(iso)
+      setDayPanelOpen(true)
+    } else openDayView(iso)
   }
+
+  // Overdue items sit on no visible day of their own: today's list has them.
+  const openOverdue = () => {
+    if (view === 'month') openDay(todayIsoDate())
+    else openDayView(todayIsoDate())
+  }
+  const overdueCount = data?.overdue?.count ?? 0
 
   // The day list is a swipe surface: one sideways drag steps the focused
   // day, through the same handler shape the header arrows use. Coarse
@@ -264,7 +277,7 @@ export default function CalendarPage() {
   const rangeEntryCount = (data?.days ?? []).reduce((n, day) => n + day.entries.length + day.more, 0)
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-[90rem] mx-auto">
       <CalendarHeader
         view={view}
         date={date}
@@ -307,6 +320,15 @@ export default function CalendarPage() {
           reads the same response as the grids, so its figures already
           respect the visible layers and filters. */}
       <RangeSummary summary={data?.summary ?? {}} />
+      {overdueCount > 0 && view !== 'day' && (
+        <button
+          type="button"
+          onClick={openOverdue}
+          className="hidden sm:inline-block mb-3 rounded-sm text-xs font-medium text-warning-text underline touch-hit focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+        >
+          {t('overdueMore', { count: overdueCount })}
+        </button>
+      )}
       {/* 640+ filter row: applied chips, Add filter, Save view. The
           calendar has no stepper here (the header owns the range) and no
           search or sort members. Hidden below 640, where the sheet is the
@@ -371,11 +393,19 @@ export default function CalendarPage() {
           {/* The side panel: the focused day's list beside the grid at
               1024px and up. The slot owns the width once; the list fills
               it. */}
-          <aside className="hidden lg:block lg:w-[340px] shrink-0">
-            <div {...dayListDrag} className="touch-pan-y">
-              {dayList}
-            </div>
-          </aside>
+          {dayPanelOpen && (
+            <aside className="hidden lg:block lg:w-[300px] shrink-0">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-medium text-text">{formatWeekdayDate(date)}</h2>
+                <button type="button" onClick={() => setDayPanelOpen(false)} aria-label={t('closeDay')} className={`${iconButtonClass} min-w-8`}>
+                  <X size={16} strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              </div>
+              <div {...dayListDrag} className="touch-pan-y">
+                {dayList}
+              </div>
+            </aside>
+          )}
         </div>
       ) : view === 'week' ? (
         <>

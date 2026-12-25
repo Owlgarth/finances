@@ -46,7 +46,7 @@ export default function ConfirmDialog({
   const { t } = useTranslation('common')
   const confirmText = confirmLabel ?? t('confirmDialog.delete')
   return (
-    <Modal open={isOpen} onClose={onCancel} size="sm" className="p-4" title={title}>
+    <Modal open={isOpen} onClose={onCancel} size="sm" className="p-6" title={title}>
       <p className={optionalSwitch ? 'text-text-muted mb-3' : 'text-text-muted mb-6'}>{message}</p>
 
       {optionalSwitch && (
@@ -63,7 +63,7 @@ export default function ConfirmDialog({
         </div>
       )}
 
-      <div className="flex justify-end space-x-3">
+      <div className="flex justify-end gap-2">
         <button
           type="button"
           onClick={onCancel}

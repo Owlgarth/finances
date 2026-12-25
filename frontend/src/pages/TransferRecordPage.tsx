@@ -1,6 +1,5 @@
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Repeat, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { transfersApi } from '../api/client'
@@ -13,17 +12,16 @@ import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
 import PageHeader from '../components/layout/PageHeader'
 import TransferRecord from '../components/transactions/TransferRecord'
 import NotFoundState from '../components/common/NotFoundState'
-import { destructiveButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 
 /** Full-page host for a single transfer's record: the below-1024
  *  destination of a list row tap, and the deep-link target at every
  *  width (at 1024+ the transfers list page's side panel hosts the record
- *  instead). Owns the
- *  transfer query plus loading and not-found states, the header with
- *  back + Repeat/Delete actions (Delete arms the deferred-delete window
- *  and returns to the list at once - the Undo toast outlives the route
- *  change), and the not-found state for foreign, deleted or garbage
- *  ids - never an empty page with working fields. */
+ *  instead). Owns the transfer query plus loading and not-found states,
+ *  a header with only the back button, and the not-found state for
+ *  foreign, deleted or garbage ids - never an empty page with working
+ *  fields. Repeat/Delete live in the record's own footer (Delete arms
+ *  the deferred-delete window and returns to the list at once - the
+ *  Undo toast outlives the route change). */
 export default function TransferRecordPage() {
   const { workspace } = useWorkspace()
   const { t } = useTranslation('transfers')
@@ -101,16 +99,6 @@ export default function TransferRecordPage() {
         title={t('record.title')}
         backTo={backTo}
         onBack={handleBack}
-        actions={canWrite && record.data && (
-          <>
-            <button type="button" onClick={handleRepeat} className={secondaryButtonClass}>
-              <Repeat size={13} className="inline mr-1" /> {t('row.repeat')}
-            </button>
-            <button type="button" onClick={handleDelete} className={destructiveButtonClass}>
-              <Trash2 size={13} className="inline mr-1" /> {t('row.delete')}
-            </button>
-          </>
-        )}
       />
       {record.isLoading ? (
         // Hold, never flash: the record page has no correct empty state to

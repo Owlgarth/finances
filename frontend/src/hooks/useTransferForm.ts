@@ -163,6 +163,12 @@ export function useTransferForm({
   // after the snapshot, so it must see the setters here.
   const [seedSession, setSeedSession] = useState<typeof session | null>(null)
   const [seedSnapshot, setSeedSnapshot] = useState<TransferSeedSnapshot | null>(null)
+  // Save-and-add-another reset tick (the transaction hook's twin): the
+  // reset does not change sessionKey, so a host keeping its fields
+  // component mounted across one (the /new page) keys per-session display
+  // state on this tick - the fields component's touched map. Read during
+  // render, never cached outside it.
+  const [resetCount, setResetCount] = useState(0)
   // Re-baseline specific fields of the isDirty snapshot after a
   // seeding-machinery write (the arrival adjust's pair fill, stale
   // draft-id drops, the host's late copy seed): the written fields return
@@ -387,7 +393,9 @@ export function useTransferForm({
   /** Reset for "Save and add another": clears amounts/description and
    *  re-derives the default pair (the just-saved pair is now the
    *  last-used one), keeps the date (the shared row owns it on /new).
-   *  Re-arms the isDirty snapshot via the session latch. */
+   *  Re-arms the isDirty snapshot via the session latch, and bumps the
+   *  reset tick so display state keyed on it (the fields component's
+   *  touched map) clears too. */
   const resetForAnother = () => {
     const pair = deriveDefaultPair(accounts)
     setFromId(pair.from)
@@ -396,6 +404,7 @@ export function useTransferForm({
     setToAmount('')
     setDescription('')
     setSeedSession(null)
+    setResetCount((n) => n + 1)
   }
 
   // ---- Draft writes: returned setters are the user-action seams; seeding
@@ -457,6 +466,10 @@ export function useTransferForm({
     isSaving: mutation.isPending,
     isDirty,
     resetForAnother,
+    // The save-and-add-another reset tick: a reset does not change
+    // sessionKey, so hosts keeping the fields mounted across one key
+    // per-session display state on this tick instead.
+    resetCount,
     sessionKey,
   }
 }

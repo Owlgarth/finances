@@ -5,8 +5,8 @@ import { iconButtonClass } from '../common/formStyles'
 
 /** The Activity tab row's trailing button to the calendar. The icon shows
  *  at every width, the text label from 640 px, and the accessible name
- *  carries at every width too. Sits after the Receipts button, whose
- *  ml-auto holds the row's end. */
+ *  carries at every width too. The tab row places it after the Receipts
+ *  button. */
 export default function ActivityCalendarButton() {
   const { t } = useTranslation('nav')
   return (

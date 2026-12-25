@@ -1,6 +1,7 @@
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
+  Bell,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -21,10 +22,12 @@ import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useVisibleBookmarks } from '../../hooks/useBookmarks'
 import { useBookmarkSummaryLookups } from '../../hooks/useBookmarkSummaries'
 import { useAccounts, useBudgets, useMultiCurrency } from '../../hooks/useDomain'
+import { useUnreadNotifications } from '../../hooks/useNotifications'
 import { bookmarkIsActive, bookmarkLinkState, bookmarkTargetPath } from '../../utils/bookmarks'
 import { describeView } from '../../utils/bookmarkSummary'
 import { formatAmount } from '../../utils/format'
 import { BookmarkGlyph } from '../bookmarks/bookmarkMeta'
+import NotificationBadge from '../notifications/NotificationBadge'
 import { recordGlyph } from '../common/IconColorPicker'
 import { isMacLike, openPageSearch } from '../common/CommandPalette'
 import { controlHeightClass } from '../common/formStyles'
@@ -50,9 +53,9 @@ const SUB_ROW_CAP = 6
 function navRowClass(active: boolean): string {
   return `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1 group
     ${controlHeightClass} pointer-coarse:min-w-[44px]
-    ${active
-      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+    border-l-2 ${active
+      ? 'bg-surface-hover border-primary text-text font-medium'
+      : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
     }`
 }
 
@@ -66,9 +69,9 @@ function navRowClass(active: boolean): string {
 function subRowClass(active: boolean): string {
   return `flex items-center gap-2 overflow-hidden py-2 pl-[38px] pr-3 rounded-sm transition-colors mb-1
     ${controlHeightClass}
-    ${active
-      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+    border-l-2 ${active
+      ? 'bg-surface-hover border-primary text-text font-medium'
+      : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
     }`
 }
 
@@ -87,6 +90,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const summaryLookups = useBookmarkSummaryLookups()
   const { calendarStartDay } = useUserPreferences()
   const multiCurrency = useMultiCurrency()
+  const unreadCount = useUnreadNotifications()
   // Same key as the Dashboard/Accounts balances view: saves elsewhere in
   // the app invalidate the ['current-balances'] prefix, so this entry
   // refreshes with zero extra wiring.
@@ -106,7 +110,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const cappedBudgets = budgets.slice(0, SUB_ROW_CAP)
 
   return (
-    <nav className="flex-1 overflow-y-auto p-2">
+    <nav className={`flex-1 overflow-y-auto py-2 ${collapsed ? 'px-[5px]' : 'px-2'}`}>
       <button
         type="button"
         onClick={openPageSearch}
@@ -131,6 +135,18 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
       >
         <LayoutDashboard size={14} className="shrink-0" />
         {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('home')}</span>}
+      </NavLink>
+      <NavLink
+        to="/notifications"
+        className={({ isActive }) => `${navRowClass(isActive)} relative`}
+        title={collapsed ? t('notifications') : undefined}
+        aria-label={unreadCount > 0 ? t('notificationsWithCount', { count: unreadCount }) : t('notifications')}
+      >
+        <Bell size={14} className="shrink-0" />
+        {!collapsed && (
+          <span className="font-mono text-xs uppercase tracking-wider flex-1">{t('notifications')}</span>
+        )}
+        <NotificationBadge count={unreadCount} className={collapsed ? 'absolute top-0 right-0' : ''} />
       </NavLink>
       <NavLink
         to="/transactions"
@@ -260,9 +276,9 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
                   className={() =>
                     `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
                     ${controlHeightClass} pointer-coarse:min-w-[44px]
-                    ${bookmarkIsActive(b, location, calendarStartDay)
-                      ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-                      : 'text-text-muted hover:bg-surface-hover hover:text-text'
+                    border-l-2 ${bookmarkIsActive(b, location, calendarStartDay)
+                      ? 'bg-surface-hover border-primary text-text font-medium'
+                      : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
                     }`
                   }
                   title={collapsed ? `${b.name} · ${summary}` : summary}
@@ -279,9 +295,9 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1
                 ${controlHeightClass} pointer-coarse:min-w-[44px]
-                ${isActive
-                  ? 'bg-surface-hover border-l-2 border-primary text-text font-medium'
-                  : 'text-text-muted hover:bg-surface-hover hover:text-text'
+                border-l-2 ${isActive
+                  ? 'bg-surface-hover border-primary text-text font-medium'
+                  : 'border-transparent text-text-muted hover:bg-surface-hover hover:text-text'
                 }`
               }
               title={collapsed ? t('bookmarksManage') : undefined}

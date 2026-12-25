@@ -36,11 +36,18 @@ x-backend: &backend
       condition: service_healthy
     storage:
       condition: service_healthy
+  # default keeps the compose-internal DNS (db, redis, storage) - declaring
+  # any networks drops the implicit default; parser is the optional
+  # receipt-parser network (PARSER_NETWORK / PARSER_NETWORK_EXTERNAL in
+  # .env.example).
+  networks:
+    - default
+    - parser
 
 services:
   db:
     # Pinned reference copied verbatim from the dev docker-compose.yml.
-    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -54,7 +61,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:8-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     restart: unless-stopped
     command: redis-server --appendonly yes
     volumes:
@@ -68,7 +75,7 @@ services:
   # One-shot: no restart policy (compose defaults to "no") - it must run to
   # completion once, and `storage` gates on that completion below.
   storage-init:
-    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    image: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
     command: chown -R 10001:10001 /data
     volumes:
       - storage-data:/data
@@ -133,3 +140,14 @@ volumes:
   db-data:
   redis-data:
   storage-data:
+
+# Reachability for an optional receipt parser running in its own Docker
+# network: set PARSER_NETWORK to that network's name AND PARSER_NETWORK_EXTERNAL
+# to true (see .env.example) and the backend services join it at their next
+# start. Unset, compose creates a local network of the same name that nothing
+# uses, and the stack starts exactly as before. Unlike dev there is no wrapper
+# deriving the external flag, so the two variables must be set together.
+networks:
+  parser:
+    name: ${PARSER_NETWORK:-parser}
+    external: ${PARSER_NETWORK_EXTERNAL:-false}

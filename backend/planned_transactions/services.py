@@ -27,7 +27,6 @@ from planned_transactions.exceptions import (
     PlannedTransactionCategoryNotFoundError,
     PlannedTransactionCurrencyMismatchError,
     PlannedTransactionCurrencyRequiredError,
-    PlannedTransactionImportError,
     PlannedTransactionNotFoundError,
     PlannedTransactionPaidReadOnlyError,
     PlannedTransactionRestoreNotAllowedError,
@@ -40,7 +39,7 @@ from planned_transactions.exceptions import (
     RecurringTransactionNotFoundError,
 )
 from planned_transactions.models import PlannedTransaction, PlannedTransactionIdempotencyKey, RecurringTransaction
-from planned_transactions.schemas import PlannedTransactionCreate, PlannedTransactionImport, RecurringTransactionCreate
+from planned_transactions.schemas import PlannedTransactionCreate, RecurringTransactionCreate
 from transactions.models import Transaction
 from transactions.schemas import TransactionCreate
 from transactions.services import TransactionService
@@ -863,9 +862,6 @@ class PlannedTransactionService:
             {
                 'name': pt.name,
                 'amount': str(pt.amount),
-                # income | expense: carried so an income item round-trips
-                # as income (parity with the GDPR export's v3 key); a file
-                # without the key imports as expense.
                 'type': pt.type,
                 'account_name': pt.account_name,
                 'currency_code': pt.currency_code,
@@ -874,56 +870,6 @@ class PlannedTransactionService:
             }
             for pt in queryset.order_by('planned_date')
         ]
-
-    @staticmethod
-    def import_data(user, workspace_id: int, account_id: int, data: list, budget_id: int | None = None) -> int:
-        """Bulk-create planned transactions into one explicit account.
-
-        Categories are matched by name within budget_id when given, else left null.
-        """
-        account = PlannedTransactionService._resolve_account(workspace_id, account_id)
-
-        category_map: dict[str, int] = {}
-        if budget_id is not None:
-            category_map = {
-                name.lower(): pk
-                for pk, name in Category.objects.for_workspace(workspace_id)
-                .filter(budget_id=budget_id, is_archived=False)
-                .values_list('id', 'name')
-            }
-
-        new_transactions = []
-        for item in data:
-            try:
-                import_item = PlannedTransactionImport(**item)
-            except Exception as e:
-                raise PlannedTransactionImportError(f'Invalid data format: {e}')
-
-            category_id = None
-            if import_item.category_name:
-                category_id = category_map.get(import_item.category_name.lower())
-
-            new_transactions.append(
-                PlannedTransaction(
-                    workspace_id=workspace_id,
-                    account=account,
-                    currency=account.currency,
-                    name=import_item.name,
-                    amount=import_item.amount,
-                    type=import_item.type,
-                    planned_date=import_item.planned_date,
-                    category_id=category_id,
-                    status='pending',
-                    created_by=user,
-                    updated_by=user,
-                )
-            )
-
-        if not new_transactions:
-            return 0
-
-        PlannedTransaction.objects.bulk_create(new_transactions)
-        return len(new_transactions)
 
 
 class RecurringTransactionService:

@@ -5,14 +5,11 @@ from datetime import date
 from decimal import Decimal
 
 from django.http import HttpRequest, HttpResponse
-from django.utils.translation import gettext as _
-from ninja import File, Form, Query, Router, Status
-from ninja.files import UploadedFile
+from ninja import Query, Router, Status
 
 from common.auth import WorkspaceJWTAuth
 from common.idempotency import parse_idempotency_key
 from common.permissions import require_role
-from common.throttle import validate_file_size
 from core.schemas.common import DetailOut
 from core.schemas.pagination import DEFAULT_PAGE_SIZE, PageSize, PaginatedOut
 from planned_transactions.schemas import (
@@ -189,31 +186,6 @@ def export_planned_transactions(
     )
     response['Content-Disposition'] = 'attachment; filename=planned_export.json'
     return response
-
-
-@router.post('/import', response={201: dict, 400: dict, 403: DetailOut, 404: DetailOut}, auth=WorkspaceJWTAuth())
-def import_planned_transactions(
-    request: HttpRequest,
-    account_id: int = Form(...),
-    budget_id: int | None = Form(None),
-    file: UploadedFile = File(...),
-):
-    """Import planned transactions from a JSON file into an account (requires write access)."""
-    user = request.auth
-    workspace_id = request.auth.current_workspace_id
-    require_role(user, workspace_id, WRITE_ROLES)
-
-    validate_file_size(file, max_size_mb=5)
-
-    try:
-        data = json.loads(file.read())
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return Status(400, {'detail': _('Invalid JSON file.')})
-
-    count = PlannedTransactionService.import_data(user, workspace_id, account_id, data, budget_id)
-    if count == 0:
-        return Status(201, {'message': _('No new planned transactions to import.')})
-    return Status(201, {'message': _('Successfully imported %(count)s new planned transactions.') % {'count': count}})
 
 
 # Parameterized routes must come after specific routes

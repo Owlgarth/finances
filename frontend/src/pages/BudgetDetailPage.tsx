@@ -44,7 +44,8 @@ import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
 import BudgetSummaryCard from '../components/budgets/BudgetSummaryCard'
 import PeriodPicker from '../components/budgets/PeriodPicker'
 import PageHeader from '../components/layout/PageHeader'
-import { chevronButtonClass, controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
+import { STICKY_FOOTER_BAND_CLASS, STICKY_FOOTER_PHONE_BOTTOM_CLASS } from '../components/layout/bottomNavClearance'
+import { chevronButtonClass, controlHeightClass, inputClass, labelClass, planInputClass, primaryButtonClass, secondaryButtonClass, stepButtonClass } from '../components/common/formStyles'
 
 /** The day after an ISO date, as an ISO date (local, no TZ shifts). */
 function nextDayIso(isoDate: string): string {
@@ -144,7 +145,7 @@ const ATTENTION_RANK: Record<RowStatus, number> = { over: 0, near: 1, ok: 2 }
  *  one line inside its border - the ledger scrolls horizontally instead of
  *  wrapping mid-phrase. */
 const statusChipBase =
-  'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none whitespace-nowrap shrink-0'
+  'inline-flex items-center px-2 max-lg:px-1 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider max-lg:tracking-normal select-none whitespace-nowrap shrink-0'
 const statusOverChipClass = `${statusChipBase} text-negative-text border-negative/20 bg-negative-bg`
 const statusNearChipClass = `${statusChipBase} text-warning-text bg-surface border-border`
 
@@ -1427,7 +1428,7 @@ export default function BudgetDetailPage() {
   // same way.
   if (!validId || budgetError) {
     return (
-      <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+      <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
         <PageHeader backTo="/budgets" breadcrumb={t('title')} title={t('budgetFallback')} />
         <NotFoundState linkTo="/budgets" linkLabel={t('backToList')} />
       </div>
@@ -1669,7 +1670,7 @@ export default function BudgetDetailPage() {
     ) ?? null
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       {/* Mobile: title first line, period switcher wraps to a full-width row below. */}
       <PageHeader
         backTo="/budgets"
@@ -1687,7 +1688,7 @@ export default function BudgetDetailPage() {
                   onClick={() => goToPeriod(-1)}
                   disabled={!hasPrev}
                   aria-label={t('detail.previousPeriod')}
-                  className={chevronButtonClass}
+                  className={stepButtonClass}
                 >
                   <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1706,7 +1707,7 @@ export default function BudgetDetailPage() {
                   disabled={!hasNext || isPlanningNext || nextPreview != null}
                   aria-label={t('detail.nextPeriod')}
                   title={selectedIdx === ascPeriods.length - 1 && canPlanAhead ? t('detail.planNextPeriod') : undefined}
-                  className={chevronButtonClass}
+                  className={stepButtonClass}
                 >
                   <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -1782,13 +1783,14 @@ export default function BudgetDetailPage() {
                 and a wrapping row carries them together. The group itself wraps
                 only when the two buttons cannot share a line at all. */}
             <div className="flex flex-wrap items-center gap-3">
-              {canEditPlan && !editOpen && !summaryLoading && !nextPreview && (
+              {canEditPlan && !summaryLoading && !nextPreview && (
                 /* Edit plan: page-wide draft mode for the viewed currency.
-                   Absent while open - the sticky footer owns exiting - and
-                   while the summary is still loading: entering then would
+                   Disabled while open, so the header keeps its layout (the
+                   sticky footer owns exiting). Absent while the summary is
+                   still loading: entering then would
                    snapshot the not-yet-loaded rows (planned '0') and read
                    every row as changed. */
-                <button type="button" onClick={enterEditMode} className={secondaryButtonClass}>
+                <button type="button" onClick={enterEditMode} disabled={editOpen} className={secondaryButtonClass}>
                   <Pencil size={13} className="inline mr-1" /> {t('detail.editPlan')}
                 </button>
               )}
@@ -1934,8 +1936,8 @@ export default function BudgetDetailPage() {
           />
         </div>
         {/* Desktop: ledger table. Hidden on mobile in favor of the card list below. */}
-        <div className="border border-border rounded-sm bg-surface overflow-x-auto max-sm:hidden">
-          <table className="w-full text-sm">
+        <div data-bleed="" className="border border-border rounded-sm bg-surface overflow-x-auto max-sm:hidden full-bleed:-mx-12 full-bleed:border-x-0 full-bleed:rounded-none">
+          <table className="w-full text-sm max-lg:[&_:is(th,td)]:px-2">
             <thead>
               {showCurrencyBand && !multiCurrency && (
                 <tr className="text-[9px] font-mono uppercase tracking-widest text-text-muted border-b border-border">
@@ -1986,8 +1988,8 @@ export default function BudgetDetailPage() {
                         so it can never be ellipsized away. The cell's
                         overflow-hidden clip is why the trigger's menu opens
                         in floating mode (the panel would be cut off). */}
-                    <td className={`px-4 py-2 ${archivedRow ? 'text-text-muted' : 'text-text'} whitespace-nowrap sticky left-0 z-10 max-w-[16rem] overflow-hidden bg-surface`}>
-                      <span className="flex items-center gap-2">
+                    <td className={`px-4 py-2 ${archivedRow ? 'text-text-muted' : 'text-text'} whitespace-nowrap sticky left-0 z-10 max-w-[13rem] lg:max-w-[16rem] overflow-hidden bg-surface`}>
+                      <span className="flex items-center gap-2 [&>:last-child:not(a)]:ml-auto">
                         <Link
                           to={`/transactions?category=${category.id}${activityPeriodSearch}`}
                           className="flex items-center gap-0.5 min-w-0 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
@@ -2037,18 +2039,18 @@ export default function BudgetDetailPage() {
                                 cancelEdit()
                               }
                             }}
-                            className="w-24 pointer-coarse:min-h-[44px] bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                            className={planInputClass}
                           />
                           {scheduledOffers[cellKey] && (
                             /* Offer the row's scheduled total: one click fills
                                 the draft with the exact wire string; nothing
-                                saves until Save plan. whitespace-nowrap keeps
-                                the label on one line so the button never
-                                grows the Planned column's floor. */
+                                saves until Save plan. Below lg it takes the
+                                input's width and may wrap, so a long label
+                                never widens the Planned column. */
                             <button
                               type="button"
                               onClick={() => onDraftChange(cellKey, scheduledOffers[cellKey])}
-                              className={`${secondaryButtonClass} whitespace-nowrap mt-1 font-sans`}
+                              className={`${secondaryButtonClass} max-lg:w-28 lg:whitespace-nowrap mt-1 font-sans`}
                             >
                               {/* The amount rides a mono span: Geist never renders a currency amount. */}
                               <Trans
@@ -2113,7 +2115,7 @@ export default function BudgetDetailPage() {
                     adds and keeps the row - the fields clear on success and
                     focus stays for the next one. */
                 <tr>
-                  <td className="px-4 py-2 sticky left-0 z-10 bg-surface max-w-[16rem]">
+                  <td className="px-4 py-2 sticky left-0 z-10 bg-surface max-w-[13rem] lg:max-w-[16rem]">
                     <input
                       type="text"
                       value={newCategoryName}
@@ -2131,9 +2133,8 @@ export default function BudgetDetailPage() {
                   </td>
                   <td className="px-4 py-2 text-right">
                     {canEditPlan && (
-                      /* Width floor sized to the longest localized
-                          placeholder, so it reads whole in every catalog
-                          language; the width stays the w-24 column idiom. */
+                      /* The short placeholder fits the shared width in every
+                          catalog language; the full wording is the name. */
                       <input
                         type="text"
                         inputMode="decimal"
@@ -2145,8 +2146,9 @@ export default function BudgetDetailPage() {
                             handleAddCategory()
                           }
                         }}
-                        placeholder={t('detail.addPlanPlaceholder')}
-                        className="w-24 min-w-44 bg-surface-hover border border-border rounded-none px-2 py-1 font-mono text-xs tabular-nums text-text text-right placeholder:text-text-muted focus:ring-2 focus:ring-border-focus focus:outline-hidden"
+                        placeholder={t('detail.addPlanShort')}
+                        aria-label={t('detail.addPlanPlaceholder')}
+                        className={planInputClass}
                       />
                     )}
                   </td>
@@ -2182,7 +2184,13 @@ export default function BudgetDetailPage() {
                   <td className="px-4 py-2 text-right font-mono font-medium tabular-nums text-text">
                     <span className="inline-flex flex-col items-end">
                       <span>{formatAmount(totalScheduled)}</span>
-                      <span className="text-xs font-normal text-text-muted whitespace-nowrap">
+                      {/* The sentence wraps inside a width cap: nowrap, its
+                          full length set this column's width floor and the
+                          whole table scrolled horizontally at widths where
+                          all five columns would otherwise fit. The cap is
+                          wide enough that every catalog's sentence wraps to
+                          two full lines, never a lone trailing fragment. */}
+                      <span className="text-xs font-normal text-text-muted max-w-[9rem] lg:max-w-[12rem]">
                         {t('detail.freeAfterScheduled', { amount: formatAmount(freeAfterScheduled) })}
                       </span>
                     </span>
@@ -2309,21 +2317,22 @@ export default function BudgetDetailPage() {
       )}
 
       {editOpen && (
-        /* Edit-plan footer: sticky over the scrolling page (class string
-            from the FormPage exemplar - opaque bg so rows scroll beneath
-            are masked, z-local stacking, phone bottom-nav clearance). Its
-            keyboard-inset inline style is deliberately NOT copied: it
-            belongs to FormPage's inner-scroll layout; this footer sits in
-            the normally-scrolling page. Labels wrap, no fixed widths -
-            Slavic strings run longer than English. */
-        <div className="sticky bottom-0 max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 bg-surface border-t border-border pt-3 mt-4">
-          <div className="flex items-center justify-between gap-3 flex-wrap pb-3">
+        /* Edit-plan footer: sticky over the scrolling page (the shared
+            footer paint from bottomNavClearance.ts - page-colored band,
+            top hairline, and the filler strip that masks the gap below
+            the band; the phone bottom-nav clearance comes from the same
+            module). Its keyboard-inset inline style is deliberately NOT
+            copied: it belongs to FormPage's inner-scroll layout; this
+            footer sits in the normally-scrolling page. Labels wrap, no
+            fixed widths - Slavic strings run longer than English. */
+        <div data-bleed="" className={`sticky bottom-0 ${STICKY_FOOTER_PHONE_BOTTOM_CLASS} ${STICKY_FOOTER_BAND_CLASS} mt-4 full-bleed:-mx-12 full-bleed:px-12`}>
+          <div className="flex items-center justify-between gap-3 max-sm:gap-2 flex-wrap">
             <span className="text-xs text-text-muted tabular-nums">{t('detail.changedCount', { count: changedCount })}</span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
               {/* Bulk fill: every empty plan of the viewed currency adopts
                   its scheduled total as a draft; the toast reports how many
                   rows it filled. */}
-              <button type="button" onClick={fillEmptyFromScheduled} disabled={isSavingPlan} className={secondaryButtonClass}>
+              <button type="button" onClick={fillEmptyFromScheduled} disabled={isSavingPlan} className={`${secondaryButtonClass} max-sm:col-span-2`}>
                 {t('detail.fillFromScheduled')}
               </button>
               <button type="button" onClick={cancelEdit} disabled={isSavingPlan} className={secondaryButtonClass}>

@@ -7,6 +7,8 @@ from django.test import TestCase
 from common.tests.factories import UserFactory
 from common.tests.helpers import create_other_workspace
 from common.tests.mixins import AuthMixin
+from notifications.factories import NotificationFactory
+from notifications.models import Notification, NotificationSettings
 from workspaces.factories import WorkspaceMemberFactory
 from workspaces.models import Workspace, WorkspaceMember
 
@@ -137,6 +139,22 @@ class AccountDeletionTests(AuthMixin, TestCase):
 
         self.assertFalse(User.objects.filter(id=self.user.id).exists())
         self.assertFalse(UserPreferences.objects.filter(user_id=self.user.id).exists())
+
+    def test_reminders_and_their_settings_are_deleted_with_the_account(self):
+        shared = WorkspaceMemberFactory(user=self.user, role='member').workspace
+        NotificationFactory(user=self.user, workspace=shared)
+        NotificationSettings.objects.create(user=self.user).muted_workspaces.add(shared)
+
+        self.client.delete(
+            '/api/users/me',
+            {'password': self.user_password},
+            content_type='application/json',
+            **self.auth_headers(),
+        )
+
+        self.assertFalse(User.objects.filter(id=self.user.id).exists())
+        self.assertFalse(Notification.objects.exists())
+        self.assertFalse(NotificationSettings.objects.exists())
 
     def test_bookmarks_deleted_on_account_deletion(self):
         """Bookmarks are explicitly deleted on account deletion (defense-in-depth)."""

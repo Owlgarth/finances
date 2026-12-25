@@ -1,0 +1,103 @@
+{
+  "title": "Сповіщення",
+  "unread": "(нове)",
+  "markAll": "Позначити все прочитаним",
+  "openSettings": "Налаштування",
+  "markFailed": "Не вдалося позначити прочитаним",
+  "loadFailed": "Не вдалося завантажити сповіщення",
+  "emptyTitle": "Немає нічого нового",
+  "emptyBody": "Тут з'являються майбутні та прострочені платежі, вичерпані бюджети й низькі залишки. Оплачені платежі зникають самі.",
+  "text": {
+    "dueToday": "Сплатити сьогодні",
+    "dueTomorrow": "Сплатити завтра",
+    "dueIn_one": "Сплатити через {{count}} день",
+    "dueIn_few": "Сплатити через {{count}} дні",
+    "dueIn_many": "Сплатити через {{count}} днів",
+    "dueIn_other": "Сплатити через {{count}} дня",
+    "overdue_one": "Прострочено на {{count}} день",
+    "overdue_few": "Прострочено на {{count}} дні",
+    "overdue_many": "Прострочено на {{count}} днів",
+    "overdue_other": "Прострочено на {{count}} дня",
+    "incomeToday": "Очікується сьогодні",
+    "incomeTomorrow": "Очікується завтра",
+    "incomeIn_one": "Очікується через {{count}} день",
+    "incomeIn_few": "Очікується через {{count}} дні",
+    "incomeIn_many": "Очікується через {{count}} днів",
+    "incomeIn_other": "Очікується через {{count}} дня",
+    "incomeLate_one": "Очікувалося {{count}} день тому",
+    "incomeLate_few": "Очікувалося {{count}} дні тому",
+    "incomeLate_many": "Очікувалося {{count}} днів тому",
+    "incomeLate_other": "Очікувалося {{count}} дня тому",
+    "budgetLimit": "Витрачено {{percent}}% плану: {{spent}} із {{planned}}",
+    "lowBalance": "Заплановані платежі на {{amount}} більші за залишок до {{date}}"
+  },
+  "step": {
+    "onTheDay": "У той самий день",
+    "daysBefore_one": "За {{count}} день",
+    "daysBefore_few": "За {{count}} дні",
+    "daysBefore_many": "За {{count}} днів",
+    "daysBefore_other": "За {{count}} дня",
+    "hoursBefore_one": "За {{count}} годину",
+    "hoursBefore_few": "За {{count}} години",
+    "hoursBefore_many": "За {{count}} годин",
+    "hoursBefore_other": "За {{count}} години",
+    "daysAfter_one": "Через {{count}} день",
+    "daysAfter_few": "Через {{count}} дні",
+    "daysAfter_many": "Через {{count}} днів",
+    "daysAfter_other": "Через {{count}} дня",
+    "hoursAfter_one": "Через {{count}} годину",
+    "hoursAfter_few": "Через {{count}} години",
+    "hoursAfter_many": "Через {{count}} годин",
+    "hoursAfter_other": "Через {{count}} години"
+  },
+  "settings": {
+    "intro": "Виберіть, про що повідомляти. Зміни зберігаються автоматично.",
+    "verifyEmail": "Підтвердьте адресу електронної пошти, щоб отримувати сповіщення листом.",
+    "saveFailed": "Не вдалося зберегти налаштування сповіщень",
+    "kind": {
+      "payment_due": "Майбутні платежі",
+      "overdue": "Прострочені платежі",
+      "income_due": "Очікувані доходи",
+      "budget_limit": "Ліміти бюджету",
+      "low_balance": "Низький залишок"
+    },
+    "hint": {
+      "payment_due": "Заплановані платежі, які ще не оплачено.",
+      "overdue": "Заплановані платежі та доходи, дата яких минула.",
+      "income_due": "Заплановані доходи, які ще не надійшли.",
+      "budget_limit": "Коли категорія використала таку частину свого плану.",
+      "low_balance": "Коли на рахунку недостатньо грошей для запланованих платежів."
+    },
+    "channel": {
+      "in_app": "У застосунку",
+      "email": "Електронною поштою"
+    },
+    "channelAria": {
+      "in_app": "{{kind}}: у застосунку",
+      "email": "{{kind}}: електронною поштою"
+    },
+    "stepsLabel": {
+      "payment_due": "Повідомляти",
+      "overdue": "Повідомляти",
+      "income_due": "Повідомляти",
+      "budget_limit": "Повідомляти на рівні",
+      "low_balance": "На скільки днів уперед дивитися"
+    },
+    "newStep": "Скільки",
+    "unit": "Одиниця",
+    "days": "Дні",
+    "hours": "Години",
+    "addStep": "Додати",
+    "removeStep": "Прибрати: {{step}}",
+    "stepRange": "Введіть ціле число від {{min}} до {{max}}",
+    "zeroHint": "0 означає той самий день.",
+    "timeTitle": "Час доби",
+    "timeBody": "Заплановані платежі мають дату, але не мають часу. Дні та години рахуються від цього часу в день платежу.",
+    "timeLabel": "Час",
+    "zoneLabel": "Часовий пояс",
+    "zonePlaceholder": "Виберіть часовий пояс",
+    "workspacesTitle": "Робочі простори",
+    "workspacesBody": "Вимкніть простір, щоб не отримувати з нього сповіщень.",
+    "workspaceAria": "Сповіщення з простору {{name}}"
+  }
+}

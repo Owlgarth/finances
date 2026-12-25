@@ -16,7 +16,7 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
 import { useTransferForm } from '../hooks/useTransferForm'
-import { formatAmount } from '../utils/format'
+import { formatAmount, formatShortDate } from '../utils/format'
 import { isCalendarMonth, shiftMonth, todayIsoDate } from '../utils/dates'
 import { getApiErrorMessage } from '../utils/errors'
 import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
@@ -25,9 +25,10 @@ import { buildDefaultsLatch, capturePageDefaults } from '../utils/pageDefaults'
 import { activeFilterCount, buildTransfersFilters, clearAllFilters, type FilterDef, type TransfersFilterLookups, type TransfersFilterValues } from '../utils/listFilters'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useTransferDeferredDelete } from '../hooks/useDeferredDelete'
-import { tappableProps } from '../utils/tappable'
+import { stopActivationKeys, tappableProps } from '../utils/tappable'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
+import OverflowMenu from '../components/common/OverflowMenu'
 import Pagination from '../components/common/Pagination'
 import SwipeRow from '../components/common/SwipeRow'
 import { type AppliedFilterChip } from '../components/common/AppliedFilters'
@@ -149,7 +150,7 @@ export default function TransfersPage() {
   }
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto [&>header]:max-sm:mb-2">
       {/* The title row and the Activity tab row stay mounted through the gate:
           route changes move focus to the page h1, and chrome that pops in
           after the gate is churn. The gated region is everything below the
@@ -602,6 +603,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
           with no panel open the wrapper renders the list pixel-identically,
           so one stable tree spans the 1024 crossing with no remount. */}
       <SplitView
+        bleed={!isLoading && items.length > 0}
         list={
           <>
             {isLoading ? (
@@ -617,7 +619,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                 />
               )
             ) : (
-              <div className="border border-border rounded-sm bg-surface divide-y divide-border">
+              <div className="border border-border rounded-sm bg-surface divide-y divide-border full-bleed:border-x-0 full-bleed:rounded-none">
                 {visibleItems.map((row) => {
                   // Selected and unselected are mutually exclusive class
                   // sets; every row reserves the 2px left border
@@ -650,7 +652,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                           {row.from_account_name} → {row.to_account_name}
                           {row.description && <span className="text-text-muted"> · {row.description}</span>}
                         </div>
-                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">{row.date}</div>
+                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">{formatShortDate(row.date)}</div>
                       </div>
                       <div className="flex items-center gap-3 shrink-0 pl-3">
                         {/* Cross-currency: second small line instead of one long string
@@ -663,18 +665,20 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                             </span>
                           )}
                         </span>
-                        {/* Hover reveals are pointer-fine only - on touch the
-                            row itself opens the record (repeat and delete
-                            live in the record). The wrapper stops the click
-                            before it bubbles into the row's open handler:
-                            the action must run alone, never double-fire. */}
+                        {/* Fine pointers only - on touch the row itself opens
+                            the record (repeat and delete live in the record).
+                            The wrapper stops the click before it bubbles into
+                            the row's open handler: the action must run alone,
+                            never double-fire. */}
                         {canWrite && !isTouch && (
-                          <div
-                            className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button type="button" onClick={() => navigate(`/new?type=transfer&copy_transfer=${row.id}`)} title={t('row.repeat')} aria-label={t('row.repeatAria')} className="text-text-muted hover:text-text p-1"><Repeat size={13} /></button>
-                            <button type="button" onClick={() => requestDelete(row)} title={t('row.delete')} aria-label={t('row.deleteAria')} className="text-text-muted hover:text-negative p-1"><Trash2 size={13} /></button>
+                          <div onClick={(e) => e.stopPropagation()} onKeyDown={stopActivationKeys}>
+                            <OverflowMenu
+                              label={t('row.moreAria', { name: `${row.from_account_name} → ${row.to_account_name}` })}
+                              actions={[
+                                { label: t('row.repeat'), icon: Repeat, onSelect: () => navigate(`/new?type=transfer&copy_transfer=${row.id}`) },
+                                { label: t('row.delete'), icon: Trash2, destructive: true, onSelect: () => requestDelete(row) },
+                              ]}
+                            />
                           </div>
                         )}
                       </div>
@@ -682,19 +686,16 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                     </SwipeRow>
                   )
                 })}
-              </div>
-            )}
-
-            {data && data.total > 0 && (
-              <div className="mt-4">
-                <Pagination
-                  page={data.page}
-                  total_pages={data.total_pages}
-                  total={data.total}
-                  page_size={data.page_size}
-                  onPageChange={(p) => updateParams({ page: p })}
-                  onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
-                />
+                {data && data.total > 0 && (
+                  <Pagination
+                    page={data.page}
+                    total_pages={data.total_pages}
+                    total={data.total}
+                    page_size={data.page_size}
+                    onPageChange={(p) => updateParams({ page: p })}
+                    onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
+                  />
+                )}
               </div>
             )}
           </>
@@ -703,10 +704,9 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
           <TransferCreatePanel onClose={closeCreatePanel} />
         ) : isDesktop && recordId != null ? (
           // The record renders its own footer internally (Repeat and
-          // Delete), so the panel shell passes no footer. The title falls
-          // back to the generic record label only for the loading window;
-          // once loaded the From -> To line is the title.
-          <DetailPanel title={record ? `${record.from_account_name} → ${record.to_account_name}` : t('record.title')} onClose={handleClosePanel}>
+          // Delete), so the panel shell passes no footer. The title is the
+          // generic label: the record's own first lines name it.
+          <DetailPanel title={t('record.title')} onClose={handleClosePanel}>
             {recordLoading ? (
               // Hold, never flash: fields would flash unstyled while the
               // row loads. A record that errors out (deleted, foreign)

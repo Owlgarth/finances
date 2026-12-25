@@ -869,7 +869,8 @@ export interface Workspace {
   id: number;
   name: string;
   /** Appearance registry key (backend/common/appearance.json) or null.
-   *  The update wire is assign-when-non-null: no clear-to-null path. */
+   *  The update wire clears on an explicit null; an omitted key keeps the
+   *  stored value. */
   icon: string | null;
   color: string | null;
   owner_id?: number;
@@ -1179,40 +1180,71 @@ export interface FrequentDescriptionsResponse {
 }
 
 // ============= Import Types =============
+/** What an import brought in. The `imported_*` keys carry one count per kind of record. */
 export interface ImportResult {
   imported_workspaces: number;
   imported_accounts: number;
   imported_budgets: number;
   imported_categories: number;
+  imported_tags: number;
   imported_transactions: number;
   imported_transfers: number;
   imported_planned_transactions: number;
-  skipped: Record<string, string[]>;
+  imported_recurring_transactions: number;
+  imported_receipts: number;
+  imported_bookmarks: number;
+  imported_favorites: number;
+  /** Photos and PDFs the file named but could not bring back. */
+  files_not_restored: number;
+  skipped: { workspaces: string[]; errors: string[] };
   renamed: Record<string, string>;
 }
 
-export interface LegacyImportResult {
-  workspaces: Array<{
-    workspace_id: number;
-    workspace_name: string;
-    created: Record<string, number>;
-    budgets: Array<{ id: number; name: string }>;
-    deduped_transactions: Array<{
-      date: string | null;
-      description: string | null;
-      amount: string;
-      type: string;
-      currency_code: string | null;
-    }>;
-    balances: Array<{
-      currency_code: string;
-      account_name: string;
-      expected_closing_balance: string | null;
-      computed_balance: string;
-      matches: boolean;
-    }>;
-    warnings: string[];
-  }>;
-  renamed: Record<string, string>;
-  skipped_workspaces: string[];
+export type NotificationKind = 'payment_due' | 'income_due' | 'overdue' | 'budget_limit' | 'low_balance';
+
+/** One notification. Planned kinds carry the payment as it is now. */
+export interface AppNotification {
+  id: number;
+  kind: NotificationKind;
+  workspace_id: number;
+  workspace_name: string;
+  event_date: string;
+  is_read: boolean;
+  created_at: string;
+  /** The planned payment's name, the category's or the account's. */
+  name: string;
+  amount: string;
+  currency_code: string;
+  planned_type: 'expense' | 'income' | null;
+  planned_id: number | null;
+  account_id: number | null;
+  budget_id: number | null;
+  percent: number | null;
+  planned_amount: string | null;
 }
+
+export interface NotificationRule {
+  in_app: boolean;
+  email: boolean;
+  /** Hours, percents or days: the kind's `unit` decides. */
+  steps: number[];
+}
+
+export interface NotificationLimits {
+  unit: 'hours_before' | 'hours_after' | 'percent' | 'days_ahead';
+  minimum: number;
+  maximum: number;
+  max_steps: number;
+}
+
+export interface NotificationSettings {
+  /** IANA name; empty until the app reports the browser's zone. */
+  timezone: string;
+  /** HH:MM:SS - the moment of a payment's date that hours are counted from. */
+  remind_at: string;
+  rules: Record<NotificationKind, NotificationRule>;
+  limits: Record<NotificationKind, NotificationLimits>;
+  muted_workspace_ids: number[];
+  can_email: boolean;
+}
+

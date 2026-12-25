@@ -52,6 +52,7 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(-1)
   const [createError, setCreateError] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
 
   const selected = new Set(value)
   const tagById = new Map(tags.map((tag) => [tag.id, tag]))
@@ -74,7 +75,14 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
   }
 
   const removeTag = (id: number) => {
-    onChange(value.filter((v) => v !== id))
+    const next = value.filter((v) => v !== id)
+    onChange(next)
+    // Removing the LAST chip unmounts its X button with the focus on it
+    // (a keyboard removal; a pointer one never left the input), dropping
+    // focus to <body> - the wrapping blur-save editor then never sees a
+    // blur and stays open with nothing focused. Hand the caret back to the
+    // input; with chips remaining it keeps its own focus.
+    if (next.length === 0) inputRef.current?.focus()
   }
 
   // Keep focus on the input: preventing the mousedown default suppresses the
@@ -179,6 +187,7 @@ export default function TagInput({ value, onChange, 'aria-label': ariaLabel, dis
         <div className="flex flex-col gap-2">
           {chips}
           <input
+            ref={inputRef}
             value={text}
             onChange={(e) => {
               setText(e.target.value)
