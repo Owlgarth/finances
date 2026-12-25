@@ -170,6 +170,8 @@
     "scheduledOverLine": "Zaplanowano {{pending}} do zapłaty · o {{difference}} więcej niż zostało",
     "scheduledPaidPending": "{{paid}} opłacono · {{pending}} do zapłaty",
     "freeAfterScheduledLabel": "Wolne po zaplanowanych płatnościach",
+    "freeAfterScheduledHint": "Plan minus wydatki i minus zaplanowane płatności, których jeszcze nie opłacono.",
+    "freeAfterScheduledAria": "Wyjaśnienie: wolne po zaplanowanych płatnościach",
     "expectedIncome": "Oczekiwane wpływy",
     "notInAnyBudget": "Poza budżetem",
     "uncategorizedCount_one": "{{count}} transakcja",
