@@ -12,6 +12,10 @@
     "received": {
       "label": "From someone else",
       "hint": "Money you are given or get back. For a salary or other earnings, record income instead."
+    },
+    "workspace": {
+      "label": "To another workspace",
+      "hint": "Moves money to an account in another of your workspaces. Its members see the amount, date and description, but not this workspace or account."
     }
   },
   "personTotals": "{{name}}, all time: sent {{sent}}, received {{received}}",
@@ -38,6 +42,7 @@
   "emptyHeading": "No transfers yet",
   "emptyMessage": "Money moved between your accounts, sent to someone or received from someone shows up here. It never counts as spending or income.",
   "row": {
+    "deleteBoth": "Delete in both workspaces",
     "repeat": "Repeat",
     "delete": "Delete",
     "moreAria": "Actions for {{name}}"
@@ -57,6 +62,8 @@
     "toAccount": "To account",
     "toPerson": "To whom",
     "fromPerson": "From whom",
+    "fromWorkspace": "From workspace",
+    "toWorkspace": "To workspace",
     "personPlaceholder": "Name",
     "amount": "Amount",
     "amountSent": "Amount sent ({{code}})",
@@ -70,6 +77,11 @@
     "backToList": "Back to transfers",
     "detailsTitle": "Details",
     "accountsTitle": "Accounts",
+    "workspaceNote": {
+      "linked": "Money moved between two workspaces. Not counted as spending or income. Editing or deleting it here changes both.",
+      "locked": "Money moved between two workspaces. You don't have access to change the other one, so you can only delete it here. The other side stays.",
+      "alone": "Money moved between two workspaces. The other side was deleted, so changes apply only here."
+    },
     "kindNote": {
       "own": "Money moved between your accounts. Not counted as spending or income.",
       "sent": "Money sent to someone else. The balance goes down, but it is not counted as spending.",

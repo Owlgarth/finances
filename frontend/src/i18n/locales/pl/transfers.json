@@ -12,6 +12,10 @@
     "received": {
       "label": "Od kogoś innego",
       "hint": "Pieniądze, które dostajesz lub które ktoś oddaje. Pensję i inne zarobki zapisz jako przychód."
+    },
+    "workspace": {
+      "label": "Do innej przestrzeni roboczej",
+      "hint": "Przenosi pieniądze na konto w innej Twojej przestrzeni. Jej członkowie widzą kwotę, datę i opis, ale nie tę przestrzeń ani konto."
     }
   },
   "personTotals": "{{name}}, od początku: wysłano {{sent}}, otrzymano {{received}}",
@@ -40,6 +44,7 @@
   "emptyHeading": "Nie masz jeszcze przelewów",
   "emptyMessage": "Tutaj pojawiają się pieniądze przeniesione między Twoimi kontami, wysłane komuś lub otrzymane od kogoś. Nigdy nie liczą się jako wydatki ani przychody.",
   "row": {
+    "deleteBoth": "Usuń w obu przestrzeniach",
     "repeat": "Powtórz",
     "delete": "Usuń",
     "moreAria": "Akcje dla {{name}}"
@@ -59,6 +64,8 @@
     "toAccount": "Na konto",
     "toPerson": "Do kogo",
     "fromPerson": "Od kogo",
+    "fromWorkspace": "Z przestrzeni roboczej",
+    "toWorkspace": "Do przestrzeni roboczej",
     "personPlaceholder": "Imię",
     "amount": "Kwota",
     "amountSent": "Wysyłana kwota ({{code}})",
@@ -72,6 +79,11 @@
     "backToList": "Wróć do przelewów",
     "detailsTitle": "Szczegóły",
     "accountsTitle": "Konta",
+    "workspaceNote": {
+      "linked": "Pieniądze przeniesione między dwiema przestrzeniami. Nie liczą się jako wydatek ani przychód. Edycja lub usunięcie tutaj zmienia obie.",
+      "locked": "Pieniądze przeniesione między dwiema przestrzeniami. Nie możesz zmieniać drugiej, więc możesz tylko usunąć przelew tutaj. Druga strona zostanie.",
+      "alone": "Pieniądze przeniesione między dwiema przestrzeniami. Druga strona została usunięta, więc zmiany działają tylko tutaj."
+    },
     "kindNote": {
       "own": "Pieniądze przeniesione między Twoimi kontami. Nie liczą się jako wydatek ani przychód.",
       "sent": "Pieniądze wysłane komuś innemu. Saldo maleje, ale nie liczy się to jako wydatek.",

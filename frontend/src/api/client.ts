@@ -23,6 +23,7 @@ import type {
   NotificationKind,
   NotificationRule,
   NotificationSettings,
+  TransferDestination,
   TransferPerson,
 } from '../types';
 
@@ -680,6 +681,15 @@ export interface TransferInput {
   description?: string;
 }
 
+/** Money moved to an account in another workspace; both ids are real. */
+export type TransferBetweenInput = Pick<TransferInput, 'from_amount' | 'to_amount' | 'date' | 'description'> & {
+  from_account_id: number;
+  to_account_id: number;
+};
+
+/** Changes both halves; the accounts cannot change. */
+export type TransferBetweenPatch = Partial<Pick<TransferInput, 'from_amount' | 'to_amount' | 'date' | 'description'>>;
+
 export const transfersApi = {
   getAll: (params?: { date_from?: string; date_to?: string; account_id?: number; counterparty?: string; page?: number; page_size?: number }): Promise<PaginatedResponse<Transfer>> =>
     api.get<PaginatedResponse<Transfer>>('/transfers', { params }).then(res => res.data),
@@ -692,6 +702,12 @@ export const transfersApi = {
     api.post<Transfer>('/transfers', data).then(res => res.data),
   update: (id: number, data: TransferInput): Promise<Transfer> =>
     api.put<Transfer>(`/transfers/${id}`, data).then(res => res.data),
+  destinations: (): Promise<TransferDestination[]> =>
+    api.get<TransferDestination[]>('/transfers/destinations').then(res => res.data),
+  createBetween: (data: TransferBetweenInput): Promise<Transfer> =>
+    api.post<Transfer>('/transfers/between-workspaces', data).then(res => res.data),
+  updateBetween: (id: number, data: TransferBetweenPatch): Promise<Transfer> =>
+    api.patch<Transfer>(`/transfers/between-workspaces/${id}`, data).then(res => res.data),
   delete: (id: number) => api.delete(`/transfers/${id}`),
 };
 

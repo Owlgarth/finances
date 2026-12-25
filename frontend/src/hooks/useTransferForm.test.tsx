@@ -225,11 +225,48 @@ describe('useTransferForm with a person', () => {
     const repeatFrom = {
       id: 5, workspace_id: 1, from_account_id: 11, from_account_name: 'Cash', from_currency_code: 'USD', from_amount: '9.00',
       to_account_id: null, to_account_name: 'Mom', to_currency_code: 'USD', to_amount: '9.00', counterparty: 'Mom',
+      is_cross_workspace: false, other_account_id: null, locked: false,
       date: '2026-01-01', description: '', rate: null, created_at: '2026-01-01T00:00:00Z',
     } satisfies Transfer
     const { result } = renderForm({ repeatFrom })
 
     await waitFor(() => expect(result.current.kind).toBe('sent'))
     expect([result.current.person, result.current.fromAmount, result.current.isDirty]).toEqual(['Mom', '', false])
+  })
+})
+
+describe('useTransferForm to another workspace', () => {
+  const FAMILY = { account_id: 30, account_name: 'Shared', currency_code: 'EUR', workspace_id: 2, workspace_name: 'Family' }
+
+  it('offers the kind only when there is somewhere to send to', async () => {
+    const { result } = renderForm()
+    await waitFor(() => expect(result.current.fromId).toBe(11))
+    expect(result.current.kinds).toEqual(['own', 'sent', 'received'])
+
+    vi.mocked(transfersApi.destinations).mockResolvedValue([FAMILY])
+    const { result: withFamily } = renderForm()
+    await waitFor(() => expect(withFamily.current.kinds).toEqual(['own', 'sent', 'received', 'workspace']))
+  })
+
+  it('needs both amounts for two currencies and saves through its own endpoint', async () => {
+    vi.mocked(transfersApi.destinations).mockResolvedValue([FAMILY])
+    vi.mocked(transfersApi.createBetween).mockResolvedValue({ id: 1 } as Transfer)
+    const { result } = renderForm({ validationToasts: false })
+    await waitFor(() => expect(result.current.destinations).toHaveLength(1))
+
+    act(() => {
+      result.current.setKind('workspace')
+      result.current.setFromAmount('40')
+    })
+    expect(result.current.errors).toEqual({ to: 'Choose an account' })
+    act(() => result.current.setOtherId(30))
+    expect(Object.keys(result.current.errors)).toEqual(['toAmount'])
+    act(() => result.current.setToAmount('36'))
+    await act(async () => expect(await result.current.submit()).toEqual({ ok: true }))
+
+    expect(transfersApi.createBetween).toHaveBeenCalledWith(
+      expect.objectContaining({ from_account_id: 11, to_account_id: 30, from_amount: '40', to_amount: '36' }),
+    )
+    expect(transfersApi.create).not.toHaveBeenCalled()
   })
 })

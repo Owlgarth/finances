@@ -26,6 +26,9 @@ export type TransferFieldPatch = Partial<TransferInput>
  * trimmed, amounts dot-decimal and positive): the hook forwards patch
  * values verbatim.
  *
+ * A transfer between workspaces goes to its own endpoint, which takes just
+ * the changed field.
+ *
  * `save` rejects on failure: the editor owns error display (EditableField
  * shows the server message under the row and restores the previous
  * value), so this hook never toasts. `isSaving` spans the PUT through its
@@ -48,6 +51,9 @@ export function useTransferFieldSave(transfer: Transfer): {
 
   const mutation = useMutation({
     mutationFn: (patch: TransferFieldPatch) => {
+      // Between workspaces the server changes both halves and takes the
+      // changed field alone; the accounts and the name have no editor there.
+      if (transfer.is_cross_workspace) return transfersApi.updateBetween(transfer.id, patch)
       // A null id is a value of its own (the side of a person), so the patch
       // is spread over the row instead of falling back on null.
       const { from_account_id: fromId, to_account_id: toId } = { ...transfer, ...patch }

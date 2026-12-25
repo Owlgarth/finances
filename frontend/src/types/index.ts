@@ -461,10 +461,25 @@ export interface Transfer {
   to_amount: string;
   /** The person on the side without an account; empty between two accounts. */
   counterparty: string;
+  /** One half of a move between two workspaces. The other side then has no
+   *  account id here, and its name is real only for a member there. */
+  is_cross_workspace: boolean;
+  other_account_id: number | null;
+  /** Changing it needs access to the other workspace that the user lacks. */
+  locked: boolean;
   date: string;
   description: string;
   rate: string | null;
   created_at: string;
+}
+
+/** An account in another workspace of the user that money can be moved to. */
+export interface TransferDestination {
+  account_id: number;
+  account_name: string;
+  currency_code: string;
+  workspace_id: number;
+  workspace_name: string;
 }
 
 /** What went to and came from one person, one row per currency. */

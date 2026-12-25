@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { transfersApi } from '../api/client'
 import type { Account, Transfer } from '../types'
+import { useTransferDestinations } from './useTransferDestinations'
 import { useAccounts } from './useDomain'
 import { wsKey } from '../api/queryKeys'
 import { useWorkspace } from '../contexts/WorkspaceContext'
@@ -50,6 +51,7 @@ interface TransferSeedSnapshot {
   person: string
   fromId: number | null
   toId: number | null
+  otherId: number | null
   fromAmount: string
   toAmount: string
   date: string
@@ -141,6 +143,9 @@ export function useTransferForm({
   const [person, setPerson] = useState('')
   const [fromId, setFromId] = useState<number | null>(null)
   const [toId, setToId] = useState<number | null>(null)
+  // The receiving account in another workspace, for that kind only.
+  const [otherId, setOtherId] = useState<number | null>(null)
+  const destinations = useTransferDestinations()
   const [fromAmount, setFromAmountState] = useState('')
   const [toAmount, setToAmount] = useState('')
   const [date, setDateState] = useState(todayIsoDate())
@@ -235,6 +240,7 @@ export function useTransferForm({
       setPerson(editFrom.counterparty)
       setFromId(editFrom.from_account_id)
       setToId(editFrom.to_account_id)
+      setOtherId(editFrom.other_account_id)
       setFromAmount(editFrom.from_amount)
       setToAmount(editFrom.to_amount)
       setDate(editFrom.date)
@@ -244,6 +250,7 @@ export function useTransferForm({
       setPerson(repeatFrom.counterparty)
       setFromId(repeatFrom.from_account_id)
       setToId(repeatFrom.to_account_id)
+      setOtherId(repeatFrom.other_account_id)
       setDescription(repeatFrom.description)
       setFromAmount('')
       setToAmount('')
@@ -257,6 +264,7 @@ export function useTransferForm({
       // pick); amounts/description/date come from the shared draft fields.
       setFromId(dv?.transferFromId !== undefined ? dv.transferFromId : pair.from)
       setToId(dv?.transferToId !== undefined ? dv.transferToId : pair.to)
+      setOtherId(dv?.transferOtherId ?? null)
       setFromAmount(dv?.amount !== undefined ? dv.amount : '')
       setToAmount(dv?.transferToAmount ?? '')
       setDescription(dv?.transferDescription ?? '')
@@ -302,10 +310,15 @@ export function useTransferForm({
   }
 
   const fromAccount = accountById(accounts, fromId)
-  const toAccount = accountById(accounts, toId)
   // A side the kind does not have keeps its picked account in state (switching
   // the kind back restores it) and takes no part in anything below.
-  const crossCurrency = kind === 'own' && !!fromAccount && !!toAccount && fromAccount.currency_code !== toAccount.currency_code
+  const toAccount =
+    kind === 'own'
+      ? accountById(accounts, toId)
+      : kind === 'workspace'
+        ? destinations.find((d) => d.account_id === otherId)
+        : undefined
+  const crossCurrency = !!fromAccount && !!toAccount && fromAccount.currency_code !== toAccount.currency_code
 
   const fromNum = parseAmountNumber(fromAmount)
   const toNum = parseAmountNumber(toAmount)
@@ -318,7 +331,7 @@ export function useTransferForm({
   // against. Loop-safe: the compare disproves itself on the re-render.
   if (open && seedSession !== session) {
     setSeedSession(session)
-    setSeedSnapshot({ kind, person, fromId, toId, fromAmount, toAmount, date, description })
+    setSeedSnapshot({ kind, person, fromId, toId, otherId, fromAmount, toAmount, date, description })
   }
   const isDirty =
     seedSnapshot !== null &&
@@ -326,6 +339,7 @@ export function useTransferForm({
       person !== seedSnapshot.person ||
       fromId !== seedSnapshot.fromId ||
       toId !== seedSnapshot.toId ||
+      otherId !== seedSnapshot.otherId ||
       fromAmount !== seedSnapshot.fromAmount ||
       toAmount !== seedSnapshot.toAmount ||
       date !== seedSnapshot.date ||
@@ -336,6 +350,9 @@ export function useTransferForm({
     if (!fromId) errors.from = t('validation.chooseBoth')
     if (!toId) errors.to = t('validation.chooseBoth')
     else if (fromId === toId) errors.to = t('validation.accountsDiffer')
+  } else if (kind === 'workspace') {
+    if (!fromId) errors.from = t('validation.chooseAccount')
+    if (!toAccount) errors.to = t('validation.chooseAccount')
   } else {
     if (kind === 'sent' && !fromId) errors.from = t('validation.chooseAccount')
     if (kind === 'received' && !toId) errors.to = t('validation.chooseAccount')
@@ -361,14 +378,20 @@ export function useTransferForm({
 
   const mutation = useMutation({
     mutationFn: (amounts: { fromAmount: string; toAmount: string | null }) => {
-      const payload = {
-        from_account_id: kind === 'received' ? null : fromId,
-        to_account_id: kind === 'sent' ? null : toId,
-        counterparty: kind === 'own' ? '' : person.trim(),
+      const shared = {
         from_amount: amounts.fromAmount,
         to_amount: crossCurrency ? amounts.toAmount : null,
         date,
         description: description.trim(),
+      }
+      if (kind === 'workspace') {
+        return transfersApi.createBetween({ from_account_id: fromId!, to_account_id: otherId!, ...shared })
+      }
+      const payload = {
+        from_account_id: kind === 'received' ? null : fromId,
+        to_account_id: kind === 'sent' ? null : toId,
+        counterparty: kind === 'own' ? '' : person.trim(),
+        ...shared,
       }
       return editFrom ? transfersApi.update(editFrom.id, payload) : transfersApi.create(payload)
     },
@@ -454,6 +477,10 @@ export function useTransferForm({
     setToId(v)
     draftUpdate({ transferToId: v })
   }
+  const changeOtherId = (v: number | null) => {
+    setOtherId(v)
+    draftUpdate({ transferOtherId: v })
+  }
   const changeToAmount = (v: string) => {
     setToAmount(v)
     draftUpdate({ transferToAmount: v })
@@ -474,6 +501,11 @@ export function useTransferForm({
 
   return {
     accounts,
+    destinations,
+    otherId,
+    setOtherId: changeOtherId,
+    /** The kinds to offer: another workspace only for someone who has one. */
+    kinds: (['own', 'sent', 'received', ...(destinations.length > 0 || kind === 'workspace' ? ['workspace'] : [])] as TransferKind[]),
     kind,
     person,
     setKind: changeKind,

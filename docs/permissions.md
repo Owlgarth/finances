@@ -169,6 +169,16 @@ bookmarks rule: any role, viewers included, manages only its own rows.
 | View transfers | ✓ | ✓ | ✓ | ✓ |
 | Create / edit / delete transfer | ✓ | ✓ | ✓ | ✗ |
 
+A transfer between workspaces (moving money to an account in another workspace
+of the same user) additionally needs write access in both workspaces. What
+each person sees and may do:
+
+| Person | Sees | May do |
+|---|---|---|
+| Can write in both workspaces | "Main -> Family: Shared" | create, change and delete; both sides change together |
+| Is in one workspace only, or can only read the other | "Another workspace" (read access: the real name) | delete their own side; the other side stays |
+| Has one workspace | the option is not shown | - |
+
 ### Planned & Recurring Management (`WRITE_ROLES`)
 
 | Action | Owner | Admin | Member | Viewer |
