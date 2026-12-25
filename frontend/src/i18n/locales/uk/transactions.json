@@ -160,32 +160,32 @@
     "discard": "Відхилити"
   },
   "items": {
-    "untitled": "Позиція без назви",
-    "detailsAria": "Деталі позиції",
-    "nameLabel": "Назва",
+    "title": "Поділ за категоріями",
+    "intro": "Призначте частинам цієї суми власні категорії бюджету.",
+    "start": "Поділити на категорії",
+    "loading": "Завантаження поділу",
+    "part": "Частина",
+    "namePlaceholder": "Що це було?",
+    "nameLabel": "Назва цієї частини",
+    "amountLabel": "Сума",
+    "categoryLabel": "Категорія",
+    "mainCategoryOption": "{{category}} (основна)",
+    "mainCategory": "Основна категорія",
     "quantityLabel": "Кількість",
     "unitPriceLabel": "Ціна за одиницю",
-    "lineTotalLabel": "Сума рядка",
-    "moveUpAria": "Перемістити позицію вгору",
-    "moveDownAria": "Перемістити позицію вниз",
-    "deleteAria": "Видалити позицію",
-    "addItem": "Додати позицію",
-    "itemsTotal": "Позиції: {{total}}",
-    "categoryLabel": "Категорія",
-    "categoryPlaceholder": "Виберіть категорію",
-    "inheritOption": "Унаслідувати ({{category}})",
-    "remainderLabel": "Залишок",
-    "remainderAria": "Деталі залишку",
-    "remainderNameLabel": "Назва",
-    "remainderNamePlaceholder": "Залишкова сума",
-    "remainderHint": "Обчислюється автоматично з суми транзакції.",
-    "mismatch": "Сума позицій ({{items}}) не збігається з сумою транзакції ({{amount}})."
+    "deleteAria": "Прибрати цей рядок",
+    "addPart": "Додати частину",
+    "restLabel": "Усе інше",
+    "needsCategory": "Спершу виберіть категорію транзакції, тоді кожна частина зможе мати власну.",
+    "invalid": "Перевірте суми: одна з них не є правильним числом.",
+    "over": "Частини разом на {{amount}} більші за суму транзакції.",
+    "notSaved": "Ще не збережено."
   },
   "editor": {
-    "saved": "Позиції збережено",
-    "saveFailed": "Не вдалося зберегти позиції",
-    "save": "Зберегти позиції",
-    "saving": "Збереження…"
+    "saveFailed": "Поділ не збережено",
+    "saving": "Збереження…",
+    "saved": "Збережено",
+    "retry": "Спробувати ще раз"
   },
   "attachments": {
     "retryLoadingAria": "Повторно завантажити {{filename}}",
@@ -216,7 +216,6 @@
   "record": {
     "detailsTitle": "Деталі",
     "belongsToTitle": "Належить до",
-    "itemsTitle": "Позиції",
     "receiptTitle": "Квитанція",
     "otherCurrency": "Інша валюта",
     "facetAdd": "Додати",
@@ -236,7 +235,7 @@
     "spentOf": "Витрачено {{spent}} із {{planned}}"
   },
   "leftOut": "Поза підсумком",
-  "splitCategories": "Розділено: {{categories}}",
+  "splitCategories": "Поділено: {{categories}}",
   "favorites": {
     "chipsAria": "Швидке заповнення з обраного",
     "saveAsFavorite": "Зберегти як обране",
@@ -377,14 +376,16 @@
       "addedUp": "Позиції збігаються з сумою",
       "short": "Позиціям не вистає <amount>{{amount}}</amount> до суми",
       "over": "Позиції перевищують суму на <amount>{{amount}}</amount>",
-      "remainderOffer": "Віднести різницю до позиції Інше",
+      "remainderOffer": "Різниця зберігається окремим рядком.",
       "saveTotalOnly": "Зберегти лише суму, без позицій",
       "withoutItemsNote": "Позиції не потраплять до цієї транзакції.",
       "includeItems": "Урахувати позиції",
       "fromItems_one": "{{count}} категорія, із позицій",
       "fromItems_few": "{{count}} категорії, із позицій",
       "fromItems_many": "{{count}} категорій, із позицій",
-      "fromItems_other": "{{count}} категорії, із позицій"
+      "fromItems_other": "{{count}} категорії, із позицій",
+      "addItem": "Додати позицію",
+      "title": "Позиції"
     },
     "manual": {
       "photoSavedNote": "Ваше фото збережено",
