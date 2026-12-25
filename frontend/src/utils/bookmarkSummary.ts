@@ -73,6 +73,7 @@ const PHRASE_ORDER: Record<FilterDefId, number> = {
   budget: 7,
   tag: 8,
   uncategorized: 9,
+  person: 10,
 }
 
 /** Preset -> the phrase key that says it in words ("this month"). */
@@ -148,13 +149,14 @@ export function describeView(
     // Account is a single id on this page (the registry's v1 wire shape).
     const values = {
       account: intParam(sp, 'account'),
+      person: sp.get('person') ?? '',
       dateFrom: sp.get('from') ?? '',
       dateTo: sp.get('to') ?? '',
     }
     const phrases = collectPhrases(
-      buildTransfersFilters({ accounts: lookups.accounts }),
+      buildTransfersFilters({ accounts: lookups.accounts, people: [] }),
       values,
-      { accounts: lookups.accounts },
+      { accounts: lookups.accounts, people: [] },
       (id) => transferPhrase(id, values, lookups, t, presetPhrase),
     )
     return joinPhrases(phrases, t, kind)
@@ -315,11 +317,11 @@ function listPhrase(
   return null
 }
 
-/** Phrase per transfers facet id (this page carries only dates and one
- *  account). */
+/** Phrase per transfers facet id (this page carries only dates, one
+ *  account and one person). */
 function transferPhrase(
   id: FilterDefId,
-  values: { account: number | null; dateFrom: string; dateTo: string },
+  values: { account: number | null; person: string; dateFrom: string; dateTo: string },
   lookups: BookmarkSummaryLookups,
   t: SummaryT,
   presetPhrase: string | null,
@@ -331,6 +333,8 @@ function transferPhrase(
       return values.account !== null
         ? (lookups.accounts.find((a) => a.id === values.account)?.name ?? t('summaryDeletedAccount'))
         : null
+    case 'person':
+      return values.person
   }
   return null
 }
