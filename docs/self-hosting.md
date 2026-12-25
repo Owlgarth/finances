@@ -229,9 +229,16 @@ pin the new tag, pull, restart. How tags are produced and what a `vX.Y.Z` tag
 guarantees (test gate, dual-arch images) is in
 [Releasing](workflow.md#releasing).
 
-This update ships privacy policy 2.9 and the reminders feature, with two follow-ups:
+This update ships privacy policy 2.10: transfers can now name the person money
+was sent to or received from, and those names are personal data. Run
+`seed_legal_documents` after updating - the boot-time entrypoint does it on
+every boot, so the restart above puts the new policy in place (or run
+`docker compose exec api python manage.py seed_legal_documents` by hand); every
+user is then asked to accept the new policy at next sign-in.
 
-- The privacy policy is now version 2.9. The boot-time entrypoint seeds legal
+The previous update shipped privacy policy 2.9 and the reminders feature, with two follow-ups:
+
+- The privacy policy became version 2.9. The boot-time entrypoint seeds legal
   documents, so the restart above puts it in place (or run `docker compose exec api
   python manage.py seed_legal_documents` by hand); every user is then asked to accept
   the new policy at next sign-in.

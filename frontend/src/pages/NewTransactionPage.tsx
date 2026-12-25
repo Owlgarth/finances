@@ -409,7 +409,7 @@ export default function NewTransactionPage() {
     if (isTransfer) {
       if (transferForm.errors.fromAmount && !transferForm.errors.from && !transferForm.errors.to) {
         amountRef.current?.focus()
-      } else if (transferForm.errors.from || transferForm.errors.to || transferForm.errors.toAmount) {
+      } else if (transferForm.errors.from || transferForm.errors.to || transferForm.errors.person || transferForm.errors.toAmount) {
         setFocusTick((n) => n + 1)
       }
     } else if (txForm.errors.description) {

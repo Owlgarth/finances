@@ -1518,3 +1518,13 @@ msgstr "Nieznana strefa czasowa"
 #, python-format
 msgid "Choose 1 to %(count)s values between %(min)s and %(max)s"
 msgstr "Wybierz od 1 do %(count)s wartości z zakresu od %(min)s do %(max)s"
+
+
+#: transfers/schemas.py:34
+msgid "Choose at least one of your accounts"
+msgstr "Wybierz co najmniej jeden ze swoich rachunków"
+
+
+#: transfers/schemas.py:40
+msgid "Enter who sends or receives the money"
+msgstr "Podaj, kto wysyła lub otrzymuje pieniądze"

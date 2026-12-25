@@ -23,6 +23,7 @@ import type {
   NotificationKind,
   NotificationRule,
   NotificationSettings,
+  TransferPerson,
 } from '../types';
 
 // Allows internal per-request flags to be set on the axios config object
@@ -669,8 +670,10 @@ export const receiptsApi = {
 
 // ============= Transfers API =============
 export interface TransferInput {
-  from_account_id: number;
-  to_account_id: number;
+  /** One of the two is null when the money goes to or comes from a person. */
+  from_account_id: number | null;
+  to_account_id: number | null;
+  counterparty?: string;
   from_amount: string;
   to_amount?: string | null;
   date: string;
@@ -678,8 +681,11 @@ export interface TransferInput {
 }
 
 export const transfersApi = {
-  getAll: (params?: { date_from?: string; date_to?: string; account_id?: number; page?: number; page_size?: number }): Promise<PaginatedResponse<Transfer>> =>
+  getAll: (params?: { date_from?: string; date_to?: string; account_id?: number; counterparty?: string; page?: number; page_size?: number }): Promise<PaginatedResponse<Transfer>> =>
     api.get<PaginatedResponse<Transfer>>('/transfers', { params }).then(res => res.data),
+  /** Everyone money was sent to or received from, the latest first. */
+  people: (): Promise<TransferPerson[]> =>
+    api.get<TransferPerson[]>('/transfers/people').then(res => res.data),
   get: (id: number): Promise<Transfer> =>
     api.get<Transfer>(`/transfers/${id}`).then(res => res.data),
   create: (data: TransferInput): Promise<Transfer> =>

@@ -72,7 +72,7 @@ BOOKMARK_VISIBLE_LIMITS = (0, 3, 5, 8)
 # The one export format this build writes and reads. Raise it with every change
 # to the exported keys or their meaning: import_all_data accepts exactly this
 # number, so the importer never carries fallbacks for older files.
-EXPORT_VERSION = 5
+EXPORT_VERSION = 6
 
 # Valid enum values for the import's planned/recurring guards. Plain
 # tuples on purpose: tuple membership scans with ==, so a hand-edited
@@ -995,16 +995,13 @@ class UserService:
                 {
                     'date': tr.date.isoformat(),
                     'description': tr.description,
-                    'from_account_name': tr.from_account.name,
-                    'from_currency_code': tr.from_account.currency.code,
+                    'counterparty': tr.counterparty,
+                    'from_account_name': tr.from_account.name if tr.from_account else None,
                     'from_amount': tr.from_amount,
-                    'to_account_name': tr.to_account.name,
-                    'to_currency_code': tr.to_account.currency.code,
+                    'to_account_name': tr.to_account.name if tr.to_account else None,
                     'to_amount': tr.to_amount,
                 }
-                for tr in Transfer.objects.for_workspace(ws.id).select_related(
-                    'from_account__currency', 'to_account__currency'
-                )
+                for tr in Transfer.objects.for_workspace(ws.id).select_related('from_account', 'to_account')
             ],
             'planned_transactions': [
                 {
@@ -1529,9 +1526,14 @@ class UserService:
             counts['files_not_restored'] += len(ws_data.get('receipts') or []) - restored
 
             for tr_data in ws_data.get('transfers', []):
-                from_account = account_map.get(tr_data.get('from_account_name'))
-                to_account = account_map.get(tr_data.get('to_account_name'))
-                if not from_account or not to_account or from_account.id == to_account.id:
+                from_name, to_name = tr_data.get('from_account_name'), tr_data.get('to_account_name')
+                from_account, to_account = account_map.get(from_name), account_map.get(to_name)
+                # The person's name, only on a transfer that lacks an account on purpose.
+                counterparty = '' if from_account and to_account else str(tr_data.get('counterparty') or '')[:120]
+                unknown = (from_name and not from_account) or (to_name and not to_account)
+                incomplete = not from_account and not to_account
+                unnamed = not (from_account and to_account) and not counterparty
+                if unknown or incomplete or unnamed or from_account == to_account:
                     skipped['errors'].append(
                         _('%(name)s: transfer references unknown account') % {'name': original_name}
                     )
@@ -1542,6 +1544,7 @@ class UserService:
                     to_account=to_account,
                     from_amount=tr_data.get('from_amount'),
                     to_amount=tr_data.get('to_amount'),
+                    counterparty=counterparty,
                     date=UserService._parse_import_date(tr_data.get('date')),
                     description=tr_data.get('description', ''),
                     created_by=user,

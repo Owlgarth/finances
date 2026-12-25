@@ -1518,3 +1518,13 @@ msgstr "Невідомий часовий пояс"
 #, python-format
 msgid "Choose 1 to %(count)s values between %(min)s and %(max)s"
 msgstr "Виберіть від 1 до %(count)s значень у межах від %(min)s до %(max)s"
+
+
+#: transfers/schemas.py:34
+msgid "Choose at least one of your accounts"
+msgstr "Виберіть хоча б один зі своїх рахунків"
+
+
+#: transfers/schemas.py:40
+msgid "Enter who sends or receives the money"
+msgstr "Вкажіть, хто надсилає або отримує гроші"

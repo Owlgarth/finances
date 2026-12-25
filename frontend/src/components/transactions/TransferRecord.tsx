@@ -9,6 +9,7 @@ import { FieldEditorShell, Section } from './recordParts'
 import { useAccounts, useCurrentBalances, useMultiCurrency } from '../../hooks/useDomain'
 import { useTransferFieldSave } from '../../hooks/useTransferFieldSave'
 import type { Transfer } from '../../types'
+import { transferKind } from '../../utils/transferKind'
 import { balanceSecondary } from '../../utils/accountBalance'
 import { normalizeAmountInput } from '../../utils/amountInput'
 import { formatAmount } from '../../utils/format'
@@ -48,6 +49,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
   const { save, isSaving } = useTransferFieldSave(transfer)
   const { data: accounts = [] } = useAccounts(false)
 
+  const kind = transferKind(transfer)
   const crossCurrency = transfer.from_currency_code !== transfer.to_currency_code
   // Read-only roles never edit, and a pending field save closes the
   // remaining rows too: each save is a full-replace PUT assembled from the
@@ -72,8 +74,8 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
     label: `${a.name} (${a.currency_code})`,
     secondary: balanceSecondary(balances.get(a.id), multiCurrency),
   }))
-  const optionsWithStored = (id: number, name: string, code: string) =>
-    accounts.some((a) => a.id === id)
+  const optionsWithStored = (id: number | null, name: string, code: string) =>
+    id === null || accounts.some((a) => a.id === id)
       ? activeAccountOptions
       : [{ value: id, label: `${name} (${code})` }, ...activeAccountOptions]
   const fromOptions = optionsWithStored(transfer.from_account_id, transfer.from_account_name, transfer.from_currency_code)
@@ -82,6 +84,29 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
   const fromAmountLabel = crossCurrency
     ? t('fields.amountSent', { code: transfer.from_currency_code })
     : t('fields.amount')
+
+  // The side without an account: the person's name, editable in place.
+  const personRow = (
+    <EditableField<string>
+      label={kind === 'received' ? t('fields.fromPerson') : t('fields.toPerson')}
+      value={transfer.counterparty}
+      display={<span className="truncate">{transfer.counterparty}</span>}
+      disabled={rowsDisabled}
+      renderEditor={(bag) => (
+        <input
+          value={bag.value}
+          onChange={(e) => bag.onChange(e.target.value)}
+          maxLength={120} /* mirrors the backend counterparty max_length */
+          {...bag.inputProps}
+          className={inputClass}
+        />
+      )}
+      onSave={(name) => {
+        if (kind !== 'own' && !name.trim()) throw new Error(t(`validation.enterPerson.${kind}`))
+        return save({ counterparty: name.trim() })
+      }}
+    />
+  )
 
   // Amount row commit: reject unparseable or non-positive drafts so the
   // row restores and shows its error line without a doomed PUT (the wire
@@ -106,6 +131,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
             {transfer.from_account_name} → {transfer.to_account_name}
           </span>
         </div>
+        <p className="text-xs text-text-muted">{t(`record.kindNote.${kind}`)}</p>
         <span className="font-mono text-base whitespace-nowrap block">
           <span className="whitespace-nowrap">{formatAmount(transfer.from_amount)} {transfer.from_currency_code}</span>
           {crossCurrency && (
@@ -204,6 +230,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
       {/* 3. Accounts (the Belongs-to analog): From and To, each row both
            editable and a link to that account's page. */}
       <Section title={t('record.accountsTitle')}>
+        {transfer.from_account_id === null ? personRow : (
         <LinkedRow<number>
           to={`/accounts/${transfer.from_account_id}`}
           linkLabel={t('record.openAccountAria', { name: transfer.from_account_name })}
@@ -238,6 +265,8 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
           // by the form's rule.
           onSave={(from_account_id) => save({ from_account_id })}
         />
+        )}
+        {transfer.to_account_id === null ? personRow : (
         <LinkedRow<number>
           to={`/accounts/${transfer.to_account_id}`}
           linkLabel={t('record.openAccountAria', { name: transfer.to_account_name })}
@@ -268,6 +297,7 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
           )}
           onSave={(to_account_id) => save({ to_account_id })}
         />
+        )}
       </Section>
 
       {/* 4. Footer - writers only. Repeat/Delete are host hooks; the host

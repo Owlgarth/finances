@@ -31,7 +31,7 @@
 //           'currency', 'from', 'search', 'tag', 'to', 'type', 'uncategorized']
 //   Object.keys(clearAllFilters(buildPlannedFilters(lookups))).length === 10
 //   Object.keys(clearAllFilters(buildTransfersFilters(lookups))).sort()
-//     === ['account', 'from', 'to']
+//     === ['account', 'from', 'person', 'to']
 //   budgetChangePatch([5], { category: [10, 11] }, cats(10 in budget 5, 11 in budget 6))
 //     === { budget: [5], category: [10] }      (11 no longer belongs)
 //   budgetChangePatch([], { category: [10, 11] }, cats(...))
@@ -41,7 +41,7 @@ import { formatPeriodRange, formatQuickPickDate } from './format'
 import type { ParamPatch } from './params'
 import type { Account, Budget, Category, Tag } from '../types'
 
-export type FilterDefId = 'date' | 'search' | 'account' | 'type' | 'currency' | 'budget' | 'category' | 'uncategorized' | 'tag' | 'amount'
+export type FilterDefId = 'date' | 'search' | 'account' | 'type' | 'currency' | 'budget' | 'category' | 'uncategorized' | 'tag' | 'amount' | 'person'
 
 /** Editor body kind (the container-agnostic editor bodies shared with the
  *  later filter surfaces). 'single' is the one-active row editor (the
@@ -133,6 +133,8 @@ export interface PlannedFilterValues {
  *  constraint - never an array). */
 export interface TransfersFilterValues {
   account: number | null
+  /** Name of the person money was sent to or received from; '' = anyone. */
+  person: string
   dateFrom: string
   dateTo: string
 }
@@ -166,6 +168,8 @@ export interface TransactionsFilterLookups extends FilterLookups {
 /** Transfers has one facet list and no multi facets. */
 export interface TransfersFilterLookups {
   accounts: Account[]
+  /** Names in use; the facet is offered only once there is one. */
+  people: string[]
 }
 
 /** Multi-facet fragment: one value -> its label; several -> the count
@@ -450,6 +454,16 @@ export function buildTransfersFilters(
       summarize: (v) => lookups.accounts.find((a) => a.id === v.account)?.name ?? String(v.account),
       clear: () => ({ account: null }),
     },
+    {
+      id: 'person',
+      paramKeys: ['person'],
+      labelKey: 'filters.personLabel',
+      editor: 'single',
+      available: lookups.people.length > 0,
+      isActive: (v) => v.person !== '',
+      summarize: (v) => v.person,
+      clear: () => ({ person: null }),
+    },
   ]
 }
 
@@ -524,7 +538,7 @@ export function activeFilterCount<V, L>(filters: FilterDef<V, L>[], values: V, l
 }
 
 /** Union of every def's clear patch - key-for-key today's hand-written
- *  per-page clear patches (Transactions 11 keys, Planned 10, Transfers 3).
+ *  per-page clear patches (Transactions 11 keys, Planned 10, Transfers 4).
  *  All-null values mean createUpdateParams only deletes keys, so union
  *  order cannot affect the resulting URL. */
 export function clearAllFilters<V, L>(filters: FilterDef<V, L>[]): ParamPatch {

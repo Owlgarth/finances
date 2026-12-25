@@ -449,18 +449,31 @@ export interface ReceiptDetail extends Receipt {
 export interface Transfer {
   id: number;
   workspace_id: number;
-  from_account_id: number;
+  /** Null when the money came from a person; `from_account_name` is then their name. */
+  from_account_id: number | null;
   from_account_name: string;
   from_currency_code: string;
   from_amount: string;
-  to_account_id: number;
+  /** Null when the money went to a person; `to_account_name` is then their name. */
+  to_account_id: number | null;
   to_account_name: string;
   to_currency_code: string;
   to_amount: string;
+  /** The person on the side without an account; empty between two accounts. */
+  counterparty: string;
   date: string;
   description: string;
   rate: string | null;
   created_at: string;
+}
+
+/** What went to and came from one person, one row per currency. */
+export interface TransferPerson {
+  name: string;
+  currency_code: string;
+  sent: string;
+  received: string;
+  last_date: string;
 }
 
 export interface PlannedTransaction {

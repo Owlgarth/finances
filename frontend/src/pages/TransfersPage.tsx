@@ -15,6 +15,7 @@ import { usePermissions } from '../hooks/usePermissions'
 import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
+import { useTransferPeople } from '../hooks/useTransferPeople'
 import { useTransferForm } from '../hooks/useTransferForm'
 import { formatAmount, formatShortDate } from '../utils/format'
 import { isCalendarMonth, shiftMonth, todayIsoDate } from '../utils/dates'
@@ -57,6 +58,8 @@ import { labelClass, primaryButtonClass, secondaryButtonClass } from '../compone
 // filter sheet (entity ids are positive, so 0 never collides with a real
 // account; picking it clears the param).
 const NO_ACCOUNT = 0
+// The same for the person editor: a name is never empty.
+const NO_PERSON = ''
 
 // Arrival gate + page shell. The per-page defaults must resolve before the
 // content mounts: a cold-cache materialization of built-ins would flip every
@@ -214,8 +217,9 @@ export default function TransfersPage() {
 
 /** Conservative mirror of the list query's server filters: true only when
     the record provably still matches every facet the server applies. */
-function transferStillMatches(tr: Transfer, account: number | null, dateFrom: string, dateTo: string): boolean {
+function transferStillMatches(tr: Transfer, account: number | null, person: string, dateFrom: string, dateTo: string): boolean {
   if (account != null && tr.from_account_id !== account && tr.to_account_id !== account) return false
+  if (person && tr.counterparty.toLowerCase() !== person.toLowerCase()) return false
   if (dateFrom && tr.date < dateFrom) return false
   if (dateTo && tr.date > dateTo) return false
   return true
@@ -252,6 +256,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   // filter change resets pagination via createUpdateParams.
   const [searchParams, setSearchParams] = useSearchParams()
   const account = intParam(searchParams, 'account')
+  const person = searchParams.get('person') ?? ''
   const rawFrom = searchParams.get('from')
   const rawTo = searchParams.get('to')
   const page = intParam(searchParams, 'page') ?? 1
@@ -316,9 +321,10 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   // clear what is filtering the list. Every surface reads these same
   // effective values, so no surface shows a range the list is not
   // filtered by.
-  const filterLookups = { accounts }
+  const { people, names } = useTransferPeople()
+  const filterLookups = { accounts, people: names }
   const filterDefs = buildTransfersFilters(filterLookups)
-  const filterValues = { account, dateFrom, dateTo }
+  const filterValues = { account, person, dateFrom, dateTo }
   const activeCount = activeFilterCount(filterDefs, filterValues, filterLookups)
   const hasFilters = activeCount > 0
 
@@ -352,7 +358,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
 
   // Applied-filter chips: every active registry filter except date (the
   // stepper owns the date). Badge-clear parity and chips read the same
-  // isActive; this page's non-date chip set is account alone. Typed i18next
+  // isActive; this page's non-date chips are the account and the person. Typed i18next
   // only accepts a dynamic key alongside an explicit fallback, so the
   // fallback mirrors the key (every landed labelKey resolves; a missing one
   // would render its own key - immediately visible, never a silent blank).
@@ -404,13 +410,14 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   }, [defaultsLatch, updateParams])
 
   const { data, isLoading } = useQuery({
-    queryKey: wsKey(workspace?.id, ['transfers', page, pageSize, account, dateFrom, dateTo]),
+    queryKey: wsKey(workspace?.id, ['transfers', page, pageSize, account, person, dateFrom, dateTo]),
     queryFn: () =>
       transfersApi.getAll({
         page,
         page_size: pageSize,
         // v1 filter: ONE account id (either side of the transfer) - never an array.
         account_id: account ?? undefined,
+        counterparty: person || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
       }),
@@ -493,7 +500,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
   }
 
   // Filter facets only - pagination does not change membership.
-  const filterKey = `${account}|${dateFrom}|${dateTo}`
+  const filterKey = `${account}|${person}|${dateFrom}|${dateTo}`
   // Keep-or-close reconcile for the open panel: when a filter change (or a
   // record error - deleted, foreign) proves the record no longer matches
   // the query, close the panel. Response arrival is not an event, so a
@@ -505,7 +512,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
     // must not navigate away from the open create panel.
     if (createOpen) return
     if (recordLoading) return
-    if (recordError || !record || !transferStillMatches(record, account, dateFrom, dateTo)) {
+    if (recordError || !record || !transferStillMatches(record, account, person, dateFrom, dateTo)) {
       navigate({ pathname: '/transfers', search: searchParams.toString() }, { replace: true })
     }
     // The effect reads the CURRENT filter values by design; filterKey is
@@ -548,9 +555,19 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
             aria-label={t('filters.filterByAccountAria')}
           />
         )
+      case 'person':
+        return (
+          <SingleChoiceEditor
+            value={person}
+            onChange={(v) => updateParams({ person: v === NO_PERSON ? null : v })}
+            options={[{ value: NO_PERSON, label: t('filters.anyone') }, ...names.map((name) => ({ value: name, label: name }))]}
+            aria-label={t('filters.filterByPersonAria')}
+          />
+        )
     }
   }
   const items = data?.items ?? []
+  const personTotals = person ? people.filter((row) => row.name.toLowerCase() === person.toLowerCase()) : []
   // The pending-delete row is hidden from the rendered list; the
   // empty-state branches stay on the unfiltered list (data still contains
   // the row until the commit's refetch lands).
@@ -598,6 +615,21 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
         )}
         saveView={saveViewSpec}
       />
+
+      {/* The whole history with the person on screen, whatever the dates are. */}
+      {personTotals.length > 0 && (
+        <ul className="mb-3 space-y-0.5 text-xs text-text-muted">
+          {personTotals.map((row) => (
+            <li key={row.currency_code}>
+              {t('personTotals', {
+                name: row.name,
+                sent: formatAmount(row.sent, row.currency_code),
+                received: formatAmount(row.received, row.currency_code),
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* The list and its pagination always ride the split's list slot;
           with no panel open the wrapper renders the list pixel-identically,
@@ -811,7 +843,7 @@ function TransferCreatePanel({ onClose }: { onClose: () => void }) {
     setShowAllErrors(true)
     if (form.errors.fromAmount && !form.errors.from && !form.errors.to) {
       amountRef.current?.focus()
-    } else if (form.errors.from || form.errors.to || form.errors.toAmount) {
+    } else if (form.errors.from || form.errors.to || form.errors.person || form.errors.toAmount) {
       setFocusTick((n) => n + 1)
     }
   }

@@ -23,6 +23,7 @@
 //   unmount cleanup) aborts its write instead of resurrecting the draft.
 
 import type { TransactionType } from '../types'
+import type { TransferKind } from './transferKind'
 
 /** Sparse snapshot of the /new form's user-editable scalar values. Absent
  *  field = the user never changed it this session (the plain-create
@@ -49,6 +50,8 @@ export interface NewFormDraftValues {
   originalAmount?: string
   originalCurrencyCode?: string | null
   originalAccountId?: number | null
+  transferKind?: TransferKind
+  transferPerson?: string
   transferFromId?: number | null
   transferToId?: number | null
   transferToAmount?: string

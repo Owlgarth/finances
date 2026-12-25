@@ -48,16 +48,18 @@ export function useTransferFieldSave(transfer: Transfer): {
 
   const mutation = useMutation({
     mutationFn: (patch: TransferFieldPatch) => {
-      const fromId = patch.from_account_id ?? transfer.from_account_id
-      const toId = patch.to_account_id ?? transfer.to_account_id
+      // A null id is a value of its own (the side of a person), so the patch
+      // is spread over the row instead of falling back on null.
+      const { from_account_id: fromId, to_account_id: toId } = { ...transfer, ...patch }
       const fromCurrency =
         accounts.find((a) => a.id === fromId)?.currency_code ?? transfer.from_currency_code
       const toCurrency =
         accounts.find((a) => a.id === toId)?.currency_code ?? transfer.to_currency_code
-      const crossCurrency = fromCurrency !== toCurrency
+      const crossCurrency = fromId !== null && toId !== null && fromCurrency !== toCurrency
       const payload: TransferInput = {
         from_account_id: fromId,
         to_account_id: toId,
+        counterparty: transfer.counterparty,
         from_amount: transfer.from_amount,
         // Always sent. Same-currency null lets the server default it to
         // from_amount (the form's exact rule); cross-currency forwards the

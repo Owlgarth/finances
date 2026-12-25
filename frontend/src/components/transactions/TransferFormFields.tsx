@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FocusEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FocusEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle } from 'lucide-react'
 import Select from '../common/Select'
 import Disclosure from '../common/Disclosure'
 import type { UseTransferFormReturn } from '../../hooks/useTransferForm'
+import { useTransferPeople } from '../../hooks/useTransferPeople'
+import { TRANSFER_KINDS } from '../../utils/transferKind'
 import { useAccountOptions } from '../accounts/accountOptions'
 import { useButtonBlurGuard } from '../../hooks/useButtonBlurGuard'
 import { inputClass, labelClass } from '../common/formStyles'
@@ -22,11 +24,12 @@ interface Props {
   focusInvalidTick?: number
 }
 
-/** The /new transfer field layout: From and To selects side by side,
- *  then a More-details disclosure holding the description, the
- *  cross-currency received amount, and the implied-rate line. The date
- *  and the sent amount never render here - the page's shared rows own
- *  both. No autoFocus (the shared amount row owns initial focus). */
+/** The /new transfer field layout: the choice of where the money goes with
+ *  a line on when to use each, the From and To sides next to each other (an
+ *  account select, or the name of a person), then a More-details disclosure
+ *  holding the description, the cross-currency received amount, and the
+ *  implied-rate line. The date and the sent amount never render here - the
+ *  page's shared rows own both. No autoFocus (the shared amount row owns initial focus). */
 export default function TransferFormFields({ form, showAllErrors = false, focusInvalidTick = 0 }: Props) {
   const { t } = useTranslation('transfers')
   const { t: tTransactions } = useTranslation('transactions')
@@ -41,7 +44,7 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
   // inside the disclosure, so it opens itself when one appears - unless
   // the user closed it on purpose.
   const [userClosedDetails, setUserClosedDetails] = useState(false)
-  const [touched, setTouched] = useState({ from: false, to: false, toAmount: false })
+  const [touched, setTouched] = useState({ from: false, to: false, person: false, toAmount: false })
 
   // Save-and-add-another clears the form without a remount (the page keys
   // this component on sessionKey, which a reset does not change), so the
@@ -55,11 +58,11 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
   const [consumedResetCount, setConsumedResetCount] = useState(form.resetCount)
   if (consumedResetCount !== form.resetCount) {
     setConsumedResetCount(form.resetCount)
-    setTouched({ from: false, to: false, toAmount: false })
+    setTouched({ from: false, to: false, person: false, toAmount: false })
   }
 
-  // The received amount is the only blur-latched field here (From and To
-  // latch on their picks, which a window switch cannot fire). Only a real
+  // The person and the received amount are the blur-latched fields here (From
+  // and To latch on their picks, which a window switch cannot fire). Only a real
   // USER blur latches it. Three blurs are not that:
   // - one a form button caused: pressing Save or Cancel is the button's
   //   own action, and an error row raised by it would move the button
@@ -85,7 +88,7 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
       document.removeEventListener('keydown', mark, true)
     }
   }, [])
-  const markTouched = (key: 'toAmount', e: FocusEvent<HTMLElement>) => {
+  const markTouched = (key: 'person' | 'toAmount', e: FocusEvent<HTMLElement>) => {
     if (!document.hasFocus()) return
     if (!userInteractedRef.current) return
     if (isButtonBlur(e)) return
@@ -105,6 +108,9 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
   const fromCellRef = useRef<HTMLDivElement | null>(null)
   const toCellRef = useRef<HTMLDivElement | null>(null)
   const toAmountRef = useRef<HTMLInputElement | null>(null)
+  const personRef = useRef<HTMLInputElement | null>(null)
+  const id = useId()
+  const { names } = useTransferPeople()
   const lastFocusTick = useRef(0)
 
   // Focus the first invalid hosted field after a failed submit (the save
@@ -116,22 +122,86 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
     lastFocusTick.current = focusInvalidTick
     if (form.errors.from) fromCellRef.current?.focus()
     else if (form.errors.to) toCellRef.current?.focus()
+    else if (form.errors.person) personRef.current?.focus()
     else if (form.errors.toAmount) toAmountRef.current?.focus()
   }, [focusInvalidTick, form.errors])
 
   // One shared account option builder (components/accounts/accountOptions):
   // kind icon leading, plain name, balance secondary with the currency code
-  // only in multi-currency workspaces. Transfers book between two real
-  // accounts, so the list carries no "No account" sentinel; From and To
+  // only in multi-currency workspaces. A side is a real account or a named
+  // person, so the list carries no "No account" sentinel; From and To
   // share the one list.
   const { options: accountOptions } = useAccountOptions()
   const fromError = showFrom ? form.errors.from : undefined
   const toError = showTo ? form.errors.to : undefined
+  const personError = touched.person || showAllErrors ? form.errors.person : undefined
   const toAmountError = showToAmount ? form.errors.toAmount : undefined
+
+  // Stands in for the side without an account.
+  const personField = (
+    <div>
+      <label htmlFor={`${id}-person`} className={labelClass}>
+        {form.kind === 'received' ? t('fields.fromPerson') : t('fields.toPerson')}
+      </label>
+      <input
+        ref={personRef}
+        id={`${id}-person`}
+        value={form.person}
+        onChange={(e) => form.setPerson(e.target.value)}
+        onBlur={(e) => markTouched('person', e)}
+        list={`${id}-people`}
+        maxLength={120} /* mirrors the backend counterparty max_length */
+        autoComplete="off"
+        placeholder={t('fields.personPlaceholder')}
+        aria-invalid={!!personError}
+        aria-describedby={personError ? `${id}-person-error` : undefined}
+        className={inputClass}
+      />
+      <datalist id={`${id}-people`}>
+        {names.map((name) => <option key={name} value={name} />)}
+      </datalist>
+      {personError && (
+        <div id={`${id}-person-error`} role="alert" className="mt-1 flex items-center gap-1 text-[11px] text-negative font-medium">
+          <AlertCircle size={12} className="shrink-0" aria-hidden="true" />
+          <span>{personError}</span>
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <div className="space-y-4">
+      <fieldset>
+        <legend className={labelClass}>{t('kind.legend')}</legend>
+        <div className="border border-border divide-y divide-border">
+          {TRANSFER_KINDS.map((kind) => (
+            <label
+              key={kind}
+              className={`flex items-start gap-2.5 px-3 py-2 max-sm:py-3 cursor-pointer transition-colors hover:bg-surface-hover has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-border-focus ${
+                form.kind === kind ? 'bg-surface-hover' : 'bg-surface'
+              }`}
+            >
+              <input
+                type="radio"
+                name={`${id}-kind`}
+                checked={form.kind === kind}
+                onChange={() => form.setKind(kind)}
+                className="mt-0.5 shrink-0 accent-primary outline-hidden"
+              />
+              <span className="min-w-0">
+                <span className="block text-xs font-medium text-text">{t(`kind.${kind}.label`)}</span>
+                {/* Phones explain only the picked option, so the fields stay on the first screen. */}
+                <span className={`block text-[11px] leading-relaxed text-text-muted ${form.kind === kind ? '' : 'max-sm:hidden'}`}>
+                  {t(`kind.${kind}.hint`)}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <div className="grid grid-cols-2 gap-3">
+        {form.kind === 'received' ? personField : (
         <div
           ref={fromCellRef}
           tabIndex={-1}
@@ -153,6 +223,8 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
             className="w-full"
           />
         </div>
+        )}
+        {form.kind === 'sent' ? personField : (
         <div
           ref={toCellRef}
           tabIndex={-1}
@@ -174,6 +246,7 @@ export default function TransferFormFields({ form, showAllErrors = false, focusI
             className="w-full"
           />
         </div>
+        )}
       </div>
 
       <Disclosure
