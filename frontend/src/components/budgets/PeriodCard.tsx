@@ -61,7 +61,7 @@ function statusOf(planned: string, actual: string): CardStatus {
 const statusChipBase =
   'inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none shrink-0'
 const statusChipClass: Record<CardStatus | 'notStarted', string> = {
-  over: `${statusChipBase} border-negative/20 bg-negative-bg text-negative`,
+  over: `${statusChipBase} border-negative/20 bg-negative-bg text-negative-text`,
   near: `${statusChipBase} border-border bg-surface text-warning-text`,
   onTrack: `${statusChipBase} border-border bg-surface text-text-muted`,
   notStarted: `${statusChipBase} border-border bg-surface text-text-muted`,

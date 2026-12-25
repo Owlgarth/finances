@@ -28,6 +28,14 @@ interface DetailPanelProps {
  * propagation before this fires - a capture-phase listener would close
  * both. Carries NO width utility: the host slot owns width
  * (one-width-class rule).
+ *
+ * The section pins itself inside that slot instead of filling it (sticky
+ * top matching main's top padding, max-height leaving the same gap at the
+ * bottom): SplitView's slot stretches to the list's height by flex
+ * default, so an uncapped panel would land its footer at the list's
+ * bottom, below the fold, and could open with its header scrolled off.
+ * The cap keeps the header and the footer slot inside the first screen at
+ * every scroll offset; the body scrolls internally.
  */
 export default function DetailPanel({ title, onClose, footer, children }: DetailPanelProps) {
   const { t } = useTranslation('common')
@@ -56,7 +64,7 @@ export default function DetailPanel({ title, onClose, footer, children }: Detail
   return (
     <section
       aria-label={title}
-      className="flex flex-col h-full bg-surface border border-border rounded-sm"
+      className="flex flex-col sticky top-6 max-h-[calc(100vh-3rem)] bg-surface border border-border rounded-sm"
     >
       {/* Header row: Modal's register - title left, labeled Close right,
           shrink-0 so it can never overlap the title; never absolutely

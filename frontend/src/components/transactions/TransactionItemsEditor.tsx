@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { budgetsApi, transactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { Transaction, TransactionItem } from '../../types'
 import { parseAmountNumber } from '../../utils/amountInput'
 import { getApiErrorMessage } from '../../utils/errors'
@@ -57,11 +59,12 @@ interface Props {
 }
 
 export default function TransactionItemsEditor({ transaction }: Props) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('transactions')
   const queryClient = useQueryClient()
 
   const { data, isLoading } = useQuery({
-    queryKey: ['transaction-items', transaction.id],
+    queryKey: wsKey(workspace?.id, ['transaction-items', transaction.id]),
     queryFn: () => transactionsApi.listItems(transaction.id),
   })
 
@@ -72,7 +75,7 @@ export default function TransactionItemsEditor({ transaction }: Props) {
   // only within the transaction category's budget, and the List renders its
   // category selects disabled in that state.
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', transaction.category_budget_id],
+    queryKey: wsKey(workspace?.id, ['categories', transaction.category_budget_id]),
     queryFn: () => budgetsApi.listCategories(transaction.category_budget_id!),
     enabled: transaction.category_budget_id != null,
   })
@@ -114,7 +117,7 @@ export default function TransactionItemsEditor({ transaction }: Props) {
       // below re-seeds the rows from it (dirty is reset first), and no
       // refetch loop fires. Remounts (tab re-select) read the same cache.
       setDirty(false)
-      queryClient.setQueryData(['transaction-items', transaction.id], res)
+      queryClient.setQueryData(wsKey(workspace?.id, ['transaction-items', transaction.id]), res)
       toast.success(t('editor.saved'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('editor.saveFailed'))),

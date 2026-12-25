@@ -1,5 +1,5 @@
 {
-  "title": "Dashboard",
+  "title": "Home",
   "viewAll": "View all →",
   "attention": {
     "uncategorized_one": "{{count}} uncategorized",
@@ -189,6 +189,10 @@
     "pickerCaption": "Choose up to {{count}} categories to follow here.",
     "pickerAtCap": "You follow the maximum - unpin one to add another.",
     "pickerSaveFailed": "Could not save the pins. Please try again."
+  },
+  "widgetError": {
+    "message": "Could not show this widget.",
+    "retry": "Try again"
   },
   "receipts": {
     "toCheck_one": "{{count}} receipt to check",

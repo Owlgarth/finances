@@ -41,6 +41,18 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
       <span>Home</span>
     </a>
 
+    <!-- Notifications row: Bell + the unread-count badge (a number - hidden
+         at 0, "99+" past 99); a plain NavLink match on /notifications.
+         In the collapsed rail the badge pins to the row's top-right corner -->
+    <a class="flex items-center gap-2 h-8 px-3 rounded-none
+              text-text-muted hover:text-text hover:bg-surface-hover
+              text-xs transition-colors">
+      <Bell size={14} />
+      <span>Notifications</span>
+      <span class="ml-auto min-w-[16px] h-4 px-1 rounded-sm bg-primary text-white
+                   text-[10px] font-mono inline-flex items-center justify-center">3</span>
+    </a>
+
     <!-- Inactive nav item: Activity lights on /transactions, /planned
          and /transfers alike (pathname-prefix match) -->
     <a class="flex items-center gap-2 h-8 px-3 rounded-none
@@ -96,9 +108,9 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
 | Inactive hover | `hover:text-text hover:bg-surface-hover` |
 | Divider | `border-t border-border` between sections |
 | Shadows | **None** — zero shadows |
-| Nav destinations | Home (`LayoutDashboard`), Activity (`FileText`), Accounts (`Landmark`), Budgets (`Wallet`); footer rows Members (`Users`) and Settings (`Settings`) above the user menu |
+| Nav destinations | Home (`LayoutDashboard`), Notifications (`Bell` - a top-level row carrying the unread-count badge; the badge pins to the row's top-right corner in the collapsed rail), Activity (`FileText`), Accounts (`Landmark`), Budgets (`Wallet`); footer rows Members (`Users`) and Settings (`Settings`) above the user menu |
 | Activity coverage | One row lights on all of `/transactions`, `/planned` and `/transfers` - the active state derives from the live pathname prefix, not NavLink's own match |
-| Sub-rows | Accounts and Budgets list up to six child rows beneath their item (account rows carry name + balance), then a View-all link; sub-rows render in the expanded sidebar only |
+| Sub-rows | Accounts and Budgets list up to six child rows beneath their item (account rows carry name + balance), then a View-all link; sub-rows render in the expanded sidebar only; an account excluded from the totals adds a muted 12px `EyeOff` mark after its amount ("Left out" as tooltip and accessible name), and a sub-row clips its overflow: the name truncates first, the amount with its currency code last |
 | Tablet (641–1024px) | Collapses to `56px` (`w-14`) — labels hidden, icons only |
 | Mobile (≤640px) | Hidden entirely — replaced by Bottom Navigation |
 
@@ -113,13 +125,13 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
 
 ### Context Selectors (Sidebar)
 
-Compact workspace selector at the top of the sidebar, above nav items. Its glyph is `Home`; `Landmark` is reserved for Accounts (sidebar nav, bottom bar, account menu sheet). Icon-only in the collapsed rail.
+Compact workspace selector at the top of the sidebar, above nav items. Its glyph is the workspace's mark: the icon it chose, else the initial tile in the workspace's color (an id-derived palette pick when none is stored); `Landmark` is reserved for Accounts (sidebar nav, bottom bar, account menu sheet). Icon-only in the collapsed rail.
 
 ```html
 <!-- Workspace selector -->
 <button class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-none
                hover:bg-surface-hover transition-colors text-left">
-  <Home size={14} class="text-text-muted shrink-0" />
+  <WorkspaceMark workspace={workspace} />
   <div class="flex-1 min-w-0">
     <div class="text-[11px] uppercase tracking-wider text-text-muted leading-tight">Workspace</div>
     <div class="text-xs font-medium text-text truncate">Home</div>
@@ -185,6 +197,7 @@ Every page uses a compact single-row header with the page title and primary acti
 | Primary action | Flat primary button (see Buttons section) |
 | Secondary actions | Secondary button variant |
 | On mobile | Title and actions wrap; actions row sits below title |
+| Phone actions | Below the `sm` breakpoint, the pages with account actions render a phone-only icon group in the header row: search, a bell (`PhoneBell`, Lucide `Bell` 16px, 1.5px stroke) carrying the unread badge at its top-right, and the profile button - one icon-button register |
 
 ---
 
@@ -232,7 +245,7 @@ All buttons are flat — no gradients. Depth and hierarchy come from background 
 ### Destructive Button
 
 ```html
-<button class="bg-surface border border-negative/30 text-negative px-3 py-1.5 rounded-sm text-xs font-medium
+<button class="bg-surface border border-negative/30 text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium
                hover:bg-negative-bg transition-colors
                disabled:opacity-50 disabled:cursor-not-allowed
                focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus">
@@ -242,9 +255,9 @@ All buttons are flat — no gradients. Depth and hierarchy come from background 
 
 | State | Background | Border | Text |
 |---|---|---|---|
-| Default | `bg-surface` | `border-negative/30` | `text-negative` |
-| Hover | `bg-negative-bg` (`#FEF2F2`) | `border-negative/30` | `text-negative` |
-| Disabled | `bg-surface` at 50% opacity | `border-negative/30` | `text-negative` at 50% opacity |
+| Default | `bg-surface` | `border-negative/30` | `text-negative-text` |
+| Hover | `bg-negative-bg` (`#FEF2F2`) | `border-negative/30` | `text-negative-text` |
+| Disabled | `bg-surface` at 50% opacity | `border-negative/30` | `text-negative-text` at 50% opacity |
 
 ### Action Icon Buttons
 
@@ -361,7 +374,7 @@ Inline "?" hint icon placed after a form label, showing a short bubble of explan
 | Icon | Lucide `HelpCircle`, 13px, 1.5px stroke, `text-text-muted hover:text-text` |
 | Layout invariant | The button's negative vertical margins (`-my-1`; `pointer-coarse:-my-2`) cancel its padding's share of the layout height, so its margin box stays 13px - the icon's size - on every device and never exceeds the label's line box. **A hint must never grow its label row**, or its input drops below its neighbor's |
 | Hover | Hover-capable devices only. The mouse handlers are gated in JS on the `(hover: hover)` media query (not CSS `group-hover`), so a touch tap's sticky synthetic hover can never wedge the bubble open on touch - hybrid devices (touchscreen laptops) are both, and gating on pointer coarseness would break them |
-| Click / tap | Click pins the bubble open (toggle); on touch the same tap toggles it. `touch-hit` expands the tap area 8px per side (the `responsive.md` recipe) without changing the visual size |
+| Click / tap | Click pins the bubble open (toggle); on touch the same tap toggles it. `touch-hit` expands the tap area 8px per side and, on a coarse pointer, carries it to the 44px touch floor (the `responsive.md` recipe) without changing the visual size |
 | Keyboard | `:focus-visible` shows the bubble; pointer taps never match it, so a tap-focus never stacks a focus bubble on the click toggle |
 | Single open | Only one hint may be pinned at a time - pinning one closes whichever hint another instance had pinned |
 | Escape | Capture-phase listener with `stopPropagation`: the first Escape closes only the hint (the enclosing modal's bubble-phase listener never sees it); the next Escape closes the modal |
@@ -599,7 +612,7 @@ Replaces radio buttons for binary or ternary exclusive choices. Primary use: Exp
 
 **Rule:** Never use radio buttons for a binary choice that appears inside a modal or form. Always use the Segmented Control.
 
-**Navigation instance - the Activity tab row:** `layout/ActivityTabs.tsx`, shared by the three activity routes (`/transactions`, `/planned`, `/transfers`), renders this register with `NavLink` segments instead of `SegmentedControl`: the active segment is the active route (Transactions / Planned / Transfers, labels from the `nav` catalog), segments add the 44px phone floor (`max-sm:min-h-[44px]`) and a focus ring, and a tab switch carries the current scope in the query string - `from`/`to` always when present, and the `account` filter as a comma list between the two list pages or as a single id to Transfers only when exactly one account is selected (the transfers filter holds one id); every other param stays behind. The control carries no width class (it sizes to its segments); the segments carry `px-3` horizontal padding, so this padding is the labels' only side spacing; the shared register needs none because its `flex-1` segments fill a fixed container. The surrounding row - margins and the page's own header actions - belongs to the page. `ActivityTabs` itself renders a trailing action, the Receipts button (`ActivityReceiptsButton`), with its ready count (see `patterns.md` §14).
+**Navigation instance - the Activity tab row:** `layout/ActivityTabs.tsx`, shared by the three activity routes (`/transactions`, `/planned`, `/transfers`), renders this register with `NavLink` segments instead of `SegmentedControl`: the active segment is the active route (Transactions / Planned / Transfers, labels from the `nav` catalog), segments add the 44px phone floor (`max-sm:min-h-[44px]`) and a focus ring, and a tab switch carries the current scope in the query string - `from`/`to` always when present, and the `account` filter as a comma list between the two list pages or as a single id to Transfers only when exactly one account is selected (the transfers filter holds one id); every other param stays behind. The control carries no width class (it sizes to its segments); the segments carry `px-3` horizontal padding, so this padding is the labels' only side spacing; the shared register needs none because its `flex-1` segments fill a fixed container. Below 360px the segments step to `px-2` and the Receipts count badge steps to a 12px floor with 2px side padding, and the segments sit 2px apart (`gap-0.5`) so the active fill does not touch its neighbours; the step-down claws back 24px of row width at narrow widths (24px of segment padding and 4px of badge floor, minus 4px for the gap). The pages' row divs carry `max-sm:flex-wrap`, so when the one-line content does not fit the tab control keeps the first line (whole down to 320px in every locale - the control's own floor is 224.6-240.9px against the 288px a 320px viewport offers) and the trailing buttons wrap to a second line right-aligned by the Receipts button's `ml-auto`; when the Receipts button is hidden (it hides for viewers and while no parser is configured, unless receipts are already stored) the second line is the lone Calendar button at the line's left, since only the Receipts button carries `ml-auto`. The one-line floor with a three-digit count follows the Calendar button's width: on a fine pointer its content is 30px (icon 14 + `px-2` 16) and the floor stays roughly 377px of viewport (Polish), while on a coarse pointer `iconButtonClass`'s `pointer-coarse:min-w-[44px]` floors that button at 44px (the Receipts button already clears that floor with its badge, so only the Calendar button grows) and the floor rises to roughly 391px (377 + 14), below which the row wraps instead of clipping. The surrounding row - margins and the page's own header actions - belongs to the page. `ActivityTabs` itself renders a trailing action, the Receipts button (`ActivityReceiptsButton`), with its ready count (see `patterns.md` §14).
 
 ---
 
@@ -684,7 +697,7 @@ Styled dropdown trigger that replaces native `<select>`. Opens a floating panel 
 | On mobile | Opens as a bottom sheet instead of floating dropdown |
 | Sheet title | On mobile the sheet is named by an `h2` in its pinned band (§21): the `sheetTitle` prop, else the trigger's `aria-label`, else the text of the label associated with the trigger, else the `placeholder`, else the namespace default ("Select an option") |
 | Search | Shows by itself above 8 options; the `searchable` prop forces it on. In the sheet it sits under the title in the band; in the dropdown at the panel's top |
-| Secondary value | `secondary` on an option: a second value right of the label (an account's balance, a currency code) in `font-mono text-xs font-normal tabular-nums whitespace-nowrap`, `text-text-muted` on an unselected row and `text-text` on a selected one; a caller's colour class wins (a negative balance in `text-negative`); the label truncates first |
+| Secondary value | `secondary` on an option: a second value right of the label (an account's balance, a currency code) in `font-mono text-xs font-normal tabular-nums whitespace-nowrap`, `text-text-muted` on an unselected row and `text-text` on a selected one; a caller's colour class wins (a negative balance in `text-negative-text`); the label truncates first |
 | "None" row | An optional field that may stay empty lists its "none" meaning as a real first option with value `0`, never through a widened contract: `NO_ACCOUNT` ("No account", `utils/accountSelect.ts`) and `NO_CATEGORY` ("Uncategorized", `utils/categorySelect.ts`); the row is selected while the field is empty, and choosing it stores `null` (`resolveAccountId`, `resolveCategoryId`) |
 
 ---
@@ -767,59 +780,73 @@ All cards use 1px borders instead of shadows. No elevation hierarchy — all car
 
 ### Account Card
 
-Used for budget account selection in modals and inline selectors.
+The Accounts page's card (`pages/AccountsPage.tsx`). One `Link` per account in
+a two-column grid (`grid grid-cols-1 md:grid-cols-2 gap-3`); the fence below is
+the landed markup with the event handlers left out. Account selection never
+uses this card: every picker (transaction, planned, recurring, transfer)
+renders the Select option row (§6) built by the shared `useAccountOptions` hook
+(`components/accounts/accountOptions.tsx`) - the stored glyph or kind icon
+leading, the plain name as the label, the current balance on the right in mono
+(the secondary-value rules live in §6 and `data-formatting.md`).
 
-```html
-<!-- Unselected -->
-<button class="w-full p-4 rounded-sm text-left relative overflow-hidden
-               bg-surface border border-border
-               hover:bg-surface-hover transition-colors">
-  <!-- Left color indicator -->
-  <div class="absolute left-0 top-0 bottom-0 w-0.5"
-       style="background-color: #4b57aa"></div>
-
-  <!-- Icon + name -->
-  <div class="flex items-center gap-3 mb-2 pl-2">
-    <span class="text-base">🏦</span>
-    <span class="text-sm font-medium text-text truncate">Example Account</span>
+```tsx
+<Link
+  to={`/accounts/${account.id}`}
+  className="block border border-border rounded-sm bg-surface p-4
+             transition-colors cursor-pointer hover:bg-surface-hover
+             active:bg-surface-hover focus-visible:outline-2
+             focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+>
+  {/* Header row: stored glyph or kind icon, name, the marks, and the
+      actions at the right edge. Inner buttons preventDefault and stop
+      propagation, so their click never drives the card's navigation. */}
+  <div className="flex items-center gap-2 min-w-0">
+    {recordGlyph(account) ?? <Icon size={16} className="text-text-muted shrink-0" />}
+    <span className="text-sm font-medium text-text truncate">{account.name}</span>
+    {account.is_archived && <ArchivedBadge />}
+    {account.is_default_for_currency && (
+      <span className="text-[9px] font-mono uppercase tracking-wider text-primary
+                       border border-primary/40 rounded-sm px-1.5 py-0.5 shrink-0">
+        Default
+      </span>
+    )}
+    {account.exclude_from_totals && (
+      <span className="text-[11px] text-text-muted shrink-0">Left out</span>
+    )}
+    <div className="ml-auto flex items-center shrink-0">
+      {/* Remove entry: active, manage-role cards only */}
+      <button className="flex items-center justify-center p-1.5
+                         pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]
+                         pointer-coarse:-my-3 text-text-muted hover:text-text
+                         transition-colors focus-visible:outline-2
+                         focus-visible:outline-offset-2
+                         focus-visible:outline-border-focus">
+        <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
+      </button>
+      {/* Tap cue on phones only; the whole card is the tap target */}
+      <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true"
+                    className="text-text-muted shrink-0 hidden max-sm:block" />
+    </div>
   </div>
-  <!-- Description -->
-  <p class="text-xs text-text-muted pl-2 line-clamp-2">Personal finances</p>
-</button>
-
-<!-- Selected -->
-<button class="w-full p-4 rounded-sm text-left relative overflow-hidden
-               bg-surface border-primary ring-1 ring-primary
-               transition-colors">
-  <!-- Left color indicator -->
-  <div class="absolute left-0 top-0 bottom-0 w-0.5"
-       style="background-color: #4b57aa"></div>
-
-  <!-- Icon + name -->
-  <div class="flex items-center gap-3 mb-2 pl-2">
-    <span class="text-base">🏦</span>
-    <span class="text-sm font-medium text-text truncate">Example Account</span>
-  </div>
-  <!-- Selected indicator -->
-  <div class="absolute top-2 right-2">
-    <Check size={14} class="text-primary" />
-  </div>
-</button>
-
-<!-- Inactive / disabled -->
-<button class="w-full p-4 rounded-sm text-left relative overflow-hidden
-               bg-surface border border-border opacity-60 cursor-not-allowed">
-  <!-- content -->
-</button>
+  {/* Kind in words beside the currency code, one muted line */}
+  <div className="mt-1.5 text-xs text-text-muted truncate">Bank account, PLN</div>
+  {/* Computed balance; currency as suffix in multi-currency workspaces only */}
+  <div className="mt-3 font-mono text-base text-text whitespace-nowrap">1,786.20 PLN</div>
+</Link>
 ```
 
 | Property | Value |
 |---|---|
-| Unselected | `bg-surface border border-border` |
-| Selected | `border-primary ring-1 ring-primary` |
-| Inactive | `opacity-60 cursor-not-allowed` |
-| Left indicator | `2px` colored bar (`w-0.5`), absolute positioned |
-| Radius | `rounded-sm` |
+| Container | `block border border-border rounded-sm bg-surface p-4 transition-colors cursor-pointer`; `hover:bg-surface-hover`, `active:bg-surface-hover`; focus ring `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus` |
+| Grid | `grid grid-cols-1 md:grid-cols-2 gap-3` |
+| Icon | The account's stored glyph, or its kind icon - Lucide, 16px, `text-text-muted` - when none is stored |
+| Name | Geist 14px (`text-sm`), weight 500, `text-text`, `truncate` |
+| Default chip | On the currency's default account: `text-[9px] font-mono uppercase tracking-wider text-primary border border-primary/40 rounded-sm px-1.5 py-0.5` - a small bordered mono mark, never color alone |
+| Left-out mark | On accounts excluded from the per-currency totals: 11px `text-text-muted` text, never color alone |
+| Archived | `ArchivedBadge` on the card; an archived account's View / Unarchive / Delete live on its own page, and its remove entry is not shown |
+| Actions | A `MoreHorizontal` 16px remove entry on active, manage-role cards - a button, never a nested `Link`; phones add a `ChevronRight` tap cue (`hidden max-sm:block`) |
+| Kind and currency | One muted line under the name row: `mt-1.5 text-xs text-text-muted truncate` |
+| Balance | Computed via `formatAmount` (display strings, never arithmetic), JetBrains Mono 16px (`text-base`), `text-text`, `whitespace-nowrap`; the currency code joins as a suffix in multi-currency workspaces only (the Sidebar/Dashboard idiom) |
 | Shadow | **None** |
 
 ### Balance Card
@@ -851,7 +878,7 @@ Compact design for per-currency balance displays. All financial data in JetBrain
     </div>
     <div>
       <div class="text-[10px] uppercase tracking-wider text-text-muted mb-0.5">Expenses</div>
-      <div class="font-mono text-xs font-medium tabular-nums text-negative">-6,968.00</div>
+      <div class="font-mono text-xs font-medium tabular-nums text-negative-text">-6,968.00</div>
     </div>
     <div>
       <div class="text-[10px] uppercase tracking-wider text-text-muted mb-0.5">Opening</div>
@@ -870,7 +897,7 @@ Compact design for per-currency balance displays. All financial data in JetBrain
 |---|---|
 | Container | `bg-surface border border-border rounded-sm p-4` |
 | Grid layout | `repeat(auto-fill, minmax(180px, 1fr))`, gap `12px` (`gap-3`) |
-| Closing balance | JetBrains Mono 14px, weight 500 — `text-positive-text` if > 0, `text-negative` if < 0 |
+| Closing balance | JetBrains Mono 14px, weight 500 — `text-positive-text` if > 0, `text-negative-text` if < 0 |
 | Currency label | Geist 12px, weight 500, `text-text` |
 | Meta labels | Geist 10px, uppercase, `tracking-wider`, `text-text-muted` |
 | Meta values | JetBrains Mono 12px, weight 500, `tabular-nums` — semantic color only if sign matters |
@@ -940,7 +967,7 @@ for text smaller than 24px on a light surface.
 |---|---|---|---|---|
 | On track | none; the group heading carries it | `bg-primary` | `text-text-muted` | under 75% of the plan |
 | Near limit | Near limit | `bg-warning` | `text-warning-text` | 75% of the plan and up, without going over |
-| Over | Over | `bg-negative` | `text-negative` | spent more than planned |
+| Over | Over | `bg-negative` | `text-negative-text` | spent more than planned |
 
 **Tick.** A 1px tick on the bar marks how much of the period has gone: the
 elapsed share in whole days, today included (day 16 of a 30-day period is
@@ -978,7 +1005,7 @@ when both cells do not fit.
 | Card type | Padding | Radius | Border | Shadow |
 |---|---|---|---|---|
 | Standard | `p-3` or `p-4` | `rounded-sm` | `border border-border` | None |
-| Account | `p-4` | `rounded-sm` | `border border-border` / `border-primary ring-1 ring-primary` (selected) | None |
+| Account | `p-4` | `rounded-sm` | `border border-border` | None |
 | Balance | `p-4` | `rounded-sm` | `border border-border` | None |
 | Budget Category | `p-3` | `rounded-sm` | `border border-border` | None |
 
@@ -1040,7 +1067,7 @@ squeezed beside a panel, the card can never push past its slot.
 | Background | `bg-background` (`#FAFAFA`) |
 | Bottom border | `border-b border-border` |
 | Font | Geist, 10px, weight 500, `uppercase`, `tracking-wider` |
-| Text color | `text-muted` (`--color-text-muted`, `#737373`) |
+| Text color | `text-text-muted` (`--color-text-muted`, `#737373`) |
 | Cell borders | `border-r border-border` between columns (optional); none on last column |
 | Alignment | Text: left; Amounts: `text-right`; Status/Actions: `text-center` |
 | Padding | `px-3 py-1` |
@@ -1065,7 +1092,7 @@ The chevron icon rotates `180deg` when sort direction is ascending. Uses Lucide 
   <!-- Even rows -->
   <tr class="bg-surface border-b border-border h-8 hover:bg-surface-hover transition-colors">
     <td class="text-[13px] text-text px-3 py-1">Grocery Store</td>
-    <td class="font-mono text-xs font-medium text-negative px-3 py-1 text-right tabular-nums">-84.20</td>
+    <td class="font-mono text-xs font-medium text-negative-text px-3 py-1 text-right tabular-nums">-84.20</td>
     <td class="px-3 py-1"><!-- chip component --></td>
   </tr>
   <!-- Odd rows (zebra stripe) -->
@@ -1088,7 +1115,7 @@ The chevron icon rotates `180deg` when sort direction is ascending. Uses Lucide 
 | Text cells | Geist 13px, `text-text`, left-aligned |
 | Amount cells | JetBrains Mono 12px, `text-right`, `tabular-nums`, semantic color |
 | Positive amount | `text-positive-text` with `+` prefix |
-| Negative amount | `text-negative` with `-` prefix |
+| Negative amount | `text-negative-text` with `-` prefix |
 | Neutral amount | `text-text` (no prefix) |
 | Date cells | JetBrains Mono 12px, `text-text-muted` |
 | Padding | `px-3 py-1` |
@@ -1147,7 +1174,7 @@ Sticky date banners that separate transaction groups by date.
 | Background | `bg-background` (`#FAFAFA`) |
 | Border | `border-y border-border` — top and bottom 1px lines |
 | Font | JetBrains Mono, 10px, weight 500, `uppercase`, `tracking-wider` |
-| Text color | `text-muted` |
+| Text color | `text-text-muted` |
 | Colspan | `colspan="99"` to span full width |
 
 ### Status Chips (Budget Ledger)
@@ -1158,7 +1185,7 @@ on-track row has no chip. Status never relies on color: the word carries it.
 
 ```html
 <!-- Over: spent more than planned -->
-<span class="inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none shrink-0 text-negative border-negative/20 bg-negative-bg">
+<span class="inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none shrink-0 text-negative-text border-negative/20 bg-negative-bg">
   Over
 </span>
 
@@ -1170,7 +1197,7 @@ on-track row has no chip. Status never relies on color: the word carries it.
 
 | Chip | Rule | Text color | Fill and border |
 |---|---|---|---|
-| Over | spent more than planned, compared in exact cents | `text-negative` | `bg-negative-bg`, `border-negative/20` |
+| Over | spent more than planned, compared in exact cents | `text-negative-text` | `bg-negative-bg`, `border-negative/20` |
 | Near limit | 75% of the plan and up, without going over | `text-warning-text` | `bg-surface`, `border-border` |
 
 ### Budget Bars (the Shared `BudgetBar`)
@@ -1198,8 +1225,8 @@ amount strings: the bar computes its own width, and the pace claim is exact.
 
 | Site | Fill rule | Status word and text color | Right-hand figure | `className` |
 |---|---|---|---|---|
-| Budget page, phone cards (`components/budgets/BudgetCategoryList.tsx`) | `bg-primary` under 75%, `bg-warning` at 75% and up without going over, `bg-negative` over | Over in `text-negative`, Near limit in `text-warning-text`, none on track | "50.00 left" in the same status color | `mb-1.5` |
-| Home widget (`components/dashboard/BudgetWidget.tsx`) | `bg-negative` when over, else `bg-warning`: every row shown is over or at 75% and up | Over in `text-negative`, Near limit in `text-warning-text` | the percent, `text-text-muted` in every state | `mb-1` |
+| Budget page, phone cards (`components/budgets/BudgetCategoryList.tsx`) | `bg-primary` under 75%, `bg-warning` at 75% and up without going over, `bg-negative` over | Over in `text-negative-text`, Near limit in `text-warning-text`, none on track | "50.00 left" in the same status color | `mb-1.5` |
+| Home widget (`components/dashboard/BudgetWidget.tsx`) | `bg-negative` when over, else `bg-warning`: every row shown is over or at 75% and up | Over in `text-negative-text`, Near limit in `text-warning-text` | the percent, `text-text-muted` in every state | `mb-1` |
 | Budget page, currency chips (`pages/BudgetDetailPage.tsx`) | `bg-negative` at 95% and up, `bg-warning` at 75% and up, else `bg-primary` | none | none: the pace word alone, a caption in `text-text-muted` | none |
 | Transaction record (`SpentOfPlanned` in `components/transactions/TransactionRecord.tsx`) | `bg-negative` at 95% and up, `bg-warning` at 75% and up, else `bg-primary` | none | none: the pace word alone, a caption in `text-text-muted` | `mt-1` |
 
@@ -1236,7 +1263,7 @@ On mobile (≤640px), tables convert to stacked cards:
         <div class="text-[13px] font-medium text-text">Grocery Store</div>
         <div class="font-mono text-[11px] text-text-muted">2026-02-15</div>
       </div>
-      <div class="font-mono text-xs font-medium text-negative tabular-nums">-84.20</div>
+      <div class="font-mono text-xs font-medium text-negative-text tabular-nums">-84.20</div>
     </div>
     <!-- Meta row -->
     <div class="flex justify-between items-center">
@@ -1252,7 +1279,7 @@ On mobile (≤640px), tables convert to stacked cards:
 | Card | `bg-surface border border-border rounded-sm p-3` |
 | Spacing | `space-y-2` between cards |
 | Amount | JetBrains Mono, right-aligned, semantic color |
-| Date | JetBrains Mono 11px, `text-muted` |
+| Date | JetBrains Mono 11px, `text-text-muted` |
 
 ---
 
@@ -1381,7 +1408,7 @@ Overlay panels for focused tasks — forms, confirmations, detail views. Zero sh
 <!-- Panel wrapper -->
 <div class="fixed inset-0 z-modal flex items-center justify-center p-4">
   <div class="bg-surface border border-border rounded-sm w-full max-w-lg
-              flex flex-col max-h-[85vh]">
+              flex flex-col max-h-[90vh]">
 
     <!-- Header -->
     <div class="flex items-center justify-between px-4 pt-4 pb-3 border-b border-border">
@@ -1428,7 +1455,7 @@ Overlay panels for focused tasks — forms, confirmations, detail views. Zero sh
 | Panel border | `border border-border` (1px, `#E5E5E5`) |
 | Panel radius | `rounded-sm` (4px) |
 | Shadow | **None** — `shadow-none` (no `box-shadow`) |
-| Max height | `85vh` |
+| Max height | `90vh` default cap on the panel; the body is the scroll child between the pinned header row and the optional pinned `footer` slot |
 | Header padding | `px-4 pt-4 pb-3` |
 | Header border | `border-b border-border` |
 | Title | Geist, 16px (`text-base`), weight 600 (`font-semibold`), `text-text`, at most two lines (`line-clamp-2`) |
@@ -1547,7 +1574,7 @@ Standard vertical form used inside modals and pages. Adapts the Architectural Le
 |---|---|
 | Field gap | `16px` (`space-y-4`) |
 | Group gap | `24px` between logical field groups (`space-y-6` between groups) |
-| Label | Geist, 11px, weight 500, `uppercase`, `tracking-wider`, `text-muted` — `4px` (`mb-1`) above input |
+| Label | Geist, 11px, weight 500, `uppercase`, `tracking-wider`, `text-text-muted` — `4px` (`mb-1`) above input |
 | Required indicator | `*` in `negative` color, placed after label text |
 | Input height | `32px` (`controlHeightClass`: `min-h-8 pointer-coarse:min-h-[44px]`) — matches row height; 44px on coarse pointers |
 | Input radius | `rounded-none` (0px) |
@@ -1555,7 +1582,7 @@ Standard vertical form used inside modals and pages. Adapts the Architectural Le
 | Error input bg | `bg-negative-bg` with `border-negative/30` |
 | Error ring | `ring-1 ring-negative/40` |
 | Error message | 11px, `text-negative`, medium weight, Lucide `AlertCircle` 14px, `4px` top margin |
-| Helper text | 11px, `text-muted`, `leading-relaxed` |
+| Helper text | 11px, `text-text-muted`, `leading-relaxed` |
 | Multi-column | `grid-cols-2` at `sm:` breakpoint, single column on mobile |
 | Actions | Right-aligned inside modal footer — **not** inside the `<form>` body |
 
@@ -1624,7 +1651,7 @@ Uses the Modal at `sm` size (400px). Always requires explicit user action — ne
 | Shadow | **None** |
 | Icon container | `32px` square (`h-8 w-8`), `rounded-sm`, semantic color border + bg |
 | Title | Geist, 16px (`text-base`), weight 600 (`font-semibold`), `text-text`, at most two lines (`line-clamp-2`) |
-| Description | Geist, 13px, `text-muted`, `leading-relaxed` |
+| Description | Geist, 13px, `text-text-muted`, `leading-relaxed` |
 | Button gap | `8px` (`gap-2`) |
 | Focus on open | Auto-focus **Cancel** button (never the destructive action) |
 | Mobile | Bottom sheet, same content layout |
@@ -1775,10 +1802,12 @@ Progress checklists (staged setup panels): a completed step renders a Lucide `Ch
 
 Desktop shows numbered pages with prev/next; mobile uses "Load More". All styling uses the Architectural Ledger tokens.
 
+The pagination strip sits inside the list card, directly under the ledger rows: the container is `px-4 py-2` and it has no top border of its own.
+
 ### Desktop Pagination
 
 ```html
-<div class="flex flex-col sm:flex-row items-center justify-between gap-4 px-3 py-2 border-t border-border">
+<div class="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
   <!-- Left: info + page size -->
   <div class="flex items-center gap-3">
     <span class="font-mono text-[11px] text-text-muted">1–50 of 1,234</span>
@@ -1831,17 +1860,17 @@ Desktop shows numbered pages with prev/next; mobile uses "Load More". All stylin
 
 | Property | Value |
 |---|---|
-| Container border | `border-t border-border` |
-| Container padding | `px-3 py-2` |
-| Count text | JetBrains Mono, 11px, `text-muted` |
-| "Rows" label | Geist, 10px, uppercase, `tracking-wider`, `text-muted` |
+| Container border | none - the strip sits inside the list card and carries no top border of its own |
+| Container padding | `px-4 py-2` |
+| Count text | JetBrains Mono, 11px, `text-text-muted` |
+| "Rows" label | Geist, 10px, uppercase, `tracking-wider`, `text-text-muted` |
 | Page size select | `border border-border rounded-none`, JetBrains Mono 11px |
 | Page button | `32px` min square (`h-8 min-w-[32px]`), `rounded-none` |
 | Active page | `bg-primary text-white` (flat, no shadow) |
 | Inactive page | `text-text`, transparent bg |
 | Hover | `bg-surface-hover` |
 | Disabled arrow | `text-text-muted/40`, `cursor-not-allowed` |
-| Ellipsis | `…` in `text-muted` |
+| Ellipsis | `…` in `text-text-muted` |
 | Font | JetBrains Mono, 11px |
 | Prev/next icons | Lucide `ChevronLeft` / `ChevronRight`, 16px |
 | Default per page | `50` |
@@ -2032,7 +2061,7 @@ toast.error('Amount must be greater than 0')
         <mark class="bg-positive-bg text-text rounded-none px-0.5">Grocery</mark> Store
       </span>
     </div>
-    <span class="font-mono text-[11px] text-negative font-medium tabular-nums">-84.20</span>
+    <span class="font-mono text-[11px] text-negative-text font-medium tabular-nums">-84.20</span>
   </button>
 
   <!-- No results -->
@@ -2054,10 +2083,10 @@ toast.error('Amount must be greater than 0')
 | Max height | `360px`, `overflow-y-auto` with `scrollbar-thin` |
 | Match highlight | `<mark>` with `bg-positive-bg`, `rounded-none`, `text-text` |
 | Groups | Transactions, Categories, Planned — each with a group label |
-| Group label | Geist, 10px, uppercase, `tracking-wider`, `text-muted` |
-| Recent | Shown when input is empty; Lucide `Clock` icon, `text-muted` |
-| Result icons | Lucide, 14px (`h-3.5 w-3.5`), `text-muted` |
-| No results | Centered text in `text-muted` |
+| Group label | Geist, 10px, uppercase, `tracking-wider`, `text-text-muted` |
+| Recent | Shown when input is empty; Lucide `Clock` icon, `text-text-muted` |
+| Result icons | Lucide, 14px (`h-3.5 w-3.5`), `text-text-muted` |
+| No results | Centered text in `text-text-muted` |
 | Max per group | 5 items, with "View all {type}" link at bottom of group |
 | Keyboard | `ArrowDown`/`ArrowUp` navigate; `Enter` selects; `Escape` closes |
 | Dismiss | Click outside, `Escape`, or select an item |
@@ -2237,6 +2266,7 @@ mobile — call sites never branch on device).
 | Height | `max-h-[92dvh]`, internal scroll, `overscroll-contain` |
 | Drag handle | centered `h-1 w-9 rounded-sm bg-surface-muted` bar in the sticky top band, which is the drag-to-dismiss surface (`hooks/useDragToDismiss.ts`: arms only while the panel is at scroll top, so content scrolling always wins; a release past 25% of the panel height or a downward flick closes, a shorter one settles back; under reduced motion the band is a labeled Close button) |
 | `header` | Optional content pinned in the band under the drag handle (a Modal's title row, an ActionSheet's overline, a picker's title and search): the band's background spans the panel's inner width whatever the caller's `className` padding, the header content is inset by that same left and right padding, and a reserved 1px bottom border is transparent at scroll top and `border-border` once the panel scrolls; the band also paints over the caller's `padding-top` above it (a surface-coloured cap, paint only - the band's rest position and the handle row are unchanged, and a headerless sheet gets no cap), so nothing scrolled shows above a pinned header on a padded sheet. Without `header` the band is 16px tall under a fine pointer and 44px under a coarse one |
+| `footer` | Optional action row pinned in a band above the sheet's bottom edge (a Modal's Cancel/primary row), mirrored from the `header` band: same bleed into the caller's padding, a reserved 1px top hairline that turns `border-border` once the panel scrolls, and a surface-coloured cap painting over the caller's `padding-bottom` below it, so nothing scrolled shows under a pinned footer. Without `footer` the sheet keeps its plain bottom edge |
 | `aria-labelledby` | Names the dialog by the `id` of a heading inside `header` (a picker's title); wins over `aria-label` |
 | Scrim | `bg-scrim backdrop-blur-sm`, tap dismisses |
 | Motion | slide-up 120ms `ease-out`, slide-down 80ms `ease-in` (patterns.md §1); reduced-motion disables |
@@ -2250,7 +2280,7 @@ The touch replacement for hover-revealed row actions: tapping a list row/card op
 sheet of actions. `{ open, onClose, title?, actions: { label, icon?, onSelect, destructive?,
 disabled? }[] }`.
 
-- Rows: full-width, `min-h-[44px] px-4 text-sm`, 16px Lucide icons, `text-negative` when
+- Rows: full-width, `min-h-[44px] px-4 text-sm`, 16px Lucide icons, `text-negative-text` when
   destructive, `active:bg-surface-hover` press feedback; trailing full-width **Close** row.
 - Selecting **closes the sheet first, then runs the action** — safe for chaining into a
   modal (`ConfirmDialog`, edit form).

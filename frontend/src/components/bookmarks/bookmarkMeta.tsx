@@ -63,8 +63,9 @@ export function BookmarkGlyph({ bookmark, size, strokeWidth, className }: {
 }) {
   // Direct map lookup, not a resolver-helper call: react-hooks/static-components
   // cannot see that the call only RETURNS an existing module-scope component, so
-  // it reads as a component created during render (the TYPE_ICON row lookup in
-  // AccountsPage is the sanctioned member-expression shape).
+  // it reads as a component created during render. The member-expression shape
+  // (BOOKMARK_ICONS[bookmark.icon] below, ACCOUNT_KINDS[account.type].icon in
+  // AccountsPage) is the sanctioned one.
   const Icon = (bookmark.icon !== null && BOOKMARK_ICONS[bookmark.icon]) || Bookmark
   return (
     <Icon

@@ -326,9 +326,11 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
     Scheduled = planned items of the budget's categories dated in the
     period, cancelled excluded; done items count at what was paid
     (payment_amount, else amount) while scheduled_pending stays pending
-    only. Next scheduled is the earliest pending item (planned_date, then
-    id); last paid is the latest payment_date, else planned_date, among
-    done items. Income items feed only the top-level expected_income.
+    only. The item count splits the same way: scheduled_count is pending
+    plus done, scheduled_pending_count only what is still to pay. Next
+    scheduled is the earliest pending item (planned_date, then id); last
+    paid is the latest payment_date, else planned_date, among done
+    items. Income items feed only the top-level expected_income.
     """
 
     def setUp(self):
@@ -386,6 +388,7 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertEqual(row['scheduled'], '470.00')
         self.assertEqual(row['scheduled_pending'], '100.00')
         self.assertEqual(row['scheduled_count'], 3)
+        self.assertEqual(row['scheduled_pending_count'], 1)
         self.assertEqual(row['next_scheduled'], {'name': 'Rent', 'planned_date': '2026-07-20'})
         # Latest paid: the unpaid done item's planned_date (2026-07-18)
         # beats the paid one's payment_date (2026-07-10).
@@ -397,6 +400,25 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertEqual(data['totals']['PLN']['scheduled'], '470.00')
         self.assertEqual(data['totals']['PLN']['scheduled_pending'], '100.00')
         self.assertEqual(data['totals']['PLN']['free_after_scheduled'], '900.00')
+
+    def test_paying_one_of_two_counts_only_still_to_pay(self):
+        first = self._planned(name='First', planned_date=date(2026, 7, 10), amount=Decimal('20.00'))
+        self._planned(name='Second', planned_date=date(2026, 7, 20), amount=Decimal('80.00'))
+
+        row = self._row(self._get_summary(), 'Groceries')
+        self.assertEqual(row['scheduled_count'], 2)
+        self.assertEqual(row['scheduled_pending_count'], 2)
+
+        self.post(f'/api/planned-transactions/{first.id}/execute', {}, **self.auth_headers())
+        self.assertStatus(200)
+
+        # One of the two is paid: the total count stays 2 while the
+        # still-to-pay count drops to 1 - paid items leave "N items".
+        row = self._row(self._get_summary(), 'Groceries')
+        self.assertEqual(row['scheduled'], '100.00')
+        self.assertEqual(row['scheduled_pending'], '80.00')
+        self.assertEqual(row['scheduled_count'], 2)
+        self.assertEqual(row['scheduled_pending_count'], 1)
 
     def test_scheduled_excludes_cancelled(self):
         self._planned(name='Killed plan', planned_date=date(2026, 7, 5), amount=Decimal('999.00'), status='cancelled')
@@ -415,6 +437,7 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertEqual(row['scheduled'], '0.00')
         self.assertEqual(row['scheduled_pending'], '0.00')
         self.assertEqual(row['scheduled_count'], 0)
+        self.assertEqual(row['scheduled_pending_count'], 0)
         self.assertIsNone(row['next_scheduled'])
         self.assertIsNone(row['last_paid_date'])
         self.assertEqual(data['totals']['PLN']['scheduled'], '0.00')
@@ -447,6 +470,7 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertEqual(row['scheduled'], '60.00')
         self.assertEqual(row['scheduled_pending'], '60.00')
         self.assertEqual(row['scheduled_count'], 1)
+        self.assertEqual(row['scheduled_pending_count'], 1)
         self.assertEqual(row['next_scheduled'], {'name': 'Cinema', 'planned_date': '2026-07-22'})
         self.assertIsNone(row['last_paid_date'])
         # Exact totals sum: groceries adds +1000.00 remaining (nothing
@@ -462,6 +486,9 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         data = self._get_summary()
         row = self._row(data, 'Groceries')
         self.assertEqual(row['next_scheduled'], {'name': 'Sooner', 'planned_date': '2026-07-09'})
+        # Two still to pay against three scheduled overall.
+        self.assertEqual(row['scheduled_count'], 3)
+        self.assertEqual(row['scheduled_pending_count'], 2)
 
     def test_next_scheduled_breaks_date_tie_by_id(self):
         self._planned(name='First', planned_date=date(2026, 7, 11), amount=Decimal('10.00'))
@@ -568,6 +595,7 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertEqual(row['scheduled'], '80.00')
         self.assertEqual(row['scheduled_pending'], '0.00')
         self.assertEqual(row['scheduled_count'], 1)
+        self.assertEqual(row['scheduled_pending_count'], 0)
         self.assertIsNone(row['next_scheduled'])
         self.assertEqual(row['last_paid_date'], '2026-07-10')
         self.assertEqual(data['totals']['PLN']['scheduled'], '80.00')
@@ -593,6 +621,8 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         row = self._row(data, 'Groceries')
         self.assertEqual(row['scheduled'], '100.00')
         self.assertEqual(row['scheduled_pending'], '100.00')
+        self.assertEqual(row['scheduled_count'], 1)
+        self.assertEqual(row['scheduled_pending_count'], 1)
         self.assertEqual(row['next_scheduled'], {'name': 'Rent', 'planned_date': '2026-07-20'})
 
         self.post(f'/api/planned-transactions/{item.id}/execute', {}, **self.auth_headers())
@@ -602,6 +632,8 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         row = self._row(data, 'Groceries')
         self.assertEqual(row['scheduled'], '100.00')
         self.assertEqual(row['scheduled_pending'], '0.00')
+        self.assertEqual(row['scheduled_count'], 1)
+        self.assertEqual(row['scheduled_pending_count'], 0)
         self.assertIsNone(row['next_scheduled'])
         self.assertEqual(row['last_paid_date'], '2026-07-20')
         # The executed mirror became the actual (planned 1000 - actual 100);
@@ -643,6 +675,7 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertEqual(row['scheduled'], '12.00')
         self.assertEqual(row['scheduled_pending'], '0.00')
         self.assertEqual(row['scheduled_count'], 1)
+        self.assertEqual(row['scheduled_pending_count'], 0)
         self.assertIsNone(row['next_scheduled'])
         self.assertEqual(row['last_paid_date'], '2026-07-08')
         self.assertEqual(data['totals']['USD']['scheduled'], '12.00')
@@ -667,6 +700,7 @@ class TestBudgetSummaryScheduledFigures(ReportsTestCase):
         self.assertEqual(row['scheduled'], '100.00')
         self.assertEqual(row['scheduled_pending'], '100.00')
         self.assertEqual(row['scheduled_count'], 1)
+        self.assertEqual(row['scheduled_pending_count'], 1)
         self.assertIsNone(row['last_paid_date'])
         # The implied paid figure (scheduled - scheduled_pending) stays
         # non-negative: 100 - 100 = 0, not 60 - 100 = -40.
@@ -2707,6 +2741,18 @@ class TestCalendarOverdue(CalendarTestCase):
         self.assertEqual(data['overdue']['count'], 12)
         self.assertEqual(len(data['overdue']['items']), 10)
 
+    def test_overdue_section_independent_of_layers(self):
+        # overdue is a response section, not a layer: it survives a
+        # layers selection that hides every entry layer.
+        car = self._planned(self.today - timedelta(days=30), name='Car Insurance')
+
+        start = self.today - timedelta(days=7)
+        end = self.today + timedelta(days=7)
+        data = self._get(f'start_date={start.isoformat()}&end_date={end.isoformat()}&layers=transactions')
+        self.assertEqual(data['overdue']['count'], 1)
+        self.assertEqual(data['overdue']['items'][0]['name'], 'Car Insurance')
+        self.assertEqual(data['overdue']['items'][0]['id'], car.id)
+
 
 class TestCalendarFilters(CalendarTestCase):
     """The account/category/currency filters mirror the list endpoints."""
@@ -2745,6 +2791,81 @@ class TestCalendarFilters(CalendarTestCase):
         rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
         self.assertEqual([entry['id'] for entry in rendered], [item_categorized.id])
         self.assertNotIn(own.id, [entry['id'] for entry in rendered])
+
+    def test_forecast_follows_the_currency_filter(self):
+        self._rule(name='PLN rent', start_date=date(2026, 11, 3), amount=Decimal('900.00'))
+        self._rule(
+            name='USD salary',
+            account=self.dollars,
+            type='income',
+            start_date=date(2026, 11, 3),
+            amount=Decimal('500.00'),
+        )
+
+        data = self._get('start_date=2026-11-01&end_date=2026-11-30&currency_code=USD')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual([entry['name'] for entry in rendered], ['USD salary'])
+        self.assertEqual(
+            self._day(data, date(2026, 11, 3))['totals'],
+            {
+                'USD': {
+                    'spent': '0.00',
+                    'received': '0.00',
+                    'to_pay': '0.00',
+                    'to_receive': '0.00',
+                    'forecast': '500.00',
+                }
+            },
+        )
+        self.assertEqual(
+            data['summary'],
+            {
+                'USD': {
+                    'spent': '0.00',
+                    'received': '0.00',
+                    'to_pay': '0.00',
+                    'to_receive': '0.00',
+                    'forecast': '500.00',
+                }
+            },
+        )
+
+    def test_forecast_follows_the_account_filter(self):
+        self._rule(name='Checking rent', start_date=date(2026, 11, 3), amount=Decimal('900.00'))
+        dollars_rent = self._rule(
+            name='Dollars rent', account=self.dollars, start_date=date(2026, 11, 3), amount=Decimal('500.00')
+        )
+
+        data = self._get(f'start_date=2026-11-01&end_date=2026-11-30&account_id={self.dollars.id}')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual([entry['rule_id'] for entry in rendered], [dollars_rent.id])
+        self.assertEqual(
+            data['summary'],
+            {
+                'USD': {
+                    'spent': '0.00',
+                    'received': '0.00',
+                    'to_pay': '0.00',
+                    'to_receive': '0.00',
+                    'forecast': '-500.00',
+                }
+            },
+        )
+
+    def test_forecast_follows_the_category_filter(self):
+        categorized = self._rule(
+            name='Categorized rent', category=self.groceries, start_date=date(2026, 11, 3), amount=Decimal('900.00')
+        )
+        self._rule(name='Uncategorized rent', start_date=date(2026, 11, 4), amount=Decimal('100.00'))
+
+        # A rule with a NULL category never matches a set filter.
+        data = self._get(f'start_date=2026-11-01&end_date=2026-11-30&category_id={self.transport.id}')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual(rendered, [])
+
+        data = self._get(f'start_date=2026-11-01&end_date=2026-11-30&category_id={self.groceries.id}')
+        rendered = [entry for day_row in data['days'] for entry in day_row['entries']]
+        self.assertEqual([entry['rule_id'] for entry in rendered], [categorized.id])
 
 
 class TestCalendarQueryCount(CalendarTestCase):

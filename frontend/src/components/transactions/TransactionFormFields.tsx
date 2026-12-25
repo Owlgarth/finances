@@ -17,15 +17,10 @@ import { controlHeightClass, inputClass, labelClass, secondaryButtonClass } from
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { usePermissions } from '../../hooks/usePermissions'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
+import { SIGN_PREFIX } from '../../utils/amountStyle'
 import { NO_ADJUSTMENT, type UseTransactionFormReturn } from '../../hooks/useTransactionForm'
 import { formatAmount } from '../../utils/format'
 import CategoryPicker from '../categories/CategoryPicker'
-
-/** Sign prefix shown inside the amount input, keyed by type. A record
- *  lookup, not a JSX literal, keeps i18next/no-literal-string quiet.
- *  Decorative (aria-hidden): the segmented control carries the type. No
- *  prefix for adjustments - the delta carries its own sign. */
-const SIGN_PREFIX: Partial<Record<'expense' | 'income', string>> = { expense: '-', income: '+' }
 
 /** Visual order of the invalidatable fields (amount, account, currency,
  *  description, original amount) - after a submit attempt the first invalid
@@ -47,6 +42,15 @@ const FIELD_IDS: Record<FieldKey, string> = {
   accountId: 'tx-account',
   originalAmount: 'tx-original-amount',
 }
+
+/** The control a field's focus lands on, per render state. The currency
+ *  field is the one state-dependent entry: with its picker rendered, focus
+ *  takes the picker trigger's id; rendered as text (the currency follows
+ *  the account, or a single enabled currency) it has no control at all,
+ *  and the pick that actually sets the currency is the account select -
+ *  focus lands there instead of no-oping on a missing id. */
+const fieldFocusId = (key: FieldKey, currencyAsText: boolean): string =>
+  key === 'currencyCode' && currencyAsText ? FIELD_IDS.accountId : FIELD_IDS[key]
 
 /** The review seam's field keys, hoisted: the i18n lint flags literal
  *  arguments of calls inside JSX expression containers (the same reason
@@ -120,9 +124,8 @@ interface Props {
   focusAmountOnMount?: boolean
   /** Opens the host's save-as-favorite prompt with the form's current
    *  values. Absent, the button does not render - hosts that cannot save
-   *  favorites (the list page's create panel, the receipt forms) stay
-   *  unchanged. This component owns no state and never imports Modal; the
-   *  prompt lives with the host. */
+   *  favorites (the receipt forms) stay unchanged. This component owns no
+   *  state and never imports Modal; the prompt lives with the host. */
   onSaveFavorite?: () => void
 }
 
@@ -193,6 +196,20 @@ export default function TransactionFormFields({
   // The submit toasts remain the gate; these are display-only.
   const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({})
 
+  // Save-and-add-another clears the form without a remount (the /new page
+  // keys this component on sessionKey, which a reset does not change), so
+  // the touched map follows the hook's reset tick: the fresh form's errors
+  // wait for their own blurs, exactly like the host's showAllErrors reset.
+  // Render-adjust (setState during render, the sanctioned shape for resets
+  // no single event handler observes): the write lands on the consumed
+  // tick, so it disproves its own guard on the re-render and StrictMode is
+  // idempotent for free; a sessionKey remount re-initializes both states.
+  const [consumedResetCount, setConsumedResetCount] = useState(form.resetCount)
+  if (consumedResetCount !== form.resetCount) {
+    setConsumedResetCount(form.resetCount)
+    setTouched({})
+  }
+
   // Only USER-initiated blurs mark a field touched. On a pristine desktop
   // open the amount input's autoFocus focus is immediately stolen by the
   // modal panel's focus capture (useOverlay focuses the panel wrapper
@@ -203,6 +220,12 @@ export default function TransactionFormFields({
   // event, so every blur that can follow one is a user blur, while the
   // mount-time steals precede any input. One-way ref, no re-render; the
   // sessionKey remount re-arms it per open.
+  //
+  // A window or browser-chrome switch also blurs the focused field
+  // without the user doing anything here, and after the arm is set that
+  // blur would pass the check above. hasFocus gates it: it is false
+  // exactly while focus sits outside the document, so a blur received
+  // then is never one the user made inside the form.
   const userInteractedRef = useRef(false)
   useEffect(() => {
     const mark = () => {
@@ -216,6 +239,7 @@ export default function TransactionFormFields({
     }
   }, [])
   const markTouched = (key: FieldKey) => {
+    if (!document.hasFocus()) return
     if (!userInteractedRef.current) return
     setTouched((prev) => ({ ...prev, [key]: true }))
   }
@@ -224,6 +248,11 @@ export default function TransactionFormFields({
     (touched[key] || showAll) && form.errors[key] ? form.errors[key] : undefined
   const errorInput = (key: FieldKey): string =>
     showError(key) ? 'bg-negative-bg border-negative ring-1 ring-negative ' : ''
+  // The error row renders only when its message is shown, so an errorless
+  // field ends at its control and the content below sits at its natural
+  // height. A late error (first invalid blur, failed submit) shifts the
+  // content below the field down by the row's height - deliberate, not a
+  // slot to re-add.
   const fieldError = (key: FieldKey) => {
     const message = showError(key)
     if (!message) return null
@@ -239,6 +268,13 @@ export default function TransactionFormFields({
   // rows in the body and the JSX embeds the result.
   const amountError = showError('amount')
   const currencyError = showError('currencyCode')
+  // The currency-as-text row's error line: with the currency rendered as
+  // plain text there is no control to focus or style, so without a row a
+  // null currency on submit surfaces nowhere (the focus lands on the
+  // account select instead and /new suppresses the validation toast). The
+  // picker branch carries its message through CurrencyPicker's own error
+  // row.
+  const currencyTextError = fieldError('currencyCode')
   const descriptionError = fieldError('description')
   const originalAmountError = fieldError('originalAmount')
   // The currency-as-text row: with a real account picked, the currency
@@ -255,13 +291,20 @@ export default function TransactionFormFields({
       ? t('form.currencyFromAccount', { code: form.currencyCode ?? '', account: pickedAccountName })
       : (form.currencyCode ?? '')
     : ''
+  // The currency field reads as text with no control when the currency is
+  // locked to the account, or exactly one currency is enabled (nothing to
+  // pick at). One condition drives both the row branch below and the
+  // focus resolution, so focus can never chase a control that is not
+  // rendered.
+  const currencyAsText = currencyLocked || form.currencies.length === 1
   // The other-currency facet's pickable rows: every enabled currency except
   // the record's own - the facet exists to name a DIFFERENT currency.
   const otherCurrencies = form.currencies.filter((c) => c.code !== form.currencyCode)
   // The chosen suggestion's last amount as a muted text button. Fills the
   // amount ONLY on tap - never automatic. Byte-equivalent copy of the one
   // in pages/NewTransactionPage.tsx (two consumers; extract at the third).
-  // Button idiom per AccountFormModal's manage-currencies link.
+  // Button idiom per the account form's add-currency bridge: a muted text
+  // button that fills one field and never pretends to be a link.
   const lastAmount = form.lastAmountHint
   const lastAmountHint =
     lastAmount !== null ? (
@@ -283,7 +326,7 @@ export default function TransactionFormFields({
   useEffect(() => {
     if (sharedFields || form.submitCount === 0) return
     const firstInvalid = FIELD_ORDER.find((key) => !!form.errors[key])
-    if (firstInvalid) document.getElementById(FIELD_IDS[firstInvalid])?.focus()
+    if (firstInvalid) document.getElementById(fieldFocusId(firstInvalid, currencyAsText))?.focus()
     // Errors are read as of the post-submit render; re-running on their
     // identity would refocus on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -297,8 +340,8 @@ export default function TransactionFormFields({
     if (focusInvalidTick === lastFocusTick.current) return
     lastFocusTick.current = focusInvalidTick
     const firstInvalid = SHARED_FIELD_ORDER.find((key) => !!form.errors[key])
-    if (firstInvalid) document.getElementById(FIELD_IDS[firstInvalid])?.focus()
-  }, [focusInvalidTick, form.errors])
+    if (firstInvalid) document.getElementById(fieldFocusId(firstInvalid, currencyAsText))?.focus()
+  }, [focusInvalidTick, form.errors, currencyAsText])
 
   // Balance-adjustment toggle: ON switches the type to adjustment (delta
   // label + required account); OFF restores the previous expense/income
@@ -434,10 +477,13 @@ export default function TransactionFormFields({
           add-currency action) stays out of the form. */}
       <div>
         <label htmlFor="tx-amount-currency" className={labelClass}>{t('form.currencyLabel')}</label>
-        {currencyLocked || form.currencies.length === 1 ? (
-          <p className="py-1.5 text-sm font-mono text-text">
-            {currencyLocked ? currencyText : form.currencies[0].code}
-          </p>
+        {currencyAsText ? (
+          <>
+            <p className="py-1.5 text-sm font-mono text-text">
+              {currencyLocked ? currencyText : form.currencies[0].code}
+            </p>
+            {currencyTextError}
+          </>
         ) : (
           <CurrencyPicker
             id="tx-amount-currency"
@@ -506,7 +552,9 @@ export default function TransactionFormFields({
                       (i === form.highlighted ? 'bg-surface-hover ' : 'hover:bg-surface-hover ')
                     }
                   >
-                    <span className="truncate">{s.description}</span>
+                    {/* Wraps instead of truncating: a suggestion is an
+                        option label, and a clipped one is unreadable. */}
+                    <span className="min-w-0 break-words">{s.description}</span>
                   </button>
                 ))}
               </div>
@@ -569,11 +617,11 @@ export default function TransactionFormFields({
             </button>
           )}
 
-          {/* Line items - create/copy mode only (edit has its own tab).
+          {/* Line items - create/copy mode only.
               Hidden for adjustments; rows stay in state, the payload gate is
               hook-side. A hideItems host renders its own editor from the
               same rows. */}
-          {!hideItems && form.mode !== 'edit' && !adjustmentOn && (
+          {!hideItems && !adjustmentOn && (
             wrap(
               FORM_KEYS.items,
               <TransactionItemsList
@@ -597,40 +645,45 @@ export default function TransactionFormFields({
                 {t('form.otherCurrency')}
               </label>
               {form.otherCurrency && (
-                <div className="mt-2 grid grid-cols-2 gap-3">
-                  <input
-                    id="tx-original-amount"
-                    type="text"
-                    inputMode="decimal"
-                    value={form.originalAmount}
-                    onChange={(e) => form.setOriginalAmount(e.target.value)}
-                    onBlur={() => markTouched('originalAmount')}
-                    placeholder={t('form.originalAmountPlaceholder')}
-                    className={`${inputClass} ${errorInput('originalAmount')}`}
-                  />
-                  <CurrencyPicker
-                    mode="single"
-                    value={form.originalCurrencyCode}
-                    onChange={form.handleOriginalCurrencyChange}
-                    currencies={otherCurrencies}
-                    primaryCode={form.currencies[0]?.code}
-                    placeholder={t('form.currencyPlaceholder')}
-                    aria-label={t('form.originalCurrencyAria')}
-                    className="w-full"
-                  />
-                  {originalAmountError}
-                  <div className="col-span-2">
-                    <label className={labelClass}>{t('form.adjustmentAccountLabel')}</label>
-                    <Select
-                      value={form.originalAccountId ?? NO_ADJUSTMENT}
-                      onChange={form.handleAdjustmentAccountChange}
-                      options={form.adjustmentAccountOptions}
-                      placeholder={t('form.selectAccount')}
-                      aria-label={t('form.adjustmentAccountAria')}
+                <>
+                  <div className="mt-2 grid grid-cols-2 gap-3">
+                    <input
+                      id="tx-original-amount"
+                      type="text"
+                      inputMode="decimal"
+                      value={form.originalAmount}
+                      onChange={(e) => form.setOriginalAmount(e.target.value)}
+                      onBlur={() => markTouched('originalAmount')}
+                      placeholder={t('form.originalAmountPlaceholder')}
+                      className={`${inputClass} ${errorInput('originalAmount')}`}
+                    />
+                    <CurrencyPicker
+                      mode="single"
+                      value={form.originalCurrencyCode}
+                      onChange={form.handleOriginalCurrencyChange}
+                      currencies={otherCurrencies}
+                      primaryCode={form.currencies[0]?.code}
+                      placeholder={t('form.currencyPlaceholder')}
+                      aria-label={t('form.originalCurrencyAria')}
                       className="w-full"
                     />
+                    <div className="col-span-2">
+                      <label className={labelClass}>{t('form.adjustmentAccountLabel')}</label>
+                      <Select
+                        value={form.originalAccountId ?? NO_ADJUSTMENT}
+                        onChange={form.handleAdjustmentAccountChange}
+                        options={form.adjustmentAccountOptions}
+                        placeholder={t('form.selectAccount')}
+                        aria-label={t('form.adjustmentAccountAria')}
+                        className="w-full"
+                      />
+                    </div>
                   </div>
-                </div>
+                  {/* Below the grid, not inside it: a grid cell here would
+                      push the account block down a whole row when the error
+                      appears. */}
+                  {originalAmountError}
+                </>
               )}
             </div>
           )}

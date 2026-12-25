@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { AlertCircle, Bookmark as BookmarkIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -119,6 +119,10 @@ export default function BookmarkFormModal({
 
   const iconCellRefs = useRef<(HTMLButtonElement | null)[]>([])
   const colorCellRefs = useRef<(HTMLButtonElement | null)[]>([])
+  // The form's id: the pinned footer's submit button associates with the form
+  // through it, because the footer slot renders outside the form element that
+  // wraps the fields. Enter in the name field still submits.
+  const formId = useId()
 
   // Read-only target facts. Create: from the context props; edit and
   // update: from the bookmark row.
@@ -248,8 +252,18 @@ export default function BookmarkFormModal({
       size="md"
       className="p-6"
       title={isUpdate ? t('updateTitle') : isEdit ? t('editTitle') : t('addTitle')}
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} disabled={pending} className={secondaryButtonClass}>
+            {t('cancel')}
+          </button>
+          <button type="submit" form={formId} disabled={pending} className={primaryButtonClass}>
+            {pending ? t('saving') : t('save')}
+          </button>
+        </div>
+      }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
         {/* Name. maxLength mirrors the backend's 100-char cap. */}
         <div>
           <label htmlFor="bookmark-name" className={labelClass}>{t('nameLabel')}</label>
@@ -378,15 +392,6 @@ export default function BookmarkFormModal({
               )}
             </div>
           )}
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} disabled={pending} className={secondaryButtonClass}>
-            {t('cancel')}
-          </button>
-          <button type="submit" disabled={pending} className={primaryButtonClass}>
-            {pending ? t('saving') : t('save')}
-          </button>
         </div>
       </form>
     </Modal>

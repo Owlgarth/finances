@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { addDays, format, parseISO } from 'date-fns'
 import { Trans, useTranslation } from 'react-i18next'
 import { budgetsApi, reportsApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useEnabledCurrencies } from '../../hooks/useDomain'
 import { displayPeriodName, formatAmount, formatMonthYear, subtractAmounts } from '../../utils/format'
 import { activeCurrencyCodes } from '../../utils/currencies'
@@ -14,11 +16,11 @@ import Columns, { withMonthGaps } from '../charts/Columns'
 import Select from '../common/Select'
 
 function StatTile({ label, value, sub, subTone }: { label: string; value: string; sub?: React.ReactNode; subTone?: 'good' | 'bad' | 'muted' }) {
-  const subClass = subTone === 'good' ? 'text-positive-text' : subTone === 'bad' ? 'text-negative' : 'text-text-muted'
+  const subClass = subTone === 'good' ? 'text-positive-text' : subTone === 'bad' ? 'text-negative-text' : 'text-text-muted'
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
       <p className="text-[10px] font-mono uppercase tracking-widest text-text-muted mb-1">{label}</p>
-      <p className="text-xl font-semibold text-text">{value}</p>
+      <p className="text-base font-semibold text-text">{value}</p>
       {sub && <p className={`text-xs mt-0.5 ${subClass}`}>{sub}</p>}
     </div>
   )
@@ -46,20 +48,21 @@ function SpendMeter({ planned, actual }: { planned: number; actual: number }) {
 }
 
 export default function BudgetInsights({ budgetId }: { budgetId: number }) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('numbers')
   // The host page owns WHICH budget this view renders (its route param); the
   // ['budget', budgetId] entry is the same one the periods page queries, so
   // the shared cache serves both and archived budgets (absent from the
   // active-budgets list) still resolve here.
   const { data: budget } = useQuery({
-    queryKey: ['budget', budgetId],
+    queryKey: wsKey(workspace?.id, ['budget', budgetId]),
     queryFn: () => budgetsApi.get(budgetId),
   })
   const { data: currencies = [] } = useEnabledCurrencies()
 
   // Materialize + fetch the current period for monthly/N-week budgets.
   const { data: currentPeriod } = useQuery({
-    queryKey: ['current-period', budgetId],
+    queryKey: wsKey(workspace?.id, ['current-period', budgetId]),
     queryFn: () => budgetsApi.currentPeriod(budgetId!),
     enabled: !!budgetId && budget?.cadence !== 'custom',
     retry: false,
@@ -67,20 +70,20 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
 
   const historyEnabled = !!budgetId && (budget?.cadence === 'custom' || !!currentPeriod)
   const { data: history, isPlaceholderData } = useQuery({
-    queryKey: ['budget-history', budgetId, currentPeriod?.id ?? null],
+    queryKey: wsKey(workspace?.id, ['budget-history', budgetId, currentPeriod?.id ?? null]),
     queryFn: () => reportsApi.budgetHistory(budgetId!, 6),
     enabled: historyEnabled,
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   const periods = useMemo(() => history?.periods ?? [], [history])
   const currentPeriodId = currentPeriod?.id ?? periods[periods.length - 1]?.id ?? null
 
   const { data: summary } = useQuery({
-    queryKey: ['budget-summary', budgetId, currentPeriodId],
+    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, currentPeriodId]),
     queryFn: () => reportsApi.budgetSummary(budgetId!, currentPeriodId!),
     enabled: !!budgetId && !!currentPeriodId,
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   // First-load pendings - true from budget selection until the query chain
@@ -263,10 +266,10 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
             ))
           ) : (
             <>
-              <StatTile label={t('insights.plannedPeriodLabel', { period: summary ? displayPeriodName(summary.period) : t('insights.currentPeriodFallback') })} value={totals ? formatAmount(planned) : '—'} sub={currency ?? undefined} subTone="muted" />
+              <StatTile label={t('insights.plannedPeriodLabel', { period: summary ? displayPeriodName(summary.period) : t('insights.currentPeriodFallback') })} value={totals ? formatAmount(planned) : t('insights.noFigures')} sub={currency ?? undefined} subTone="muted" />
               <StatTile
                 label={t('insights.spent')}
-                value={totals ? formatAmount(actual) : '—'}
+                value={totals ? formatAmount(actual) : t('insights.noFigures')}
                 sub={
                   compareValues ? (
                     <Trans
@@ -284,7 +287,7 @@ export default function BudgetInsights({ budgetId }: { budgetId: number }) {
                 }
                 subTone="muted"
               />
-              <StatTile label={t('insights.remaining')} value={totals ? formatAmount(remaining) : '—'} sub={currency ?? undefined} subTone={remaining < 0 ? 'bad' : 'muted'} />
+              <StatTile label={t('insights.remaining')} value={totals ? formatAmount(remaining) : t('insights.noFigures')} sub={currency ?? undefined} subTone={remaining < 0 ? 'bad' : 'muted'} />
             </>
           )}
         </div>

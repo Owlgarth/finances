@@ -5,6 +5,7 @@
   "nameRequired": "Вкажіть назву",
   "iconLabel": "Значок",
   "colorLabel": "Колір",
+  "noneLabel": "Немає",
   "cancel": "Скасувати",
   "save": "Зберегти",
   "saving": "Збереження…",

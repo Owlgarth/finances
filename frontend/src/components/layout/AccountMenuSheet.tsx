@@ -54,6 +54,13 @@ const moreRowClass =
  */
 export default function AccountMenuSheet() {
   const { t } = useTranslation('nav')
+  // The create-workspace row carries its own action key (the modal's title
+  // keeps its noun form in pl and uk); the settings translator is aliased
+  // because nav's t() does not type-resolve cross-namespace keys, and the
+  // label is hoisted to a const because the literal-string lint only skips
+  // the unaliased t in JSX positions.
+  const { t: tSettings } = useTranslation('settings')
+  const createWorkspaceLabel = tSettings('createWorkspace.open')
   const location = useLocation()
   const navigate = useNavigate()
   const { logout } = useAuth()
@@ -116,11 +123,12 @@ export default function AccountMenuSheet() {
 
   return (
     <>
-      {/* Account menu: workspace group, bookmarks, user group, Log out */}
+      {/* Announces the name its trigger (the page headers' profile button)
+          announces: the sheet is the menu that button opens. */}
       <BottomSheet
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        aria-label={t('more')}
+        aria-label={t('profile')}
       >
         <div className="pb-2">
           <button
@@ -216,7 +224,7 @@ export default function AccountMenuSheet() {
               className={moreRowClass}
             >
               <Plus size={16} className="shrink-0" />
-              {t('createWorkspace')}
+              {createWorkspaceLabel}
             </button>
           </div>
 

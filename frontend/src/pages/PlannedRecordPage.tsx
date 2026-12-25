@@ -10,8 +10,9 @@ import PlannedRecord from '../components/transactions/PlannedRecord'
 import NotFoundState from '../components/common/NotFoundState'
 
 /** Full-page host for a single planned item's record: the below-1024
- *  destination of a list row tap and (until the 1024+ side panel host
- *  lands) of every tier, so deep links work at any width. Owns the item
+ *  destination of a list row tap, and the deep-link target at every
+ *  width (at 1024+ the planned list page's side panel hosts the record
+ *  instead). Owns the item
  *  query plus its loading and not-found states, the header, and the
  *  navigation for every record action; the record owns its rows, its
  *  one-field saves and its pay, skip and delete mutations with their

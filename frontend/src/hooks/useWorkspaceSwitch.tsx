@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { removeFormDraft } from '../utils/formDraft'
 import { getApiErrorMessage } from '../utils/errors'
 import { landingPathAfterSwitch } from '../utils/workspaceLanding'
+import ToastActions from '../components/common/ToastActions'
 import type { Workspace } from '../types'
 
 /** How long the "Now in ..." notice holds its Switch back button. */
@@ -32,7 +33,7 @@ const SWITCH_NOTICE_TOAST_ID = 'workspace-switched'
  * exact page the user left.
  */
 export function useWorkspaceSwitch() {
-  const { workspace, switchWorkspace } = useWorkspace()
+  const { switchWorkspace } = useWorkspace()
   const { user } = useAuth()
   const { t } = useTranslation('settings')
   const navigate = useNavigate()
@@ -43,8 +44,15 @@ export function useWorkspaceSwitch() {
     // captured when the notice was raised, long after this render, so the
     // workspace and page being left are read fresh at call time: the cache
     // holds the server-confirmed current workspace, and the router keeps
-    // window.location in step with the URL on screen.
-    const previous = queryClient.getQueryData<Workspace>(['workspace-current']) ?? workspace
+    // window.location in step with the URL on screen. There is deliberately
+    // no fallback to the render-time workspace: right after a switch the
+    // cache entry is briefly absent (removed, then refetching), and the
+    // notice closure's render-time value is then the workspace just left -
+    // the switch-back's own target - so a fallback would trip the
+    // same-workspace guard below and silently no-op the action. With the
+    // entry absent the current workspace is simply unknown: the guard skips
+    // and the switch proceeds.
+    const previous = queryClient.getQueryData<Workspace>(['workspace-current'])
     const previousPath = window.location.pathname + window.location.search
     if (ws.id === previous?.id) {
       onDone?.()
@@ -67,23 +75,23 @@ export function useWorkspaceSwitch() {
       const landing = returnTo ?? landingPathAfterSwitch(window.location)
       if (landing !== previousPath) navigate(landing, { replace: true })
       if (!returnTo && previous) {
-        // Part of the message, not a custom toast component: the library has
-        // no action option, so the default skin, position and the app Toaster
-        // stay (the UndoToast / ReceiptReadyNotice idiom). Dismissing before
-        // switching back keeps a stale notice from outliving its purpose.
+        // The UndoToast idiom: the action button rides inside the message
+        // (the shared ToastActions renders it). Dismissing before switching
+        // back keeps a stale notice from outliving its purpose.
         toast(
           <span className="flex items-center">
             <span>{t('workspaceSelector.nowIn', { name: ws.name })}</span>
-            <button
-              type="button"
-              onClick={() => {
-                toast.dismiss(SWITCH_NOTICE_TOAST_ID)
-                void switchTo(previous, undefined, previousPath)
-              }}
-              className="ml-3 shrink-0 rounded-sm text-[13px] font-semibold text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus touch-hit"
-            >
-              {t('workspaceSelector.switchBack')}
-            </button>
+            <ToastActions
+              actions={[
+                {
+                  label: t('workspaceSelector.switchBack'),
+                  onClick: () => {
+                    toast.dismiss(SWITCH_NOTICE_TOAST_ID)
+                    void switchTo(previous, undefined, previousPath)
+                  },
+                },
+              ]}
+            />
           </span>,
           { id: SWITCH_NOTICE_TOAST_ID, duration: SWITCH_NOTICE_MS },
         )

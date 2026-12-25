@@ -195,6 +195,37 @@ class TestBudgetsAPI(AuthMixin, APIClientMixin, TestCase):
         names = [b['name'] for b in self.get('/api/budgets?include_inactive=true', **self.auth_headers())]
         self.assertIn('Archive Me', names)
 
+    def test_archive_default_budget_clears_workspace_pointer(self):
+        """Archiving the budget the workspace points at clears
+        default_budget_id in the same request; unarchiving does not restore
+        it (the workspace falls back to its first active budget)."""
+        budget = BudgetFactory(workspace=self.workspace, name='Default')
+        self.workspace.default_budget = budget
+        self.workspace.save(update_fields=['default_budget'])
+
+        self.patch(f'/api/budgets/{budget.id}/archive', {'is_active': False}, **self.auth_headers())
+        self.assertStatus(200)
+        self.workspace.refresh_from_db()
+        self.assertIsNone(self.workspace.default_budget_id)
+
+        self.patch(f'/api/budgets/{budget.id}/archive', {'is_active': True}, **self.auth_headers())
+        self.assertStatus(200)
+        self.workspace.refresh_from_db()
+        self.assertIsNone(self.workspace.default_budget_id)  # not restored
+
+    def test_archive_non_default_budget_keeps_workspace_pointer(self):
+        """Archiving a budget the workspace does not point at leaves another
+        budget's default pointer untouched."""
+        default_budget = BudgetFactory(workspace=self.workspace, name='Main')
+        other = BudgetFactory(workspace=self.workspace, name='Other')
+        self.workspace.default_budget = default_budget
+        self.workspace.save(update_fields=['default_budget'])
+
+        self.patch(f'/api/budgets/{other.id}/archive', {'is_active': False}, **self.auth_headers())
+        self.assertStatus(200)
+        self.workspace.refresh_from_db()
+        self.assertEqual(self.workspace.default_budget_id, default_budget.id)
+
     def test_delete_budget_cascades_periods(self):
         budget = BudgetFactory(workspace=self.workspace)
         PeriodFactory(budget=budget)
@@ -833,6 +864,7 @@ class TestGetOrCreateForDate(TestCase):
 
         self.assertEqual(period.start_date, date(2026, 7, 6))
         self.assertEqual(period.end_date, date(2026, 7, 31))
+        self.assertEqual(period.name, 'July 2026')
 
     def test_new_period_clamped_before_future_leftover(self):
         """A freshly derived range ends before the next leftover period it would overlap."""
@@ -848,6 +880,7 @@ class TestGetOrCreateForDate(TestCase):
 
         self.assertEqual(period.start_date, date(2026, 7, 1))
         self.assertEqual(period.end_date, date(2026, 7, 19))
+        self.assertEqual(period.name, 'July 2026')
 
     def test_custom_cadence_returns_covering_period(self):
         budget = BudgetFactory(cadence=Cadence.CUSTOM)
@@ -906,6 +939,37 @@ class TestGetOrCreateForDate(TestCase):
         self.assertEqual((june.start_date, june.end_date), (date(2026, 6, 1), date(2026, 6, 30)))
         self.assertEqual(self.budget.periods.count(), 2)  # no July backfilled between them
         self.assertIsNone(june.plan_copied_from_id)  # no predecessor existed at creation time
+
+
+class TestDerivedWeeksPeriodNaming(TestCase):
+    """Derived weeks periods are named after their clamped dates, so the stored
+    name byte-matches the stored range (displayPeriodName localizes a name only
+    when it reads as the template of the dates actually stored)."""
+
+    def setUp(self):
+        self.user = UserFactory()
+        self.budget = BudgetFactory(cadence=Cadence.WEEKS, cadence_weeks=4, cadence_anchor=date(2026, 1, 5))
+
+    def test_unclamped_window_named_from_its_range(self):
+        period = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 1, 20))
+
+        self.assertEqual((period.start_date, period.end_date), (date(2026, 1, 5), date(2026, 2, 1)))
+        self.assertEqual(period.name, '05 Jan – 01 Feb 2026')
+
+    def test_clamped_window_named_from_clamped_range(self):
+        """A leftover from an old cadence shrinks the derived window; the name follows the clamped dates."""
+        PeriodFactory(
+            budget=self.budget,
+            name='22 Jun – 5 Jul',
+            start_date=date(2026, 1, 5),
+            end_date=date(2026, 2, 14),
+            is_custom=False,
+        )
+
+        period = PeriodService.get_or_create_for_date(self.user, self.budget, date(2026, 2, 20))
+
+        self.assertEqual((period.start_date, period.end_date), (date(2026, 2, 15), date(2026, 3, 1)))
+        self.assertEqual(period.name, '15 Feb – 01 Mar 2026')
 
 
 class TestPeriodsAPI(AuthMixin, APIClientMixin, TestCase):

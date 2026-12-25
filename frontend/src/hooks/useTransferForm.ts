@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { transfersApi } from '../api/client'
 import type { Account, Transfer } from '../types'
 import { useAccounts } from './useDomain'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput, parseAmountNumber } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
@@ -36,12 +38,33 @@ export interface TransferFormShared {
   onDateChange: (value: string) => void
 }
 
+/** Value snapshot of the transfer form's user-editable fields, taken at
+ *  each seeding session boundary (and after resetForAnother) as the
+ *  isDirty baseline. Fields that seeding machinery fills after the
+ *  snapshot are re-baselined at their write sites, so they never read as
+ *  edits. */
+interface TransferSeedSnapshot {
+  fromId: number | null
+  toId: number | null
+  fromAmount: string
+  toAmount: string
+  date: string
+  description: string
+}
+
 interface Options {
   open: boolean
   /** Edit an existing transfer: every field prefilled, saved via update. */
   editFrom?: Transfer | null
   /** Prefill from a "Repeat" action on a history row (amounts/date cleared). */
   repeatFrom?: Transfer | null
+  /** Create-mode starting date (the /new page's ?date= seed): seeds the
+   *  date instead of today, ahead of a restored draft's date - an explicit
+   *  URL param beats the draft, the way the transaction hook's does. Null
+   *  (the default, every other host) keeps today. Ignored unless create
+   *  mode - a repeat re-dates to today and an edit seeds the source's
+   *  date. */
+  initialDate?: string | null
   /** Fire the validation toasts on a failed submit (the modal keeps them;
    *  /new renders field errors instead and passes false). Default true. */
   validationToasts?: boolean
@@ -97,11 +120,13 @@ export function useTransferForm({
   open,
   editFrom = null,
   repeatFrom = null,
+  initialDate = null,
   validationToasts = true,
   shared,
   draft = null,
   reseedNonce = 0,
 }: Options) {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('transfers')
   const { t: tCommon } = useTranslation('common')
   const queryClient = useQueryClient()
@@ -132,6 +157,27 @@ export function useTransferForm({
   // Length of the accounts list the default-branch pair seeding last saw.
   const [seededAccountsLen, setSeededAccountsLen] = useState(accounts.length)
 
+  // Seed snapshot for isDirty, with the session latch naming the session
+  // it was taken at (written by the snapshot adjust below). Declared
+  // above the arrival adjust: that adjust re-baselines fields it fills
+  // after the snapshot, so it must see the setters here.
+  const [seedSession, setSeedSession] = useState<typeof session | null>(null)
+  const [seedSnapshot, setSeedSnapshot] = useState<TransferSeedSnapshot | null>(null)
+  // Save-and-add-another reset tick (the transaction hook's twin): the
+  // reset does not change sessionKey, so a host keeping its fields
+  // component mounted across one (the /new page) keys per-session display
+  // state on this tick - the fields component's touched map. Read during
+  // render, never cached outside it.
+  const [resetCount, setResetCount] = useState(0)
+  // Re-baseline specific fields of the isDirty snapshot after a
+  // seeding-machinery write (the arrival adjust's pair fill, stale
+  // draft-id drops, the host's late copy seed): the written fields return
+  // to clean while every other field keeps its baseline, so a typed edit
+  // elsewhere still counts. Never called from user seams.
+  const rebaselineSeed = (patch: Partial<TransferSeedSnapshot>) => {
+    setSeedSnapshot((prev) => (prev === null ? prev : { ...prev, ...patch }))
+  }
+
   // Merged setters: internal writes report upward through the override so
   // the lifted value never goes stale (create seeding, reset). Without an
   // override they are plain passthroughs - modal behavior is unchanged.
@@ -149,6 +195,19 @@ export function useTransferForm({
   // immediate re-render) and StrictMode-idempotent.
   if (shared !== undefined && shared.amount !== fromAmount) setFromAmount(shared.amount)
   if (shared !== undefined && shared.date !== date) setDate(shared.date)
+
+  /** Seed the lifted amount row from the host (the /new copy-seed assert)
+   *  without marking the form dirty: the value becomes the amount field's
+   *  isDirty baseline in the same pass, so this always-mounted flavor
+   *  never reads the host's late seed as user work - its own downward
+   *  compare would otherwise converge one render after its snapshot had
+   *  already captured the seeded ''. Seeds only: user keystrokes keep
+   *  flowing through the shared seam and count. */
+  const seedAmount = (value: string) => {
+    setFromAmountState(value)
+    shared?.onAmountChange(value)
+    rebaselineSeed({ fromAmount: value })
+  }
 
   // Prefill render-adjust: edit > repeat > last-used pair > auto-fill when
   // exactly two accounts. A session boundary seeds every field; React
@@ -189,7 +248,10 @@ export function useTransferForm({
       setFromAmount(dv?.amount !== undefined ? dv.amount : '')
       setToAmount(dv?.transferToAmount ?? '')
       setDescription(dv?.transferDescription ?? '')
-      setDate(dv?.date !== undefined ? dv.date : todayIsoDate())
+      // Starting date: the caller's seed (?date=) beats the restored
+      // draft's, the draft beats today - the same caller-over-draft order
+      // as the transaction hook's.
+      setDate(initialDate ?? (dv?.date !== undefined ? dv.date : todayIsoDate()))
     }
   }
 
@@ -210,11 +272,19 @@ export function useTransferForm({
         const pair = deriveDefaultPair(accounts)
         setFromId(pair.from)
         setToId(pair.to)
+        rebaselineSeed({ fromId: pair.from, toId: pair.to })
       } else if (dv !== null) {
         // Draft-restored ids that no longer exist restore as absent
-        // (dropped to null, never re-derived).
-        if (fromId !== null && !accounts.some((a) => a.id === fromId)) setFromId(null)
-        if (toId !== null && !accounts.some((a) => a.id === toId)) setToId(null)
+        // (dropped to null, never re-derived). Same re-baseline rule as
+        // the fill above: machinery wrote the field, not the user.
+        if (fromId !== null && !accounts.some((a) => a.id === fromId)) {
+          setFromId(null)
+          rebaselineSeed({ fromId: null })
+        }
+        if (toId !== null && !accounts.some((a) => a.id === toId)) {
+          setToId(null)
+          rebaselineSeed({ toId: null })
+        }
       }
     }
   }
@@ -232,15 +302,6 @@ export function useTransferForm({
   // seeding boundary (values then equal what the seeding pass wrote).
   // Any later difference from the snapshot is user work worth confirming
   // against. Loop-safe: the compare disproves itself on the re-render.
-  const [seedSession, setSeedSession] = useState<typeof session | null>(null)
-  const [seedSnapshot, setSeedSnapshot] = useState<{
-    fromId: number | null
-    toId: number | null
-    fromAmount: string
-    toAmount: string
-    date: string
-    description: string
-  } | null>(null)
   if (open && seedSession !== session) {
     setSeedSession(session)
     setSeedSnapshot({ fromId, toId, fromAmount, toAmount, date, description })
@@ -292,9 +353,9 @@ export function useTransferForm({
       // Only a newly recorded pair is "the last transfer made" - editing an
       // old one must not capture its pair as the next default.
       if (!editFrom) localStorage.setItem(LAST_PAIR_KEY, `${fromId},${toId}`)
-      queryClient.invalidateQueries({ queryKey: ['transfers'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transfers']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
       toast.success(editFrom ? t('toast.updated') : t('toast.recorded'))
     },
     onError: (error) =>
@@ -332,7 +393,9 @@ export function useTransferForm({
   /** Reset for "Save and add another": clears amounts/description and
    *  re-derives the default pair (the just-saved pair is now the
    *  last-used one), keeps the date (the shared row owns it on /new).
-   *  Re-arms the isDirty snapshot via the session latch. */
+   *  Re-arms the isDirty snapshot via the session latch, and bumps the
+   *  reset tick so display state keyed on it (the fields component's
+   *  touched map) clears too. */
   const resetForAnother = () => {
     const pair = deriveDefaultPair(accounts)
     setFromId(pair.from)
@@ -341,6 +404,7 @@ export function useTransferForm({
     setToAmount('')
     setDescription('')
     setSeedSession(null)
+    setResetCount((n) => n + 1)
   }
 
   // ---- Draft writes: returned setters are the user-action seams; seeding
@@ -390,6 +454,9 @@ export function useTransferForm({
     setToAmount: changeToAmount,
     setDate,
     setDescription: changeDescription,
+    // Host-side seed seam for the lifted amount row (the /new copy-seed
+    // assert); never a user seam - typing flows through the shared row.
+    seedAmount,
     fromAccount,
     toAccount,
     crossCurrency,
@@ -399,6 +466,10 @@ export function useTransferForm({
     isSaving: mutation.isPending,
     isDirty,
     resetForAnother,
+    // The save-and-add-another reset tick: a reset does not change
+    // sessionKey, so hosts keeping the fields mounted across one key
+    // per-session display state on this tick instead.
+    resetCount,
     sessionKey,
   }
 }

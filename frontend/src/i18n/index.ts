@@ -16,6 +16,7 @@ export const NAMESPACES = [
   'bookmarks',
   'dashboard',
   'members',
+  'notifications',
   'settings',
   'common',
   'numbers',

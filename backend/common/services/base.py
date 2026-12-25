@@ -38,8 +38,17 @@ def delete_workspace_financial_records(workspace_id: int) -> None:
     are collected here, while the rows still exist, and the deletion is
     registered with transaction.on_commit. Deleting them inside the
     transaction let an abort (e.g. a deadlock against a receipts confirm)
-    roll the rows back after the objects were gone - a retry found no files -
-    and let a confirm or upload committing mid-sweep orphan its object.
+    roll the rows back after the objects were gone - a retry found no files.
+
+    The sweep's guarantee is exactly that: every object whose key the
+    collection SELECTs listed is removed once the caller's transaction
+    commits. The mid-sweep orphan window stays open: no rows are locked,
+    so a receipt confirm or upload committing between the key collection
+    and the row DELETEs leaves a stored object whose row was deleted but
+    whose key was never collected. Locking the open receipts could close
+    the confirm half of that window, but an in-flight upload cannot be
+    locked at all, so such residue is only findable by storage
+    reconciliation.
 
     Every caller (workspace delete, account delete, account reset) holds an
     atomic block, so the sweep always fires at that block's commit; called

@@ -1,0 +1,16 @@
+——————————————————————————————————
+Owlgarth Finances
+——————————————————————————————————
+
+Hi {{ user_name }},
+
+{% autoescape off %}{% for line in lines %}{{ line.text }}
+{{ line.workspace }}
+
+{% endfor %}{% endautoescape %}Open notifications
+{{ frontend_url }}/notifications
+
+Choose what you are notified about in Settings, Notifications.
+
+——————————————————————————————————
+You're receiving this because you have an Owlgarth Finances account.

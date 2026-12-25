@@ -1,22 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
+import { useTranslation } from 'react-i18next'
 import { transactionsApi } from '../api/client'
+import { wsKey } from '../api/queryKeys'
+import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { TransactionAttachment } from '../types'
 import { attachmentDownloadErrorMessage, triggerBrowserDownload } from '../utils/attachments'
 import { getApiErrorMessage } from '../utils/errors'
 
 /** Query key for one transaction's attachment list. */
-export const transactionAttachmentsKey = (transactionId: number) =>
-  ['transaction-attachments', transactionId] as const
+export const transactionAttachmentsKey = (workspaceId: number | undefined, transactionId: number) =>
+  wsKey(workspaceId, ['transaction-attachments', transactionId])
 
 /** Query key for one attachment's cached blob object URL. */
-export const attachmentBlobKey = (transactionId: number, attachmentId: number) =>
-  ['attachment-blob', transactionId, attachmentId] as const
+export const attachmentBlobKey = (
+  workspaceId: number | undefined,
+  transactionId: number,
+  attachmentId: number,
+) => wsKey(workspaceId, ['attachment-blob', transactionId, attachmentId])
 
 /** Attachment list for one transaction. */
 export function useTransactionAttachments(transactionId: number) {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: transactionAttachmentsKey(transactionId),
+    queryKey: transactionAttachmentsKey(workspace?.id, transactionId),
     queryFn: () => transactionsApi.listAttachments(transactionId),
   })
 }
@@ -24,13 +31,15 @@ export function useTransactionAttachments(transactionId: number) {
 /** Upload a receipt file to the transaction; refreshes the list on success. */
 export function useUploadAttachment(transactionId: number) {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
+  const { t } = useTranslation('transactions')
   return useMutation({
     mutationFn: (file: File) => transactionsApi.uploadAttachment(transactionId, file),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: transactionAttachmentsKey(transactionId) })
-      toast.success('Attachment added')
+      queryClient.invalidateQueries({ queryKey: transactionAttachmentsKey(workspace?.id, transactionId) })
+      toast.success(t('attachments.added'))
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, 'Failed to upload')),
+    onError: (error) => toast.error(getApiErrorMessage(error, t('attachments.uploadFailed'))),
   })
 }
 
@@ -40,17 +49,19 @@ export function useUploadAttachment(transactionId: number) {
  */
 export function useDeleteAttachment(transactionId: number) {
   const queryClient = useQueryClient()
+  const { workspace } = useWorkspace()
+  const { t } = useTranslation('transactions')
   return useMutation({
     mutationFn: (attachmentId: number) => transactionsApi.deleteAttachment(transactionId, attachmentId),
     onSuccess: (_res, attachmentId) => {
-      queryClient.invalidateQueries({ queryKey: transactionAttachmentsKey(transactionId) })
+      queryClient.invalidateQueries({ queryKey: transactionAttachmentsKey(workspace?.id, transactionId) })
       // The attachment can never be shown again; drop its blob cache entry
       // now. The object URL itself is reclaimed at document unload - bounded
       // by the per-transaction attachment caps.
-      queryClient.removeQueries({ queryKey: attachmentBlobKey(transactionId, attachmentId) })
-      toast.success('Attachment removed')
+      queryClient.removeQueries({ queryKey: attachmentBlobKey(workspace?.id, transactionId, attachmentId) })
+      toast.success(t('attachments.removed'))
     },
-    onError: (error) => toast.error(getApiErrorMessage(error, 'Failed to remove')),
+    onError: (error) => toast.error(getApiErrorMessage(error, t('attachments.removeFailed'))),
   })
 }
 
@@ -59,8 +70,9 @@ export function useDeleteAttachment(transactionId: number) {
  * pins it in the cache; consumers must never revoke it.
  */
 export function useAttachmentBlob(transactionId: number, attachmentId: number, enabled = true) {
+  const { workspace } = useWorkspace()
   return useQuery({
-    queryKey: attachmentBlobKey(transactionId, attachmentId),
+    queryKey: attachmentBlobKey(workspace?.id, transactionId, attachmentId),
     queryFn: async () => {
       const blob = await transactionsApi.downloadAttachment(transactionId, attachmentId)
       return URL.createObjectURL(blob)
@@ -85,6 +97,7 @@ export function useAttachmentBlob(transactionId: number, attachmentId: number, e
  * revokes.
  */
 export function useAttachmentDownload(transactionId: number) {
+  const { t } = useTranslation('transactions')
   return useMutation({
     mutationFn: async (a: TransactionAttachment) => {
       const blob = await transactionsApi.downloadAttachment(transactionId, a.id)
@@ -92,7 +105,14 @@ export function useAttachmentDownload(transactionId: number) {
       triggerBrowserDownload(url, a.filename)
       URL.revokeObjectURL(url)
     },
-    onSuccess: () => toast.success('Receipt downloaded'),
-    onError: (error) => toast.error(attachmentDownloadErrorMessage(error)),
+    onSuccess: () => toast.success(t('attachments.downloaded')),
+    onError: (error) =>
+      toast.error(
+        attachmentDownloadErrorMessage(error, {
+          receiptGone: t('attachments.receiptGone'),
+          storageUnavailable: t('attachments.storageUnavailable'),
+          downloadFailed: t('attachments.downloadFailed'),
+        }),
+      ),
   })
 }

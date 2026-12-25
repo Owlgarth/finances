@@ -6,6 +6,7 @@ import { authApi } from '../../api/client'
 import type { TwoFASetupResponse, TwoFAVerifySetupResponse, TwoFARegenerateResponse } from '../../types'
 import { getApiErrorMessage } from '../../utils/errors'
 import RecoveryCodesDisplay from './RecoveryCodesDisplay'
+import { inputClass, labelClass } from '../common/formStyles'
 
 type SectionState = 'idle' | 'setup' | 'showing_codes' | 'disabling' | 'regenerating'
 
@@ -161,7 +162,7 @@ export default function TwoFactorSection() {
 
         <form onSubmit={handleVerifySetup} className="space-y-4">
           <div>
-            <label htmlFor="verify-code" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+            <label htmlFor="verify-code" className={labelClass}>
               {t('twoFactor.codeLabel')}
             </label>
             <input
@@ -169,7 +170,7 @@ export default function TwoFactorSection() {
               type="text"
               value={verifyCode}
               onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="w-full max-w-xs bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:bg-surface focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-colors tracking-widest text-center"
+              className={`${inputClass} max-w-xs tracking-widest text-center`}
               placeholder="000000"
               maxLength={6}
               required
@@ -210,7 +211,7 @@ export default function TwoFactorSection() {
         </div>
         <form onSubmit={handleDisable} className="space-y-4">
           <div>
-            <label htmlFor="disable-password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+            <label htmlFor="disable-password" className={labelClass}>
               {t('twoFactor.passwordLabel')}
             </label>
             <input
@@ -219,7 +220,7 @@ export default function TwoFactorSection() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full max-w-xs bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:bg-surface focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-colors"
+              className={`${inputClass} max-w-xs`}
               placeholder={t('twoFactor.passwordPlaceholder')}
             />
           </div>
@@ -227,7 +228,7 @@ export default function TwoFactorSection() {
             <button
               type="submit"
               disabled={disableMutation.isPending || !password}
-              className="bg-surface border border-negative/30 text-negative px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-surface border border-negative/30 text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {disableMutation.isPending ? t('twoFactor.disabling') : t('twoFactor.disable')}
             </button>
@@ -257,7 +258,7 @@ export default function TwoFactorSection() {
         </div>
         <form onSubmit={handleRegenerate} className="space-y-4">
           <div>
-            <label htmlFor="regenerate-password" className="block font-mono text-[9px] uppercase tracking-widest text-text-muted mb-2">
+            <label htmlFor="regenerate-password" className={labelClass}>
               {t('twoFactor.passwordLabel')}
             </label>
             <input
@@ -266,7 +267,7 @@ export default function TwoFactorSection() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full max-w-xs bg-surface-muted border border-border rounded-none px-3 py-2 font-mono text-sm text-text focus:bg-surface focus:ring-2 focus:ring-border-focus focus:outline-hidden transition-colors"
+              className={`${inputClass} max-w-xs`}
               placeholder={t('twoFactor.passwordPlaceholder')}
             />
           </div>
@@ -332,7 +333,7 @@ export default function TwoFactorSection() {
               setPassword('')
               setState('disabling')
             }}
-            className="bg-surface border border-negative/30 text-negative px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors"
+            className="bg-surface border border-negative/30 text-negative-text px-3 py-1.5 rounded-sm text-xs font-medium hover:bg-negative-bg transition-colors"
           >
             {t('twoFactor.disable')}
           </button>

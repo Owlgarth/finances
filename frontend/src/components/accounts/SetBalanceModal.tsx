@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { Trans, useTranslation } from 'react-i18next'
 import Modal from '../common/Modal'
 import { accountsApi, transactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import type { Account } from '../../types'
 import { getApiErrorMessage } from '../../utils/errors'
 import { normalizeAmountInput } from '../../utils/amountInput'
@@ -21,13 +23,18 @@ interface Props {
 /** Sets the account balance to a target - records an adjustment transaction for the computed delta. */
 export default function SetBalanceModal({ open, onClose, account }: Props) {
   const { t } = useTranslation('accounts')
+  const { workspace } = useWorkspace()
   const queryClient = useQueryClient()
   // No autofocus on touch - don't yank the keyboard up over a fresh modal.
   const isTouch = useIsTouch()
   const [target, setTarget] = useState('')
+  // The form's id: the pinned footer's submit button associates with the form
+  // through it, because the footer slot renders outside the form element that
+  // wraps the fields. Enter in the field still submits.
+  const formId = useId()
 
   const { data: balance } = useQuery({
-    queryKey: ['account-balance', account.id],
+    queryKey: wsKey(workspace?.id, ['account-balance', account.id]),
     queryFn: () => accountsApi.balance(account.id),
     enabled: open,
   })
@@ -52,9 +59,9 @@ export default function SetBalanceModal({ open, onClose, account }: Props) {
         account_id: account.id,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['account-balance', account.id] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance', account.id]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
       toast.success(t('setBalance.updated'))
       onClose()
     },
@@ -70,8 +77,21 @@ export default function SetBalanceModal({ open, onClose, account }: Props) {
   }
 
   return (
-    <Modal open={open} onClose={onClose} className="p-6" title={t('setBalance.title', { name: account.name })}>
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Modal
+      open={open}
+      onClose={onClose}
+      className="p-6"
+      title={t('setBalance.title', { name: account.name })}
+      footer={
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className={secondaryButtonClass}>{t('formActions.cancel')}</button>
+          <button type="submit" form={formId} disabled={mutation.isPending || !balance} className={primaryButtonClass}>
+            {mutation.isPending ? t('formActions.saving') : t('setBalance.submit')}
+          </button>
+        </div>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
         <p className="text-sm text-text-muted">
           {t('setBalance.currentLabel')}{' '}
           <span className="font-mono text-text">
@@ -104,18 +124,12 @@ export default function SetBalanceModal({ open, onClose, account }: Props) {
               }}
               components={{
                 amount: (
-                  <span className={`font-mono ${delta.startsWith('-') ? 'text-negative' : 'text-positive-text'}`} />
+                  <span className={`font-mono ${delta.startsWith('-') ? 'text-negative-text' : 'text-positive-text'}`} />
                 ),
               }}
             />
           </p>
         )}
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className={secondaryButtonClass}>{t('formActions.cancel')}</button>
-          <button type="submit" disabled={mutation.isPending || !balance} className={primaryButtonClass}>
-            {mutation.isPending ? t('formActions.saving') : t('setBalance.submit')}
-          </button>
-        </div>
       </form>
     </Modal>
   )

@@ -11,8 +11,8 @@ import type { CalendarEntry, CalendarViewValue } from '../types'
 /** The ISO days of `fromIso`'s week (7 days, the week utils/dates.ts
  *  weekRange puts around the date).
  *
- * Worked examples (docblock examples are the review contract - the
- * frontend has no test runner):
+ * Worked examples (docblock examples are the review contract - no
+ * test file pins these examples):
  *   weekDays('2026-12-18', 1) starts at '2026-12-14'  // Friday, weeks start Monday
  *   weekDays('2026-12-18', 7) starts at '2026-12-13'  // same day, weeks start Sunday
  */
@@ -115,8 +115,8 @@ export interface CalendarWeekLayout {
  *  crossing it. All date arguments are local yyyy-MM-dd strings, compared
  *  lexically - the same shape every other helper here owns.
  *
- * Worked examples (docblock examples are the review contract - the
- * frontend has no test runner; week = Mon 2026-03-02 .. Sun 2026-03-08):
+ * Worked examples (docblock examples are the review contract - no
+ * test file pins these examples; week = Mon 2026-03-02 .. Sun 2026-03-08):
  *   entries [span 03-02..03-04, span 03-03..03-05, single 03-04,
  *   span 02-25..03-01, span 03-06..03-10] lay out as
  *   -> bars: 03-02..03-04 at { lane 0, col 0, span 3 }, 03-03..03-05 at

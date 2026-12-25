@@ -18,9 +18,9 @@ export interface CurrencyRef {
  *  is returned whenever the API cannot name the code (missing or rejecting
  *  API, a custom code unknown to the locale data).
  *
- *  Worked examples (docblock examples are the contract - the frontend has
- *  no test runner, so they are the review reference; keep them in sync if
- *  the behavior ever changes):
+ *  Worked examples (docblock examples are the contract - no test file
+ *  pins these examples, so they are the review reference; keep them in
+ *  sync if the behavior ever changes):
  *    en (default): currencyName('PLN', 'Polish Zloty') === 'Polish Zloty'
  *    pl:           currencyName('PLN', 'Polish Zloty') === 'złoty polski'
  *    any language, a custom code: currencyName('PTS', 'Points') === 'Points'
@@ -49,8 +49,8 @@ export const SUGGESTED_BY_LANGUAGE: Record<string, readonly string[]> = {
  *  whitespace) query matches everything, which the panel never relies on
  *  (it skips filtering while the query is empty).
  *
- *  Worked examples (docblock examples are the contract - the frontend has
- *  no test runner, so they are the review reference):
+ *  Worked examples (docblock examples are the contract - no test file
+ *  pins these examples, so they are the review reference):
  *    pl: matchesCurrency('Szwajcar', CHF row, 'pl') === true
  *        ("szwajcarski frank" contains "szwajcar")
  *    en: matchesCurrency('swiss', CHF row, 'en') === true

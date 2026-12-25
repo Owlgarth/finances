@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useWorkspace } from '../contexts/WorkspaceContext'
@@ -51,6 +51,10 @@ export default function NewPlannedPage() {
   const form = usePlannedForm({ open: copyKnown, copyFrom: copySource, initialAccountId, initialDate })
 
   const [confirmOpen, setConfirmOpen] = useState(false)
+  // The form's id: the footer's submit button associates with the form
+  // through it, because the FormPage footer slot renders outside the form
+  // element that wraps the fields.
+  const formId = useId()
 
   // Viewers never see this form. Held through the workspace-loading window
   // so a legitimate member is not bounced by an unresolved role.
@@ -117,13 +121,17 @@ export default function NewPlannedPage() {
               <button type="button" onClick={handleClose} disabled={form.isSaving} className={cancelButton}>
                 {cancelLabel}
               </button>
-              <button type="button" onClick={handleAdd} disabled={form.isSaving} className={addButton}>
+              <button type="submit" form={formId} disabled={form.isSaving} className={addButton}>
                 {addLabel}
               </button>
             </div>
           }
         >
-          <PlannedFormFields key={form.sessionKey} form={form} />
+          {/* Enter in any text field submits the form; the footer primary is
+              its submit button, associated through the form id. */}
+          <form id={formId} onSubmit={(e) => { e.preventDefault(); handleAdd() }}>
+            <PlannedFormFields key={form.sessionKey} form={form} />
+          </form>
         </FormPage>
       </div>
 

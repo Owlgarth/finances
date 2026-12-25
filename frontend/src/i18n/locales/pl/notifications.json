@@ -1,0 +1,103 @@
+{
+  "title": "Powiadomienia",
+  "unread": "(nowe)",
+  "markAll": "Oznacz wszystko jako przeczytane",
+  "openSettings": "Ustawienia",
+  "markFailed": "Nie udało się oznaczyć jako przeczytane",
+  "loadFailed": "Nie udało się wczytać powiadomień",
+  "emptyTitle": "Nic nowego",
+  "emptyBody": "Tutaj pojawiają się nadchodzące i spóźnione płatności, wykorzystane budżety i niskie salda. Opłacone płatności znikają same.",
+  "text": {
+    "dueToday": "Do zapłaty dzisiaj",
+    "dueTomorrow": "Do zapłaty jutro",
+    "dueIn_one": "Do zapłaty za {{count}} dzień",
+    "dueIn_few": "Do zapłaty za {{count}} dni",
+    "dueIn_many": "Do zapłaty za {{count}} dni",
+    "dueIn_other": "Do zapłaty za {{count}} dnia",
+    "overdue_one": "{{count}} dzień po terminie",
+    "overdue_few": "{{count}} dni po terminie",
+    "overdue_many": "{{count}} dni po terminie",
+    "overdue_other": "{{count}} dnia po terminie",
+    "incomeToday": "Oczekiwane dzisiaj",
+    "incomeTomorrow": "Oczekiwane jutro",
+    "incomeIn_one": "Oczekiwane za {{count}} dzień",
+    "incomeIn_few": "Oczekiwane za {{count}} dni",
+    "incomeIn_many": "Oczekiwane za {{count}} dni",
+    "incomeIn_other": "Oczekiwane za {{count}} dnia",
+    "incomeLate_one": "Oczekiwane {{count}} dzień temu",
+    "incomeLate_few": "Oczekiwane {{count}} dni temu",
+    "incomeLate_many": "Oczekiwane {{count}} dni temu",
+    "incomeLate_other": "Oczekiwane {{count}} dnia temu",
+    "budgetLimit": "Wydano {{percent}}% planu: {{spent}} z {{planned}}",
+    "lowBalance": "Zaplanowane płatności przekraczają saldo o {{amount}} do {{date}}"
+  },
+  "step": {
+    "onTheDay": "W dniu płatności",
+    "daysBefore_one": "{{count}} dzień wcześniej",
+    "daysBefore_few": "{{count}} dni wcześniej",
+    "daysBefore_many": "{{count}} dni wcześniej",
+    "daysBefore_other": "{{count}} dnia wcześniej",
+    "hoursBefore_one": "{{count}} godzinę wcześniej",
+    "hoursBefore_few": "{{count}} godziny wcześniej",
+    "hoursBefore_many": "{{count}} godzin wcześniej",
+    "hoursBefore_other": "{{count}} godziny wcześniej",
+    "daysAfter_one": "{{count}} dzień później",
+    "daysAfter_few": "{{count}} dni później",
+    "daysAfter_many": "{{count}} dni później",
+    "daysAfter_other": "{{count}} dnia później",
+    "hoursAfter_one": "{{count}} godzinę później",
+    "hoursAfter_few": "{{count}} godziny później",
+    "hoursAfter_many": "{{count}} godzin później",
+    "hoursAfter_other": "{{count}} godziny później"
+  },
+  "settings": {
+    "intro": "Wybierz, o czym powiadamiać. Zmiany zapisują się same.",
+    "verifyEmail": "Potwierdź adres e-mail, aby otrzymywać powiadomienia pocztą.",
+    "saveFailed": "Nie udało się zapisać ustawień powiadomień",
+    "kind": {
+      "payment_due": "Nadchodzące płatności",
+      "overdue": "Spóźnione płatności",
+      "income_due": "Oczekiwane przychody",
+      "budget_limit": "Limity budżetu",
+      "low_balance": "Niskie saldo"
+    },
+    "hint": {
+      "payment_due": "Zaplanowane płatności, które nie są jeszcze opłacone.",
+      "overdue": "Zaplanowane płatności i przychody, których termin minął.",
+      "income_due": "Zaplanowane przychody, które jeszcze nie wpłynęły.",
+      "budget_limit": "Gdy kategoria wykorzysta taką część swojego planu.",
+      "low_balance": "Gdy na koncie brakuje pieniędzy na zaplanowane płatności."
+    },
+    "channel": {
+      "in_app": "W aplikacji",
+      "email": "E-mail"
+    },
+    "channelAria": {
+      "in_app": "{{kind}}: w aplikacji",
+      "email": "{{kind}}: e-mailem"
+    },
+    "stepsLabel": {
+      "payment_due": "Powiadamiaj",
+      "overdue": "Powiadamiaj",
+      "income_due": "Powiadamiaj",
+      "budget_limit": "Powiadamiaj przy",
+      "low_balance": "Na ile dni naprzód sprawdzać"
+    },
+    "newStep": "Ile",
+    "unit": "Jednostka",
+    "days": "Dni",
+    "hours": "Godziny",
+    "addStep": "Dodaj",
+    "removeStep": "Usuń: {{step}}",
+    "stepRange": "Wpisz liczbę całkowitą od {{min}} do {{max}}",
+    "zeroHint": "0 oznacza ten sam dzień.",
+    "timeTitle": "Pora dnia",
+    "timeBody": "Zaplanowane płatności mają datę, ale nie mają godziny. Dni i godziny liczą się od tej pory w dniu płatności.",
+    "timeLabel": "Godzina",
+    "zoneLabel": "Strefa czasowa",
+    "zonePlaceholder": "Wybierz strefę czasową",
+    "workspacesTitle": "Przestrzenie robocze",
+    "workspacesBody": "Wyłącz przestrzeń, aby nie dostawać z niej powiadomień.",
+    "workspaceAria": "Powiadomienia z przestrzeni {{name}}"
+  }
+}

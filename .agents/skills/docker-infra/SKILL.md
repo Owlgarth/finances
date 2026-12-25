@@ -52,8 +52,10 @@ Every site that installs frontend dependencies runs `npm ci` - the `frontend/Doc
 
 `./dev.sh` at the repo root is the only one - bash, not POSIX `sh` (`pipefail`, `read -rp`, `local`). Keep new commands in it rather than adding scripts, and keep its `usage()` heredoc in sync.
 
+- **Batch `docker compose exec`/`run` never sits inside a `while read` loop.** compose exec consumes the loop's stdin and silently ends it after the first iteration - a prune that should drop 22 leftover databases dropped 1 per invocation, exit 0, with no error. Collect with `mapfile -t arr <<<"$var"` and iterate with `for` (the `test-db-prune` arm is the exemplar).
+
 - `up` - `db redis storage`; `up --full` adds `api ui worker beat`; `up <svc...>` passes through
-- `backend` / `frontend` - start the app; `logs`, `manage`, `migrate`, `seed`, `psql`, `sync`, `test`, `lint`, `npm`
+- `backend` / `frontend` - start the app; `logs`, `manage`, `migrate`, `seed`, `psql`, `sync`, `test`, `test-db-prune`, `lint`, `npm` (`test` reuses the shared test DB by default; `--create-db` or `DEV_TEST_ISOLATED=1` isolates each run on a per-run DB dropped on exit, and `test-db-prune` clears the leftovers a killed run leaves)
 - `release <version>` - fail-closed release pipeline (see below)
 - helpers: `load_env`, `use_local_hosts`, `require_service`, `on_host`, `in_service`
 

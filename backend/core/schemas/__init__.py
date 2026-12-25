@@ -60,9 +60,8 @@ from core.schemas.gdpr import (
     AccountResetIn,
     AccountResetOut,
     FullImportIn,
+    ImportConflictStrategy,
     ImportResultOut,
-    LegacyImportIn,
-    LegacyImportResultOut,
 )
 
 # =============================================================================
@@ -117,7 +116,6 @@ __all__ = [
     'AccountResetIn',
     'AccountResetOut',
     'FullImportIn',
+    'ImportConflictStrategy',
     'ImportResultOut',
-    'LegacyImportIn',
-    'LegacyImportResultOut',
 ]

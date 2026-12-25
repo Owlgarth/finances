@@ -57,10 +57,10 @@ const SUMMARY_KEYS: Record<
  * sentence; the form's own interval error explains the field. The two
  * bound checks must stay in step.
  *
- * Worked examples (docblock examples are the contract - the frontend has
- * no test runner, so they are the review reference; keep them in sync if
- * the behavior ever changes). Dates below assume the en number style and
- * the enUS locale, the defaults:
+ * Worked examples (docblock examples are the contract - no test file
+ * pins these examples, so they are the review reference; keep them in
+ * sync if the behavior ever changes). Dates below assume the en number
+ * style and the enUS locale, the defaults:
  *   recurrenceSummary({ intervalKind: 'daily', intervalCount: '1', startDate: '2026-11-17', endDate: '' })
  *     === { key: 'recurring.summary.daily_noEnd', count: 1, day: 17, start: 'Nov 17 2026', end: '' }
  *   recurrenceSummary({ intervalKind: 'monthly', intervalCount: '3', startDate: '2026-11-29', endDate: '2027-03-31' })

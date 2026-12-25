@@ -38,7 +38,7 @@ Speed is the priority. Every transition must feel instant.
 | Focus ring | `100ms` | `ease` | `outline-color, outline-offset` |
 | Sidebar collapse | `150ms` | `ease-standard` | `width` |
 | Page/screen change | `0ms` | — | Instant swap, no animation |
-| Progress bar fill | `300ms` | `ease` | `width` |
+| Progress bar fill | `150ms` | `ease` | `width` |
 
 ### Rules
 
@@ -399,7 +399,7 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
 
   <!-- Destructive action -->
   <button class="w-full flex items-center gap-2.5 px-3 h-8 text-left
-                 text-[13px] text-negative hover:bg-negative-bg transition-colors">
+                 text-[13px] text-negative-text hover:bg-negative-bg transition-colors">
     <Trash2 size={14} strokeWidth={1.5} />
     <span>Delete workspace</span>
   </button>
@@ -431,12 +431,12 @@ Floating panels below a trigger. Used for context selectors, category pickers, a
 | Selected item | `bg-surface-muted` bg + `Check` icon in `text-primary` |
 | Group label | JetBrains Mono, 10px, UPPERCASE, `text-text-muted/60` |
 | Group divider | `bg-border`, 1px, `4px` horizontal margin (`mx-2`) |
-| Destructive items | `text-negative` text, `hover:bg-negative-bg` |
+| Destructive items | `text-negative-text` text, `hover:bg-negative-bg` |
 | Search | Shows when the list has > 8 items, or always with `searchable`; on mobile the input sits in the sheet's pinned band under the title (components.md §6, §21) |
 | Open animation | `fadeIn` 100ms ease-out |
 | Close | Instant — no animation |
 | Dismiss | Click outside, `Escape` key, or item selection |
-| On mobile | Render as bottom sheet |
+| On mobile | Render as bottom sheet; a modal's title row and action row pin in the sheet's header and footer bands, with the body scrolling between them (components.md §21) |
 
 ---
 
@@ -446,9 +446,9 @@ Never use arbitrary `z-index` values — always reference this scale.
 
 | Token | Value | Use |
 |---|---|---|
-| `z-base` | `0` | Default document flow |
-| `z-dropdown` | `100` | Dropdowns, popovers, context menus |
+| `z-dropdown` | `100` | In-page dropdown panels below sticky by original design (date/period pickers, workspace menu) |
 | `z-sticky` | `200` | Sticky table headers, floating toolbars |
+| `z-popover` | `250` | Transient popovers overlaying sticky in-flow content: listbox panels (Select/MultiSelect/pickers), filter editor panels and menus |
 | `z-sidebar` | `300` | Sidebar navigation |
 | `z-bottom-nav` | `300` | Bottom navigation (mobile) — never coexists with sidebar |
 | `z-topbar` | `400` | Top bar |
@@ -457,19 +457,21 @@ Never use arbitrary `z-index` values — always reference this scale.
 | `z-toast` | `600` | Toast notifications — visible above modals |
 | `z-tooltip` | `700` | Tooltips — always topmost |
 
-```css
-:root {
-  --z-dropdown:       100;
-  --z-sticky:         200;
-  --z-sidebar:        300;
-  --z-bottom-nav:     300;
-  --z-topbar:         400;
-  --z-modal-backdrop: 500;
-  --z-modal:          510;
-  --z-toast:          600;
-  --z-tooltip:        700;
-}
-```
+The scale is registered as Tailwind v4 `@utility` rules in `frontend/src/index.css`; there are no runtime z-index CSS variables. The table above is the full set; `design/tokens.md` transcribes the registration verbatim.
+
+### The backdrop and the phone bottom nav
+
+A blocking overlay (`Modal`, `BottomSheet`, `CommandPalette`, the receipt image
+viewers - everything registered on the `useOverlay` stack) renders its backdrop
+at `z-modal-backdrop`: `bg-scrim` (a 20 percent tint) plus `backdrop-blur-sm`.
+Below 640px the phone bottom nav sits at `z-bottom-nav`, underneath that
+backdrop, and its opaque `bg-surface` band would read through the scrim as a
+lighter strip. The ruling: while any blocking overlay is open, the bottom nav
+is `visibility: hidden` - invisible, unfocusable and past pointer hit-testing -
+and it returns as soon as the last overlay closes. The scrim and blur stay as
+they are; the nav yields instead. The nav's own favorites sheet is a DOM child
+of the nav, so it restores `visibility: visible` on its wrapper and is not
+taken down with the hidden bar.
 
 ---
 
@@ -823,6 +825,15 @@ Everything below is enforced through the shared primitives (`Modal`,
   backed by `useTransactionFieldSave` (a full-replace PUT assembled from the
   loaded row). Other entities keep the one-modal pattern: a `Modal` form serving
   both create and edit, keyed on a nullable `entity` prop (`isEdit = !!entity`).
+- **The modal panel caps and pins itself** (`Modal`): a default `max-h-[90vh]`
+  panel with the body as the scroll child between a pinned header row and an
+  optional pinned `footer` slot, so the primary action is visible on open at
+  any viewport. Hosts pass padding (and flex layout) through `className`, never
+  their own `max-h`/`overflow` class; hosts without an action row pass no
+  `footer`. A body form keeps Enter-to-submit by carrying an id that the
+  footer's `type="submit"` button associates with through the `form`
+  attribute. On mobile the same slots pin in the BottomSheet's header and
+  footer bands while the sheet body scrolls between them.
 - On submit: validate (see below) → `useMutation`.
 - On success: `toast.success('X created' | 'X updated')`, then
   `queryClient.invalidateQueries` for every affected list/report, then close.
@@ -1006,14 +1017,15 @@ deleting it is the only way its photo is removed before it is saved.
 | Saved, reading | `queued`, `reading` | The reading view: "Photo saved", the steps below, and the note that the user does not have to wait |
 | Ready to check | `ready` | The check screen |
 | Waiting for the scanner | `waiting` | "Your photo is saved" and the hand-entry form, with the photo in view |
-| Could not read | `failed` | The reason in plain words, with "Retake photo", "Try again" and "Fill it in by hand now" |
+| Could not read | `failed` | The reason in plain words, with "Retake photo" and "Try again" |
 | Saved | `saved` | Gone from Receipts: the page replaces to the saved transaction, whose receipt is the photo |
 
 - The view switches when the state changes under the user: the receipt's detail query polls
   while the shared list reports a read in progress, so a page left open moves itself to the
   check screen when the read lands.
-- Polling runs every 5 s while any receipt is `queued` or `reading`, then stops; the list also
-  refetches when the window regains focus.
+- Polling runs every 5 s while any receipt is `queued` or `reading`, and every 30 s while any is
+  only `waiting` (the scanner's beat re-queues those, so a ready answer can land at any moment);
+  otherwise it stops. The list also refetches when the window regains focus.
 - An unknown or foreign id shows a not-found state with a link back to the list.
 - A `waiting` receipt is read by itself once the scanner answers again.
 
@@ -1100,7 +1112,7 @@ and the workspace's history:
 | Tint | On the wrapper, never the input: `rounded-sm border border-warning/40 bg-warning-bg p-3`. The input keeps `inputClass`, so the error skin still reads |
 | Errors | An error wins over the check: the field's own error row stands between the input and the check sentence |
 | Sentence | `text-xs text-warning-text inline-flex items-center gap-1` with `AlertTriangle` at 14 px, linked to the field with `aria-describedby`, never `role="alert"` |
-| The action | "It is correct" is a text action with `touch-hit` and the Undo action's focus classes; it stays disabled while the field is empty or invalid, and a keyboard press returns focus to the field it described |
+| The action | "It is correct" is a text action with `touch-hit` (the small visual register stays; on a coarse pointer the tap area never drops under 44px) and the Undo action's focus classes; it stays disabled while the field is empty or invalid, and a keyboard press returns focus to the field it described |
 | Chip | The "Check this" chip keeps the Planned status chip's base (`inline-flex items-center px-2 py-0.5 border rounded-sm font-mono text-[10px] font-medium uppercase tracking-wider select-none`) on `bg-surface border-border text-warning-text` |
 | Token | Warning text is `text-warning-text` only, at every size; the `warning` token itself is for icons, borders and fills (`design/tokens.md`) |
 | On a saved transaction | The same wrapper and the items list serve a receipt read on a saved transaction: `AttachmentReadResult` inside the record's Receipt `Section`. Label and "Use" on one line, the read value and the stored one on the next with `min-w-0 truncate`; "Use" is a text action with `touch-hit`; the footer is Cancel and "Append to items" (`secondaryButtonClass`) then "Replace items" (`primaryButtonClass`) in `flex flex-wrap justify-end gap-2`; no hover-only confidence flag and no raw codes |
@@ -1114,7 +1126,7 @@ and the workspace's history:
 | Duplicates | A possible duplicate is a warning banner. `duplicates` is a list: one row per duplicate with its date, description and amount, an "Open it" link to the transaction ending in `ChevronRight` at 14 px, and "Not a duplicate", which dismisses the banner for this page visit |
 | Items | One row per read item, the suggested category per item; a low row confidence flags the row. A collapsed row shows the name in `text-sm`, quantity, price and category in `text-[10px] font-mono text-text-muted`, the line total in `font-mono whitespace-nowrap` at the right, and `ChevronDown` at 14 px; a flagged row carries the chip in its header |
 | Row editor | A row opens the shipped five-input editor inline at every tier, the one `components/transactions/TransactionItemsList.tsx` ships: a header `button` with `aria-expanded` and `aria-controls`, a sibling `role="region"`, name, category `Select`, Quantity and Price in `grid grid-cols-2 gap-2`, Line total, and 14 px actions on the 44 px coarse floor. "It is correct" and remove sit in the region's action row, never inside the header `button`. Rows can be added and removed; Escape collapses an open row back to its header |
-| Footer | A subtotal per category, right-aligned in 32 px rows, amounts shaped 1,234.56 PLN; then a reconciliation line in exact decimal strings (`reconcileItems`, on `sumAmounts` and `subtractAmounts`): "Items add up to the total" in `text-text-muted`, or "Items are {{amount}} short of the total" / "Items are {{amount}} over the total" in `text-xs text-warning-text` with `AlertTriangle` at 12 px. While they are short, "Put the difference on an Other line" offers the remainder card (`bg-background border border-border rounded-sm p-3`) with a category Select, and the save sends `remainder_category_id`. A named row without an exact line total shows no money rather than an approximation |
+| Footer | A subtotal per category, right-aligned in 32 px rows, amounts shaped 1,234.56 PLN; then a reconciliation line in exact decimal strings (`reconcileItems`, on `sumAmounts` and `subtractAmounts`): "Items add up to the total" in `text-text-muted`, or "Items are {{amount}} short of the total" / "Items are {{amount}} over the total" in `text-xs text-warning-text` with `AlertTriangle` at 14 px. While they are short, "Put the difference on an Other line" offers the remainder card (`bg-background border border-border rounded-sm p-3`) with a category Select, and the save sends `remainder_category_id`. A named row without an exact line total shows no money rather than an approximation |
 | Category | When the items carry more than one category, the whole-transaction Category field becomes a real button - "{{count}} categories, from the items" - that scrolls to the items card; never a disabled Select |
 | Total only | "Save the total only, without items" is a text action with a 44 px coarse target; it sends no items, and "Include the items" brings them back |
 | No items | A receipt with no items shows the plain Category field and no items card |

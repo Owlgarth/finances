@@ -1,17 +1,19 @@
-"""Tests for GDPR v3 data import (same-system restore).
+"""Tests for the data import (restoring an export file of the same format).
 
-The main import handles v3 only; legacy v1/v2 files go through the legacy
-import endpoint (B11). These tests cover v3 version gating, conflict
-strategies, hierarchy restore, and the export→wipe→import round-trip.
+These tests cover version gating, the file upload, conflict strategies,
+hierarchy restore, and the export→wipe→import round-trip.
 """
 
 import base64
-from datetime import date
+import json
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from accounts.factories import AccountFactory
@@ -28,13 +30,16 @@ from currencies.models import WorkspaceCurrency
 from currencies.services import CurrencyCatalogService
 from favorites.factories import TransactionFavoriteFactory
 from favorites.models import TransactionFavorite
+from notifications.factories import NotificationFactory
+from notifications.models import Notification, NotificationSettings
+from notifications.rules import default_rules
 from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from planned_transactions.services import RecurringTransactionService
 from transactions.factories import TagFactory, TransactionFactory, TransactionItemFactory
 from transactions.models import ReceiptCapture, Tag, Transaction, TransactionAttachment
 from transfers.factories import TransferFactory
-from users.services import UserService
+from users.services import EXPORT_VERSION, UserService
 from workspaces.factories import UserWorkspaceSettingsFactory, WorkspaceFactory, WorkspaceMemberFactory
 from workspaces.models import UserWorkspaceSettings, Workspace
 from workspaces.services import UserWorkspaceSettingsService
@@ -42,47 +47,46 @@ from workspaces.services import UserWorkspaceSettingsService
 User = get_user_model()
 
 
-class V3ImportGatingTests(AuthMixin, TestCase):
+class ImportGatingTests(AuthMixin, TestCase):
     """Version gating and workspace conflict strategies."""
 
-    def _make_import_input(self, data, workspaces=None, conflict_strategy='rename'):
+    def _make_import_input(self, data, conflict_strategy='rename'):
         from core.schemas import FullImportIn
 
-        return FullImportIn(data=data, workspaces=workspaces, conflict_strategy=conflict_strategy)
+        return FullImportIn(data=data, conflict_strategy=conflict_strategy)
 
-    def _minimal_v3(self, name='Imported Workspace', **ws_extra):
+    def _minimal_export(self, name='Imported Workspace', **ws_extra):
         ws = {'workspace_name': name, 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
-    def test_import_rejects_v2(self):
+    def test_import_rejects_every_other_version(self):
         from common.exceptions import ValidationError
 
-        with self.assertRaises(ValidationError):
-            UserService.import_all_data(self.user, self._make_import_input({'export_version': '2.0', 'workspaces': []}))
+        for version in ('2.0', '3.0', EXPORT_VERSION - 1, EXPORT_VERSION + 1, str(EXPORT_VERSION), None):
+            with self.subTest(version=version), self.assertRaises(ValidationError) as caught:
+                UserService.import_all_data(
+                    self.user,
+                    self._make_import_input({'export_version': version, 'app_version': '0.7.1', 'workspaces': []}),
+                )
+            self.assertIn('0.7.1', str(caught.exception))
 
-    def test_import_rejects_v1(self):
-        from common.exceptions import ValidationError
-
-        with self.assertRaises(ValidationError):
-            UserService.import_all_data(self.user, self._make_import_input({'export_version': '1.0', 'workspaces': []}))
-
-    def test_import_accepts_v3(self):
-        result = UserService.import_all_data(self.user, self._make_import_input(self._minimal_v3()))
+    def test_import_accepts_the_current_version(self):
+        result = UserService.import_all_data(self.user, self._make_import_input(self._minimal_export()))
         self.assertEqual(result['imported_workspaces'], 1)
 
     def test_import_skip_strategy(self):
-        UserService.import_all_data(self.user, self._make_import_input(self._minimal_v3()))
+        UserService.import_all_data(self.user, self._make_import_input(self._minimal_export()))
         result = UserService.import_all_data(
-            self.user, self._make_import_input(self._minimal_v3(), conflict_strategy='skip')
+            self.user, self._make_import_input(self._minimal_export(), conflict_strategy='skip')
         )
         self.assertEqual(result['imported_workspaces'], 0)
         self.assertIn('Imported Workspace', result['skipped']['workspaces'])
 
     def test_import_rename_strategy(self):
-        UserService.import_all_data(self.user, self._make_import_input(self._minimal_v3()))
+        UserService.import_all_data(self.user, self._make_import_input(self._minimal_export()))
         result = UserService.import_all_data(
-            self.user, self._make_import_input(self._minimal_v3(), conflict_strategy='rename')
+            self.user, self._make_import_input(self._minimal_export(), conflict_strategy='rename')
         )
         self.assertEqual(result['imported_workspaces'], 1)
         self.assertIn('Imported Workspace', result['renamed'])
@@ -91,7 +95,7 @@ class V3ImportGatingTests(AuthMixin, TestCase):
         """Another tenant's workspace with the same name must not trigger a rename (or leak)."""
         WorkspaceFactory(name='Imported Workspace')
 
-        result = UserService.import_all_data(self.user, self._make_import_input(self._minimal_v3()))
+        result = UserService.import_all_data(self.user, self._make_import_input(self._minimal_export()))
 
         self.assertEqual(result['imported_workspaces'], 1)
         self.assertEqual(result['renamed'], {})
@@ -100,7 +104,7 @@ class V3ImportGatingTests(AuthMixin, TestCase):
     def test_invalid_date_raises_validation_error(self):
         from common.exceptions import ValidationError
 
-        export = self._minimal_v3(
+        export = self._minimal_export(
             accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
             transactions=[
                 {
@@ -116,21 +120,8 @@ class V3ImportGatingTests(AuthMixin, TestCase):
         with self.assertRaises(ValidationError):
             UserService.import_all_data(self.user, self._make_import_input(export))
 
-    def test_import_filter_workspaces(self):
-        export_data = {
-            'export_version': '3.0',
-            'workspaces': [
-                {'workspace_name': 'Workspace A', 'accounts': [], 'budgets': []},
-                {'workspace_name': 'Workspace B', 'accounts': [], 'budgets': []},
-            ],
-        }
-        result = UserService.import_all_data(
-            self.user, self._make_import_input(export_data, workspaces=['Workspace A'])
-        )
-        self.assertEqual(result['imported_workspaces'], 1)
 
-
-class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
+class BudgetCurrencyImportTests(AuthMixin, TestCase):
     """currency_codes import: ordered set, dedupe, empty."""
 
     def _make_import_input(self, data):
@@ -138,11 +129,11 @@ class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
 
         return FullImportIn(data=data)
 
-    def _v3_with_budget(self, **budget_fields):
+    def _export_with_budget(self, **budget_fields):
         budget = {'name': 'Household'}
         budget.update(budget_fields)
         return {
-            'export_version': '3.0',
+            'export_version': EXPORT_VERSION,
             'workspaces': [
                 {
                     'workspace_name': 'Imported Workspace',
@@ -154,7 +145,7 @@ class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
         }
 
     def test_currency_codes_imported_with_positions(self):
-        export = self._v3_with_budget(currency_codes=['PLN', 'USD'])
+        export = self._export_with_budget(currency_codes=['PLN', 'USD'])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -164,7 +155,7 @@ class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
         self.assertEqual(list(budget.currencies.values_list('position', 'currency__code')), [(0, 'PLN'), (1, 'USD')])
 
     def test_duplicate_codes_dedupe_preserving_first(self):
-        export = self._v3_with_budget(currency_codes=['USD', 'PLN', 'USD'])
+        export = self._export_with_budget(currency_codes=['USD', 'PLN', 'USD'])
 
         UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -173,7 +164,7 @@ class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
         self.assertEqual(list(budget.currencies.values_list('position', 'currency__code')), [(0, 'USD'), (1, 'PLN')])
 
     def test_no_currency_field_imports_empty_set(self):
-        export = self._v3_with_budget()
+        export = self._export_with_budget()
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -184,7 +175,7 @@ class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
 
     def test_falsy_code_entry_skips_with_error(self):
         """A falsy currency_codes entry skips just that row, not the whole import."""
-        export = self._v3_with_budget(currency_codes=['PLN', None, 'USD'])
+        export = self._export_with_budget(currency_codes=['PLN', None, 'USD'])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -197,19 +188,19 @@ class V3BudgetCurrencyImportTests(AuthMixin, TestCase):
         self.assertEqual(list(budget.currencies.values_list('position', 'currency__code')), [(0, 'PLN'), (2, 'USD')])
 
 
-class V3BudgetMonthStartDayImportTests(AuthMixin, TestCase):
-    """month_start_day: round-trip, pre-change default, hand-edit degradation."""
+class BudgetMonthStartDayImportTests(AuthMixin, TestCase):
+    """month_start_day: round-trip and hand-edit degradation."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
 
         return FullImportIn(data=data)
 
-    def _v3_with_budget(self, **budget_fields):
+    def _export_with_budget(self, **budget_fields):
         budget = {'name': 'Household'}
         budget.update(budget_fields)
         return {
-            'export_version': '3.0',
+            'export_version': EXPORT_VERSION,
             'workspaces': [
                 {
                     'workspace_name': 'Imported Workspace',
@@ -243,21 +234,11 @@ class V3BudgetMonthStartDayImportTests(AuthMixin, TestCase):
         ws = Workspace.objects.get(owner=self.user, name='Restored Workspace')
         self.assertEqual(Budget.objects.get(workspace=ws, name='Household').month_start_day, 10)
 
-    def test_pre_change_file_without_key_imports_default(self):
-        """Older v3 files predate the key: the budget imports with the default 1."""
-        export = self._v3_with_budget()
-        export['workspaces'][0]['budgets'][0] = {'name': 'Household'}  # no month_start_day key
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['imported_budgets'], 1)
-        self.assertEqual(self._imported_budget().month_start_day, 1)
-
     def test_hand_edited_out_of_range_value_clamps_into_range(self):
         """A hand-edited 99 would fire the check constraint and roll back the
         whole import; it clamps to the nearest valid value instead (no skip
         entry). Non-numeric garbage degrades to the default."""
-        export = self._v3_with_budget(month_start_day=99)
+        export = self._export_with_budget(month_start_day=99)
         export['workspaces'][0]['budgets'].append({'name': 'Clamped Low', 'month_start_day': 0})
         export['workspaces'][0]['budgets'].append({'name': 'Garbled', 'month_start_day': 'late'})
 
@@ -272,7 +253,7 @@ class V3BudgetMonthStartDayImportTests(AuthMixin, TestCase):
         self.assertEqual(budgets['Garbled'].month_start_day, 1)  # non-numeric -> default
 
 
-class V3AccountLessImportTests(AuthMixin, TestCase):
+class AccountLessImportTests(AuthMixin, TestCase):
     """Null/missing account_name imports: account-less rows with their own currency."""
 
     def _make_import_input(self, data):
@@ -280,13 +261,13 @@ class V3AccountLessImportTests(AuthMixin, TestCase):
 
         return FullImportIn(data=data)
 
-    def _v3(self, **ws_extra):
+    def _export(self, **ws_extra):
         ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def test_account_less_transaction_and_planned_import(self):
-        export = self._v3(
+        export = self._export(
             transactions=[
                 {
                     'date': '2026-07-05',
@@ -324,7 +305,7 @@ class V3AccountLessImportTests(AuthMixin, TestCase):
 
     def test_missing_account_name_key_imports_account_less(self):
         """A row without the account_name key at all imports account-less too."""
-        export = self._v3(
+        export = self._export(
             transactions=[
                 {
                     'date': '2026-07-05',
@@ -344,7 +325,7 @@ class V3AccountLessImportTests(AuthMixin, TestCase):
         self.assertEqual(tx.currency.code, 'PLN')
 
     def test_account_having_row_still_binds_account(self):
-        export = self._v3(
+        export = self._export(
             accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
             transactions=[
                 {
@@ -366,7 +347,7 @@ class V3AccountLessImportTests(AuthMixin, TestCase):
         self.assertEqual(tx.currency.code, 'PLN')
 
     def test_unknown_account_name_still_skips_with_error(self):
-        export = self._v3(
+        export = self._export(
             transactions=[
                 {
                     'date': '2026-07-05',
@@ -386,7 +367,7 @@ class V3AccountLessImportTests(AuthMixin, TestCase):
         self.assertIn('unknown account', result['skipped']['errors'][0])
 
     def test_account_less_unknown_currency_creates_custom(self):
-        export = self._v3(
+        export = self._export(
             transactions=[
                 {
                     'date': '2026-07-05',
@@ -409,7 +390,7 @@ class V3AccountLessImportTests(AuthMixin, TestCase):
         self.assertTrue(WorkspaceCurrency.objects.filter(workspace=ws, currency=tx.currency).exists())
 
     def test_account_less_row_without_currency_skips_with_error(self):
-        export = self._v3(
+        export = self._export(
             transactions=[
                 {
                     'date': '2026-07-05',
@@ -428,7 +409,7 @@ class V3AccountLessImportTests(AuthMixin, TestCase):
         self.assertIn('missing currency_code', result['skipped']['errors'][0])
 
 
-class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
+class MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
     """Hand-edited malformed rows skip with an error instead of 500ing.
 
     A falsy currency code reaching _resolve_import_currency would attempt
@@ -441,7 +422,7 @@ class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
 
     def _malformed_export(self):
         return {
-            'export_version': '3.0',
+            'export_version': EXPORT_VERSION,
             'workspaces': [
                 {
                     'workspace_name': 'Imported Workspace',
@@ -484,8 +465,13 @@ class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
             ],
         }
 
+    def _upload(self, export):
+        file = SimpleUploadedFile('export.json', json.dumps(export).encode(), content_type='application/json')
+        self.response = self.client.post('/api/users/me/import', {'file': file}, **self.auth_headers())
+        return self.response.json()
+
     def test_malformed_rows_skip_instead_of_500(self):
-        result = self.post('/api/users/me/import', {'data': self._malformed_export()}, **self.auth_headers())
+        result = self._upload(self._malformed_export())
         self.assertStatus(200)
 
         errors = result['skipped']['errors']
@@ -519,7 +505,7 @@ class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
         import."""
         good_b64 = base64.b64encode(b'png bytes').decode('ascii')
         export = {
-            'export_version': '3.0',
+            'export_version': EXPORT_VERSION,
             'workspaces': [
                 {
                     'workspace_name': 'Imported Workspace',
@@ -569,7 +555,7 @@ class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
         with mock.patch('transactions.attachments.StorageService') as storage:
             storage._is_enabled.return_value = True
             storage.save_file.side_effect = lambda bucket, key, content, content_type: key
-            result = self.post('/api/users/me/import', {'data': export}, **self.auth_headers())
+            result = self._upload(export)
         self.assertStatus(200)
 
         # Three report lines, each naming the workspace. Order is the import
@@ -600,12 +586,8 @@ class V3MalformedRowImportTests(AuthMixin, APIClientMixin, TestCase):
         self.assertEqual(storage.save_file.call_count, 1)
 
 
-class V3PeriodPlanCopyImportTests(AuthMixin, TestCase):
-    """plan_copied_from_start round-trip; pre-link files import null (no version bump).
-
-    Same additive contract as the note field: older readers ignore the key,
-    newer readers handle its absence via .get().
-    """
+class PeriodPlanCopyImportTests(AuthMixin, TestCase):
+    """plan_copied_from_start round-trip."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
@@ -657,21 +639,6 @@ class V3PeriodPlanCopyImportTests(AuthMixin, TestCase):
         self.assertEqual(august.plan_copied_from_id, july.id)
         self.assertIsNone(july.plan_copied_from_id)
 
-    def test_export_without_copy_key_imports_null(self):
-        """A pre-change export (no plan_copied_from_start keys) imports cleanly; links land null."""
-        self._copied_period_workspace()
-
-        export = UserService.export_all_data(self.user)
-        for budget in export['workspaces'][0]['budgets']:
-            for period in budget['periods']:
-                period.pop('plan_copied_from_start', None)
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['skipped']['errors'], [])
-        for period in Period.objects.filter(workspace=self._imported_workspace()):
-            self.assertIsNone(period.plan_copied_from_id)
-
     def test_unresolvable_copy_start_imports_null_without_skip(self):
         """A dangling start date degrades to a null link - no skip entry, no rollback."""
         self._copied_period_workspace()
@@ -689,12 +656,8 @@ class V3PeriodPlanCopyImportTests(AuthMixin, TestCase):
         self.assertIsNone(august.plan_copied_from_id)
 
 
-class V3TransactionNoteImportTests(AuthMixin, TestCase):
-    """The optional transaction note: export→import round-trip plus legacy note-less v3 files.
-
-    No export_version bump: an additive optional field with a safe default -
-    older readers ignore the key, newer readers handle its absence (.get → None).
-    """
+class TransactionNoteImportTests(AuthMixin, TestCase):
+    """The optional transaction note: export→import round-trip."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
@@ -732,24 +695,9 @@ class V3TransactionNoteImportTests(AuthMixin, TestCase):
         tx = Transaction.objects.get(workspace=self._imported_workspace(), description='Noted expense')
         self.assertEqual(tx.note, 'Reimbursable')
 
-    def test_legacy_note_less_export_imports_none(self):
-        """A v3 export from before the note field existed still imports; note lands None."""
-        self._noted_workspace()
 
-        export_data = UserService.export_all_data(self.user)
-        for tx in export_data['workspaces'][0]['transactions']:
-            tx.pop('note', None)
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export_data))
-
-        self.assertEqual(result['imported_transactions'], 1)
-        self.assertEqual(result['skipped']['errors'], [])
-        tx = Transaction.objects.get(workspace=self._imported_workspace(), description='Noted expense')
-        self.assertIsNone(tx.note)
-
-
-class V3TagImportTests(AuthMixin, TestCase):
-    """Workspace-shared tags round-trip; stale files degrade to zero tags."""
+class TagImportTests(AuthMixin, TestCase):
+    """Workspace-shared tags round-trip."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
@@ -793,38 +741,12 @@ class V3TagImportTests(AuthMixin, TestCase):
         # Links resolve through the RECREATED tags (new workspace, new ids).
         self.assertEqual(set(restored.tags.all()), {food, travel})
 
-    def test_file_without_tags_or_tag_names_imports_zero_tags(self):
-        """A v3 export from before tags existed: no crash, no rows, no errors."""
-        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
-        account = AccountFactory(workspace=self.workspace, name='Main')
-        TransactionFactory(
-            account=account,
-            workspace=self.workspace,
-            date=date(2026, 7, 10),
-            description='Plain expense',
-            amount=Decimal('20.00'),
-            type='expense',
-        )
-
-        export = UserService.export_all_data(self.user)
-        ws = export['workspaces'][0]
-        ws.pop('tags', None)
-        for tx in ws['transactions']:
-            tx.pop('tag_names', None)
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['imported_tags'], 0)
-        self.assertEqual(result['skipped']['errors'], [])
-        restored = Transaction.objects.get(workspace=self._imported_workspace(), description='Plain expense')
-        self.assertEqual(list(restored.tags.all()), [])
-
     def test_duplicate_tag_name_in_file_skips_second_row(self):
         """The CI unique constraint would IntegrityError the whole atomic
         import; the guard degrades to skipping the duplicate tag row, and
         the transaction's links resolve against the created one."""
         export = {
-            'export_version': '3.0',
+            'export_version': EXPORT_VERSION,
             'workspaces': [
                 {
                     'workspace_name': 'Imported Workspace',
@@ -859,7 +781,7 @@ class V3TagImportTests(AuthMixin, TestCase):
 
     def test_missing_tag_name_skips_row(self):
         export = {
-            'export_version': '3.0',
+            'export_version': EXPORT_VERSION,
             'workspaces': [
                 {
                     'workspace_name': 'Imported Workspace',
@@ -881,7 +803,7 @@ class V3TagImportTests(AuthMixin, TestCase):
         """A hand-edited tag_names entry the tags section lacks is dropped;
         the transaction imports whole with no error entry."""
         export = {
-            'export_version': '3.0',
+            'export_version': EXPORT_VERSION,
             'workspaces': [
                 {
                     'workspace_name': 'Imported Workspace',
@@ -914,10 +836,9 @@ class V3TagImportTests(AuthMixin, TestCase):
         self.assertEqual([tag.name for tag in restored.tags.all()], ['Food'])
 
 
-class V3FacetAdjustmentImportTests(AuthMixin, TestCase):
+class FacetAdjustmentImportTests(AuthMixin, TestCase):
     """Linked auto-adjustments round-trip: the export skips the derived row, the
-    import regenerates it via the create-path helper. Additive field with a
-    safe default - no export_version bump (same contract as the note)."""
+    import regenerates it via the create-path helper."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
@@ -1046,25 +967,6 @@ class V3FacetAdjustmentImportTests(AuthMixin, TestCase):
     def _exported_source_like(self, export_data, description):
         return next(t for t in export_data['workspaces'][0]['transactions'] if t['description'] == description)
 
-    def test_legacy_export_without_original_account_name_key(self):
-        """A v3 export from before the field existed still imports: facet lands,
-        no adjustment, no crash (old-reader/old-writer backward compat)."""
-        self._linked_pair()
-
-        export_data = UserService.export_all_data(self.user)
-        for tx in export_data['workspaces'][0]['transactions']:
-            tx.pop('original_account_name', None)
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export_data))
-
-        self.assertEqual(result['imported_transactions'], 1)
-        self.assertEqual(result['skipped']['errors'], [])
-        ws = self._imported_workspace()
-        source = Transaction.objects.get(workspace=ws, description='Converted card payment')
-        self.assertEqual(source.original_amount, Decimal('200.00'))
-        self.assertEqual(source.original_currency.code, 'PLN')
-        self.assertFalse(Transaction.objects.filter(workspace=ws, type='adjustment').exists())
-
     def test_unresolvable_facet_account_records_error_and_imports_source(self):
         self._linked_pair()
 
@@ -1096,14 +998,8 @@ class V3FacetAdjustmentImportTests(AuthMixin, TestCase):
         self.assertFalse(Transaction.objects.filter(workspace=ws, type='adjustment').exists())
 
 
-class V3ItemCategoryImportTests(AuthMixin, TestCase):
-    """Item categories + remainder rows round-trip; additive keys are optional.
-
-    No export_version bump: category_name/is_remainder are additive with safe
-    defaults - older v3 exports import with category None (inherit) and no
-    remainder rows, and per-transaction coverage normalization tops the items
-    up to the transaction amount (same contract family as the note field).
-    """
+class ItemCategoryImportTests(AuthMixin, TestCase):
+    """Item categories + remainder rows round-trip."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
@@ -1181,33 +1077,6 @@ class V3ItemCategoryImportTests(AuthMixin, TestCase):
         self.assertEqual(shop.items.filter(is_remainder=True).count(), 1)
         self.assertEqual(sum(i.line_total for i in items), Decimal('20.00'))
 
-    def test_legacy_export_without_item_category_keys(self):
-        """A v3 export from before item categories existed still imports:
-        categories land None (inherit) and normalization tops the item set
-        up to coverage with a fresh remainder row."""
-        self._categorized_workspace()
-
-        export_data = UserService.export_all_data(self.user)
-        exported_items = self._exported_shop(export_data)['items']
-        # A pre-item-category export predates remainder rows entirely - drop
-        # the remainder from the export, then strip the additive keys.
-        exported_items[:] = [i for i in exported_items if not i['is_remainder']]
-        for item in exported_items:
-            item.pop('category_name', None)
-            item.pop('is_remainder', None)
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export_data))
-
-        self.assertEqual(result['imported_transactions'], 1)
-        self.assertEqual(result['skipped']['errors'], [])
-        ws = self._imported_workspace()
-        shop = Transaction.objects.get(workspace=ws, description='Weekly shop')
-        self.assertEqual(shop.items.filter(is_remainder=False).count(), 2)
-        self.assertTrue(all(i.category_id is None for i in shop.items.all()))
-        # 20.00 - 3.00 - 5.00: the top-up remainder fills the gap.
-        remainder = shop.items.get(is_remainder=True)
-        self.assertEqual(remainder.line_total, Decimal('12.00'))
-
     def test_unresolvable_item_category_self_heals_to_inherit(self):
         """Hand-edited files only: an unknown category name imports the item
         NULL-inherit and records one skip error - the tx still imports."""
@@ -1261,44 +1130,21 @@ class V3ItemCategoryImportTests(AuthMixin, TestCase):
         self.assertIsNone(shop.items.get(name='Bread').category_id)
 
 
-class V3PlannedTypeImportTests(AuthMixin, TestCase):
-    """The planned `type` key: additive on the v3 export, defaulted on import."""
+class PlannedTypeImportTests(AuthMixin, TestCase):
+    """The planned `type` key."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
 
         return FullImportIn(data=data)
 
-    def _v3(self, **ws_extra):
+    def _export(self, **ws_extra):
         ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
-
-    def test_older_export_without_type_imports_expense(self):
-        """Older v3 exports predate the key - every planned
-        row imports as expense (the model default)."""
-        export = self._v3(
-            planned_transactions=[
-                {
-                    'name': 'Old rent',
-                    'amount': '10.00',
-                    'planned_date': '2026-08-01',
-                    'status': 'pending',
-                    'account_name': None,
-                    'currency_code': 'PLN',
-                }
-            ],
-        )
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['imported_planned_transactions'], 1)
-        self.assertEqual(result['skipped']['errors'], [])
-        planned = PlannedTransaction.objects.get(workspace__owner=self.user, name='Old rent')
-        self.assertEqual(planned.type, 'expense')
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def test_explicit_income_imports_as_income(self):
-        export = self._v3(
+        export = self._export(
             planned_transactions=[
                 {
                     'name': 'Salary',
@@ -1323,7 +1169,7 @@ class V3PlannedTypeImportTests(AuthMixin, TestCase):
         """A hand-edited type='bonus' skips that one row with an error; every
         other row in the same file still imports (one malformed row never
         rolls back the import, and no bogus row strands on a later booking)."""
-        export = self._v3(
+        export = self._export(
             planned_transactions=[
                 {
                     'name': 'Bonus plan',
@@ -1362,7 +1208,7 @@ class V3PlannedTypeImportTests(AuthMixin, TestCase):
         against a dict or set would HASH the value and TypeError inside the
         atomic import - exactly the failure class the phase exists to
         prevent."""
-        export = self._v3(
+        export = self._export(
             planned_transactions=[
                 {
                     'name': 'List plan',
@@ -1395,7 +1241,7 @@ class V3PlannedTypeImportTests(AuthMixin, TestCase):
         self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Salary').type, 'income')
 
 
-class V3PlannedStatusImportTests(AuthMixin, TestCase):
+class PlannedStatusImportTests(AuthMixin, TestCase):
     """The planned `status` key: an unknown value skips the row with an error."""
 
     def _make_import_input(self, data):
@@ -1403,15 +1249,15 @@ class V3PlannedStatusImportTests(AuthMixin, TestCase):
 
         return FullImportIn(data=data)
 
-    def _v3(self, **ws_extra):
+    def _export(self, **ws_extra):
         ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def test_unknown_status_skips_row_and_imports_the_rest(self):
         """A hand-edited status='archived' skips that one row with an error;
         every other row still imports, including a valid non-default status."""
-        export = self._v3(
+        export = self._export(
             planned_transactions=[
                 {
                     'name': 'Ghost plan',
@@ -1448,7 +1294,7 @@ class V3PlannedStatusImportTests(AuthMixin, TestCase):
         """A hand-edited status value of an unhashable shape (JSON dict)
         skips like a bogus string: one report line, the other rows still
         import (dict membership would hash the value and TypeError)."""
-        export = self._v3(
+        export = self._export(
             planned_transactions=[
                 {
                     'name': 'Dict plan',
@@ -1481,7 +1327,7 @@ class V3PlannedStatusImportTests(AuthMixin, TestCase):
         self.assertEqual(PlannedTransaction.objects.get(workspace=ws, name='Rent plan').status, 'done')
 
 
-class V3RecurringImportTests(AuthMixin, TestCase):
+class RecurringImportTests(AuthMixin, TestCase):
     """Recurring rules round-trip; the occurrence pointer survives restore."""
 
     def _make_import_input(self, data):
@@ -1489,10 +1335,10 @@ class V3RecurringImportTests(AuthMixin, TestCase):
 
         return FullImportIn(data=data)
 
-    def _v3(self, **ws_extra):
+    def _export(self, **ws_extra):
         ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def test_recurring_round_trip_preserves_last_generated_date(self):
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
@@ -1528,20 +1374,8 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         self.assertEqual(restored.upfront_count, 3)
         self.assertFalse(restored.materialize_all)
 
-    def test_legacy_export_without_recurring_section_imports_clean(self):
-        """Older v3 files (pre-recurring) lack the key entirely - no errors, no rules."""
-        export = self._v3(
-            accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
-        )
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['imported_recurring_transactions'], 0)
-        self.assertEqual(result['skipped']['errors'], [])
-        self.assertEqual(RecurringTransaction.objects.filter(workspace__owner=self.user).count(), 0)
-
     def test_account_less_recurring_rule_imports_account_less(self):
-        export = self._v3(
+        export = self._export(
             recurring_transactions=[
                 {
                     'name': 'Tip rule',
@@ -1576,7 +1410,7 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         self.assertFalse(rule.materialize_all)
 
     def test_unknown_account_name_skips_with_error(self):
-        export = self._v3(
+        export = self._export(
             recurring_transactions=[
                 {
                     'name': 'Ghost rule',
@@ -1598,42 +1432,9 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         self.assertEqual(len(result['skipped']['errors']), 1)
         self.assertIn('unknown account', result['skipped']['errors'][0])
 
-    def test_legacy_export_without_upfront_fields_imports_defaults(self):
-        """Pre-change v3 files carry lead_days and lack both new keys - the
-        legacy key is ignored (the field is gone) and the new fields land on
-        the model defaults."""
-        export = self._v3(
-            recurring_transactions=[
-                {
-                    'name': 'Old rule',
-                    'amount': '5.00',
-                    'account_name': None,
-                    'currency_code': 'PLN',
-                    'budget_name': None,
-                    'category_name': None,
-                    'interval_kind': 'monthly',
-                    'interval_count': 1,
-                    'start_date': '2026-01-05',
-                    'lead_days': 4,
-                    'end_date': None,
-                    'is_active': True,
-                    'last_generated_date': None,
-                }
-            ],
-        )
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['imported_recurring_transactions'], 1)
-        self.assertEqual(result['skipped']['errors'], [])
-        rule = RecurringTransaction.objects.get(workspace__owner=self.user, name='Old rule')
-        self.assertEqual(rule.upfront_count, 1)
-        self.assertFalse(rule.materialize_all)
-
-    def test_type_key_defaults_expense_on_old_exports_and_rides_income(self):
-        """Additive contract, same shape as upfront_count above: pre-type
-        files lack the key and import expense; an explicit income rides through."""
-        export = self._v3(
+    def test_income_type_rides_through(self):
+        """An income rule stays income; a row without the key lands on the model default."""
+        export = self._export(
             recurring_transactions=[
                 {
                     'name': 'Old rule',
@@ -1677,7 +1478,7 @@ class V3RecurringImportTests(AuthMixin, TestCase):
     def test_bogus_type_skips_rule_and_imports_the_rest(self):
         """A hand-edited type='bonus' skips that one rule with an error; every
         other rule in the same file still imports."""
-        export = self._v3(
+        export = self._export(
             recurring_transactions=[
                 {
                     'name': 'Ghost rule',
@@ -1722,7 +1523,7 @@ class V3RecurringImportTests(AuthMixin, TestCase):
     def test_unhashable_type_dict_skips_rule_and_imports_the_rest(self):
         """A hand-edited recurring type of an unhashable shape (JSON dict)
         skips like a bogus string: one report line, no 500, no rollback."""
-        export = self._v3(
+        export = self._export(
             recurring_transactions=[
                 {
                     'name': 'Dict rule',
@@ -1769,7 +1570,7 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         materialize walk (timedelta(days='2')) and roll back the whole
         import - the row skips with one report line and the rest imports
         verbatim, including a valid non-default interval_count."""
-        export = self._v3(
+        export = self._export(
             recurring_transactions=[
                 {
                     'name': 'Ghost rule',
@@ -1814,7 +1615,7 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         stepper advances by timedelta(days=0)) - without the guard this
         test never returns; with it the row skips with one report line and
         the rest imports."""
-        export = self._v3(
+        export = self._export(
             recurring_transactions=[
                 {
                     'name': 'Ghost rule',
@@ -1858,7 +1659,7 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         IntegrityError the whole atomic import (the
         recurring_materialize_all_requires_end check) - the flag degrades to
         False instead of skipping the rule (category-resolution precedent)."""
-        export = self._v3(
+        export = self._export(
             recurring_transactions=[
                 {
                     'name': 'Hand edited',
@@ -1892,7 +1693,7 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         report line (the rule keeps working as a rolling rule), and the
         nightly run materializes only its window, not every occurrence
         out to end_date."""
-        export = self._v3(
+        export = self._export(
             recurring_transactions=[
                 {
                     'name': 'Hand edited daily',
@@ -1971,7 +1772,431 @@ class V3RecurringImportTests(AuthMixin, TestCase):
         self.assertEqual(PlannedTransaction.objects.count(), 0)
 
 
-class V3RoundTripTests(AuthMixin, TestCase):
+class ImportConstraintGuardTests(AuthMixin, TestCase):
+    """Hand-edited rows violating a model-level rule the import loop guards
+    (recurring check-constraint values, Transaction.type choices) skip with
+    one report line while the rest of the file imports - each guard mirrors
+    one DB-side rule the INSERT would otherwise trip inside the atomic
+    import."""
+
+    def _make_import_input(self, data):
+        from core.schemas import FullImportIn
+
+        return FullImportIn(data=data)
+
+    def _export(self, **ws_extra):
+        ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
+        ws.update(ws_extra)
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
+
+    def test_end_date_before_start_date_skips_rule_and_imports_the_rest(self):
+        """A hand-edited end_date earlier than start_date would fire the
+        recurring_end_gte_start check at the INSERT inside the atomic import
+        (500 + full rollback) - the rule skips with one report line while a
+        same-day boundary (end_date == start_date) and a normal rule import."""
+        export = self._export(
+            recurring_transactions=[
+                {
+                    'name': 'Ghost rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-06-01',
+                    'upfront_count': 2,
+                    'end_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Boundary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 2,
+                    'end_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Salary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 2,
+                    'end_date': '2027-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 2)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('end_date before start_date', result['skipped']['errors'][0])
+        self.assertIn('Imported Workspace', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        boundary = RecurringTransaction.objects.get(workspace=ws, name='Boundary rule')
+        self.assertEqual(boundary.start_date, date(2026, 1, 5))
+        self.assertEqual(boundary.end_date, date(2026, 1, 5))
+        salary = RecurringTransaction.objects.get(workspace=ws, name='Salary rule')
+        self.assertEqual(salary.end_date, date(2027, 1, 5))
+
+    def test_upfront_count_out_of_range_skips_rule_and_imports_the_rest(self):
+        """A hand-edited upfront_count outside the DB's 1-24 range
+        (recurring_upfront_count_range), or a non-int that breaks the INSERT
+        typing, skips the rule with one report line; the range's upper
+        boundary (24) still imports."""
+        export = self._export(
+            recurring_transactions=[
+                {
+                    'name': 'Zero rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 0,
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Big rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 25,
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Text rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': '2',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Boundary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'monthly',
+                    'interval_count': 1,
+                    'start_date': '2026-01-05',
+                    'upfront_count': 24,
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 3)
+        for error in result['skipped']['errors']:
+            self.assertIn('invalid upfront_count', error)
+            self.assertIn('Imported Workspace', error)
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        for name in ('Zero rule', 'Big rule', 'Text rule'):
+            self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name=name).exists())
+        self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Boundary rule').upfront_count, 24)
+
+    def test_interval_count_above_smallint_ceiling_skips_rule_and_imports_the_rest(self):
+        """A hand-edited interval_count above 32767 (the
+        PositiveSmallIntegerField ceiling) would fail the INSERT with an
+        out-of-range error inside the atomic import - the same guard that
+        rejects 0/negative/string values skips it with one report line, and
+        the ceiling value itself still imports."""
+        export = self._export(
+            recurring_transactions=[
+                {
+                    'name': 'Ghost rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': 32768,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+                {
+                    'name': 'Boundary rule',
+                    'amount': '5.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                    'interval_kind': 'daily',
+                    'interval_count': 32767,
+                    'start_date': '2026-01-05',
+                    'is_active': True,
+                    'last_generated_date': None,
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_recurring_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid interval_count', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(RecurringTransaction.objects.filter(workspace=ws, name='Ghost rule').exists())
+        self.assertEqual(RecurringTransaction.objects.get(workspace=ws, name='Boundary rule').interval_count, 32767)
+
+    def test_bogus_or_missing_transaction_type_skips_row_and_imports_the_rest(self):
+        """Transaction.type has no DB constraint - the choices live only on
+        the field - so a hand-edited bogus value imports silently without
+        the guard, and a missing key would fail the NOT NULL INSERT. Both
+        skip with one report line each; the non-default adjustment type
+        still imports."""
+        export = self._export(
+            transactions=[
+                {
+                    'name': 'Ghost tx',
+                    'date': '2026-01-05',
+                    'description': 'Bogus type',
+                    'amount': '10.00',
+                    'type': 'bonus',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Keyless tx',
+                    'date': '2026-01-05',
+                    'description': 'Type key missing',
+                    'amount': '10.00',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Fee tx',
+                    'date': '2026-01-05',
+                    'description': 'Bank fee',
+                    'amount': '3.00',
+                    'type': 'adjustment',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 2)
+        for error in result['skipped']['errors']:
+            self.assertIn('invalid type', error)
+            self.assertIn('Imported Workspace', error)
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(Transaction.objects.filter(workspace=ws, description='Bogus type').exists())
+        self.assertFalse(Transaction.objects.filter(workspace=ws, description='Type key missing').exists())
+        self.assertEqual(Transaction.objects.get(workspace=ws, description='Bank fee').type, 'adjustment')
+
+    def test_unhashable_transaction_type_list_skips_row_and_imports_the_rest(self):
+        """A hand-edited transaction type of an unhashable shape (JSON list)
+        skips like a bogus string: one report line, no 500, no rollback
+        (set/dict membership would hash the value and TypeError inside the
+        atomic import)."""
+        export = self._export(
+            transactions=[
+                {
+                    'name': 'List tx',
+                    'date': '2026-01-05',
+                    'description': 'List type',
+                    'amount': '10.00',
+                    'type': ['income'],
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+                {
+                    'name': 'Rent tx',
+                    'date': '2026-01-05',
+                    'description': 'Rent',
+                    'amount': '800.00',
+                    'type': 'expense',
+                    'account_name': None,
+                    'currency_code': 'PLN',
+                },
+            ],
+        )
+
+        result = UserService.import_all_data(self.user, self._make_import_input(export))
+
+        self.assertEqual(result['imported_transactions'], 1)
+        self.assertEqual(len(result['skipped']['errors']), 1)
+        self.assertIn('invalid type', result['skipped']['errors'][0])
+        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
+        self.assertFalse(Transaction.objects.filter(workspace=ws, description='List type').exists())
+        self.assertEqual(Transaction.objects.get(workspace=ws, description='Rent').type, 'expense')
+
+
+class ImportUploadTests(AuthMixin, APIClientMixin, TestCase):
+    """The endpoint takes the export file as an upload."""
+
+    def _upload(self, content: bytes, **form):
+        file = SimpleUploadedFile('export.json', content, content_type='application/json')
+        return self.client.post('/api/users/me/import', {'file': file, **form}, **self.auth_headers())
+
+    def _file(self, **extra) -> bytes:
+        workspace = {'workspace_name': self.workspace.name}
+        return json.dumps({'export_version': EXPORT_VERSION, 'workspaces': [workspace], **extra}).encode()
+
+    def test_a_file_larger_than_the_request_body_limit_restores(self):
+        content = self._file(padding='x' * settings.DATA_UPLOAD_MAX_MEMORY_SIZE)
+
+        response = self._upload(content)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['imported_workspaces'], 1)
+
+    def test_the_conflict_rule_travels_in_the_form(self):
+        response = self._upload(self._file(), conflict_strategy='skip')
+
+        self.assertEqual(response.json()['skipped']['workspaces'], [self.workspace.name])
+
+    def test_an_unknown_conflict_rule_is_refused(self):
+        self.assertEqual(self._upload(self._file(), conflict_strategy='merge').status_code, 422)
+
+    def test_content_that_is_no_export_answers_400(self):
+        for content in (b'not json', b'[]', b'\xff\xfe'):
+            with self.subTest(content=content):
+                self.assertEqual(self._upload(content).status_code, 400)
+
+    @override_settings(DATA_IMPORT_MAX_MB=0)
+    def test_a_file_over_the_import_limit_answers_400(self):
+        self.assertEqual(self._upload(self._file()).status_code, 400)
+
+
+class LinkedRowsImportTests(AuthMixin, TestCase):
+    """Links between rows survive: paid by, made by, default budget, edited plan."""
+
+    def _restore(self, export) -> tuple[dict, Workspace]:
+        from core.schemas import FullImportIn
+
+        result = UserService.import_all_data(self.user, FullImportIn(data=json.loads(json.dumps(export, default=str))))
+        return result, Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+
+    def test_planned_payment_keeps_its_transaction_and_its_rule(self):
+        CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
+        account = AccountFactory(workspace=self.workspace, name='Main')
+        rule = RecurringTransactionFactory(workspace=self.workspace, account=account, name='Rent')
+        paid = TransactionFactory(workspace=self.workspace, account=account, amount=Decimal('45.00'))
+        PlannedTransactionFactory(
+            workspace=self.workspace,
+            account=account,
+            name='Rent',
+            planned_date=date(2026, 7, 1),
+            status='done',
+            transaction=paid,
+            recurring=rule,
+        )
+        PlannedTransactionFactory(
+            workspace=self.workspace, account=account, name='Once', planned_date=date(2026, 7, 2), status='pending'
+        )
+
+        result, ws = self._restore(UserService.export_all_data(self.user))
+
+        self.assertEqual(result['skipped']['errors'], [])
+        rent = PlannedTransaction.objects.get(workspace=ws, name='Rent')
+        self.assertEqual(rent.transaction, Transaction.objects.get(workspace=ws, amount=Decimal('45.00')))
+        self.assertEqual(rent.recurring, RecurringTransaction.objects.get(workspace=ws))
+        once = PlannedTransaction.objects.get(workspace=ws, name='Once')
+        self.assertIsNone(once.transaction)
+        self.assertIsNone(once.recurring)
+
+    def test_unusable_links_leave_a_plain_planned_payment(self):
+        row = {'amount': '5.00', 'planned_date': '2026-07-01', 'currency_code': 'PLN', 'transaction_ref': 99}
+        rule = {'ref': 1, 'name': 'Rent', 'amount': '5.00', 'currency_code': 'PLN', 'start_date': '2026-07-01'}
+        export = {
+            'export_version': EXPORT_VERSION,
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'planned_transactions': [
+                        {**row, 'name': 'First', 'recurring_ref': 1},
+                        {**row, 'name': 'Same date', 'recurring_ref': 1},
+                        {**row, 'name': 'No such rule', 'recurring_ref': [1]},
+                    ],
+                    'recurring_transactions': [rule],
+                }
+            ],
+        }
+
+        result, ws = self._restore(export)
+
+        self.assertEqual(result['imported_planned_transactions'], 3)
+        linked = PlannedTransaction.objects.filter(workspace=ws, recurring__isnull=False)
+        self.assertEqual([planned.name for planned in linked], ['First'])
+        self.assertFalse(PlannedTransaction.objects.filter(workspace=ws, transaction__isnull=False).exists())
+
+    def test_default_budget_and_plan_edit_time_survive(self):
+        budget = BudgetFactory(workspace=self.workspace, name='Household')
+        edited_at = datetime(2026, 7, 3, 10, 30, tzinfo=UTC)
+        PeriodFactory(
+            workspace=self.workspace,
+            budget=budget,
+            start_date=date(2026, 7, 1),
+            end_date=date(2026, 7, 31),
+            plan_edited_at=edited_at,
+        )
+        self.workspace.default_budget = budget
+        self.workspace.save(update_fields=['default_budget'])
+
+        _, ws = self._restore(UserService.export_all_data(self.user))
+
+        self.assertEqual(ws.default_budget, Budget.objects.get(workspace=ws, name='Household'))
+        self.assertEqual(Period.objects.get(workspace=ws).plan_edited_at, edited_at)
+
+    def test_files_that_could_not_be_restored_are_counted(self):
+        photo = {'filename': 'a.png', 'content_type': 'image/png', 'size': 3, 'content_b64': None}
+        export = {
+            'export_version': EXPORT_VERSION,
+            'workspaces': [
+                {
+                    'workspace_name': 'Imported Workspace',
+                    'transactions': [
+                        {
+                            'date': '2026-07-05',
+                            'description': 'Shop',
+                            'amount': '5.00',
+                            'type': 'expense',
+                            'currency_code': 'PLN',
+                            'attachments': [photo, photo],
+                        }
+                    ],
+                    'receipts': [photo],
+                }
+            ],
+        }
+
+        result, _ = self._restore(export)
+
+        self.assertEqual(result['files_not_restored'], 3)
+        self.assertEqual(result['imported_transactions'], 1)
+
+
+class RoundTripTests(AuthMixin, TestCase):
     """Export → wipe → import reproduces the full hierarchy and balances."""
 
     def _make_import_input(self, data):
@@ -2087,8 +2312,8 @@ class V3RoundTripTests(AuthMixin, TestCase):
         dollars_balance = AccountService.balance(dollars)
 
         export_data = UserService.export_all_data(self.user)
-        self.assertEqual(export_data['export_version'], '3.0')
-        # The default-for-currency flag is serialized into the v3 export.
+        self.assertEqual(export_data['export_version'], EXPORT_VERSION)
+        # The default-for-currency flag is serialized into the export.
         exported_checking = next(a for a in export_data['workspaces'][0]['accounts'] if a['name'] == 'Checking')
         self.assertTrue(exported_checking['is_default_for_currency'])
         # The budget currency set is serialized in position order.
@@ -2316,18 +2541,18 @@ class AccountDeletionOrphanTests(AuthMixin, TestCase):
         self.assertFalse(Account.objects.filter(workspace_id=ws_id).exists())
 
 
-class V3BookmarkImportTests(AuthMixin, TestCase):
-    """Bookmark round-trip, stale-file tolerance, hand-edited degradation."""
+class BookmarkImportTests(AuthMixin, TestCase):
+    """Bookmark round-trip, hand-edited degradation."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
 
         return FullImportIn(data=data)
 
-    def _v3(self, **ws_extra):
+    def _export(self, **ws_extra):
         ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def _bookmark_row(self, **overrides):
         row = {
@@ -2452,7 +2677,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
     def test_unresolvable_account_name_on_account_bookmark_skips_row(self):
         """The graceful-skip rule budget bookmarks follow: the account IS the
         bookmark, so an unresolvable account_name skips the row whole."""
-        export = self._v3(
+        export = self._export(
             accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
             bookmarks=[self._bookmark_row(kind='account', budget_name=None, currency_code=None, account_name='Ghost')],
         )
@@ -2466,7 +2691,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
 
     def test_transfers_bookmark_imports_with_params(self):
         """The transfers kind is a list kind: params import (ids resolved)."""
-        export = self._v3(
+        export = self._export(
             accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
             bookmarks=[self._bookmark_row(kind='transfers', params_names={'account': 'Main'})],
         )
@@ -2480,41 +2705,9 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertEqual(bm.kind, 'transfers')
         self.assertEqual(bm.params, {'account': str(Account.objects.get(workspace=ws, name='Main').id)})
 
-    def test_pre_pinned_export_flags_map_as_migration_does(self):
-        """Pre-rename files carry is_active/is_archived (no is_pinned key):
-        pinned derives exactly as the data migration does (active and not
-        archived). is_pinned=None in the row builder removes the current key
-        so the legacy mapping path is exercised."""
-        export = self._v3(
-            accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
-            bookmarks=[
-                self._bookmark_row(name='Still pinned', is_pinned=None, is_active=True, is_archived=False),
-                self._bookmark_row(name='Deactivated', is_pinned=None, is_active=False, is_archived=False),
-                self._bookmark_row(name='Was archived', is_pinned=None, is_active=True, is_archived=True),
-            ],
-        )
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['imported_bookmarks'], 3)
-        self.assertEqual(result['skipped']['errors'], [])
-        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
-        pinned_by_name = dict(Bookmark.objects.filter(workspace=ws).values_list('name', 'is_pinned'))
-        self.assertEqual(pinned_by_name, {'Still pinned': True, 'Deactivated': False, 'Was archived': False})
-
-    def test_legacy_export_without_bookmarks_section_imports_clean(self):
-        """Pre-bookmarks v3 files lack the key (and the preferences key) - no crash, no rows."""
-        export = self._v3(accounts=[{'name': 'Main', 'currency_code': 'PLN'}])
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['imported_bookmarks'], 0)
-        self.assertEqual(result['skipped']['errors'], [])
-        self.assertEqual(Bookmark.objects.filter(user=self.user).exclude(workspace=self.workspace).count(), 0)
-
     def test_unresolvable_account_in_params_drops_id_with_error(self):
         """The recorded divergence: one bad id drops, the bookmark still imports."""
-        export = self._v3(
+        export = self._export(
             accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
             bookmarks=[self._bookmark_row(params_names={'account': 'Main, Ghost', 'type': 'expense'})],
         )
@@ -2532,7 +2725,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
     def test_all_unresolvable_category_drops_the_key_entirely(self):
         """A translated key with zero resolvable ids is removed - an empty CSV
         filter would narrow the bookmark to nothing."""
-        export = self._v3(bookmarks=[self._bookmark_row(params_names={'category': 'A::B', 'type': 'expense'})])
+        export = self._export(bookmarks=[self._bookmark_row(params_names={'category': 'A::B', 'type': 'expense'})])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -2543,7 +2736,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertEqual(Bookmark.objects.get(workspace=ws, name='Card spends').params, {'type': 'expense'})
 
     def test_unresolvable_budget_name_on_budget_bookmark_skips_row(self):
-        export = self._v3(
+        export = self._export(
             bookmarks=[self._bookmark_row(kind='budget', budget_name='Nope', currency_code='PLN')],
         )
 
@@ -2555,7 +2748,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertEqual(Bookmark.objects.filter(user=self.user).exclude(workspace=self.workspace).count(), 0)
 
     def test_unknown_kind_skips_row(self):
-        export = self._v3(bookmarks=[self._bookmark_row(kind='weather')])
+        export = self._export(bookmarks=[self._bookmark_row(kind='weather')])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -2564,7 +2757,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertIn('invalid kind', result['skipped']['errors'][0])
 
     def test_missing_name_or_kind_skips_row(self):
-        export = self._v3(
+        export = self._export(
             bookmarks=[
                 self._bookmark_row(name=None),
                 self._bookmark_row(name='No kind', kind=None),
@@ -2581,7 +2774,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
     def test_duplicate_names_within_file_skip_second_row(self):
         """The CI unique constraint would IntegrityError the whole atomic
         import; the guard degrades to skipping the duplicate row."""
-        export = self._v3(bookmarks=[self._bookmark_row(), self._bookmark_row(name='card spends')])
+        export = self._export(bookmarks=[self._bookmark_row(), self._bookmark_row(name='card spends')])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -2590,7 +2783,7 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertIn('duplicate name', result['skipped']['errors'][0])
 
     def test_bookmark_visible_limit_degrades_on_invalid_value(self):
-        export = self._v3()
+        export = self._export()
         export['preferences'] = {'bookmark_visible_limit': 'lots'}
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
@@ -2600,18 +2793,18 @@ class V3BookmarkImportTests(AuthMixin, TestCase):
         self.assertEqual(preferences.bookmark_visible_limit, 5)
 
 
-class V3FavoriteImportTests(AuthMixin, TestCase):
-    """Favorite round-trip, stale-file tolerance, hand-edited degradation."""
+class FavoriteImportTests(AuthMixin, TestCase):
+    """Favorite round-trip, hand-edited degradation."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
 
         return FullImportIn(data=data)
 
-    def _v3(self, **ws_extra):
+    def _export(self, **ws_extra):
         ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def _favorite_row(self, **overrides):
         row = {
@@ -2691,24 +2884,12 @@ class V3FavoriteImportTests(AuthMixin, TestCase):
         self.assertIsNone(salary.account_id)
         self.assertIsNone(salary.category_id)
 
-    def test_legacy_export_without_favorites_section_imports_clean(self):
-        """Pre-favorites v3 files lack the key - no crash, no rows, no errors."""
-        export = self._v3(accounts=[{'name': 'Main', 'currency_code': 'PLN'}])
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['imported_favorites'], 0)
-        self.assertEqual(result['skipped']['errors'], [])
-        self.assertEqual(
-            TransactionFavorite.objects.filter(user=self.user).exclude(workspace=self.workspace).count(), 0
-        )
-
     def test_unresolvable_account_name_imports_null_no_error(self):
         """A favorite is a convenience template: the row stays, the
         unresolvable reference clears (no error - the bookmark-params
         divergence does not apply; there is no partial utility to preserve
         per id, the whole reference is optional)."""
-        export = self._v3(
+        export = self._export(
             accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
             favorites=[self._favorite_row(account_name='Ghost')],
         )
@@ -2723,7 +2904,7 @@ class V3FavoriteImportTests(AuthMixin, TestCase):
         self.assertEqual(favorite.description, 'Latte')
 
     def test_unresolvable_category_name_imports_null_no_error(self):
-        export = self._v3(favorites=[self._favorite_row(budget_name='Nope', category_name='Food')])
+        export = self._export(favorites=[self._favorite_row(budget_name='Nope', category_name='Food')])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -2734,7 +2915,7 @@ class V3FavoriteImportTests(AuthMixin, TestCase):
         self.assertIsNone(favorite.category_id)
 
     def test_resolvable_refs_rebuild_ids(self):
-        export = self._v3(
+        export = self._export(
             accounts=[{'name': 'Main', 'currency_code': 'PLN'}],
             budgets=[
                 {
@@ -2755,7 +2936,7 @@ class V3FavoriteImportTests(AuthMixin, TestCase):
         self.assertEqual(favorite.category_id, Category.objects.get(workspace=ws, name='Food').id)
 
     def test_unknown_type_skips_row(self):
-        export = self._v3(favorites=[self._favorite_row(type='transfer')])
+        export = self._export(favorites=[self._favorite_row(type='transfer')])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -2764,7 +2945,7 @@ class V3FavoriteImportTests(AuthMixin, TestCase):
         self.assertIn('invalid type', result['skipped']['errors'][0])
 
     def test_missing_name_type_or_description_skips_row(self):
-        export = self._v3(
+        export = self._export(
             favorites=[
                 self._favorite_row(name=None),
                 self._favorite_row(type=None),
@@ -2782,7 +2963,7 @@ class V3FavoriteImportTests(AuthMixin, TestCase):
     def test_duplicate_names_within_file_skip_second_row(self):
         """The CI unique constraint would IntegrityError the whole atomic
         import; the guard degrades to skipping the duplicate row."""
-        export = self._v3(favorites=[self._favorite_row(), self._favorite_row(name='coffee')])
+        export = self._export(favorites=[self._favorite_row(), self._favorite_row(name='coffee')])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -2793,7 +2974,7 @@ class V3FavoriteImportTests(AuthMixin, TestCase):
     def test_non_numeric_amount_degrades_to_null(self):
         """A hand-edited non-numeric amount would DataError inside the
         atomic import; it degrades to None instead of skipping the row."""
-        export = self._v3(favorites=[self._favorite_row(amount='lots')])
+        export = self._export(favorites=[self._favorite_row(amount='lots')])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -2803,18 +2984,18 @@ class V3FavoriteImportTests(AuthMixin, TestCase):
         self.assertIsNone(TransactionFavorite.objects.get(workspace=ws, name='Coffee').amount)
 
 
-class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
-    """Theme, start_page and density round-trip; stale files degrade to defaults."""
+class DisplayPreferencesImportTests(AuthMixin, TestCase):
+    """Theme, start_page and density round-trip; unknown values degrade to defaults."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
 
         return FullImportIn(data=data)
 
-    def _v3(self, **ws_extra):
+    def _export(self, **ws_extra):
         ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def _set_display_preferences(self, theme, start_page, density):
         preferences = UserService.get_or_create_preferences(self.user)
@@ -2841,11 +3022,11 @@ class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
         self.assertEqual(preferences.density, 'compact')
 
     def test_file_without_display_keys_leaves_account_values_untouched(self):
-        """An older file whose preferences carry only the bookmark key leaves
+        """A file whose preferences carry only the bookmark key leaves
         the three display choices alone (and still restores the key it has)."""
         preferences = self._set_display_preferences('dark', 'budget', 'compact')
 
-        export = self._v3()
+        export = self._export()
         export['preferences'] = {'bookmark_visible_limit': 3}
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
@@ -2862,7 +3043,7 @@ class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
         leaves the other display keys alone."""
         preferences = self._set_display_preferences('dark', 'budget', 'compact')
 
-        export = self._v3()
+        export = self._export()
         export['preferences'] = {'theme': 'neon'}
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
@@ -2878,7 +3059,7 @@ class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
         default and leaves the other display keys alone."""
         preferences = self._set_display_preferences('dark', 'budget', 'compact')
 
-        export = self._v3()
+        export = self._export()
         export['preferences'] = {'start_page': 7}
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
@@ -2894,7 +3075,7 @@ class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
         default and leaves the other display keys alone."""
         preferences = self._set_display_preferences('dark', 'budget', 'compact')
 
-        export = self._v3()
+        export = self._export()
         export['preferences'] = {'density': True}
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
@@ -2914,7 +3095,7 @@ class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
         preferences.number_format = 'eu'
         preferences.save(update_fields=['language', 'font_family', 'number_format'])
 
-        export = self._v3()
+        export = self._export()
         export['preferences'] = {'language': 'uk', 'font_family': 'geist', 'number_format': 'en'}
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
@@ -2926,18 +3107,18 @@ class V3DisplayPreferencesImportTests(AuthMixin, TestCase):
         self.assertEqual(preferences.number_format, 'eu')
 
 
-class V3MemberSettingsImportTests(AuthMixin, TestCase):
-    """Member view-settings round-trip, stale-file tolerance, hand-edited degradation."""
+class MemberSettingsImportTests(AuthMixin, TestCase):
+    """Member view-settings round-trip, hand-edited degradation."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
 
         return FullImportIn(data=data)
 
-    def _v3(self, **ws_extra):
+    def _export(self, **ws_extra):
         ws = {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
         ws.update(ws_extra)
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def test_member_settings_round_trip(self):
         blob = {
@@ -2976,21 +3157,10 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         self.assertEqual(row.version, UserWorkspaceSettingsService.CURRENT_VERSION)
         self.assertEqual(row.created_by, self.user)
 
-    def test_stale_export_without_member_settings_imports_clean(self):
-        """Pre-member-settings v3 files lack the key - no KeyError, no row, no errors."""
-        export = self._v3(accounts=[{'name': 'Main', 'currency_code': 'PLN'}])
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['skipped']['errors'], [])
-        self.assertEqual(
-            UserWorkspaceSettings.objects.filter(user=self.user).exclude(workspace=self.workspace).count(), 0
-        )
-
     def test_hand_edited_blob_normalizes_on_import(self):
         """Garbage facet values degrade to null and unknown keys drop - the
         file never writes junk into the restored blob."""
-        export = self._v3(
+        export = self._export(
             member_settings={
                 'planned': {'status': 'garbage', 'range': 'year', 'view': 'recurring', 'ordering': 'name'},
                 'unknown_page': {'anything': True},
@@ -3017,7 +3187,7 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         """A blob with zero information (all values unknown) creates nothing -
         the leanest correct restore; the member's next GET materializes
         fresh defaults."""
-        export = self._v3(member_settings={'planned': {'status': 'garbage'}, 'transfers': {'range': 'nope'}})
+        export = self._export(member_settings={'planned': {'status': 'garbage'}, 'transfers': {'range': 'nope'}})
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -3026,12 +3196,8 @@ class V3MemberSettingsImportTests(AuthMixin, TestCase):
         self.assertEqual(UserWorkspaceSettings.objects.filter(workspace=ws).count(), 0)
 
 
-class V3WorkspaceAppearanceImportTests(AuthMixin, TestCase):
-    """Workspace icon/color round trip; pre-appearance v3 files import None.
-
-    The import path restores the keys AS GIVEN without re-validating
-    through the schemas (the bookmarks/appearance precedent).
-    """
+class WorkspaceAppearanceImportTests(AuthMixin, TestCase):
+    """Workspace icon/color round trip."""
 
     def _make_import_input(self, data):
         from core.schemas import FullImportIn
@@ -3053,27 +3219,11 @@ class V3WorkspaceAppearanceImportTests(AuthMixin, TestCase):
         self.assertEqual(imported_ws.icon, 'wallet')
         self.assertEqual(imported_ws.color, 'blue')
 
-    def test_older_v3_file_imports_null_workspace_appearance(self):
-        """A v3 file without the icon/color keys imports None for both."""
-        export = {
-            'export_version': '3.0',
-            'workspaces': [
-                {'workspace_name': 'Imported Workspace', 'enabled_currencies': [], 'accounts': [], 'budgets': []}
-            ],
-        }
 
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['skipped']['errors'], [])
-        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
-        self.assertIsNone(ws.icon)
-        self.assertIsNone(ws.color)
-
-
-class V3AppearanceImportTests(AuthMixin, TestCase):
+class AppearanceImportTests(AuthMixin, TestCase):
     """Account color/icon/note/exclusion and category appearance restore.
 
-    Older v3 files whose rows predate the keys import the defaults; a
+    A
     hand-edited invalid color imports AS GIVEN - the import path restores
     raw rows without re-validating through the schemas (the bookmarks
     precedent).
@@ -3084,17 +3234,17 @@ class V3AppearanceImportTests(AuthMixin, TestCase):
 
         return FullImportIn(data=data)
 
-    def _v3(self, accounts=None, budgets=None):
+    def _export(self, accounts=None, budgets=None):
         ws = {
             'workspace_name': 'Imported Workspace',
             'enabled_currencies': [],
             'accounts': accounts or [],
             'budgets': budgets or [],
         }
-        return {'export_version': '3.0', 'workspaces': [ws]}
+        return {'export_version': EXPORT_VERSION, 'workspaces': [ws]}
 
     def test_appearance_fields_round_trip(self):
-        export = self._v3(
+        export = self._export(
             accounts=[
                 {
                     'name': 'Cash',
@@ -3132,33 +3282,11 @@ class V3AppearanceImportTests(AuthMixin, TestCase):
         self.assertEqual(category.icon, 'utensils')
         self.assertEqual(category.display_order, 2)
 
-    def test_older_v3_file_imports_defaults(self):
-        """Rows without the keys restore the model defaults (older exports
-        import with defaults)."""
-        export = self._v3(
-            accounts=[{'name': 'Plain', 'currency_code': 'PLN'}],
-            budgets=[{'name': 'General', 'categories': [{'name': 'Food'}]}],
-        )
-
-        result = UserService.import_all_data(self.user, self._make_import_input(export))
-
-        self.assertEqual(result['skipped']['errors'], [])
-        ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
-        account = Account.objects.get(workspace=ws, name='Plain')
-        self.assertIsNone(account.color)
-        self.assertIsNone(account.icon)
-        self.assertIsNone(account.note)
-        self.assertFalse(account.exclude_from_totals)
-        category = Category.objects.get(workspace=ws, name='Food')
-        self.assertIsNone(category.color)
-        self.assertIsNone(category.icon)
-        self.assertEqual(category.display_order, 0)
-
     def test_invalid_color_imports_as_given(self):
         # Import never validates through the schemas (the bookmarks precedent):
         # a hand-edited non-member color round-trips verbatim instead of being
         # rejected or nulled.
-        export = self._v3(accounts=[{'name': 'Odd', 'currency_code': 'PLN', 'color': 'neon'}])
+        export = self._export(accounts=[{'name': 'Odd', 'currency_code': 'PLN', 'color': 'neon'}])
 
         result = UserService.import_all_data(self.user, self._make_import_input(export))
 
@@ -3166,3 +3294,48 @@ class V3AppearanceImportTests(AuthMixin, TestCase):
         ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
         account = Account.objects.get(workspace=ws, name='Odd')
         self.assertEqual(account.color, 'neon')
+
+
+class NotificationSettingsRoundTripTests(AuthMixin, TestCase):
+    """Reminder settings travel with the file; the reminders themselves do not."""
+
+    def _import(self, data):
+        from core.schemas import FullImportIn
+
+        return UserService.import_all_data(self.user, FullImportIn(data=data, conflict_strategy='rename'))
+
+    def test_settings_round_trip_with_the_muted_workspace(self):
+        rules = {**default_rules(), 'payment_due': {'in_app': True, 'email': True, 'steps': [48, 3]}}
+        row = NotificationSettings.objects.create(
+            user=self.user, timezone='Europe/Warsaw', remind_at=time(18, 30), rules=rules
+        )
+        row.muted_workspaces.add(self.workspace)
+        NotificationFactory(user=self.user, workspace=self.workspace)
+        data = json.loads(json.dumps(UserService.export_all_data(self.user), default=str))
+        row.delete()
+
+        result = self._import(data)
+
+        self.assertEqual(result['skipped']['errors'], [])
+        restored = NotificationSettings.objects.get(user=self.user)
+        self.assertEqual((restored.timezone, restored.remind_at), ('Europe/Warsaw', time(18, 30)))
+        self.assertEqual(restored.rules, rules)
+        copy = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+        self.assertEqual(list(restored.muted_workspaces.all()), [copy])
+        self.assertEqual(Notification.objects.filter(workspace=copy).count(), 0)
+
+    def test_a_file_without_settings_keeps_the_current_ones(self):
+        data = json.loads(json.dumps(UserService.export_all_data(self.user), default=str))
+        self.assertIsNone(data['notification_settings'])
+        NotificationSettings.objects.create(user=self.user, timezone='Europe/Warsaw')
+
+        self._import(data)
+
+        self.assertEqual(NotificationSettings.objects.get(user=self.user).timezone, 'Europe/Warsaw')
+
+    def test_hand_edited_values_fall_back(self):
+        broken = {'timezone': 5, 'remind_at': 'late', 'rules': [], 'muted_workspace_names': None}
+        self._import({'export_version': EXPORT_VERSION, 'workspaces': [], 'notification_settings': broken})
+
+        row = NotificationSettings.objects.get(user=self.user)
+        self.assertEqual((row.timezone, row.remind_at, row.rules), ('', time(9, 0), default_rules()))

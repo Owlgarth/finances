@@ -59,7 +59,7 @@ export default function LanguageModal({ onClose }: LanguageModalProps) {
     // No overflow-y-auto on the panel itself: the inner list is the scroll
     // child, so the title stays pinned and the mobile sheet (which already
     // scrolls its own panel) never double-scrolls.
-    <Modal open onClose={onClose} title={t('language')} size="sm" className="p-6 flex flex-col max-h-[85vh]">
+    <Modal open onClose={onClose} title={t('language')} size="sm" className="p-6 flex flex-col">
       <div
         role="group"
         aria-label={t('language')}

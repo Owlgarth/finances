@@ -146,14 +146,16 @@ class CategoryService:
         if category.budget_id != budget_id:
             raise CategoryNotFoundError()
 
-        if data.name is not None and data.name.lower() != category.name.lower():
-            CategoryService._check_ci_duplicate(budget_id, data.name, exclude_id=category_id)
-        if data.name is not None:
-            category.name = data.name
-        if data.color is not None:
-            category.color = data.color
-        if data.icon is not None:
-            category.icon = data.icon
+        update_data = data.model_dump(exclude_unset=True)
+        name = update_data.get('name')
+        if name is not None and name.lower() != category.name.lower():
+            CategoryService._check_ci_duplicate(budget_id, name, exclude_id=category_id)
+        # Key presence decides: an omitted key keeps its value, an explicit
+        # null clears icon/color; name (no null state) only moves when non-null.
+        for field, value in update_data.items():
+            if field == 'name' and value is None:
+                continue
+            setattr(category, field, value)
 
         category.updated_by = user
         category.save()

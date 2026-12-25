@@ -14,5 +14,5 @@ import { formatAmount } from './format'
 export function balanceSecondary(entry: AccountBalanceRow | undefined, multiCurrency: boolean): ReactNode | undefined {
   if (!entry) return undefined
   const text = formatAmount(entry.balance, multiCurrency ? entry.currency_code : undefined)
-  return entry.balance.startsWith('-') ? <span className="text-negative">{text}</span> : text
+  return entry.balance.startsWith('-') ? <span className="text-negative-text">{text}</span> : text
 }

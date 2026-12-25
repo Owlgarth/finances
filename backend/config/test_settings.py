@@ -14,12 +14,13 @@ os.environ.setdefault('DEBUG', 'true')
 
 from config.settings import *  # noqa: F403
 
-# Each pytest run can get its own test database: concurrent runs share one
-# Postgres, and without a suffix they all drop/recreate the same
-# test_<NAME>, reading as false regressions in each other. dev.sh test sets
-# one suffix per invocation (run$$); without the variable Django's default
-# test_<NAME> applies. Fail loud on a suffix that would not survive as a
-# Postgres identifier rather than crashing mid-run on a bad CREATE DATABASE.
+# dev.sh test defaults to the shared test database, Django's test_<NAME>,
+# reused across runs via pytest-django's --reuse-db. A per-run suffix is
+# opt-in isolation for concurrent runs (dev.sh test --create-db, or
+# DEV_TEST_ISOLATED=1, sets run$$ and drops the database on exit); without
+# the variable Django's default test_<NAME> applies. Fail loud on a suffix
+# that would not survive as a Postgres identifier rather than crashing
+# mid-run on a bad CREATE DATABASE.
 TEST_DB_SUFFIX = os.environ.get('TEST_DB_SUFFIX', '')
 if TEST_DB_SUFFIX:
     if not re.fullmatch(r'[A-Za-z0-9_-]+', TEST_DB_SUFFIX):

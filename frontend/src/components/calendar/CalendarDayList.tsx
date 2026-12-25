@@ -104,9 +104,10 @@ export default function CalendarDayList({ date, day, overdue, isLoading, isError
         <>
           {/* The day's add affordance shares a row with the totals; an
               empty day keeps just the "+" - the moment adding is most
-              useful. Viewers get neither (the menu renders nothing and
-              the row is gated off). */}
-          {canWrite && (
+              useful. The totals render for every role, the menu
+              self-gates to writers, and a viewer's empty day renders
+              no stub row. */}
+          {(totals.length > 0 || canWrite) && (
             <div className="mb-3 flex items-start justify-between gap-2">
               {totals.length > 0 ? (
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-muted">

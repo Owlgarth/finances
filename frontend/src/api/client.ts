@@ -10,7 +10,7 @@ import type {
   CashFlowResponse,
   BalanceHistoryResponse,
   PeriodPaceResponse, PeriodPaceCompare,
-  ImportResult, LegacyImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, EnabledCurrencyRow, CurrencyUsage, PublicCurrency, Bookmark, Budget,
+  ImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, EnabledCurrencyRow, CurrencyUsage, PublicCurrency, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
   Cadence, Period, PeriodRange, Category, CategoryBudget, CategoryMergeRecord, CategoryMergeResult,
   MergePreview, Transaction, TransactionType, Transfer, PlannedTransaction,
@@ -19,6 +19,10 @@ import type {
   TransactionAttachment, ExtractionConfig, ExtractionResult,
   Receipt, ReceiptDetail, ReceiptListResponse, HomeAttentionResponse, CalendarResponse, CalendarPageSettings,
   CalendarLayerValue,
+  AppNotification,
+  NotificationKind,
+  NotificationRule,
+  NotificationSettings,
 } from '../types';
 
 // Allows internal per-request flags to be set on the axios config object
@@ -27,6 +31,9 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     /** Response interceptor must not attempt a token refresh for this request. */
     _skipAuthRefresh?: boolean;
+    /** The interceptor already refreshed and replayed this request once. A
+        second 401 must sign the user out instead of refreshing again. */
+    _retriedAfterRefresh?: boolean;
   }
 }
 
@@ -136,6 +143,18 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
 
+      // One refresh already happened for this request and it still answered
+      // 401, so refreshing again would loop forever: clear the session and
+      // send the user to sign-in instead.
+      if (originalRequest._retriedAfterRefresh) {
+        clearAuthToken();
+        const isAuthRoute = window.location.pathname === '/login' || window.location.pathname === '/register';
+        if (!isAuthRoute) {
+          window.location.href = '/login';
+        }
+        return Promise.reject(error);
+      }
+
       const refreshToken = getRefreshToken();
       if (!refreshToken) {
         clearAuthToken();
@@ -147,6 +166,7 @@ api.interceptors.response.use(
       }
 
       if (isRefreshing) {
+        originalRequest._retriedAfterRefresh = true;
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         }).then(() => {
@@ -164,6 +184,7 @@ api.interceptors.response.use(
             setRefreshToken(response.refresh_token);
           }
           originalRequest.headers.Authorization = `Bearer ${response.access_token}`;
+          originalRequest._retriedAfterRefresh = true;
           processQueue(null);
           return api(originalRequest);
         } else {
@@ -868,18 +889,14 @@ export const authApi = {
   exportData: (): Promise<Blob> =>
     api.get('/users/me/export', { responseType: 'blob' }).then(res => res.data),
 
-  importData: (data: Record<string, unknown>, conflictStrategy: string = 'rename', workspaces?: string[]): Promise<ImportResult> =>
-    api.post<ImportResult>('/users/me/import', {
-      data,
-      workspaces: workspaces ?? null,
-      conflict_strategy: conflictStrategy,
-    }).then(res => res.data),
-
-  importLegacy: (data: Record<string, unknown>, conflictStrategy: string = 'rename'): Promise<LegacyImportResult> =>
-    api.post<LegacyImportResult>('/users/import-legacy', {
-      data,
-      conflict_strategy: conflictStrategy,
-    }).then(res => res.data),
+  /** Restores an export file. A workspace whose name is taken arrives under a new name. */
+  importData: (file: File): Promise<ImportResult> => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post<ImportResult>('/users/me/import', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then(res => res.data);
+  },
 
   getConsentStatus: (): Promise<ConsentStatus> =>
     api.get<ConsentStatus>('/users/me/consent-status').then(res => res.data),
@@ -1045,4 +1062,30 @@ export const workspaceSettingsApi = {
   /** Delta update - send only the changed page keys; returns the full blob. */
   update: (data: WorkspaceSettingsPatch): Promise<UserWorkspaceSettings> =>
     api.patch<UserWorkspaceSettings>('/workspaces/member-settings', data).then(res => res.data),
+};
+
+export interface NotificationSettingsPatch {
+  timezone?: string;
+  remind_at?: string;
+  rules?: Partial<Record<NotificationKind, NotificationRule>>;
+  muted_workspace_ids?: number[];
+}
+
+/** Personal, across every workspace of the user. */
+export const notificationsApi = {
+  list: (): Promise<{ items: AppNotification[]; unread_count: number }> =>
+    api.get('/notifications').then(res => res.data),
+
+  unreadCount: (): Promise<number> =>
+    api.get<{ unread_count: number }>('/notifications/unread-count').then(res => res.data.unread_count),
+
+  /** Without ids everything is marked as read. */
+  markRead: (ids?: number[]): Promise<void> =>
+    api.post('/notifications/read', ids ? { ids } : {}).then(() => undefined),
+
+  getSettings: (): Promise<NotificationSettings> =>
+    api.get<NotificationSettings>('/notifications/settings').then(res => res.data),
+
+  updateSettings: (data: NotificationSettingsPatch): Promise<NotificationSettings> =>
+    api.patch<NotificationSettings>('/notifications/settings', data).then(res => res.data),
 };

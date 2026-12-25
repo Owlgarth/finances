@@ -7,8 +7,7 @@
   },
   "page": {
     "loadError": "Nie udało się wczytać użytkowników obszaru roboczego",
-    "empty": "W tym obszarze roboczym nie ma jeszcze użytkowników.",
-    "addMember": "Dodaj użytkownika"
+    "empty": "W tym obszarze roboczym nie ma jeszcze użytkowników."
   },
   "table": {
     "user": "Użytkownik",
@@ -22,13 +21,11 @@
     "inactive": "Nieaktywny"
   },
   "row": {
-    "editRole": "Edytuj rolę",
     "resetPassword": "Zresetuj hasło",
     "reset2fa": "Wyłącz 2FA",
     "remove": "Usuń"
   },
   "sheet": {
-    "editRole": "Edytuj rolę",
     "resetPassword": "Zresetuj hasło",
     "reset2fa": "Wyłącz 2FA",
     "removeFromWorkspace": "Usuń z obszaru roboczego"
@@ -58,10 +55,11 @@
   },
   "addModal": {
     "title": "Dodawanie użytkownika",
-    "emailLabel": "Adres e-mail *",
+    "open": "Dodaj użytkownika",
+    "emailLabel": "Adres e-mail",
     "emailPlaceholder": "jan@example.com",
     "inviteHelper": "Ta osoba otrzyma zaproszenie e-mail i ustawi własne hasło.",
-    "roleLabel": "Rola *",
+    "roleLabel": "Rola",
     "roleAria": "Rola",
     "roleViewer": "Obserwator - może wyświetlać wszystkie dane",
     "roleMember": "Użytkownik - może wyświetlać i edytować dane",
@@ -72,6 +70,7 @@
   },
   "editRoleModal": {
     "title": "Zmiana roli",
+    "open": "Zmień rolę",
     "updateFor": "Aktualizacja roli dla",
     "roleLabel": "Rola",
     "roleAria": "Rola",

@@ -15,23 +15,14 @@ import { getApiErrorMessage } from '../../utils/errors'
 import ActionSheet from '../common/ActionSheet'
 import EmptyState from '../common/EmptyState'
 import { SkeletonRows } from '../common/Skeleton'
+import { chevronButtonClass } from '../common/formStyles'
 import FavoriteFormModal from '../transactions/FavoriteFormModal'
 
-// Adjacent icon buttons: pointer-coarse 44px floors with a negative vertical
-// margin so the row height stays put while the neighbors stay flush. NOT
-// .touch-hit - its expanded absolute hit area would overlap the neighboring
-// chevron buttons. Copy of the BookmarksPage constant (second consumer;
-// extract at the third).
-const chevronButtonClass =
-  'flex items-center justify-center p-1.5 rounded-none pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-2 ' +
-  'text-text-muted hover:text-text hover:bg-surface-hover transition-colors disabled:opacity-30 disabled:cursor-not-allowed ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
-
-// Pointer-fine-only hover actions - never rendered on touch, so no coarse
+// Pointer-fine-only row actions - never rendered on touch, so no coarse
 // floors are needed. Delete is the destructive outlier.
-const hoverActionButtonClass =
+const rowActionButtonClass =
   'text-text-muted hover:text-text p-1 rounded-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
-const hoverDeleteButtonClass =
+const rowDeleteButtonClass =
   'text-text-muted hover:text-negative hover:bg-negative-bg p-1 rounded-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
 
 /** Settings body for the user's favorites: one row per favorite with move
@@ -138,16 +129,16 @@ export default function FavoritesSection() {
                   <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               </div>
-              {/* Hover reveals are pointer-fine only - on touch the row tap
-                  opens the action sheet instead. */}
+              {/* Always visible with a mouse - on touch the row tap opens
+                  the action sheet instead. */}
               {!isTouch && (
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <>
                   <button
                     type="button"
                     onClick={() => setEditing(favorite)}
                     title={t('favorites.editAria', { name: favorite.name })}
                     aria-label={t('favorites.editAria', { name: favorite.name })}
-                    className={hoverActionButtonClass}
+                    className={rowActionButtonClass}
                   >
                     <Pencil size={14} strokeWidth={1.5} aria-hidden="true" />
                   </button>
@@ -156,11 +147,11 @@ export default function FavoritesSection() {
                     onClick={() => requestDelete(favorite)}
                     title={t('favorites.deleteAria', { name: favorite.name })}
                     aria-label={t('favorites.deleteAria', { name: favorite.name })}
-                    className={hoverDeleteButtonClass}
+                    className={rowDeleteButtonClass}
                   >
                     <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
                   </button>
-                </div>
+                </>
               )}
             </div>
           ))}

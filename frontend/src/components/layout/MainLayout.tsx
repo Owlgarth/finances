@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useBreakpoint } from '../../hooks/useBreakpoint'
+import { useRouteFocus } from '../../hooks/useRouteFocus'
+import { useReportTimeZone } from '../../hooks/useNotifications'
 import Sidebar from './Sidebar'
 import BottomNav from './BottomNav'
 import AccountMenuSheet from './AccountMenuSheet'
@@ -11,6 +13,7 @@ import CommandPalette from '../common/CommandPalette'
 import ReceiptReadyNotice from '../receipts/ReceiptReadyNotice'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import CreateWorkspaceForm, { CreateWorkspaceButton } from './CreateWorkspaceForm'
+import { BOTTOM_NAV_PAD_CLASS } from './bottomNavClearance'
 
 const SIDEBAR_COLLAPSED_KEY = 'owlgarth-sidebar-collapsed'
 
@@ -164,6 +167,8 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const { workspace, isLoading } = useWorkspace()
 
   useMobileScrollRestoration(isMobile)
+  useRouteFocus()
+  useReportTimeZone()
 
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -236,7 +241,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
           edit-in-place drafts depend on it). Width chrome is CSS-gated
           instead - the PageHeader account-actions precedent (sm:hidden
           pair) at layout scale. */}
-      <div className="min-h-screen bg-background sm:h-screen sm:flex">
+      <div data-sidebar={collapsed ? 'collapsed' : 'expanded'} className="min-h-screen bg-background sm:h-screen sm:flex">
         <div className="hidden sm:block shrink-0">
           <Sidebar
             collapsed={collapsed}
@@ -244,14 +249,19 @@ export default function MainLayout({ children }: MainLayoutProps) {
           />
         </div>
         {/* Top padding covers the standalone-PWA status bar (0 in a browser
-            tab); bottom padding clears the fixed bottom nav + raised FAB.
-            The sm: overrides are axis-matched to the base paddings
-            (px<->px, pt<->pt, pb<->pb): every sm:* rule compiles after
+            tab); bottom padding clears the fixed bottom nav + raised FAB
+            (bottomNavClearance.ts, shared with FormPage's sticky footer and
+            the toast layer). The sm: overrides are axis-matched to the base
+            paddings (px<->px, pt<->pt, pb<->pb): every sm:* rule compiles after
             every base utility in the sheet (offsets verified in
             dist/assets/*.css), so each override replaces exactly the
             property its base twin set. Keep the pairing axis-matched -
             never a box padding shorthand over axis bases. */}
-        <main className="px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 sm:pb-6 sm:flex-1 sm:overflow-y-auto">
+        {/* Route-focus fallback target: when a page renders no h1 (e.g.
+            the calendar), the route-focus hook focuses <main> itself.
+            tabIndex={-1} keeps it out of tab order; outline-hidden keeps the
+            programmatic focus from drawing a ring (the Modal panel idiom). */}
+        <main tabIndex={-1} className={`px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] ${BOTTOM_NAV_PAD_CLASS} sm:px-6 sm:pt-6 sm:pb-6 sm:flex-1 sm:overflow-y-auto outline-hidden`}>
           {!workspace && !isLoading ? <NoWorkspaceMessage /> : children}
         </main>
         <BottomNav />

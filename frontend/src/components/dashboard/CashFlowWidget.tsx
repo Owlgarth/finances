@@ -14,6 +14,8 @@ import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import { ChartDetails, Tooltip, useChartDetails, useTip, type DetailRow } from '../charts/ChartDetails'
 import { axisTicks, compact, niceMax } from '../charts/ticks'
 import { reportsApi } from '../../api/client'
+import { wsKey, wsPlaceholder } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
 import { useIsTouch } from '../../hooks/useBreakpoint'
@@ -277,6 +279,7 @@ function CashFlowChart({ rows, currency, legend, summary, hidden, loading, curre
 }
 
 export default function CashFlowWidget() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   const { data: enabledCurrencies } = useEnabledCurrencies()
@@ -291,9 +294,9 @@ export default function CashFlowWidget() {
   // current workspace. The months param rides the key so a range change
   // can never serve the other window's entry.
   const { data } = useQuery({
-    queryKey: ['transactions', 'cashflow', months],
+    queryKey: wsKey(workspace?.id, ['transactions', 'cashflow', months]),
     queryFn: () => reportsApi.cashFlow(months),
-    placeholderData: (prev) => prev,
+    placeholderData: wsPlaceholder(workspace?.id),
   })
 
   const legend: ChartSeries[] = [
@@ -405,7 +408,10 @@ export default function CashFlowWidget() {
   const currencyGroup: ChartSettingsGroup = {
     key: 'currency',
     label: t('chartSettings.groupCurrency'),
-    value: currency ?? NO_CURRENCY,
+    // The stored pick, not the resolved one: with nothing stored the
+    // Default row checks, and a stale stored code that matches no option
+    // checks no row at all.
+    value: storedCurrency ?? NO_CURRENCY,
     defaultOption: NO_CURRENCY,
     options: [
       { value: NO_CURRENCY, label: t('chartSettings.defaultCurrency') },

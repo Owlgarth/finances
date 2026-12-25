@@ -27,11 +27,11 @@ The declarations mirror the css2 response the previous CDN link served - same fa
 
 | Role | Font | Use |
 |---|---|---|
-| UI text, headings, labels, body | `Geist` | All prose, headings, form labels, button text |
+| UI text, headings, labels, body | `Geist` | All prose, headings, form labels, button text (unless the button itself shows an amount, code, number or date - see the rule below) |
 | Navigation labels | `JetBrains Mono` | Sidebar nav items: 12px, uppercase, `tracking-wider` (`font-mono text-xs`; see components.md §1) |
 | **All financial data** | `JetBrains Mono` | Currency, percentages, dates, IDs, transaction amounts, balance displays |
 
-**Rule:** Every currency value, percentage, date, and transaction ID **must** use JetBrains Mono. Never render `$4,280.00` in Geist. This applies to all tabular data, balance cards, budget amounts, and financial summaries.
+**Rule:** Every currency value, percentage, date, and transaction ID **must** use JetBrains Mono. Never render `$4,280.00` in Geist. This applies to all tabular data, balance cards, budget amounts, and financial summaries. Buttons follow the same split: button text is Geist unless the button itself shows an amount, code, number or date (page numbers, currency codes, month labels), which renders JetBrains Mono.
 
 ### Type Scale
 
@@ -85,6 +85,7 @@ These are the **only** hex values in the system. Every component references the 
   --color-warning-bg: #FFFBEB;
   --color-positive-text: #047857;
   --color-warning-text: #b45309;
+  --color-negative-text: #B91C1C;
 }
 ```
 
@@ -132,8 +133,11 @@ These are the **only** hex values in the system. Every component references the 
 | `warning-bg` | `--color-warning-bg` | `#FFFBEB` | Warning chip backgrounds, caution fills |
 | `positive-text` | `--color-positive-text` | `#047857` | Status text for income, inflow and under-budget states: a darker step of the `positive` hue, 4.5:1 or better on `surface`, `background`, `surface-hover` and `positive-bg` (contrast table below). Borders and fills stay on `positive` |
 | `warning-text` | `--color-warning-text` | `#b45309` | Status text for non-critical warnings, caution states and nearing budget limits: a darker step of the `warning` hue, 4.5:1 or better on `surface`, `background`, `surface-hover` and `warning-bg` (contrast table below). Borders and fills stay on `warning` |
+| `negative-text` | `--color-negative-text` | `#B91C1C` | Status text for expenses, outflow, over-budget and error states: a darker step of the `negative` hue, 4.5:1 or better on `surface`, `background`, `surface-hover` and `negative-bg` (contrast table below). Borders and fills stay on `negative` |
 
 > **Rule:** Only use `positive` / `negative` colors for financial movement. `warning` is for non-blocking caution states (e.g., nearing budget limit). Neutral data stays in `text` / `text-muted`.
+>
+> Body text and labels inside a negative-tint box (`bg-negative-bg`) use `text-text`, never `text-text-muted`: muted measures 4.33:1 on the tint in light theme, below the 4.5:1 AA bar for normal text (`text-text` and `negative-text` pass in both themes). Error-input placeholders on the tint stay muted - the deliberately dimmed affordance.
 
 #### Status Text Tokens - Measured Contrast on Light Surfaces
 
@@ -149,6 +153,10 @@ Measured with the WCAG relative-luminance formula on the token values. Status te
 | `--color-warning-text` (`#b45309`) | `--color-background` (`#FAFAFA`) | 4.81:1 | AA ✓ |
 | `--color-warning-text` (`#b45309`) | `--color-surface-hover` (`#F5F5F5`) | 4.61:1 | AA ✓ |
 | `--color-warning-text` (`#b45309`) | `--color-warning-bg` (`#FFFBEB`) | 4.84:1 | AA ✓ |
+| `--color-negative-text` (`#B91C1C`) | `--color-surface` (`#FFFFFF`) | 6.47:1 | AA ✓ |
+| `--color-negative-text` (`#B91C1C`) | `--color-background` (`#FAFAFA`) | 6.20:1 | AA ✓ |
+| `--color-negative-text` (`#B91C1C`) | `--color-surface-hover` (`#F5F5F5`) | 5.93:1 | AA ✓ |
+| `--color-negative-text` (`#B91C1C`) | `--color-negative-bg` (`#FEF2F2`) | 5.91:1 | AA ✓ |
 
 #### Budget Ledger Columns
 
@@ -183,6 +191,12 @@ Since Tailwind CSS 4 the theme lives in CSS at the top of `frontend/src/index.cs
    tablets and landscape phones above `sm` are still touch devices. */
 @custom-variant pointer-coarse (@media (pointer: coarse));
 
+/* Ledger-row density keys on the stored preference (comfortable|compact),
+   mirrored onto <html data-density> by UserPreferencesContext. Compact
+   collapses the ledger rows to the fine-pointer height on every pointer;
+   control floors are untouched. */
+@custom-variant density-compact (&:where([data-density="compact"], [data-density="compact"] *));
+
 /* Design tokens (design/tokens.md is the contract) - inline mode: utilities emit the
    :root/.dark runtime vars below, no duplicate :root emission. Key name == var name. */
 @theme inline {
@@ -209,6 +223,7 @@ Since Tailwind CSS 4 the theme lives in CSS at the top of `frontend/src/index.cs
   --color-warning-bg: var(--color-warning-bg);
   --color-positive-text: var(--color-positive-text);
   --color-warning-text: var(--color-warning-text);
+  --color-negative-text: var(--color-negative-text);
   /* Budget ledger columns (muted pastels) */
   --color-planned: var(--color-planned);
   --color-actual: var(--color-actual);
@@ -232,7 +247,6 @@ Since Tailwind CSS 4 the theme lives in CSS at the top of `frontend/src/index.cs
   --text-sm--line-height: 1.25rem;
   --text-base--line-height: 1.5rem;
   --text-lg--line-height: 1.75rem;
-  --text-xl--line-height: 1.75rem;
 }
 
 /* v4 has no --z-index-* namespace: the semantic z-scale (design rule: never raw
@@ -258,7 +272,9 @@ Since Tailwind CSS 4 the theme lives in CSS at the top of `frontend/src/index.cs
    @layer utilities classes stay variant-inert - see .touch-hit below). The property
    pair mirrors the global scrollbar block lower in this file (§9): standard
    `scrollbar-width` (Firefox, Chrome 121+) plus the WebKit pseudo-element. No
-   `-ms-overflow-style`: the codebase ships no -ms- prefixes anywhere. */
+   `-ms-overflow-style`: the codebase ships no -ms- prefixes anywhere. The §9 block
+   sits in @layer base precisely so this utility can override it (a later named
+   layer wins) - unlayered, that global would shadow this utility app-wide. */
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
@@ -332,7 +348,9 @@ All container boundaries are defined by **1px borders** (`border border-border`)
 | Internal elements | `0px` | `rounded-none` | Inputs, table cells, grid items, inline fields, progress bars |
 | Chips / Tags | `4px` | `rounded-sm` | Rectangular chips with borders — never pills |
 
-**Never** use `rounded-lg` (8px), `rounded-xl` (16px), or `rounded-full` (9999px) on any element.
+**Never** use `rounded-lg` (8px), `rounded-xl` (16px), or `rounded-full` (9999px) as a container radius (cards, chips, buttons, inputs, panels).
+
+**Exemption: circle-shaped glyphs.** `rounded-full` is allowed where the circle is the element's shape, not a container radius: status dots, category color dots, chart point marks, the line-series legend capsule (its shape depicts the line it labels), the switch knob, and the round phone check button. `rounded-lg` and `rounded-xl` remain banned on every element.
 
 ### Border Usage
 
@@ -358,3 +376,5 @@ All container boundaries are defined by **1px borders** (`border border-border`)
 ```
 
 The CSS variables `--shadow-card` and `--shadow-float` have been removed. Any existing `shadow-sm`, `shadow-lg`, `shadow-card`, or `shadow-float` usage in the codebase must be replaced with `border border-border`.
+
+**Exemption: the focus ring.** Inputs and selects render their focus state through the ring utilities (`focus:ring-1 focus:ring-border-focus`), and Tailwind v4 builds rings as box-shadows backed by its ring-composition variables (`--tw-ring-shadow: 0 0 #0000` and siblings, inert fully transparent tokens present on every element). The focus ring is the focus mechanism, never visible as a depth or elevation shadow, and is exempt from Zero Shadows. Drop shadows for depth (`shadow-sm`, `shadow-card`, `shadow-float`, and any arbitrary `shadow-[...]`) stay banned and must keep being replaced with `border border-border`.

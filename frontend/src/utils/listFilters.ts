@@ -20,7 +20,7 @@
 // replayed from a bookmark saved on a richer workspace still counts in the
 // badge and still drops on Clear.
 //
-// Worked examples (the frontend has no test runner; docblock examples are
+// Worked examples (no test file pins these examples; docblock examples are
 // the contract - execute them against this module before landing):
 //   buildTransactionsFilters(lookups).map((d) => d.id)
 //     === ['date', 'search', 'account', 'type', 'currency', 'budget', 'category', 'uncategorized', 'tag', 'amount']

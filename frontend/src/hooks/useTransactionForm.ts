@@ -10,6 +10,7 @@ import type {
   TransactionType,
 } from '../types'
 import { useAccounts, useBudgets, useCurrentBalances, useEnabledCurrencies, useMultiCurrency, useWorkspaceCategories } from './useDomain'
+import { wsKey } from '../api/queryKeys'
 import { invalidateReceipts } from './useReceipts'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
@@ -55,15 +56,14 @@ export interface TransactionFormInitialValues {
 
 export interface UseTransactionFormOptions {
   open: boolean
-  transaction?: Transaction | null
   /** Copy mode: prefill every field from this transaction except the date
-      (today instead) and save as a NEW transaction. Ignored while editing. */
+      (today instead) and save as a NEW transaction. */
   copyFrom?: Transaction | null
   /** Create-mode seed: values that replace the plain-create defaults when the
    *  form seeds. Read only on a seeding pass (the open flip, a mode swap, or a
    *  reseedNonce bump) - a changed object alone never re-seeds, so typed edits
    *  survive. An undefined field keeps its default. Ignored unless create mode
-   *  (no transaction/copyFrom). */
+   *  (no copyFrom). */
   initialValues?: TransactionFormInitialValues | null
   /** Create-mode save target: submit() saves through the receipt confirm
    *  endpoint instead of the plain create. The server attaches the stored
@@ -74,18 +74,18 @@ export interface UseTransactionFormOptions {
   /** Create-mode starting account (the page's account filter): seeds the
    *  account and its currency. Null (the default, the modal's behavior)
    *  starts from the default account of the form's currency instead, else
-   *  No account. Ignored unless create mode (no transaction/copyFrom). */
+   *  No account. Ignored unless create mode (no copyFrom). */
   initialAccountId?: number | null
   /** Create-mode starting date (the /new page's ?date= seed): seeds the
    *  date instead of today, ahead of a restored draft's date - explicit
    *  URL params beat the draft, the way ?type= does. Null (the default,
-   *  the modal's behavior) keeps today. Ignored unless create mode - edit
-   *  seeds the source's date, and a copy always starts today. */
+   *  the modal's behavior) keeps today. Ignored unless create mode - a
+   *  copy always starts today. */
   initialDate?: string | null
   /** Create-mode starting type (the /new page's ?type= seed): seeds the
    *  type segmented control. Undefined (the default, the modal's behavior)
-   *  starts on expense. Ignored unless create mode - edit and copy seed
-   *  the type from the source transaction. */
+   *  starts on expense. Ignored unless create mode - copy seeds the type
+   *  from the source transaction. */
   initialType?: TransactionType
   /** Validation toasts are this hook's submit gate: same checks, same
    *  messages, fired from submit(). Default true (the modal's behavior).
@@ -134,7 +134,9 @@ export type TransactionFormField = 'description' | 'amount' | 'originalAmount' |
 export type TransactionFormErrors = Partial<Record<TransactionFormField, string>>
 
 /** Value snapshot of the user-editable fields, taken at each seeding session
- *  boundary (and after resetForAnother) for the isDirty compare. */
+ *  boundary (and after resetForAnother) for the isDirty compare; fields
+ *  seeding machinery writes after the snapshot are re-baselined at their
+ *  write sites. */
 interface SeedSnapshot {
   date: string
   description: string
@@ -167,7 +169,7 @@ export const NO_ADJUSTMENT = 0
  * by the backend's `display_order, name` ordering (the list endpoint already
  * returns them in that order, so `matches[0]` is the first by ordering).
  * Returns null when `currencyCode` is falsy/empty or no account matches.
- * Pure — safe to call inline from a mutation callback or effect. */
+ * Pure - safe to call inline from a mutation callback or effect. */
 const pickAccountForCurrency = (
   accounts: Account[],
   currencyCode: string | null | undefined,
@@ -181,7 +183,6 @@ const pickAccountForCurrency = (
 
 export function useTransactionForm({
   open,
-  transaction = null,
   copyFrom = null,
   initialValues = null,
   saveAsReceipt = null,
@@ -195,7 +196,6 @@ export function useTransactionForm({
 }: UseTransactionFormOptions) {
   const { t } = useTranslation('transactions')
   const { t: tCommon } = useTranslation('common')
-  const isEdit = !!transaction
   const queryClient = useQueryClient()
   const { workspace } = useWorkspace()
   const { data: accounts = [] } = useAccounts(false)
@@ -229,15 +229,15 @@ export function useTransactionForm({
   // mid-edit, etc. survive). Normalization to the API payload shape happens
   // once, at submit (rowsToItems, utils/transactionItems). Mirrors TransactionItemsEditor.
   const [pendingRows, setPendingRows] = useState<Row[]>([])
-  // Tag ids in pick order, seeded from the edited/copied transaction at the
+  // Tag ids in pick order, seeded from the copied transaction at the
   // session boundary. Like the item rows, never drafted (they are not part
   // of the draft-values type) and normalized to the payload shape at submit.
   const [pendingTags, setPendingTags] = useState<number[]>([])
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
   // Session tracker for the render-adjust below: the open flip or a
-  // mid-open mode swap (footer Copy: transaction -> null, copyFrom -> t;
-  // same object, so the mode discriminator is load-bearing) starts a new
-  // seeding session. The sentinel initializer (closed, no mode, no source)
+  // mid-open copyFrom swap (a ?copy= navigation changes the copy source
+  // while open stays true) starts a new seeding session. The sentinel
+  // initializer (closed, no mode, no source)
   // can never match a real session, so the first open always seeds. List
   // lengths and initialValues are deliberately not session inputs: a
   // refetch that changes a length must never re-seed (it would clear typed
@@ -246,7 +246,7 @@ export function useTransactionForm({
   // reseedNonce.
   const [session, setSession] = useState<{
     open: boolean
-    mode: 'edit' | 'copy' | 'create' | 'none'
+    mode: 'copy' | 'create' | 'none'
     source: Transaction | null
     reseedNonce: number
   }>({ open: false, mode: 'none', source: null, reseedNonce: 0 })
@@ -289,13 +289,22 @@ export function useTransactionForm({
   // and resetForAnother bump, so the count is scoped to one session.
   const [submitCount, setSubmitCount] = useState(0)
   // Seed snapshot for isDirty. State, not a ref: isDirty reads it during
-  // render, and render-time ref reads are forbidden. Written only by the
-  // snapshot render-adjust below - one pass AFTER a seeding boundary, when
-  // the committed values ARE the seeded values.
+  // render, and render-time ref reads are forbidden. Written by the
+  // snapshot render-adjust below - one pass AFTER a seeding boundary,
+  // when the committed values ARE the seeded values - and re-baselined
+  // per field by rebaselineSeed when machinery writes after it.
   const [seedSnapshot, setSeedSnapshot] = useState<SeedSnapshot | null>(null)
   // Latch naming the session/reset the snapshot was taken at.
   const [snapshottedFor, setSnapshottedFor] = useState<{ session: object; resetCount: number } | null>(null)
   const [resetCount, setResetCount] = useState(0)
+  // Re-baseline specific fields of the isDirty snapshot after a
+  // seeding-machinery write (the arrival adjust's account/currency/budget
+  // fills, draft-value drops, the category guard): the written fields
+  // return to clean while every other field keeps its baseline, so a
+  // typed edit elsewhere still counts. Never called from user seams.
+  const rebaselineSeed = (patch: Partial<SeedSnapshot>) => {
+    setSeedSnapshot((prev) => (prev === null ? prev : { ...prev, ...patch }))
+  }
 
   // Merged setters: internal writes report upward through the override so
   // the lifted value never goes stale (create seeding, reset). Without an
@@ -329,11 +338,10 @@ export function useTransactionForm({
   // re-runs the component with the seeded state before anything commits.
   // Seeding runs during render, so this same pass must not consume the
   // values it just queued.
-  const mode = transaction ? 'edit' : copyFrom ? 'copy' : 'create'
-  const source = transaction ?? copyFrom ?? null
+  const mode = copyFrom ? 'copy' : 'create'
+  const source = copyFrom ?? null
   // The pickers' option list: hidden currencies drop out for a new record;
-  // an edited or copied row keeps its own currency in the list even when
-  // hidden, so the trigger never reads as an empty field. The create
+  // a copied row keeps its own currency in the list even when hidden, so the trigger never reads as an empty field. The create
   // defaults below pick the first shown entry (the workspace's main
   // currency, which cannot hide). A draft-restored currency that is hidden
   // fails the arrival adjust's list-membership guard and heals to the
@@ -341,8 +349,8 @@ export function useTransactionForm({
   const currencies = enabledCurrencies.filter(
     (c) => !c.is_hidden || (mode !== 'create' && c.code === currencyCode),
   )
-  // Receipt save target, honored in create mode only: edit and copy always
-  // save through their own endpoints.
+  // Receipt save target, honored in create mode only: a copy is a plain
+  // create and never confirms a receipt.
   const receiptSave = mode === 'create' ? saveAsReceipt : null
   const seeding =
     open !== session.open ||
@@ -362,9 +370,10 @@ export function useTransactionForm({
     setSuggestionsOpen(false)
     setPrefillTouched({ category: false, account: false })
     setLastAmountHint(null)
-    // Copy mode prefills like edit, except the date: always today (D4).
+    // Copy mode prefills from the source transaction, except the date:
+    // always today.
     if (source) {
-      setDate(transaction ? source.date : todayIsoDate())
+      setDate(todayIsoDate())
       setDescription(source.description)
       setNote(source.note ?? '')
       setType(source.type)
@@ -372,21 +381,19 @@ export function useTransactionForm({
       setAccountId(source.account_id)
       setCurrencyCode(source.currency_code)
       setCategoryId(source.category_id)
-      // Tags are workspace-shared, so copying the ids is safe in both modes
-      // (unlike archived accounts, a copied tag always resolves).
+      // Tags are workspace-shared, so copying the ids is safe (unlike
+      // archived accounts, a copied tag always resolves).
       setPendingTags(source.tags.map((tag) => tag.id))
       setOtherCurrency(!!source.original_currency_code)
       setOriginalAmount(source.original_amount ?? '')
       setOriginalCurrencyCode(source.original_currency_code)
       // Facet account round-trip. A stored null (informational-only facet,
-      // including every row saved before facet accounts existed) stays null
-      // in both modes - auto-picking here would book an adjustment on an
-      // unrelated save. Edit echoes the stored id verbatim, like account_id:
-      // the backend keeps an archived adjustment account. Copy is a create,
-      // which rejects archived accounts, so an archived source account falls
-      // back to the default-for-currency pick.
+      // including every row saved before facet accounts existed) stays null -
+      // auto-picking here would book an adjustment on an unrelated save. A
+      // copy is a create, which rejects archived accounts, so an archived
+      // source account falls back to the default-for-currency pick.
       setOriginalAccountId(
-        transaction || source.original_account_id == null || accounts.some((a) => a.id === source.original_account_id)
+        source.original_account_id == null || accounts.some((a) => a.id === source.original_account_id)
           ? source.original_account_id
           : pickAccountForCurrency(accounts, source.original_currency_code),
       )
@@ -394,10 +401,10 @@ export function useTransactionForm({
       // so the line items' same-budget category options are usable
       // immediately. Mirrors the create branch's setBudgetId(defaultBudgetId).
       setBudgetId(source.category_budget_id ?? defaultBudgetId)
-      // Edit mode bypasses the idempotency-key dedup — only create-mode
-      // submissions carry a key (Q5=A: no items on update, same rationale).
-      // Copy mode IS a create, so it gets a fresh key like the else branch.
-      setIdempotencyKey(transaction ? null : crypto.randomUUID())
+      // A copy IS a create, so it gets a fresh key like the create branch:
+      // a double-click or a network-blip replay of the copy's save returns
+      // the original 201 instead of a duplicate.
+      setIdempotencyKey(crypto.randomUUID())
     } else {
       const dv = draft?.values ?? null
       // Starting date: the caller's seed (?date=) beats the restored
@@ -437,7 +444,7 @@ export function useTransactionForm({
       setOriginalCurrencyCode(dv?.originalCurrencyCode ?? null)
       setOriginalAccountId(dv?.originalAccountId ?? null)
       // Fresh key per open in create mode. Persists across mutation retries
-      // within this open session — that's what makes a double-click or a
+      // within this open session - that's what makes a double-click or a
       // network-blip replay return the original 201 instead of a duplicate.
       setIdempotencyKey(crypto.randomUUID())
 
@@ -487,6 +494,9 @@ export function useTransactionForm({
         setAccountId(next)
         const account = next != null ? accounts.find((a) => a.id === next) : undefined
         setCurrencyCode(account ? account.currency_code : currency)
+        // Machinery filled these after the snapshot - they are seed
+        // values, not user work.
+        rebaselineSeed({ accountId: next, currencyCode: account ? account.currency_code : currency })
       } else if (currencyCode == null) {
         // A cold mount with an explicit initial account seeds the account
         // before the accounts list arrives, so its currency could not be
@@ -494,7 +504,10 @@ export function useTransactionForm({
         // its placeholder forever (submit then refuses on Choose currency).
         // Heal it here, once the list lands.
         const account = accounts.find((a) => a.id === accountId)
-        if (account) setCurrencyCode(account.currency_code)
+        if (account) {
+          setCurrencyCode(account.currency_code)
+          rebaselineSeed({ currencyCode: account.currency_code })
+        }
       }
       // Draft-restored reference values that no longer exist in the loaded
       // options restore as absent (dropped, never re-derived). Current-value
@@ -503,15 +516,21 @@ export function useTransactionForm({
       if (dv !== null) {
         if (explicitAccount && accountId !== null && !accounts.some((a) => a.id === accountId)) {
           setAccountId(null)
+          rebaselineSeed({ accountId: null })
         }
         if (currencyCode !== null && !currencies.some((c) => c.code === currencyCode)) {
           setCurrencyCode(currencies[0]?.code ?? null)
+          rebaselineSeed({ currencyCode: currencies[0]?.code ?? null })
         }
         if (budgetId !== null && !budgets.some((b) => b.id === budgetId)) {
           setBudgetId(defaultBudgetId)
+          rebaselineSeed({ budgetId: defaultBudgetId })
         }
       }
-      if (budgetId === null) setBudgetId(defaultBudgetId)
+      if (budgetId === null) {
+        setBudgetId(defaultBudgetId)
+        rebaselineSeed({ budgetId: defaultBudgetId })
+      }
     }
   }
 
@@ -574,14 +593,14 @@ export function useTransactionForm({
   }
 
   // True when any user-editable value differs from the session-boundary
-  // snapshot, item rows included. Known conservative edge:
-  // a mid-session arrival adjust that fills a still-null field counts as
-  // dirty; hosts that need to exempt it can compare against validate() or
-  // their own touched latches instead.
+  // snapshot, item rows included. Fields that seeding machinery fills or
+  // drops after the snapshot (the arrival adjust, the draft-value drops,
+  // the category guard) are re-baselined at their write sites, so they
+  // never read as edits; everything the user types or picks does.
   const isDirty = open && seedSnapshot !== null && !sameSeedSnapshot(currentValues(), seedSnapshot)
 
   const { data: categories = [] } = useQuery({
-    queryKey: ['categories', budgetId],
+    queryKey: wsKey(workspace?.id, ['categories', budgetId]),
     queryFn: () => budgetsApi.listCategories(budgetId!),
     enabled: open && !!budgetId && type !== 'adjustment',
   })
@@ -598,8 +617,10 @@ export function useTransactionForm({
       const picked = allCategories.find((c) => c.id === categoryId)
       if (picked === undefined) {
         setCategoryId(null)
+        rebaselineSeed({ categoryId: null })
       } else if (picked.budget_id !== budgetId) {
         setBudgetId(picked.budget_id)
+        rebaselineSeed({ budgetId: picked.budget_id })
       }
     }
   }
@@ -609,7 +630,7 @@ export function useTransactionForm({
   // invalidation (including this form's own save) refetches it - a
   // just-saved description shows up in the next open's suggestions.
   const { data: freq } = useQuery({
-    queryKey: ['transactions', 'frequent-descriptions', type],
+    queryKey: wsKey(workspace?.id, ['transactions', 'frequent-descriptions', type]),
     queryFn: () => transactionsApi.getFrequentDescriptions({ transaction_type: [type], limit: 6 }),
     enabled: open && description.trim().length >= 2,
     staleTime: 60_000,
@@ -632,8 +653,8 @@ export function useTransactionForm({
       const payload = {
         date,
         description: description.trim(),
-        // Always sent, even as null: update is full-replace - an absent key
-        // would silently clear a stored note.
+        // Always sent, even as null: one payload shape for create and the
+        // receipt confirm.
         note: note.trim() || null,
         type,
         // Already-normalized drafts (handleSubmit): the fields keep what
@@ -644,18 +665,12 @@ export function useTransactionForm({
         category_id: type === 'adjustment' ? null : categoryId,
         original_amount: otherCurrency ? amounts.originalAmount : null,
         original_currency_code: otherCurrency ? originalCurrencyCode : null,
-        // Always sent, even as null: update is full-replace - null means the
-        // informational-only facet (and deletes any linked adjustment), a
-        // real id auto-creates/updates the adjustment on that account.
+        // Always sent, even as null: null means the informational-only
+        // facet, a real id auto-creates the adjustment on that account.
         original_account_id: otherCurrency ? originalAccountId : null,
-        // Tag ids, full-replace like every field: the ids ride create, the
-        // edit PUT and the receipt confirm (all three share this payload),
-        // so no save path can silently clear them.
+        // Tag ids ride create and the receipt confirm (both share this
+        // payload), so no save path can silently clear them.
         tags: pendingTags,
-      }
-      if (isEdit) {
-        const trans = await transactionsApi.update(transaction.id, payload)
-        return { trans, viaReceipt: false }
       }
       // Inline the items on the create call and send the idempotency key as
       // a header: one atomic tx + items commit. Adjustments carry no items:
@@ -676,20 +691,20 @@ export function useTransactionForm({
       return { trans, viaReceipt: receiptSave !== null }
     },
     onSuccess: ({ viaReceipt }) => {
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['current-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['account-balance'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
       // The calendar's range windows aggregate these rows in a separate
       // family (see useCalendar), so a save booked from /calendar - its
       // add affordance opens this form with ?date= - refetches them on
       // return.
-      queryClient.invalidateQueries({ queryKey: ['calendar'] })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['calendar']) })
       // A confirmed receipt leaves the queue: its list and detail entries sit
-      // under the receipts family (queryKey: ['receipts']). invalidateReceipts
+      // under the receipts family (prefixed 'receipts'). invalidateReceipts
       // leaves the photo bytes alone (a family-wide refetch would download
       // every mounted photo).
-      if (viaReceipt) invalidateReceipts(queryClient)
-      toast.success(isEdit ? t('form.updated') : t('form.added'))
+      if (viaReceipt) invalidateReceipts(queryClient, workspace?.id)
+      toast.success(t('form.added'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('form.saveFailed'))),
   })
@@ -1001,7 +1016,7 @@ export function useTransactionForm({
     }
   }
 
-  // The edited/copied row's own category while the picker's active list no
+  // The copied row's own category while the picker's active list no
   // longer holds it (archived since the row was saved): the picker adds it
   // back under its budget so the trigger keeps showing the row's own value
   // instead of reading as an empty field. Same rule as the planned and
@@ -1025,7 +1040,7 @@ export function useTransactionForm({
     // Field values (budgetId is derived state: the budget of the chosen
     // category, falling back to the workspace default while the record is
     // uncategorized - it drives the line items' same-budget options and the
-    // list-add row's category gate); mode discriminates edit/copy/create
+    // list-add row's category gate); mode discriminates copy/create
     // for host UI gates
     mode,
     date, description, type, amount, accountId, currencyCode, budgetId, categoryId,
@@ -1047,6 +1062,13 @@ export function useTransactionForm({
     // Suggestion prefill (choosing a suggestion fills untouched fields;
     // the Last-amount hint value and its never-automatic fill contract)
     lastAmountHint, applySuggestion, markPrefillTouched,
+    // Seed seam for a page-side machinery fill (the ?favorite= deep
+    // link): re-baselines the given fields of the isDirty snapshot so a
+    // machinery write that lands after the snapshot reads as the clean
+    // baseline, not user work. The patch must cover exactly the fields
+    // the fill wrote, never anything the user typed, and it is never
+    // called from a user seam.
+    rebaselineSeed,
     // Field-change handlers (sentinel mapping + currency re-pick logic)
     handleAccountChange, handleOriginalCurrencyChange, handleAdjustmentAccountChange,
     handleDescriptionKeyDown,
@@ -1058,8 +1080,11 @@ export function useTransactionForm({
     // Submit path
     submit, isSaving: mutation.isPending,
     errors, validate,
-    // Session lifecycle
-    sessionKey, submitCount, isDirty, resetForAnother,
+    // Session lifecycle. resetCount: the save-and-add-another reset tick.
+    // A reset does not change sessionKey, so hosts that keep the fields
+    // mounted across one (the /new page) key per-session display state on
+    // this tick instead - read during render, never cached outside it.
+    sessionKey, submitCount, isDirty, resetCount, resetForAnother,
   }
 }
 

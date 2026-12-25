@@ -5,6 +5,7 @@ import { Toaster } from 'react-hot-toast'
 import './i18n'
 import App from './App.tsx'
 import { queryClient } from './api/queryClient'
+import { TOASTER_PHONE_BOTTOM_CLASS } from './components/layout/bottomNavClearance'
 import './index.css'
 import { applyZoomLock, isZoomDisabled } from './utils/zoomLock'
 
@@ -24,14 +25,31 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           inline here because the library's own default (9999) is also inline
           and would sit above the tooltip tier, off the scale. Stacks above
           open sheets (z-modal 510). On phones the container must clear the
-          fixed bottom nav + FAB + safe-area inset (MainLayout's bottom
-          padding expression) so the Undo action stays tappable; an
+          fixed bottom nav + FAB + safe-area inset, and FormPage's published
+          sticky-footer height (--form-footer-height, see
+          bottomNavClearance.ts) when one renders, so a toast never covers
+          the footer's primary button; pages without a footer leave the
+          property unset and the var() fallback keeps the bare clearance. An
           !important stylesheet declaration beats the library's inline 16px
           offset, and max-sm keeps the desktop offset unchanged. */}
       <Toaster
         position="bottom-center"
         containerStyle={{ zIndex: 600 }}
-        containerClassName="max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]!"
+        containerClassName={TOASTER_PHONE_BOTTOM_CLASS}
+        toastOptions={{
+          duration: 3000,
+          style: {
+            background: 'var(--color-surface)',
+            color: 'var(--color-text)',
+            border: '1px solid var(--color-border)',
+            borderRadius: '4px',
+            boxShadow: 'none',
+            fontSize: '13px',
+            padding: '12px 16px',
+          },
+          success: { iconTheme: { primary: 'var(--color-positive)', secondary: 'var(--color-surface)' } },
+          error: { iconTheme: { primary: 'var(--color-negative)', secondary: 'var(--color-surface)' } },
+        }}
       />
     </QueryClientProvider>
   </React.StrictMode>,

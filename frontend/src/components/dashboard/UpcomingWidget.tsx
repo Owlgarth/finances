@@ -4,7 +4,10 @@ import { addDays } from 'date-fns'
 import { CalendarClock, CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi } from '../../api/client'
+import { wsKey } from '../../api/queryKeys'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useMultiCurrency } from '../../hooks/useDomain'
+import { SIGN_PREFIX, signedAmountClass } from '../../utils/amountStyle'
 import { formatAmount, formatQuickPickDate } from '../../utils/format'
 import { toIsoDate } from '../../utils/dates'
 import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
@@ -15,6 +18,7 @@ import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
 const SHORT_DATE_VARIANT = 'date' as const
 
 export default function UpcomingWidget() {
+  const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   // Local dates (toIsoDate, never toISOString: the UTC day can sit a day off
@@ -22,7 +26,7 @@ export default function UpcomingWidget() {
   const to = toIsoDate(addDays(new Date(), 14))
   const from = toIsoDate(new Date())
   const { data, isLoading } = useQuery({
-    queryKey: ['planned', 'upcoming', to],
+    queryKey: wsKey(workspace?.id, ['planned', 'upcoming', to]),
     // No start_date on purpose: overdue pending items are exactly what this
     // widget exists to surface. Ordering does the sort server-side; the
     // backend page-size allowlist starts at PAGE_SIZE_OPTIONS[0] (a
@@ -44,10 +48,10 @@ export default function UpcomingWidget() {
   return (
     <div className="border border-border rounded-sm bg-surface p-4">
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-medium text-text flex items-center gap-2">
+        <h3 className="min-w-0 text-sm font-medium text-text flex items-center gap-2">
           <CalendarClock size={14} strokeWidth={1.5} /> {t('upcoming.title')}
         </h3>
-        <Link to={`/planned${windowSearch}`} className="text-xs text-primary hover:text-primary-hover touch-hit">{t('viewAll')}</Link>
+        <Link to={`/planned${windowSearch}`} className="shrink-0 whitespace-nowrap text-xs text-primary hover:text-primary-hover touch-hit">{t('viewAll')}</Link>
       </div>
       {isLoading ? (
         <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-6 bg-surface-muted rounded-sm animate-pulse" />)}</div>
@@ -64,10 +68,12 @@ export default function UpcomingWidget() {
               to={`/planned${rowSearch(p)}`}
               className="flex items-center justify-between gap-2 text-sm rounded-sm hover:bg-surface-hover transition-colors px-1.5 -mx-1.5"
             >
-              <span className="text-text truncate">{p.name}</span>
-              <span className="flex items-baseline gap-2 whitespace-nowrap">
+              <span className="min-w-0 text-text truncate">{p.name}</span>
+              <span className="shrink-0 flex items-baseline gap-2 whitespace-nowrap">
                 <span className="text-xs text-text-muted">{formatQuickPickDate(p.planned_date, SHORT_DATE_VARIANT)}</span>
-                <span className="font-mono text-text">{formatAmount(p.amount)} {multiCurrency ? p.currency_code : ''}</span>
+                <span className={`font-mono ${signedAmountClass(p.type)}`}>
+                  {SIGN_PREFIX[p.type]}{formatAmount(p.amount)} {multiCurrency ? p.currency_code : ''}
+                </span>
               </span>
             </Link>
           ))}
