@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { signedAmountClass } from '../../utils/amountStyle'
 import { formatAmount, formatShortDate } from '../../utils/format'
+import { categoryText } from '../../utils/transactionItems'
 import type { Transaction } from '../../types'
 
 // Row height floors use HEIGHT, not min-height: Chrome's automatic table
@@ -145,6 +146,7 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
             // single-account workspaces keep lean rows and show the segment
             // only for account-less rows.
             const accountSegment = showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null
+            const category = categoryText(tx, t)
             return (
               // Selected and unselected are mutually exclusive class sets:
               // zebra (odd:/even:) sits at higher specificity than a plain
@@ -204,15 +206,15 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                       restore variant is needed. */}
                   <div className="block @min-[760px]:hidden density-compact:hidden text-[10px] font-mono text-text-muted truncate w-0 min-w-full">
                     {accountSegment != null && <span>{accountSegment}</span>}
-                    {accountSegment != null && tx.category_name != null && <span className="@min-[560px]:hidden">{' · '}</span>}
-                    {tx.category_name != null && <span className="@min-[560px]:hidden">{tx.category_name}</span>}
+                    {accountSegment != null && category != null && <span className="@min-[560px]:hidden">{' · '}</span>}
+                    {category != null && <span className="@min-[560px]:hidden">{category}</span>}
                     {/* Tag names close the line (they have no column of
                         their own, so they keep the account's visibility:
                         until the line dies at 760). The separator before
                         them hides at 560 only when the category is what
                         precedes them - there it must leave with the
                         category so the tags never read as "· tags". */}
-                    {tx.tags.length > 0 && (accountSegment != null || tx.category_name != null) && (
+                    {tx.tags.length > 0 && (accountSegment != null || category != null) && (
                       <span className={accountSegment == null ? '@min-[560px]:hidden' : undefined}>{' · '}</span>
                     )}
                     {tx.tags.length > 0 && <span>{tx.tags.map((tag) => tag.name).join(' · ')}</span>}
@@ -222,7 +224,7 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                   {tx.account_name ?? t('noAccount')}
                 </td>
                 <td className="px-3 py-1 text-[13px] text-text truncate max-w-[12rem] hidden @min-[560px]:table-cell">
-                  {tx.category_name ?? ''}
+                  {category ?? ''}
                 </td>
                 <td className="px-3 py-1 text-right">
                   <span className={`font-mono text-xs tabular-nums whitespace-nowrap ${signedAmountClass(tx.type)}`}>

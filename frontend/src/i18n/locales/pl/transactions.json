@@ -160,32 +160,32 @@
     "discard": "Odrzuć"
   },
   "items": {
-    "untitled": "Pozycja bez nazwy",
-    "detailsAria": "Szczegóły pozycji",
-    "nameLabel": "Nazwa",
+    "title": "Podział na kategorie",
+    "intro": "Przypisz częściom tej kwoty osobne kategorie budżetu.",
+    "start": "Podziel na kategorie",
+    "loading": "Wczytywanie podziału",
+    "part": "Część",
+    "namePlaceholder": "Co to było?",
+    "nameLabel": "Nazwa tej części",
+    "amountLabel": "Kwota",
+    "categoryLabel": "Kategoria",
+    "mainCategoryOption": "{{category}} (główna)",
+    "mainCategory": "Główna kategoria",
     "quantityLabel": "Ilość",
     "unitPriceLabel": "Cena jednostkowa",
-    "lineTotalLabel": "Wartość pozycji",
-    "moveUpAria": "Przenieś pozycję w górę",
-    "moveDownAria": "Przenieś pozycję w dół",
-    "deleteAria": "Usuń pozycję",
-    "addItem": "Dodaj pozycję",
-    "itemsTotal": "Pozycje: {{total}}",
-    "categoryLabel": "Kategoria",
-    "categoryPlaceholder": "Wybierz kategorię",
-    "inheritOption": "Dziedzicz ({{category}})",
-    "remainderLabel": "Reszta",
-    "remainderAria": "Szczegóły reszty",
-    "remainderNameLabel": "Nazwa",
-    "remainderNamePlaceholder": "Pozostała kwota",
-    "remainderHint": "Obliczana automatycznie z kwoty transakcji.",
-    "mismatch": "Suma pozycji ({{items}}) nie zgadza się z kwotą transakcji ({{amount}})."
+    "deleteAria": "Usuń ten wiersz",
+    "addPart": "Dodaj część",
+    "restLabel": "Cała reszta",
+    "needsCategory": "Najpierw wybierz kategorię transakcji, wtedy każda część może mieć własną.",
+    "invalid": "Sprawdź kwoty: jedna z nich nie jest poprawną liczbą.",
+    "over": "Części dają razem o {{amount}} więcej niż transakcja.",
+    "notSaved": "Jeszcze nie zapisano."
   },
   "editor": {
-    "saved": "Pozycje zapisane",
-    "saveFailed": "Nie udało się zapisać pozycji",
-    "save": "Zapisz pozycje",
-    "saving": "Zapisywanie…"
+    "saveFailed": "Podział nie został zapisany",
+    "saving": "Zapisywanie…",
+    "saved": "Zapisano",
+    "retry": "Spróbuj ponownie"
   },
   "attachments": {
     "retryLoadingAria": "Ponów ładowanie {{filename}}",
@@ -216,7 +216,6 @@
   "record": {
     "detailsTitle": "Szczegóły",
     "belongsToTitle": "Przypisane do",
-    "itemsTitle": "Pozycje",
     "receiptTitle": "Paragon",
     "otherCurrency": "Inna waluta",
     "facetAdd": "Dodaj",
@@ -236,6 +235,7 @@
     "spentOf": "Wydano {{spent}} z {{planned}}"
   },
   "leftOut": "Poza sumą",
+  "splitCategories": "Podział: {{categories}}",
   "favorites": {
     "chipsAria": "Szybkie wypełnianie z ulubionych",
     "saveAsFavorite": "Zapisz jako ulubione",
@@ -376,14 +376,16 @@
       "addedUp": "Pozycje sumują się do kwoty",
       "short": "Pozycjom brakuje <amount>{{amount}}</amount> do kwoty",
       "over": "Pozycje przewyższają kwotę o <amount>{{amount}}</amount>",
-      "remainderOffer": "Przypisz różnicę do pozycji Inne",
+      "remainderOffer": "Różnica zostanie zapisana jako osobny wiersz.",
       "saveTotalOnly": "Zapisz tylko kwotę, bez pozycji",
       "withoutItemsNote": "Pozycje nie trafią do tej transakcji.",
       "includeItems": "Uwzględnij pozycje",
       "fromItems_one": "{{count}} kategoria, z pozycji",
       "fromItems_few": "{{count}} kategorie, z pozycji",
       "fromItems_many": "{{count}} kategorii, z pozycji",
-      "fromItems_other": "{{count}} kategorii, z pozycji"
+      "fromItems_other": "{{count}} kategorii, z pozycji",
+      "addItem": "Dodaj pozycję",
+      "title": "Pozycje"
     },
     "manual": {
       "photoSavedNote": "Twoje zdjęcie jest zapisane",

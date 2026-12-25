@@ -563,6 +563,8 @@ export interface TransactionInput {
       echo the current ids (verbatim from the loaded row). Max 20. */
   tags?: number[];
   items?: TransactionItemInput[];
+  /** Create only: the category of what the items leave uncovered. */
+  remainder_category_id?: number | null;
 }
 
 export const transactionsApi = {

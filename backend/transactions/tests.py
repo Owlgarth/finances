@@ -3243,6 +3243,82 @@ class TestItemCategoryValidation(TransactionAPITestCase):
         self.assertEqual(items_data['items'][0]['category_id'], self.groceries.id)
 
 
+class TestSplitCategories(TransactionAPITestCase):
+    """split_category_names and the remainder category on create."""
+
+    def setUp(self):
+        super().setUp()
+        self.produce = CategoryFactory(budget=self.budget, workspace=self.workspace, name='Produce')
+
+    def _create(self, **overrides):
+        return self.post(
+            '/api/transactions', self._payload(category_id=self.groceries.id, **overrides), **self.auth_headers()
+        )
+
+    def test_unsplit_transaction_has_no_split_names(self):
+        self.assertEqual(self._create()['split_category_names'], [])
+        same = self._create(items=[{'name': 'Bread', 'line_total': '10.00'}])
+        self.assertEqual(same['split_category_names'], [])
+
+    def test_split_names_follow_item_order_and_repeat_on_every_read(self):
+        items = [
+            {'name': 'Apples', 'line_total': '10.00', 'category_id': self.produce.id},
+            {'name': 'Pears', 'quantity': '2', 'unit_price': '5.00', 'category_id': self.produce.id},
+        ]
+        created = self._create(items=items)
+        self.assertEqual(created['split_category_names'], ['Produce', 'Groceries'])
+        detail = self.get(f'/api/transactions/{created["id"]}', **self.auth_headers())
+        self.assertEqual(detail['split_category_names'], ['Produce', 'Groceries'])
+        listed = self.get('/api/transactions', **self.auth_headers())
+        self.assertEqual(listed['items'][0]['split_category_names'], ['Produce', 'Groceries'])
+
+    def test_item_without_money_is_not_a_split(self):
+        created = self._create(items=[{'name': 'Bag', 'category_id': self.produce.id}])
+        self.assertEqual(created['split_category_names'], [])
+
+    def test_update_reports_the_resized_split(self):
+        """The update response must not serve items read before the resize."""
+        created = self._create(items=[{'name': 'Apples', 'line_total': '50.00', 'category_id': self.produce.id}])
+        self.assertEqual(created['split_category_names'], [])
+        updated = self.put(
+            f'/api/transactions/{created["id"]}',
+            self._payload(category_id=self.groceries.id, amount='60.00'),
+            **self.auth_headers(),
+        )
+        self.assertStatus(200)
+        self.assertEqual(updated['split_category_names'], ['Produce', 'Groceries'])
+
+    def test_list_does_not_query_per_transaction(self):
+        items = [{'name': 'Apples', 'line_total': '10.00', 'category_id': self.produce.id}]
+        self._create(items=items)
+        with CaptureQueriesContext(connection) as one:
+            self.get('/api/transactions', **self.auth_headers())
+        for _ in range(3):
+            self._create(items=items)
+        with CaptureQueriesContext(connection) as four:
+            self.get('/api/transactions', **self.auth_headers())
+        self.assertEqual(len(one), len(four))
+
+    def test_create_sets_the_remainder_category(self):
+        created = self._create(items=[{'name': 'Bread', 'line_total': '10.00'}], remainder_category_id=self.produce.id)
+        self.assertStatus(201)
+        remainder = TransactionItem.objects.get(transaction_id=created['id'], is_remainder=True)
+        self.assertEqual(remainder.category_id, self.produce.id)
+        self.assertEqual(remainder.line_total, Decimal('40.00'))
+        self.assertEqual(created['split_category_names'], ['Groceries', 'Produce'])
+
+    def test_create_ignores_the_remainder_category_at_exact_cover(self):
+        created = self._create(items=[{'name': 'Bread', 'line_total': '50.00'}], remainder_category_id=self.produce.id)
+        self.assertStatus(201)
+        self.assertFalse(TransactionItem.objects.filter(transaction_id=created['id'], is_remainder=True).exists())
+
+    def test_create_rejects_a_foreign_budget_remainder_category(self):
+        foreign = CategoryFactory(budget=BudgetFactory(workspace=self.workspace), workspace=self.workspace)
+        self._create(items=[{'name': 'Bread', 'line_total': '10.00'}], remainder_category_id=foreign.id)
+        self.assertStatus(400)
+        self.assertFalse(Transaction.objects.exists())
+
+
 class TestCoverageInvariant(TransactionAPITestCase):
     """The materialized remainder: items always sum to the transaction amount."""
 

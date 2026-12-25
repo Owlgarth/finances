@@ -18,6 +18,7 @@ import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWo
 import { useActivityScope } from '../hooks/useActivityScope'
 import { signedAmountClass } from '../utils/amountStyle'
 import { formatAmount, formatShortDate } from '../utils/format'
+import { categoryText } from '../utils/transactionItems'
 import { isCalendarMonth, shiftMonth } from '../utils/dates'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
@@ -1157,7 +1158,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                         Tag names ride after the other segments; an empty list
                         adds nothing. */}
                     <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">
-                      {[formatShortDate(tx.date), tx.category_name, showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null, ...tx.tags.map((tag) => tag.name)]
+                      {[formatShortDate(tx.date), categoryText(tx, t), showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null, ...tx.tags.map((tag) => tag.name)]
                         .filter(Boolean)
                         .join(' · ')}
                     </div>
