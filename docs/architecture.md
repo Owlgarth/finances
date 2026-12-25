@@ -405,7 +405,7 @@ frontend/src/
 │   │                          #   usePlannedTransaction (detail queries)
 │   ├── usePermissions.ts       # canManageAccounts, canWrite, …
 │   └── (other hooks)           # useAttachments, useBookmarks, useWorkspaceSettings,
-│                              #   useActivityScope (Activity title + scope
+│                              #   useActivityScope (tab title + scope
 │                              #   breadcrumb for the three list routes),
 │                              #   useTransactionForm / useTransferForm /
 │                              #   usePlannedForm / useRecurringForm (the

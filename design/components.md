@@ -53,20 +53,33 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
                    text-[10px] font-mono inline-flex items-center justify-center">3</span>
     </a>
 
-    <!-- Inactive nav item: Activity lights on /transactions, /planned
-         and /transfers alike (pathname-prefix match) -->
-    <a class="flex items-center gap-2 h-8 px-3 rounded-none
-              text-text-muted hover:text-text hover:bg-surface-hover
-              text-xs transition-colors">
-      <FileText size={14} />
-      <span>Activity</span>
-    </a>
+    <!-- Foldable group (NavGroup): the Activity row lights on
+         /transactions, /planned and /transfers alike (pathname-prefix
+         match); the fold button rides the row's end, its state
+         remembered in this browser -->
+    <div class="relative">
+      <a class="flex items-center gap-2 h-8 px-3 rounded-none
+                text-text-muted hover:text-text hover:bg-surface-hover
+                text-xs transition-colors">
+        <FileText size={14} />
+        <span>Activity</span>
+      </a>
+      <button class="absolute inset-y-0 right-1 my-auto flex h-6 w-6
+                     items-center justify-center rounded-sm
+                     text-text-muted hover:text-text">
+        <ChevronDown size={14} />
+      </button>
+    </div>
+    <!-- Activity sub-rows: Transactions, Planned and Transfers - the
+         same names the page's tab row shows -->
 
-    <!-- Accounts (Landmark): followed by up to six account sub-rows
-         (name + balance), then a View-all link - expanded sidebar only -->
+    <!-- Accounts (Landmark): the same foldable group, followed by up
+         to six account sub-rows (name + balance), then a View-all
+         link - expanded sidebar only -->
 
-    <!-- Budgets (Wallet): followed by up to six budget sub-rows (name),
-         then a View-all link - expanded sidebar only -->
+    <!-- Budgets (Wallet): the same foldable group, followed by up to
+         six budget sub-rows (name), then a View-all link - expanded
+         sidebar only -->
 
     <!-- Bookmarks section: divider + the user's visible bookmarks + Manage -->
   </nav>
@@ -108,9 +121,9 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
 | Inactive hover | `hover:text-text hover:bg-surface-hover` |
 | Divider | `border-t border-border` between sections |
 | Shadows | **None** — zero shadows |
-| Nav destinations | Home (`LayoutDashboard`), Notifications (`Bell` - a top-level row carrying the unread-count badge; the badge pins to the row's top-right corner in the collapsed rail), Activity (`FileText`), Accounts (`Landmark`), Budgets (`Wallet`); footer rows Members (`Users`) and Settings (`Settings`) above the user menu |
+| Nav destinations | Home (`LayoutDashboard`), Notifications (`Bell` - a top-level row carrying the unread-count badge; the badge pins to the row's top-right corner in the collapsed rail), Activity (`FileText` - a foldable group carrying the Transactions / Planned / Transfers sub-rows), Accounts (`Landmark`), Budgets (`Wallet`); footer rows Members (`Users`) and Settings (`Settings`) above the user menu |
 | Activity coverage | One row lights on all of `/transactions`, `/planned` and `/transfers` - the active state derives from the live pathname prefix, not NavLink's own match |
-| Sub-rows | Accounts and Budgets list up to six child rows beneath their item (account rows carry name + balance), then a View-all link; sub-rows render in the expanded sidebar only; an account excluded from the totals adds a muted 12px `EyeOff` mark after its amount ("Left out" as tooltip and accessible name), and a sub-row clips its overflow: the name truncates first, the amount with its currency code last |
+| Sub-rows and fold | Activity, Accounts and Budgets are foldable `NavGroup`s, each listing child rows beneath its item: Activity the Transactions / Planned / Transfers rows (the tab row's names), Accounts and Budgets up to six child rows (account rows carry name + balance), then a View-all link; a fold button on the row's end (`ChevronDown`, `aria-expanded`) folds the child rows away, its state remembered in this browser (`localStorage`, `nav_closed_groups`); sub-rows render in the expanded sidebar only - the icon rail shows the row alone, nothing to fold; an account excluded from the totals adds a muted 12px `EyeOff` mark after its amount ("Left out" as tooltip and accessible name), and a sub-row clips its overflow: the name truncates first, the amount with its currency code last |
 | Tablet (641–1024px) | Collapses to `56px` (`w-14`) — labels hidden, icons only |
 | Mobile (≤640px) | Hidden entirely — replaced by Bottom Navigation |
 
@@ -2304,7 +2317,7 @@ The filter surface of the three Activity lists (`/transactions`, `/planned`,
 `account`, `type`, `currency`, `budget`, `category`, `amount_min`/`amount_max`),
 so bookmarks and saved defaults replay by construction. Every surface - the
 trigger's badge count, Clear, the applied chips, the phone sheet's hub rows and
-the 640+ "Add filter" menu - consumes the same defs. Each def declares its own
+the 640+ toolbar's "Filters" menu - consumes the same defs. Each def declares its own
 param keys, a label key, an editor kind (`date` / `multi` / `amount` /
 `single`), a runtime availability condition, an `isActive` predicate over the
 page's EFFECTIVE values (a materialized default counts as active), a short
@@ -2386,9 +2399,8 @@ popover open at a time, tracked in a single state slot.
 
 | Property | Value |
 |---|---|
-| Members | Month stepper (its label opens the date-editor popover anchored below), applied chips (a chip body opens that filter's editor, anchored under the chip), the "Add filter" menu, optional search and sort slots (the pages' own SearchInput / Select, given a min-width floor so the row wraps instead of collapsing them), and the "Save view" menu at the row's right edge |
-| Add filter | A menu of inactive defs only (an entry is never a no-op); picking one swaps straight into that def's editor; disabled when every offerable def is active |
-| Save view | Save-as-default row plus the bookmark row on pages with a bookmark kind; on Transfers the menu carries save-default alone (the page header keeps only New). The menu closes before the bookmark modal mounts, so Escape always faces one layer |
+| Members | Month stepper (its label opens the date-editor popover anchored below), the "Filters" button (SlidersHorizontal icon, a badge with the applied-chips count), the page's own control as a slot after the button (Planned's status control rides here), search (the pages' own SearchInput, given a min-width floor so the row wraps instead of collapsing it), and the applied chips on their own line (`basis-full`, rendered only while any are active; a chip body opens that filter's editor, anchored under the chip) |
+| Filters menu | One menu off the "Filters" button holding everything that shapes the list: the inactive defs (an entry is never a no-op; the search def never enters - its editor is the row's always-visible search input; the group drops out when every offerable def is active; picking one swaps straight into that def's editor, anchored under the button), the sort options (radio rows, check on the active one, applied and the menu closed on pick), and the Save view rows (save-as-default plus the bookmark row on pages with a bookmark kind; the menu closes before a save row runs, so Escape always faces one layer) |
 | Z tier | Editor panels and menus sit at `z-popover` (250, the `tokens.md` §3 fence) so they overlay the table's sticky THEAD (`z-sticky`, 200) and stay clickable - the dropdown tier (100) sits below sticky by original design |
 | Escape | Consumed at the row (document bubble-phase preventDefault + stopPropagation) so nothing beneath reacts; the editors carry no Escape handling by contract - the row owns it for every popover it hosts. An outside click landing on a focusable element moves focus there; anything else dismisses and returns focus to the trigger |
 
