@@ -96,6 +96,9 @@ class TransactionCreate(BaseModel):
     original_currency_code: Optional[str] = Field(None, pattern=r'^[A-Z]{3,8}$')
     original_account_id: Optional[int] = None
     items: list['TransactionItemIn'] = Field(default_factory=list, max_length=200)
+    # Category of the server-owned remainder row. Read on create only: an
+    # update never touches items (PUT /transactions/{id}/items does).
+    remainder_category_id: Optional[int] = None
     # Tag ids (full-replace like every TransactionCreate field: an absent or
     # empty list clears the transaction's tags). Resolved against the
     # workspace in the service - an unknown id is a 400, not a 422.
@@ -141,6 +144,8 @@ class TransactionOut(BaseModel):
     category_id: Optional[int]
     category_name: Optional[str] = None
     category_budget_id: Optional[int] = None
+    # Every category the money is split over, empty when it is one category.
+    split_category_names: list[str] = Field(default_factory=list)
     amount: Decimal
     type: str
     original_amount: Optional[Decimal] = None
@@ -339,13 +344,7 @@ class ReceiptConfirmIn(TransactionCreate):
     """Body of POST /receipts/{receipt_id}/confirm.
 
     Every TransactionCreate field describes the transaction the receipt becomes.
-    remainder_category_id optionally recategorizes the server-owned remainder row
-    (None or omitted leaves it inheriting the transaction category). It follows
-    the TransactionItemsReplace rules: same budget as the transaction category,
-    and silently ignored when the items exactly cover the amount.
     """
-
-    remainder_category_id: Optional[int] = None
 
 
 class ReceiptSuggestionsOut(BaseModel):

@@ -239,12 +239,15 @@ the option is not offered at all.
   Planned and Transfers pages work the same way. With none saved, the date range
   opens on the current calendar month on all three lists (the range rule is
   described under Planned Transactions).
-- **Line items** and **receipt attachments** are managed from the Items/Receipts tabs
-  on an existing transaction. Items carry per-item categories (an unset category
-  inherits the transaction's), and a system-managed remainder row keeps them
-  summing to the transaction amount, which stays the stored truth for balances.
-  A mismatch hint appears while editing when the items' sum differs from the
-  amount; saving an over-sum item list is rejected.
+- **Line items** and **receipt attachments** are managed on the transaction:
+  a transaction is split by category under its Category field or in the
+  record's "Split by category" section; changes in the record save by
+  themselves; what no part covers is the "Everything else" line. Parts carry
+  per-item categories (an unset part inherits the transaction's), and the
+  system-managed "Everything else" line keeps the parts summing to the
+  transaction amount, which stays the stored truth for balances. Parts
+  summing to more than the amount warn while editing, and saving an over-sum
+  item list is rejected.
 - Attached receipts are served through the authenticated API, never direct storage
   links: image receipts open in a lightbox with a download button; PDFs and HEICs
   download on click.

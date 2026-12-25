@@ -7,6 +7,7 @@ import { wsKey } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useMultiCurrency } from '../../hooks/useDomain'
 import { formatAmount, formatQuickPickDate } from '../../utils/format'
+import { categoryText } from '../../utils/transactionItems'
 import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
 
 // Hoisted so the JSX call site carries no string literal (lint rule: JSX
@@ -17,6 +18,7 @@ const SHORT_DATE_VARIANT = 'date' as const
 export default function RecentActivityWidget() {
   const { workspace } = useWorkspace()
   const { t } = useTranslation('dashboard')
+  const { t: tTransactions } = useTranslation('transactions')
   const multiCurrency = useMultiCurrency()
   // Same family entry the old Home card used: every transaction save's
   // ['transactions'] invalidation keeps refreshing this widget. The backend
@@ -53,7 +55,7 @@ export default function RecentActivityWidget() {
                 <span className="block text-text truncate">{tx.description}</span>
                 <span className="block text-xs text-text-muted truncate">
                   {formatQuickPickDate(tx.date, SHORT_DATE_VARIANT)}
-                  {tx.category_name != null && ` · ${tx.category_name}`}
+                  {categoryText(tx, tTransactions) != null && ` · ${categoryText(tx, tTransactions)}`}
                 </span>
               </span>
               <span className={`shrink-0 font-mono whitespace-nowrap ${tx.type === 'income' ? 'text-positive-text' : tx.type === 'expense' ? 'text-negative-text' : 'text-text'}`}>

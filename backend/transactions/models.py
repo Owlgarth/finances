@@ -136,6 +136,27 @@ class Transaction(WorkspaceScopedModel):
         return self.category.budget_id if self.category else None
 
     @property
+    def split_category_names(self) -> list[str]:
+        """Names of the categories this transaction's money is split over.
+
+        In item order, each category once; empty while everything lands in
+        one category. Items without money never count. List views prefetch
+        'items__category'; single-row reads must not (the item writes re-read
+        `items` on the same instance, and a prefetched one would be stale).
+        """
+        prefetched = 'items' in getattr(self, '_prefetched_objects_cache', {})
+        items = self.items.all() if prefetched else self.items.select_related('category')
+        categories = {}
+        for item in items:
+            total = item.line_total if item.line_total is not None else item.quantity * (item.unit_price or 0)
+            if total:
+                category = item.category or self.category
+                categories.setdefault(category.id if category else None, category)
+        if len(categories) < 2:
+            return []
+        return [category.name for category in categories.values() if category]
+
+    @property
     def original_currency_code(self) -> str | None:
         return self.original_currency.code if self.original_currency else None
 

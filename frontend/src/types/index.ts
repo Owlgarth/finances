@@ -268,6 +268,9 @@ export interface Transaction {
   category_id: number | null;
   category_name: string | null;
   category_budget_id: number | null;
+  /** Names of all categories the money is split over; empty when it is one.
+   *  Optional so an older backend's absent field stays representable. */
+  split_category_names?: string[];
   amount: string;
   type: TransactionType;
   original_amount: string | null;

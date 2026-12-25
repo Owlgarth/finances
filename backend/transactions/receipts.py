@@ -571,7 +571,7 @@ class ReceiptService:
                 # receipt is not handed over to that request's transaction.
                 return TransactionService.get_transaction(record.transaction_id, workspace_id)
 
-        transaction_data = TransactionCreate(**data.model_dump(exclude={'remainder_category_id'}))
+        transaction_data = TransactionCreate(**data.model_dump())
         trans = TransactionService.create(user, workspace_id, transaction_data, idempotency_key=idempotency_key)
         if (
             idempotency_key
@@ -579,10 +579,6 @@ class ReceiptService:
         ):
             # Lost race on this key: the helper returned the winner's transaction, which this receipt must not join.
             return trans
-        if data.remainder_category_id is not None:
-            TransactionService.replace_items(
-                workspace_id, trans.id, transaction_data.items, remainder_category_id=data.remainder_category_id
-            )
 
         if receipt.result is not None:
             extraction_status, extraction_error = TransactionAttachment.EXTRACTION_DONE, ''

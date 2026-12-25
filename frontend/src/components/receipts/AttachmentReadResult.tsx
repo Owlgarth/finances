@@ -13,7 +13,7 @@ import { getApiErrorMessage } from '../../utils/errors'
 import { normalizeAmountInput } from '../../utils/amountInput'
 import { formatAmount } from '../../utils/format'
 import { itemsToRows, RECEIPT_LOW_CONFIDENCE, warningsFor } from '../../utils/receiptMapping'
-import { rowsToItems } from '../../utils/transactionItems'
+import { itemFallbackName, rowsToItems } from '../../utils/transactionItems'
 import { primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
 import CheckField from './CheckField'
 import ReceiptItems from './ReceiptItems'
@@ -211,7 +211,11 @@ export default function AttachmentReadResult({
 
   const saveItems = useMutation({
     mutationFn: async ({ mode, rows: normalizedRows }: { mode: 'replace' | 'append'; rows: Row[] }) => {
-      let items = rowsToItems(normalizedRows)
+      let items = rowsToItems(
+        normalizedRows,
+        itemFallbackName(categoryOptions, transaction.category_id, t('items.part')),
+      )
+      let restCategoryId: number | null = null
       if (mode === 'append') {
         const existing = await transactionsApi.listItems(transaction.id)
         // Filter out the system remainder row the items response carries: the
@@ -225,8 +229,10 @@ export default function AttachmentReadResult({
           category_id: i.category_id,
         }))
         items = [...current, ...items]
+        // Every write recreates the remainder row, so its category is sent again.
+        restCategoryId = existing.items.find((i) => i.is_remainder)?.category_id ?? null
       }
-      const saved = await transactionsApi.replaceItems(transaction.id, items)
+      const saved = await transactionsApi.replaceItems(transaction.id, items, restCategoryId)
       if (merchantFillsDescription()) {
         // Best-effort, strictly AFTER the durable items save: if this update
         // failed the whole mutation, a retry would re-run the append branch and
@@ -240,7 +246,10 @@ export default function AttachmentReadResult({
       return saved
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transaction-items', transaction.id]) })
+      // Reset, not invalidate: the split editor keeps its own rows and only a
+      // fresh mount shows the new ones.
+      queryClient.resetQueries({ queryKey: wsKey(workspace?.id, ['transaction-items', transaction.id]) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
       toast.success(t('receipts.attachmentRead.saved'))
       onClose()
     },

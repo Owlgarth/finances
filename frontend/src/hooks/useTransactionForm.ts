@@ -19,7 +19,8 @@ import { todayIsoDate } from '../utils/dates'
 import { balanceSecondary } from '../utils/accountBalance'
 import { NO_ACCOUNT } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
-import { rowsToItems } from '../utils/transactionItems'
+import { formatAmount } from '../utils/format'
+import { hasInvalidNumber, itemFallbackName, rowsToItems, splitBalance } from '../utils/transactionItems'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import { useAccountOptions } from '../components/accounts/accountOptions'
@@ -229,6 +230,8 @@ export function useTransactionForm({
   // mid-edit, etc. survive). Normalization to the API payload shape happens
   // once, at submit (rowsToItems, utils/transactionItems). Mirrors TransactionItemsEditor.
   const [pendingRows, setPendingRows] = useState<Row[]>([])
+  // Category of what the parts leave over; null = the transaction's own.
+  const [restCategoryId, setRestCategoryId] = useState<number | null>(null)
   // Tag ids in pick order, seeded from the copied transaction at the
   // session boundary. Like the item rows, never drafted (they are not part
   // of the draft-values type) and normalized to the payload shape at submit.
@@ -361,6 +364,7 @@ export function useTransactionForm({
   if (seeding && open) {
     // Clear leftover item rows and tags from a previous session.
     setPendingRows([])
+    setRestCategoryId(null)
     setPendingTags([])
     setDetailTab(null)
     // Suggestion panel starts closed for every fresh open, and the
@@ -677,7 +681,10 @@ export function useTransactionForm({
       // the list is hidden for them, so rows parked in state (items added
       // before a switch to adjustment) must not ride along invisibly on the
       // payload. An empty list matches the schema's omitted default exactly.
-      const items = type === 'adjustment' ? [] : rowsToItems(pendingRows)
+      const items =
+        type === 'adjustment'
+          ? []
+          : rowsToItems(pendingRows, itemFallbackName(categoryOptions, categoryId, t('items.part')))
       const opts = { idempotencyKey: idempotencyKey ?? undefined }
       // A receipt save confirms the stored receipt instead: the server
       // attaches its photo to the new transaction, so nothing is uploaded.
@@ -687,7 +694,10 @@ export function useTransactionForm({
             { ...payload, items, remainder_category_id: receiptSave.remainderCategoryId ?? null },
             opts,
           )
-        : await transactionsApi.create({ ...payload, items }, opts)
+        : await transactionsApi.create(
+            { ...payload, items, remainder_category_id: items.length > 0 ? restCategoryId : null },
+            opts,
+          )
       return { trans, viaReceipt: receiptSave !== null }
     },
     onSuccess: ({ viaReceipt }) => {
@@ -774,6 +784,19 @@ export function useTransactionForm({
       if (validationToasts) toast.error(t('form.chooseCurrency'))
       return { ok: false }
     }
+    // The split says inline what is wrong; the toast tells why nothing was
+    // saved when that line is scrolled out of view.
+    if (type !== 'adjustment') {
+      const balance = splitBalance(pendingRows, normAmount)
+      if (pendingRows.some(hasInvalidNumber)) {
+        toast.error(t('items.invalid'))
+        return { ok: false }
+      }
+      if (balance !== null && balance.over > 0) {
+        toast.error(t('items.over', { amount: formatAmount(balance.over.toFixed(2), currencyCode) }))
+        return { ok: false }
+      }
+    }
     try {
       const { trans, viaReceipt } = await mutation.mutateAsync({ amount: normAmount, originalAmount: normOriginalAmount })
       return { ok: true, transactionId: viaReceipt ? trans.id : undefined }
@@ -796,6 +819,7 @@ export function useTransactionForm({
     setCategoryId(null)
     setNote('')
     setPendingRows([])
+    setRestCategoryId(null)
     setPendingTags([])
     setIdempotencyKey(crypto.randomUUID())
     setResetCount((n) => n + 1)
@@ -881,6 +905,14 @@ export function useTransactionForm({
     // line items keep their options.
     const picked = v !== null ? allCategories.find((c) => c.id === v) : undefined
     if (picked !== undefined) setBudgetId(picked.budget_id)
+    // A part's category must share the transaction category's budget: drop
+    // the ones the new pick cannot carry, so the save is not refused.
+    const allowed = (id: number | null | undefined): boolean =>
+      id == null || (picked !== undefined && allCategories.some((c) => c.id === id && c.budget_id === picked.budget_id))
+    if (!pendingRows.every((row) => allowed(row.categoryId))) {
+      setPendingRows(pendingRows.map((row) => (allowed(row.categoryId) ? row : { ...row, categoryId: null })))
+    }
+    if (!allowed(restCategoryId)) setRestCategoryId(null)
     draftUpdate(picked !== undefined ? { categoryId: v, budgetId: picked.budget_id } : { categoryId: v })
   }
   const changeOtherCurrency = (v: boolean) => {
@@ -1045,7 +1077,7 @@ export function useTransactionForm({
     mode,
     date, description, type, amount, accountId, currencyCode, budgetId, categoryId,
     otherCurrency, originalAmount, originalCurrencyCode, originalAccountId,
-    note, pendingRows,
+    note, pendingRows, restCategoryId,
     storedCategory,
     pendingTags, setPendingTags,
     // Combobox + detail-tab state (detailTab is modal-only UI state that the
@@ -1058,7 +1090,7 @@ export function useTransactionForm({
     setAmount, setCurrencyCode: changeCurrencyCode, setBudgetId: changeBudgetId,
     setCategoryId: changeCategoryId, setOtherCurrency: changeOtherCurrency,
     setOriginalAmount: changeOriginalAmount, setNote: changeNote,
-    setPendingRows, setHighlighted, setSuggestionsOpen, setDetailTab,
+    setPendingRows, setRestCategoryId, setHighlighted, setSuggestionsOpen, setDetailTab,
     // Suggestion prefill (choosing a suggestion fills untouched fields;
     // the Last-amount hint value and its never-automatic fill contract)
     lastAmountHint, applySuggestion, markPrefillTouched,
