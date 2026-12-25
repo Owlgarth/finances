@@ -9,7 +9,7 @@ backend/
 ├── config/                 # Django project configuration (settings, urls, celery)
 ├── common/                 # Shared utilities (JWT auth, permissions, storage, mixins)
 ├── core/                   # Auth + legal endpoints, shared schemas (see Apps Overview)
-├── users/                  # Custom user model, GDPR export/import, legacy import
+├── users/                  # Custom user model, GDPR export/import
 ├── workspaces/             # Multi-tenant workspaces, members, enabled currencies
 ├── currencies/             # Global ISO 4217 catalog + per-workspace enablement
 ├── accounts/               # Money-holding accounts + computed balances
@@ -27,7 +27,7 @@ backend/
 | App | Purpose |
 |-----|---------|
 | `core` | Auth endpoints (`/api/auth/*`: register, login, 2FA, refresh, email verification/change, password reset), legal document endpoints, shared Pydantic schemas (incl. pagination), legal seed templates + management commands (`seed_legal_documents`, `init_storage_buckets`) |
-| `users` | Custom User model (email auth); GDPR export/import; legacy (pre-redesign) import |
+| `users` | Custom User model (email auth); GDPR export/import |
 | `workspaces` | Multi-tenant workspaces, role-based access (owner/admin/member/viewer), enabled currencies |
 | `currencies` | Global ISO 4217 currency catalog; workspaces enable a subset |
 | `accounts` | Money-holding accounts (cash/bank/savings/card/other); balances computed from transactions ± transfers |
@@ -215,9 +215,8 @@ All endpoints require the `Authorization: Bearer <token>` header, except the pre
 | GET | `/api/users/me/deletion-check` | Pre-check account deletion impact |
 | DELETE | `/api/users/me` | Permanently delete account and all data |
 | POST | `/api/users/me/reset` | Reset to a fresh post-registration state: deletes owned workspaces' data (irreversible, password required), keeps the user + credentials + preferences + other members, and rebuilds starter fixtures |
-| GET | `/api/users/me/export` | Export all personal data as JSON - v3.0 (rate limited) |
-| POST | `/api/users/me/import` | Import data from a v3.0 export (same-system restore) |
-| POST | `/api/users/import-legacy` | Import + convert a legacy (pre-redesign) export |
+| GET | `/api/users/me/export` | Export all personal data as JSON (rate limited) |
+| POST | `/api/users/me/import` | Import data from an export file upload (same-system restore) |
 | GET | `/api/users/me/2fa` | Current 2FA status |
 | POST | `/api/users/me/2fa/setup` | Begin 2FA setup (returns the provisioning payload for an authenticator app) |
 | POST | `/api/users/me/2fa/verify-setup` | Verify a TOTP code and enable 2FA |
@@ -245,7 +244,7 @@ Both endpoints live in the `core` app (`core/legal_api.py`); the database is the
 | PATCH | `/api/workspaces/member-settings` | Update the current member's page defaults (personal, any role; only changed page keys are sent - a present page key fully replaces that page's sub-object, absent page keys are untouched; returns the full GET shape) |
 | DELETE | `/api/workspaces/{id}` | Delete workspace (owner only) |
 | POST | `/api/workspaces/{workspaceId}/switch` | Switch to another workspace |
-| PUT | `/api/workspaces/{workspaceId}/default-budget` | Set or clear the workspace's default budget (admin+; takes an explicit workspace id so it works right after a legacy import) |
+| PUT | `/api/workspaces/{workspaceId}/default-budget` | Set or clear the workspace's default budget (admin+; takes an explicit workspace id) |
 
 ### Currencies
 
@@ -326,7 +325,6 @@ Budget + period CRUD is admin+; categories and category-budget amounts are write
 | GET | `/api/transactions/export/` | `date_from`, `date_to`, `transaction_type` | JSON file export (honors only these filters - a single type at most) |
 | GET/POST/PUT/DELETE | `/api/transactions[/{id}]` | - | Get / create / update / delete (optional account; own `currency_code`, derived from the account when omitted with an account set, required when account-less; adjustments always require an account; optional `note` - free text, full-replace: an absent or null note clears) |
 | POST | `/api/transactions/bulk-account` | - | Reassign many transactions to an account |
-| POST | `/api/transactions/import` | - | Import transactions from a JSON file into an account (multipart upload, 5 MB max) |
 | GET | `/api/transactions/frequent-descriptions` | `transaction_type[]`, `limit` | Frequent description suggestions; each group also carries its most recent transaction's `last_category_id` / `last_budget_id` / `last_account_id` / `last_amount` (max date, tiebreak max id; an archived category nulls the category AND budget ids, an archived account nulls its id; budget state never consulted) |
 | GET/PUT | `/api/transactions/{id}/items` | - | List / replace-all line items (the replace body optionally carries `remainder_category_id` / `remainder_name` for the remainder row; omitted leaves it unchanged, an empty name resets it) |
 | GET/POST/DELETE | `/api/transactions/{id}/attachments[/{aid}]` | - | List (metadata only) / upload / delete receipt attachments |
@@ -387,7 +385,6 @@ can still be saved by hand.
 | GET | `/api/planned-transactions/totals` | `status`, `type[]`, `account_id`, `start_date`, `end_date`, `category_id[]`, `budget_id[]`, `currency_code[]`, `search`, `amount_gte`, `amount_lte`, `include_overdue`, `group_by` | Totals grouped by `currency` or `category` (`currency_code` filters by the planned transaction's own stored currency - unknown codes match nothing; the `type` filter and `include_overdue` match the list endpoint's) |
 | GET | `/api/planned-transactions/export/` | `status`, `start_date`, `end_date` | JSON file export (honors only these filters) |
 | GET/POST/PUT/DELETE | `/api/planned-transactions[/{id}]` | - | Get / create / update / delete (optional account; own `currency_code`, derived from the account when omitted with an account set, required when account-less; paying books in-request - a create with `status: 'done'` and an update of a pending item to `status: 'done'` both return with `transaction_id` set, the booking part of the request's transaction, so it works with the Celery worker stopped; an `Idempotency-Key` replay returns the stored row; a done item is read-only over PUT (name excepted) and reverting its status raises - unpay is the way back; pending to cancelled and back are plain field updates) |
-| POST | `/api/planned-transactions/import` | - | Import planned transactions from a JSON file into an account (multipart upload, 5 MB max) |
 | POST | `/api/planned-transactions/{id}/execute` | - | Execute (books in-request, response carries `transaction_id`; optional JSON body `payment_date` + `amount` + `account_id` + `category_id`: an omitted date books on the plan's own `planned_date` or today when that is still ahead, an omitted amount books the planned amount with `payment_amount` left NULL - as planned, omitted account/category book on the plan's own; the overrides apply to the transaction only - the plan's own values are never rewritten, a supplied amount is stored on `payment_amount` and booked instead; the transaction carries the picked account's derived currency, the plan's own stored currency when account-less) |
 | POST | `/api/planned-transactions/{id}/unpay` | - | Undo a payment: deletes the linked transaction (attachment storage swept with it) and returns the item to pending with `payment_date`/`payment_amount` cleared; an item whose transaction row is already gone (FK `SET_NULL`) just becomes pending |
 | POST | `/api/planned-transactions/{id}/restore` | - | Restore a cancelled item to pending (only cancelled items restore; replaces the frontend's old full-replace PUT for the cancel-undo action) |
@@ -438,17 +435,17 @@ deterministic id tiebreaker is always appended so pagination stays stable.
 
 ### Full Data Export/Import (GDPR Portability)
 
-`GET /api/users/me/export` produces a **v3.0** JSON export of all the user's
+`GET /api/users/me/export` produces a JSON export of all the user's
 workspaces (accounts, budgets with their ordered currency sets, periods,
 categories, category budgets, transactions with line items + attachments,
 open (unsaved) receipts with their photos, transfers, planned transactions,
 recurring transaction rules, workspace-shared tags (name-referenced; the
 transaction rows carry `tag_names`), plus the member's personal rows:
 bookmarks, favorites and per-workspace view settings). Appearance keys ride
-beside the names additively with no `export_version` bump (workspace
-icon/color, category color/icon/display_order).
+beside the names (workspace icon/color, category color/icon/display_order).
 
-`POST /api/users/me/import` restores a v3.0 export (same-system restore). Receipt
+`POST /api/users/me/import` takes the export as a file upload and restores it
+(same-system restore). Receipt
 attachments and open (unsaved) receipts - photos as base64, with their read
 result - are recreated when object storage is configured; a restored receipt is
 `ready` when the export carries a result for it and `waiting` otherwise.
@@ -460,17 +457,6 @@ result - are recreated when object storage is configured; a restored receipt is
   category budget row whose `code`/`currency_code` is missing or empty is skipped with
   a per-row error in the response (the rest of the import proceeds) instead of failing
   the whole import.
-
-### Legacy Import (pre-redesign data)
-
-`POST /api/users/import-legacy` accepts a JSON export from an older
-(period/exchange-based) version and converts it to the account-based model -
-symbol→ISO currencies, one `Main <CODE>` account per currency (opening balance
-solved so computed balances match), exchanges→transfers with linked-transaction
-dedup, and a per-workspace **verification report** (computed vs expected balances,
-deduped transactions, warnings). Restored transactions also get their coverage
-items: normalization materializes the amount-sized remainder row every
-service-written transaction gets, so item-based category aggregates count them.
 
 ## Testing
 

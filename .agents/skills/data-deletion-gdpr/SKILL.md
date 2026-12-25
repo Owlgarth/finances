@@ -99,33 +99,13 @@ user.delete()
 
 - `UserService.delete_account()` - ensure the new model's rows are deleted (or cascade correctly) before parent objects are removed. `on_delete=PROTECT` fields must be deleted in dependency order; otherwise account deletion raises an `OperationalError`.
 - `UserService.export_all_data()` - include the new model's data in the JSON export (GDPR Art. 20). Export only non-sensitive fields (e.g., `is_enabled`, `created_at`, `last_used_at`). Never include secrets, encrypted values, or hashed tokens. Normalize nullable string fields with `or None` (e.g., `user.pending_email or None`) for cleaner JSON.
-- **Optional export sections encode absence by SHAPE: `[]` for list sections, `None` for dict sections.** A list-valued optional section emits `[]` when empty while a dict-valued one emits `None` when no row exists (the `member_settings` preferences idiom) - mixing the forms makes absence detection asymmetric on the import side. Additive key, no `export_version` bump, `.get()` on the import side.
+- **Optional export sections encode absence by SHAPE: `[]` for list sections, `None` for dict sections.** A list-valued optional section emits `[]` when empty while a dict-valued one emits `None` when no row exists (the `member_settings` preferences idiom) - mixing the forms makes absence detection asymmetric on the import side. Additive key, `.get()` on the import side.
 
 **CASCADE is not a data-classification statement.** `on_delete=CASCADE` to user/workspace is a storage-cleanup concern - a model can cascade with its owner yet be deliberately excluded from `export_all_data()`/`import_all_data()` as a transient operational record (e.g. the idempotency-key dedup map). For such models, verify no export/import path picked them up: `grep -rn <Model> backend/users/ backend/common/services/` must return nothing.
 
 ## Import Version Compatibility
 
-The main `import_all_data` handles the current **v3.0** export only (same-system
-restore). Legacy v1/v2 exports from before the account-based redesign go through a
-separate endpoint, `POST /users/import-legacy` (`LegacyImportService`), which
-converts the old shape - symbol→ISO currencies, `Main <CODE>` accounts,
-exchanges→transfers, linked-transaction dedup, opening-balance solving - and returns
-a per-workspace verification report.
-
-When adding new fields to the v3 export format:
-1. Update `export_all_data()` (the `_export_workspace_v3` helper) to include the field.
-2. Update `import_all_data()` to read it with a sensible default for older v3 files - always via `data.get('field', default)`, never `data['field']`, since older exports predate the key and would `KeyError`:
-
-   ```python
-   Account.objects.create(
-       ...,
-       is_default_for_currency=acc_data.get('is_default_for_currency', False),
-   )
-   ```
-
-3. Attachments travel as base64 in the export; items travel inline on each
-   transaction. Keep both round-tripping when you touch the transaction export.
-4. Bump `export_version` only for **breaking** changes (renames, type changes, semantic shifts). An additive field with a safe default (e.g. a new boolean defaulting to `False`) does **not** bump the version - an older reader ignores the new key; a newer reader handles its absence.
+The import reads files of the current `EXPORT_VERSION` only. Every change of the exported content raises `EXPORT_VERSION` by one, also a new or dropped key. Read keys with `.get()` so a file edited by hand cannot stop the import.
 
 **A nullable FK reference in an import row is a two-branch contract, not one.** `account = account_map.get(name) if name else None` imports the row account-less when the name is missing OR explicitly null (`.get()` returns `None` either way - the two shapes behave identically), while a NON-null unresolvable name still skips the row with an error - the file references an account the export lacks, a different failure class from a deliberate account-less row.
 
@@ -137,9 +117,7 @@ When adding new fields to the v3 export format:
 
 **Guard the step value before any bounded walk over file data.** A generation/validation walk whose advancement depends on a file-supplied value (interval counts, step sizes) gets that raw value guarded first - int, not bool (an int subclass that would pose as 1), >= 1 - with the skip-plus-report line: a `0` step never advances, an infinite loop that HANGS the import with no atomic recovery (worse than a rollback), and a string `"2"` raises TypeError past the walk's narrow except.
 
-**A dropped export key needs no version bump when old files still import.** The importer simply stops reading the dead key and raw dicts tolerate extras, while `.get()` defaults cover the new fields on pre-change files (`lead_days` -> `upfront_count`/`materialize_all`). Pin that tolerance in the round-trip tests with one deliberately stale payload key (a legacy `'lead_days': 4` line) - the one sanctioned place a dead-name census grep finds a hit.
-
-**Importers re-enter data invariants through the owning service's single-writer helper - never re-implement the math in the import path.** The v3 importer and the legacy restore loop both call `TransactionService._normalize_coverage(trans)` after their item creates instead of trusting the file's derived rows: a second implementation of a coverage rule drifts from the service's, and a hand-edited file's derived rows are exactly what the invariant exists to correct. Call it unconditionally where the owning service's create path does - the helper's own early-returns (adjustments) absorb the rows a call-site gate would duplicate.
+**Importers re-enter data invariants through the owning service's single-writer helper - never re-implement the math in the import path.** The importer calls `TransactionService._normalize_coverage(trans)` after its item creates instead of trusting the file's derived rows: a second implementation of a coverage rule drifts from the service's, and a hand-edited file's derived rows are exactly what the invariant exists to correct. Call it unconditionally where the owning service's create path does - the helper's own early-returns (adjustments) absorb the rows a call-site gate would duplicate.
 
 **Import restores rows via `Model.objects.create` directly - never through the owning service's `create()` - while invariants re-enter through that service's pure helpers (the rule above).** A service create that fires side effects (recurring-rule create sync-generates its first occurrence) would re-trigger that work during import and duplicate rows the export already carries; row restoration is plain `objects.create` field-by-field with `.get()` defaults. The split is what is called: side-effect-free helpers yes, side-effecting service flows no. When the entity carries a generator watermark (a "generated up to" pointer like `RecurringTransaction.last_generated_date`), it must round-trip verbatim: a lost (NULL) pointer reads as "never generated", so the first materialization run after import re-generates occurrences the source system already produced - and their materialized rows imported as ordinary rows, so no constraint dedups them.
 

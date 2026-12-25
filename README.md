@@ -35,7 +35,7 @@ Owlgarth Finances is a comprehensive financial management tool designed for indi
 - **Role-Based Access Control** - Owner, Admin, Member, and Viewer roles; members join via email invites
 - **Two-Factor Authentication** - TOTP authenticator apps, single-use recovery codes, and admin-initiated 2FA resets
 - **Email Verification** - Verify your address after registration; email changes confirm via the new address and notify the old one
-- **GDPR** - Export/import, account deletion, and a legacy-import path for migrating older data
+- **GDPR** - Export/import and account deletion
 - **Light & Dark Mode** - Theme toggle that follows the OS preference until you choose, with no flash on load
 - **Multilanguage UI** - English, Ukrainian, and Polish; per-user language and number-format preferences (dot or comma decimal separators), and backend error messages translated per request
 

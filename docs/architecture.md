@@ -181,7 +181,7 @@ backend/
 │   │   appearance.json     #   the frontend; schema validators read these constants)
 │   └── fonts.py +          # font registry (same pattern: single source of truth
 │       fonts.json          #   shared with the frontend)
-├── users/                  # Custom user model (email auth), GDPR export/import, legacy import
+├── users/                  # Custom user model (email auth), GDPR export/import
 ├── workspaces/             # Multi-tenant workspaces, members, enabled currencies
 ├── currencies/             # Global ISO 4217 catalog + per-workspace enablement
 ├── accounts/               # Money-holding accounts + computed balances
