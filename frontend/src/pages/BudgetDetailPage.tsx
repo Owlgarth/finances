@@ -44,6 +44,7 @@ import BudgetOutsideLines from '../components/budgets/BudgetOutsideLines'
 import BudgetSummaryCard from '../components/budgets/BudgetSummaryCard'
 import PeriodPicker from '../components/budgets/PeriodPicker'
 import PageHeader from '../components/layout/PageHeader'
+import { STICKY_FOOTER_BAND_CLASS, STICKY_FOOTER_PHONE_BOTTOM_CLASS } from '../components/layout/bottomNavClearance'
 import { chevronButtonClass, controlHeightClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass, stepButtonClass } from '../components/common/formStyles'
 
 /** The day after an ISO date, as an ISO date (local, no TZ shifts). */
@@ -2316,21 +2317,22 @@ export default function BudgetDetailPage() {
       )}
 
       {editOpen && (
-        /* Edit-plan footer: sticky over the scrolling page (class string
-            from the FormPage exemplar - opaque bg so rows scroll beneath
-            are masked, z-local stacking, phone bottom-nav clearance). Its
-            keyboard-inset inline style is deliberately NOT copied: it
-            belongs to FormPage's inner-scroll layout; this footer sits in
-            the normally-scrolling page. Labels wrap, no fixed widths -
-            Slavic strings run longer than English. */
-        <div className="sticky bottom-0 max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 bg-surface border-t border-border pt-3 mt-4">
-          <div className="flex items-center justify-between gap-3 flex-wrap pb-3">
+        /* Edit-plan footer: sticky over the scrolling page (the shared
+            footer paint from bottomNavClearance.ts - page-colored band,
+            top hairline, and the filler strip that masks the gap below
+            the band; the phone bottom-nav clearance comes from the same
+            module). Its keyboard-inset inline style is deliberately NOT
+            copied: it belongs to FormPage's inner-scroll layout; this
+            footer sits in the normally-scrolling page. Labels wrap, no
+            fixed widths - Slavic strings run longer than English. */
+        <div className={`sticky bottom-0 ${STICKY_FOOTER_PHONE_BOTTOM_CLASS} ${STICKY_FOOTER_BAND_CLASS} mt-4`}>
+          <div className="flex items-center justify-between gap-3 max-sm:gap-2 flex-wrap">
             <span className="text-xs text-text-muted tabular-nums">{t('detail.changedCount', { count: changedCount })}</span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
               {/* Bulk fill: every empty plan of the viewed currency adopts
                   its scheduled total as a draft; the toast reports how many
                   rows it filled. */}
-              <button type="button" onClick={fillEmptyFromScheduled} disabled={isSavingPlan} className={secondaryButtonClass}>
+              <button type="button" onClick={fillEmptyFromScheduled} disabled={isSavingPlan} className={`${secondaryButtonClass} max-sm:col-span-2`}>
                 {t('detail.fillFromScheduled')}
               </button>
               <button type="button" onClick={cancelEdit} disabled={isSavingPlan} className={secondaryButtonClass}>
