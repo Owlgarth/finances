@@ -5,9 +5,9 @@ import { intListParam } from '../../utils/params'
 import ActivityCalendarButton from './ActivityCalendarButton'
 import ActivityReceiptsButton from './ActivityReceiptsButton'
 
-// Below 360px the labels' side padding steps down one notch: the row's
-// trailing buttons share the line with this control, and the full padding
-// is the first thing a narrow viewport cannot afford.
+// On phones the labels' side padding steps down, and once more under 375px:
+// the row's trailing buttons share the line with this control, and the full
+// padding is the first thing a narrow viewport cannot afford.
 //
 // Two touch floors: the viewport-keyed half covers phones (any pointer),
 // the pointer-keyed half extends the 44px floor to touch tablets above
@@ -22,7 +22,7 @@ import ActivityReceiptsButton from './ActivityReceiptsButton'
 // to ride on - its own fill is the same ink as the ring color, and without
 // the band the ring would vanish into the fill.
 const SEGMENT_CLASS =
-  'flex flex-1 items-center justify-center px-3 max-[360px]:px-2 py-1.5 max-sm:min-h-[44px] pointer-coarse:min-h-[44px] text-xs font-medium transition-colors ' +
+  'flex flex-1 items-center justify-center px-3 max-sm:px-2 max-[374px]:px-1.5 py-1.5 max-sm:min-h-[44px] pointer-coarse:min-h-[44px] text-xs font-medium transition-colors ' +
   'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus '
 
 const ACTIVITY_TABS = [
@@ -61,10 +61,10 @@ function carrySearch(tab: ActivityTab, params: URLSearchParams): string {
 
 /** The Activity tab row: the three-segment control, and the row's two
  *  trailing buttons, which this component renders itself - the Receipts
- *  button (`ActivityReceiptsButton`, carrying the ready count, holding
- *  the row's end with ml-auto) and the Calendar button
- *  (`ActivityCalendarButton`) after it. The control carries no width
- *  class: it sizes to its segments and the buttons take the row's end. */
+ *  button (`ActivityReceiptsButton`, carrying the ready count) and the
+ *  Calendar button (`ActivityCalendarButton`). The two share one box at the
+ *  row's end, so a wrapping row moves them together. The control carries no
+ *  width class: it sizes to its segments. */
 export default function ActivityTabs() {
   const { t } = useTranslation('nav')
   const [searchParams] = useSearchParams()
@@ -89,8 +89,10 @@ export default function ActivityTabs() {
           </NavLink>
         ))}
       </div>
-      <ActivityReceiptsButton />
-      <ActivityCalendarButton />
+      <div className="ml-auto flex items-center gap-2 max-sm:gap-1">
+        <ActivityReceiptsButton />
+        <ActivityCalendarButton />
+      </div>
     </>
   )
 }

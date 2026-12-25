@@ -1494,56 +1494,58 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
       {/* View switch for 640px and up, above the status control: it swaps
           the whole page surface. Below 640 the header's recurring-rules
           button owns the toggle instead. */}
-      <div className="mb-3 hidden sm:block">
-        <SegmentedControl
-          value={view}
-          onChange={switchView}
-          options={[
-            { value: 'planned', label: t('recurring.tabPlanned') },
-            { value: 'recurring', label: t('recurring.tabRecurring') },
-          ]}
-          aria-label={t('recurring.viewAria')}
-        />
-      </div>
-
-      {/* Month window above the status control (scope nesting: view picks
-          the surface, month scopes the dataset, status narrows within).
-          Phone-only row: its 640+ twin is the toolbar's stepper member
-          below (CSS-gated dual embed; the state is the URL). Always
-          present in the planned view: custom ranges and All time keep the
-          label-only stepper as the date entry point, with arrows only
-          while the range is an exact calendar month. The label opens the
-          phone filter sheet. */}
-      {view === 'planned' && (
-        // Phone-only: the shared stepper bakes a non-inline bottom margin
-        // into its root div; this wrapper tightens it under 640 without
-        // editing MonthStepper (the toolbar's inline twin has no margin to
-        // tighten and never matches this selector).
-        <div className="sm:hidden [&>div]:max-sm:mb-1.5">
-          <MonthStepper
-            label={stepperLabel}
-            onShift={exactMonth ? handleMonthShift : undefined}
-            onOpenEditor={() => setSheetOpen(true)}
-          />
-        </div>
-      )}
-
-      {view === 'planned' && (
-        <div className="mb-3 max-sm:mb-1.5 flex items-center gap-2">
-          {/* The Filters trigger rides the status row on phones: the two
-              control rows between the Activity tabs and the list are the
-              month stepper and this row. The trigger hides itself from sm
-              up (its own gate), where the status control keeps the row. */}
+      <div className="sm:flex sm:flex-wrap sm:items-center sm:gap-x-4">
+        <div className="mb-3 hidden sm:flex">
           <SegmentedControl
-            value={statusFilter}
-            onChange={(v) => updateParams({ status: v === 'all' ? null : v })}
-            options={statusOptions}
-            aria-label={t('statusAria')}
-            className="flex-1 min-w-0"
+            value={view}
+            onChange={switchView}
+            options={[
+              { value: 'planned', label: t('recurring.tabPlanned') },
+              { value: 'recurring', label: t('recurring.tabRecurring') },
+            ]}
+            aria-label={t('recurring.viewAria')}
           />
-          <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
         </div>
-      )}
+
+        {/* Month window above the status control (scope nesting: view picks
+            the surface, month scopes the dataset, status narrows within).
+            Phone-only row: its 640+ twin is the toolbar's stepper member
+            below (CSS-gated dual embed; the state is the URL). Always
+            present in the planned view: custom ranges and All time keep the
+            label-only stepper as the date entry point, with arrows only
+            while the range is an exact calendar month. The label opens the
+            phone filter sheet. */}
+        {view === 'planned' && (
+          // Phone-only: the shared stepper bakes a non-inline bottom margin
+          // into its root div; this wrapper tightens it under 640 without
+          // editing MonthStepper (the toolbar's inline twin has no margin to
+          // tighten and never matches this selector).
+          <div className="sm:hidden [&>div]:max-sm:mb-1.5">
+            <MonthStepper
+              label={stepperLabel}
+              onShift={exactMonth ? handleMonthShift : undefined}
+              onOpenEditor={() => setSheetOpen(true)}
+            />
+          </div>
+        )}
+
+        {view === 'planned' && (
+          <div className="mb-3 max-sm:mb-1.5 flex max-sm:flex-wrap items-center justify-end gap-2">
+            {/* The Filters trigger rides the status row on phones: the two
+                control rows between the Activity tabs and the list are the
+                month stepper and this row. The trigger hides itself from sm
+                up (its own gate), where the status control keeps the row. */}
+            <SegmentedControl
+              value={statusFilter}
+              onChange={(v) => updateParams({ status: v === 'all' ? null : v })}
+              options={statusOptions}
+              aria-label={t('statusAria')}
+              className="max-sm:flex-auto min-w-0 [&>*]:whitespace-nowrap"
+            />
+            <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
+          </div>
+        )}
+      </div>
 
       {/* 640+ toolbar (planned view only - the recurring view has no
           filter UI at all): stepper (its label opens the date editor
