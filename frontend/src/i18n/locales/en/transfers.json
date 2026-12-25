@@ -1,4 +1,20 @@
 {
+  "kind": {
+    "legend": "Where does the money go?",
+    "own": {
+      "label": "Between my accounts",
+      "hint": "Both accounts are in this workspace, like moving money to savings."
+    },
+    "sent": {
+      "label": "To someone else",
+      "hint": "Money you give or lend, for example to your parents. If you pay for something, record an expense instead."
+    },
+    "received": {
+      "label": "From someone else",
+      "hint": "Money you are given or get back. For a salary or other earnings, record income instead."
+    }
+  },
+  "personTotals": "{{name}}, all time: sent {{sent}}, received {{received}}",
   "actions": {
     "newTransfer": "New transfer"
   },
@@ -6,6 +22,9 @@
     "accountLabel": "Account",
     "allAccounts": "All accounts",
     "filterByAccountAria": "Filter by account",
+    "personLabel": "Person",
+    "anyone": "Anyone",
+    "filterByPersonAria": "Filter by person",
     "dateLabel": "Date"
   },
   "noMatch": "No transfers match your filters.",
@@ -17,7 +36,7 @@
   "saveDefaultsSuccess": "Defaults saved.",
   "saveDefaultsFailed": "Failed to save defaults",
   "emptyHeading": "No transfers yet",
-  "emptyMessage": "Record a transfer from Accounts or the create menu; it will appear here.",
+  "emptyMessage": "Money moved between your accounts, sent to someone or received from someone shows up here. It never counts as spending or income.",
   "row": {
     "repeat": "Repeat",
     "delete": "Delete",
@@ -36,6 +55,9 @@
     "fromAccount": "From account",
     "to": "To",
     "toAccount": "To account",
+    "toPerson": "To whom",
+    "fromPerson": "From whom",
+    "personPlaceholder": "Name",
     "amount": "Amount",
     "amountSent": "Amount sent ({{code}})",
     "amountReceived": "Amount received ({{code}})",
@@ -48,6 +70,11 @@
     "backToList": "Back to transfers",
     "detailsTitle": "Details",
     "accountsTitle": "Accounts",
+    "kindNote": {
+      "own": "Money moved between your accounts. Not counted as spending or income.",
+      "sent": "Money sent to someone else. The balance goes down, but it is not counted as spending.",
+      "received": "Money received from someone else. The balance goes up, but it is not counted as income."
+    },
     "noDescription": "No description",
     "savesHint": "Changes save as you edit",
     "saveAndAddAnother": "Save and add another",
@@ -55,6 +82,11 @@
   },
   "validation": {
     "chooseBoth": "Choose both accounts",
+    "chooseAccount": "Choose an account",
+    "enterPerson": {
+      "sent": "Enter who gets the money",
+      "received": "Enter who the money is from"
+    },
     "accountsDiffer": "Accounts must differ",
     "enterAmount": "Enter an amount",
     "enterReceived": "Enter the received amount"

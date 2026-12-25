@@ -1,4 +1,20 @@
 {
+  "kind": {
+    "legend": "Dokąd idą pieniądze?",
+    "own": {
+      "label": "Między moimi kontami",
+      "hint": "Oba konta są w tej przestrzeni roboczej, na przykład przelew na oszczędności."
+    },
+    "sent": {
+      "label": "Do kogoś innego",
+      "hint": "Pieniądze, które dajesz lub pożyczasz, na przykład rodzicom. Jeśli za coś płacisz, zapisz wydatek."
+    },
+    "received": {
+      "label": "Od kogoś innego",
+      "hint": "Pieniądze, które dostajesz lub które ktoś oddaje. Pensję i inne zarobki zapisz jako przychód."
+    }
+  },
+  "personTotals": "{{name}}, od początku: wysłano {{sent}}, otrzymano {{received}}",
   "actions": {
     "newTransfer": "Nowy przelew"
   },
@@ -6,6 +22,9 @@
     "accountLabel": "Konto",
     "allAccounts": "Wszystkie konta",
     "filterByAccountAria": "Filtruj według konta",
+    "personLabel": "Osoba",
+    "anyone": "Każdy",
+    "filterByPersonAria": "Filtruj według osoby",
     "dateLabel": "Data"
   },
   "noMatch": "Żaden przelew nie pasuje do filtrów.",
@@ -19,7 +38,7 @@
   "saveDefaultsSuccess": "Zapisano ustawienia domyślne.",
   "saveDefaultsFailed": "Nie udało się zapisać ustawień domyślnych",
   "emptyHeading": "Nie masz jeszcze przelewów",
-  "emptyMessage": "Zarejestruj przelew z poziomu kont lub z menu tworzenia; pojawi się tutaj.",
+  "emptyMessage": "Tutaj pojawiają się pieniądze przeniesione między Twoimi kontami, wysłane komuś lub otrzymane od kogoś. Nigdy nie liczą się jako wydatki ani przychody.",
   "row": {
     "repeat": "Powtórz",
     "delete": "Usuń",
@@ -38,6 +57,9 @@
     "fromAccount": "Z konta",
     "to": "Na",
     "toAccount": "Na konto",
+    "toPerson": "Do kogo",
+    "fromPerson": "Od kogo",
+    "personPlaceholder": "Imię",
     "amount": "Kwota",
     "amountSent": "Wysyłana kwota ({{code}})",
     "amountReceived": "Otrzymywana kwota ({{code}})",
@@ -50,6 +72,11 @@
     "backToList": "Wróć do przelewów",
     "detailsTitle": "Szczegóły",
     "accountsTitle": "Konta",
+    "kindNote": {
+      "own": "Pieniądze przeniesione między Twoimi kontami. Nie liczą się jako wydatek ani przychód.",
+      "sent": "Pieniądze wysłane komuś innemu. Saldo maleje, ale nie liczy się to jako wydatek.",
+      "received": "Pieniądze otrzymane od kogoś innego. Saldo rośnie, ale nie liczy się to jako przychód."
+    },
     "noDescription": "Brak opisu",
     "savesHint": "Zmiany zapisują się podczas edycji",
     "saveAndAddAnother": "Zapisz i dodaj kolejny",
@@ -57,6 +84,11 @@
   },
   "validation": {
     "chooseBoth": "Wybierz oba konta",
+    "chooseAccount": "Wybierz konto",
+    "enterPerson": {
+      "sent": "Podaj, kto dostaje pieniądze",
+      "received": "Podaj, od kogo są pieniądze"
+    },
     "accountsDiffer": "Konta muszą się różnić",
     "enterAmount": "Podaj kwotę",
     "enterReceived": "Podaj otrzymywaną kwotę"

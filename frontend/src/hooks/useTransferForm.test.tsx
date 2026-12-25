@@ -4,8 +4,8 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 
-import { accountsApi } from '../api/client'
-import type { Account } from '../types'
+import { accountsApi, transfersApi } from '../api/client'
+import type { Account, Transfer } from '../types'
 import { createTestQueryClient } from '../test/testUtils'
 
 import { useTransferForm } from './useTransferForm'
@@ -179,5 +179,57 @@ describe('useTransferForm session lifecycle', () => {
 
     act(() => result.current.setFromAmount('5'))
     expect(result.current.isDirty).toBe(true)
+  })
+})
+
+describe('useTransferForm with a person', () => {
+  const saved = { id: 1 } as Transfer
+
+  it.each([
+    ['sent', { from_account_id: 11, to_account_id: null }],
+    ['received', { from_account_id: null, to_account_id: 12 }],
+  ] as const)('saves money %s with one account and the name', async (kind, sides) => {
+    vi.mocked(transfersApi.create).mockResolvedValue(saved)
+    const { result } = renderForm({ validationToasts: false })
+    await waitFor(() => expect(result.current.fromId).toBe(11))
+
+    act(() => {
+      result.current.setKind(kind)
+      result.current.setPerson('  Mom ')
+      result.current.setFromAmount('40')
+    })
+    await act(async () => expect(await result.current.submit()).toEqual({ ok: true }))
+
+    expect(transfersApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({ ...sides, counterparty: 'Mom', from_amount: '40', to_amount: null }),
+    )
+    // The last pair of own accounts stays the default of the next transfer.
+    expect(localStorage.getItem(LAST_PAIR_KEY)).toBeNull()
+  })
+
+  it('asks for the name and does not save without it', async () => {
+    const { result } = renderForm({ validationToasts: false })
+    await waitFor(() => expect(result.current.fromId).toBe(11))
+
+    act(() => {
+      result.current.setKind('sent')
+      result.current.setFromAmount('40')
+    })
+
+    expect(result.current.errors).toEqual({ person: 'Enter who gets the money' })
+    await act(async () => expect(await result.current.submit()).toEqual({ ok: false }))
+    expect(transfersApi.create).not.toHaveBeenCalled()
+  })
+
+  it('repeats a transfer to a person with the kind and the name', async () => {
+    const repeatFrom = {
+      id: 5, workspace_id: 1, from_account_id: 11, from_account_name: 'Cash', from_currency_code: 'USD', from_amount: '9.00',
+      to_account_id: null, to_account_name: 'Mom', to_currency_code: 'USD', to_amount: '9.00', counterparty: 'Mom',
+      date: '2026-01-01', description: '', rate: null, created_at: '2026-01-01T00:00:00Z',
+    } satisfies Transfer
+    const { result } = renderForm({ repeatFrom })
+
+    await waitFor(() => expect(result.current.kind).toBe('sent'))
+    expect([result.current.person, result.current.fromAmount, result.current.isDirty]).toEqual(['Mom', '', false])
   })
 })

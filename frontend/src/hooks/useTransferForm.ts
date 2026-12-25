@@ -10,6 +10,7 @@ import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput, parseAmountNumber } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
+import { transferKind, type TransferKind } from '../utils/transferKind'
 import { type FormDraftController, type NewFormDraftValues } from '../utils/formDraft'
 
 const LAST_PAIR_KEY = 'owlgarth-last-transfer-pair'
@@ -17,11 +18,12 @@ const LAST_PAIR_KEY = 'owlgarth-last-transfer-pair'
 /** Field-keyed validation errors. Display-only: they never gate submit -
  *  the toast chain inside submit() is the gate, exactly like the modal's
  *  original early-return chain. Key insertion order mirrors that chain
- *  (accounts, sent amount, received amount) so the first entry is also
+ *  (accounts, person, sent amount, received amount) so the first entry is also
  *  the message the chain would have toasted. */
 export interface TransferFormErrors {
   from?: string
   to?: string
+  person?: string
   fromAmount?: string
   toAmount?: string
 }
@@ -44,6 +46,8 @@ export interface TransferFormShared {
  *  snapshot are re-baselined at their write sites, so they never read as
  *  edits. */
 interface TransferSeedSnapshot {
+  kind: TransferKind
+  person: string
   fromId: number | null
   toId: number | null
   fromAmount: string
@@ -133,6 +137,8 @@ export function useTransferForm({
 
   const { data: accounts = [] } = useAccounts(false)
 
+  const [kind, setKind] = useState<TransferKind>('own')
+  const [person, setPerson] = useState('')
   const [fromId, setFromId] = useState<number | null>(null)
   const [toId, setToId] = useState<number | null>(null)
   const [fromAmount, setFromAmountState] = useState('')
@@ -225,6 +231,8 @@ export function useTransferForm({
   if (seeding) setSession({ open, mode, source, reseedNonce })
   if (seeding && open) {
     if (editFrom) {
+      setKind(transferKind(editFrom))
+      setPerson(editFrom.counterparty)
       setFromId(editFrom.from_account_id)
       setToId(editFrom.to_account_id)
       setFromAmount(editFrom.from_amount)
@@ -232,6 +240,8 @@ export function useTransferForm({
       setDate(editFrom.date)
       setDescription(editFrom.description)
     } else if (repeatFrom) {
+      setKind(transferKind(repeatFrom))
+      setPerson(repeatFrom.counterparty)
       setFromId(repeatFrom.from_account_id)
       setToId(repeatFrom.to_account_id)
       setDescription(repeatFrom.description)
@@ -241,6 +251,8 @@ export function useTransferForm({
     } else {
       const dv = draft?.values ?? null
       const pair = deriveDefaultPair(accounts)
+      setKind(dv?.transferKind ?? 'own')
+      setPerson(dv?.transferPerson ?? '')
       // Draft picks win over the derived default pair (null = explicit no
       // pick); amounts/description/date come from the shared draft fields.
       setFromId(dv?.transferFromId !== undefined ? dv.transferFromId : pair.from)
@@ -291,7 +303,9 @@ export function useTransferForm({
 
   const fromAccount = accountById(accounts, fromId)
   const toAccount = accountById(accounts, toId)
-  const crossCurrency = !!fromAccount && !!toAccount && fromAccount.currency_code !== toAccount.currency_code
+  // A side the kind does not have keeps its picked account in state (switching
+  // the kind back restores it) and takes no part in anything below.
+  const crossCurrency = kind === 'own' && !!fromAccount && !!toAccount && fromAccount.currency_code !== toAccount.currency_code
 
   const fromNum = parseAmountNumber(fromAmount)
   const toNum = parseAmountNumber(toAmount)
@@ -304,11 +318,13 @@ export function useTransferForm({
   // against. Loop-safe: the compare disproves itself on the re-render.
   if (open && seedSession !== session) {
     setSeedSession(session)
-    setSeedSnapshot({ fromId, toId, fromAmount, toAmount, date, description })
+    setSeedSnapshot({ kind, person, fromId, toId, fromAmount, toAmount, date, description })
   }
   const isDirty =
     seedSnapshot !== null &&
-    (fromId !== seedSnapshot.fromId ||
+    (kind !== seedSnapshot.kind ||
+      person !== seedSnapshot.person ||
+      fromId !== seedSnapshot.fromId ||
       toId !== seedSnapshot.toId ||
       fromAmount !== seedSnapshot.fromAmount ||
       toAmount !== seedSnapshot.toAmount ||
@@ -316,9 +332,15 @@ export function useTransferForm({
       description !== seedSnapshot.description)
 
   const errors: TransferFormErrors = {}
-  if (!fromId) errors.from = t('validation.chooseBoth')
-  if (!toId) errors.to = t('validation.chooseBoth')
-  else if (fromId === toId) errors.to = t('validation.accountsDiffer')
+  if (kind === 'own') {
+    if (!fromId) errors.from = t('validation.chooseBoth')
+    if (!toId) errors.to = t('validation.chooseBoth')
+    else if (fromId === toId) errors.to = t('validation.accountsDiffer')
+  } else {
+    if (kind === 'sent' && !fromId) errors.from = t('validation.chooseAccount')
+    if (kind === 'received' && !toId) errors.to = t('validation.chooseAccount')
+    if (!person.trim()) errors.person = t(`validation.enterPerson.${kind}`)
+  }
   if (!fromAmount) errors.fromAmount = t('validation.enterAmount')
   else {
     const normFrom = normalizeAmountInput(fromAmount)
@@ -340,8 +362,9 @@ export function useTransferForm({
   const mutation = useMutation({
     mutationFn: (amounts: { fromAmount: string; toAmount: string | null }) => {
       const payload = {
-        from_account_id: fromId!,
-        to_account_id: toId!,
+        from_account_id: kind === 'received' ? null : fromId,
+        to_account_id: kind === 'sent' ? null : toId,
+        counterparty: kind === 'own' ? '' : person.trim(),
         from_amount: amounts.fromAmount,
         to_amount: crossCurrency ? amounts.toAmount : null,
         date,
@@ -352,7 +375,7 @@ export function useTransferForm({
     onSuccess: () => {
       // Only a newly recorded pair is "the last transfer made" - editing an
       // old one must not capture its pair as the next default.
-      if (!editFrom) localStorage.setItem(LAST_PAIR_KEY, `${fromId},${toId}`)
+      if (!editFrom && kind === 'own') localStorage.setItem(LAST_PAIR_KEY, `${fromId},${toId}`)
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transfers']) })
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
@@ -390,8 +413,8 @@ export function useTransferForm({
     }
   }
 
-  /** Reset for "Save and add another": clears amounts/description and
-   *  re-derives the default pair (the just-saved pair is now the
+  /** Reset for "Save and add another": keeps the kind, clears the person,
+   *  the amounts and the description, and re-derives the default pair (the just-saved pair is now the
    *  last-used one), keeps the date (the shared row owns it on /new).
    *  Re-arms the isDirty snapshot via the session latch, and bumps the
    *  reset tick so display state keyed on it (the fields component's
@@ -402,6 +425,7 @@ export function useTransferForm({
     setToId(pair.to)
     setFromAmount('')
     setToAmount('')
+    setPerson('')
     setDescription('')
     setSeedSession(null)
     setResetCount((n) => n + 1)
@@ -413,6 +437,14 @@ export function useTransferForm({
   // page owns the draft writes for the lifted amount/date rows. ----
   const draftUpdate = (patch: Partial<NewFormDraftValues>) => {
     draft?.controller.update(patch)
+  }
+  const changeKind = (v: TransferKind) => {
+    setKind(v)
+    draftUpdate({ transferKind: v })
+  }
+  const changePerson = (v: string) => {
+    setPerson(v)
+    draftUpdate({ transferPerson: v })
   }
   const changeFromId = (v: number | null) => {
     setFromId(v)
@@ -442,6 +474,10 @@ export function useTransferForm({
 
   return {
     accounts,
+    kind,
+    person,
+    setKind: changeKind,
+    setPerson: changePerson,
     fromId,
     toId,
     fromAmount,
