@@ -39,6 +39,7 @@ from planned_transactions.services import RecurringTransactionService
 from transactions.factories import TagFactory, TransactionFactory, TransactionItemFactory
 from transactions.models import ReceiptCapture, Tag, Transaction, TransactionAttachment
 from transfers.factories import TransferFactory
+from transfers.models import Transfer
 from users.services import EXPORT_VERSION, UserService
 from workspaces.factories import UserWorkspaceSettingsFactory, WorkspaceFactory, WorkspaceMemberFactory
 from workspaces.models import UserWorkspaceSettings, Workspace
@@ -3339,3 +3340,39 @@ class NotificationSettingsRoundTripTests(AuthMixin, TestCase):
 
         row = NotificationSettings.objects.get(user=self.user)
         self.assertEqual((row.timezone, row.remind_at, row.rules), ('', time(9, 0), default_rules()))
+
+
+class PersonTransferRoundTripTests(AuthMixin, TestCase):
+    """Transfers with a person travel with the file, in both directions."""
+
+    def _import(self, data):
+        from core.schemas import FullImportIn
+
+        return UserService.import_all_data(self.user, FullImportIn(data=data, conflict_strategy='rename'))
+
+    def test_both_directions_round_trip(self):
+        account = AccountFactory(workspace=self.workspace, name='Main')
+        TransferFactory(from_account=account, to_account=None, counterparty='Mom')
+        TransferFactory(from_account=None, to_account=account, workspace=self.workspace, counterparty='Dad')
+        data = json.loads(json.dumps(UserService.export_all_data(self.user), default=str))
+
+        result = self._import(data)
+
+        self.assertEqual((result['imported_transfers'], result['skipped']['errors']), (2, []))
+        copy = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+        rows = Transfer.objects.for_workspace(copy.id).order_by('counterparty')
+        self.assertEqual([(t.from_name, t.to_name) for t in rows], [('Dad', 'Main'), ('Main', 'Mom')])
+
+    def test_rows_without_a_known_side_are_skipped(self):
+        AccountFactory(workspace=self.workspace, name='Main')
+        data = json.loads(json.dumps(UserService.export_all_data(self.user), default=str))
+        row = {'date': '2026-07-01', 'from_amount': '5.00', 'to_amount': '5.00'}
+        data['workspaces'][0]['transfers'] = [
+            {**row, 'from_account_name': 'Main', 'to_account_name': None, 'counterparty': None},
+            {**row, 'from_account_name': 'Main', 'to_account_name': 'Gone', 'counterparty': 'Mom'},
+            {**row, 'from_account_name': None, 'to_account_name': None, 'counterparty': 'Mom'},
+        ]
+
+        result = self._import(data)
+
+        self.assertEqual((result['imported_transfers'], len(result['skipped']['errors'])), (0, 3))

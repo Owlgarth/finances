@@ -248,3 +248,136 @@ class TestTransferRolePermissions(TransferTestCase):
     def test_viewer_can_list(self):
         self.get('/api/transfers', **self.auth_headers())
         self.assertStatus(200)
+
+
+class TestTransfersWithPeople(TransferTestCase):
+    """Money sent to or received from someone whose account is not tracked."""
+
+    def _sent(self, name='Mom', amount='40.00', **extra):
+        return self.post(
+            '/api/transfers',
+            self._payload(to_account_id=None, counterparty=name, from_amount=amount, **extra),
+            **self.auth_headers(),
+        )
+
+    def _received(self, name='Mom', amount='15.00', **extra):
+        return self.post(
+            '/api/transfers',
+            self._payload(
+                **{'from_account_id': None, 'to_account_id': self.checking.id, **extra},
+                counterparty=name,
+                from_amount=amount,
+            ),
+            **self.auth_headers(),
+        )
+
+    def test_sent_money_leaves_the_account(self):
+        data = self._sent()
+
+        self.assertStatus(201)
+        self.assertEqual((data['from_account_name'], data['to_account_name']), ('Checking', 'Mom'))
+        self.assertIsNone(data['to_account_id'])
+        self.assertEqual((data['to_currency_code'], data['to_amount'], data['rate']), ('PLN', '40.00', None))
+        self.assertEqual(AccountService.balance(self.checking), Decimal('60.00'))
+
+    def test_received_money_enters_the_account(self):
+        data = self._received()
+
+        self.assertStatus(201)
+        self.assertEqual((data['from_account_name'], data['to_account_name']), ('Mom', 'Checking'))
+        self.assertEqual(AccountService.balance(self.checking), Decimal('115.00'))
+
+    def test_neither_counts_as_spending_or_income(self):
+        today = date.today().isoformat()
+        self._sent(date=today)
+        self._received(date=today)
+
+        flow = self.get('/api/reports/cash-flow?months=1', **self.auth_headers())
+
+        self.assertStatus(200)
+        self.assertNotIn('40.00', str(flow))
+        self.assertNotIn('15.00', str(flow))
+
+    def test_needs_an_account_and_a_name(self):
+        for overrides in (
+            {'from_account_id': None, 'to_account_id': None, 'counterparty': 'Mom'},
+            {'to_account_id': None},
+            {'to_account_id': None, 'counterparty': '   '},
+            {'to_account_id': None, 'counterparty': 'x' * 121},
+        ):
+            with self.subTest(overrides=overrides):
+                self.post('/api/transfers', self._payload(**overrides), **self.auth_headers())
+                self.assertStatus(422)
+
+    def test_the_database_refuses_a_side_without_a_name(self):
+        with self.assertRaises(IntegrityError):
+            TransferFactory(from_account=self.checking, to_account=None)
+
+    def test_a_name_beside_two_accounts_is_dropped(self):
+        data = self.post('/api/transfers', self._payload(counterparty='Mom'), **self.auth_headers())
+
+        self.assertEqual(data['counterparty'], '')
+
+    def test_one_person_keeps_one_spelling(self):
+        self._sent('Mom')
+
+        self.assertEqual(self._received('  mom ')['counterparty'], 'Mom')
+
+    def test_an_archived_account_is_refused(self):
+        self.checking.is_archived = True
+        self.checking.save()
+
+        self._sent()
+
+        self.assertStatus(400)
+
+    def test_can_become_a_transfer_between_own_accounts_and_back(self):
+        transfer = self._sent()
+        url = f'/api/transfers/{transfer["id"]}'
+
+        own = self.put(url, self._payload(), **self.auth_headers())
+        self.assertEqual((own['to_account_name'], own['counterparty']), ('Savings', ''))
+        back = self.put(url, self._payload(to_account_id=None, counterparty='Dad'), **self.auth_headers())
+        self.assertEqual((back['to_account_name'], back['to_account_id']), ('Dad', None))
+
+    def test_people_lists_totals_per_currency_and_filters_the_list(self):
+        self._sent(amount='40.00')
+        self._sent(amount='10.00', date='2026-07-20')
+        self._received(amount='15.00')
+        self._received(amount='7.00', to_account_id=self.dollars.id)
+        self._sent('Landlord', date='2026-07-01')
+        self.post('/api/transfers', self._payload(), **self.auth_headers())
+
+        people = self.get('/api/transfers/people', **self.auth_headers())
+        listed = self.get('/api/transfers?counterparty=mom', **self.auth_headers())
+
+        self.assertEqual(
+            [(p['name'], p['currency_code'], p['sent'], p['received'], p['last_date']) for p in people],
+            [
+                ('Mom', 'PLN', '50.00', '15.00', '2026-07-20'),
+                ('Mom', 'USD', '0.00', '7.00', '2026-07-15'),
+                ('Landlord', 'PLN', '40.00', '0.00', '2026-07-01'),
+            ],
+        )
+        self.assertEqual(listed['total'], 4)
+
+    def test_people_of_another_workspace_stay_there(self):
+        other = AccountFactory()
+        TransferFactory(from_account=other, to_account=None, counterparty='Stranger')
+
+        self.assertEqual(self.get('/api/transfers/people', **self.auth_headers()), [])
+
+    def test_the_calendar_shows_both_directions(self):
+        self._sent(date='2026-07-10')
+        self._received(date='2026-07-11', to_account_id=self.dollars.id)
+
+        data = self.get(
+            '/api/reports/calendar?start_date=2026-07-10&end_date=2026-07-11&layers=transfers', **self.auth_headers()
+        )
+
+        self.assertStatus(200)
+        entries = [entry for day in data['days'] for entry in day['entries']]
+        self.assertEqual(
+            [(e['name'], e['account_name'], e['currency_code'], e['amount']) for e in entries],
+            [('Mom', 'Checking', 'PLN', '40.00'), ('Mom', 'Dollars', 'USD', '15.00')],
+        )
