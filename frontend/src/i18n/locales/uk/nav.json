@@ -1,5 +1,4 @@
 {
-  "dashboard": "Панель",
   "accounts": "Рахунки",
   "budgets": "Бюджети",
   "transactions": "Операції",
@@ -36,5 +35,7 @@
   "leftOut": "Поза підсумком",
   "favoritesTitle": "Обране",
   "calendar": "Календар",
-  "receiptsWithCount": "Квитанції (готово до перевірки: {{count}})"
+  "receiptsWithCount": "Квитанції (готово до перевірки: {{count}})",
+  "notifications": "Сповіщення",
+  "notificationsWithCount": "Сповіщення, нових: {{count}}"
 }

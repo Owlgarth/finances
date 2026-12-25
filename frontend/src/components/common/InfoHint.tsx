@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { HelpCircle } from 'lucide-react'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 
@@ -26,6 +26,19 @@ export default function InfoHint({ text, ariaLabel }: InfoHintProps) {
   const wrapperRef = useRef<HTMLSpanElement>(null)
   const bubbleRef = useRef<HTMLSpanElement>(null)
   const bubbleId = useId()
+
+  // Keep the open bubble inside its scroll area: measure how far it would
+  // pass the right edge and hand that distance to the classes below. Runs
+  // before paint, so the bubble never shows in the wrong place first.
+  useLayoutEffect(() => {
+    const wrapper = wrapperRef.current
+    const bubble = bubbleRef.current
+    if (!visible || !wrapper || !bubble) return
+    const area = wrapper.closest<HTMLElement>('.overflow-y-auto') ?? document.documentElement
+    const areaRight = area.getBoundingClientRect().left + area.clientWidth
+    const bubbleRight = wrapper.getBoundingClientRect().left + bubble.offsetWidth
+    wrapper.style.setProperty('--hint-shift', `${Math.max(0, bubbleRight - areaRight)}px`)
+  }, [visible, text])
 
   useEffect(() => {
     if (!pinned) return
@@ -93,19 +106,26 @@ export default function InfoHint({ text, ariaLabel }: InfoHintProps) {
       >
         <HelpCircle size={13} strokeWidth={1.5} aria-hidden="true" />
       </button>
-      {/* Always mounted (opacity, never display) so aria-describedby resolves
-          and screen readers announce the hint together with the button.
-          pointer-events-none lets taps pass through to the input beneath. */}
+      {/* Always mounted (sr-only while closed, never display:none) so
+          aria-describedby resolves and screen readers announce the hint
+          together with the button. sr-only also takes the closed bubble's
+          width out of the layout: at opacity 0 it made its form scroll
+          sideways. pointer-events-none lets taps pass through to the input
+          beneath. */}
       <span
         ref={bubbleRef}
         role="tooltip"
         id={bubbleId}
-        className={`absolute left-0 top-full mt-1 z-tooltip w-max max-w-[240px] bg-text text-surface rounded-sm px-2 py-1.5 text-[11px] font-normal leading-relaxed transition-opacity duration-100 pointer-events-none ${visible ? 'opacity-100' : 'opacity-0'}`}
+        className={
+          visible
+            ? 'absolute left-[calc(var(--hint-shift,0px)*-1)] top-full mt-1 z-tooltip w-max max-w-[240px] bg-text text-surface rounded-sm px-2 py-1.5 text-[11px] font-normal leading-relaxed pointer-events-none'
+            : 'sr-only'
+        }
       >
         {text}
         <span
           aria-hidden="true"
-          className="absolute -top-1 left-2 border-l-[4px] border-r-[4px] border-b-[4px] border-l-transparent border-r-transparent border-b-text"
+          className="absolute -top-1 left-[calc(var(--hint-shift,0px)+0.5rem)] border-l-[4px] border-r-[4px] border-b-[4px] border-l-transparent border-r-transparent border-b-text"
         />
       </span>
     </span>

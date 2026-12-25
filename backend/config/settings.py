@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     'planned_transactions',
     'bookmarks',
     'favorites',
+    'notifications',
     'reports',
     'core',
 ]
@@ -241,6 +242,13 @@ else:
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024  # 5MB
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024  # 5MB
 
+# Largest data export file the import accepts. The file arrives as an upload, so
+# DATA_UPLOAD_MAX_MEMORY_SIZE does not apply to it.
+DATA_IMPORT_MAX_MB = int(os.getenv('DATA_IMPORT_MAX_MB', '200'))
+
+# The released version this build came from; the image build sets it.
+APP_VERSION = os.getenv('APP_VERSION', 'dev')
+
 # Workspace limits
 WORKSPACE_MAX_MEMBERS = int(os.getenv('WORKSPACE_MAX_MEMBERS', '10'))
 
@@ -369,6 +377,12 @@ CELERY_BEAT_SCHEDULE = {
     'cleanup-category-merges': {
         'task': 'categories.tasks.cleanup_category_merges',
         'schedule': crontab(hour=0, minute=30),
+    },
+    # Reminders about payments, budgets and balances. A reminder arrives at most
+    # this long after its moment; a run that was missed is caught up by the next.
+    'send-notifications': {
+        'task': 'notifications.tasks.send_notifications',
+        'schedule': crontab(minute='*/15'),
     },
 }
 

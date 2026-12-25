@@ -38,7 +38,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefi
 // Exported: a workspace LEAVE reuses the same keep-set predicate (the
 // workspace-scoped cache is equally stale after leaving), and the set must
 // have exactly one authored copy.
-export const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extraction-config']);
+export const userScopedQueryKeys = new Set(['user-preferences', '2fa-status', 'extraction-config', 'notifications']);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated } = useAuth();

@@ -96,7 +96,7 @@
   "notFound": {
     "title": "Nie znaleziono strony",
     "body": "Strona, której szukasz, nie istnieje lub została przeniesiona.",
-    "cta": "Przejdź do pulpitu"
+    "cta": "Przejdź na Start"
   },
   "notFoundWorkspace": {
     "message": "Nie znaleziono w tej przestrzeni roboczej"

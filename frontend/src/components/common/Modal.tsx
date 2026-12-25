@@ -129,7 +129,12 @@ export default function Modal({
               and anchored popups behave exactly as they did when the children
               sat directly in the panel. */}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{children}</div>
-          {hasFooter && <div className="shrink-0">{footer}</div>}
+          {/* The slot owns the spacing above the actions: hosts render their
+              action rows verbatim in this slot with only their own small top
+              padding, so the 16px here lifts the common 8px row register to
+              the 24px field-to-actions gap. Mobile pins this node in the
+              sheet's footer band instead, where the band owns the geometry. */}
+          {hasFooter && <div className="shrink-0 pt-4">{footer}</div>}
         </div>
       </div>
     </>

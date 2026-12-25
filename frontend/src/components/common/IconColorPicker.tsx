@@ -154,10 +154,12 @@ export function recordGlyph(record: GlyphRecord): ReactNode {
  * whose native click, Enter and Space keep working. Focus and selection
  * never diverge - the arrows set both, and the only other selection path is
  * a cell's own click (which focuses that cell natively) - so deriving the
- * index from the selected value is always correct. A value matching no key
- * in the list (a null, or an unknown stored key) sits outside the key list:
- * ArrowRight/Down enters at the first cell, ArrowLeft/Up at the last.
- * IconColorPicker's lists carry the None sentinel at the head, so a null
+ * index from the selected value is correct whenever the value matches a
+ * key. A value matching no key (an unknown stored key) has no index to
+ * derive; the group's tab stop rests on the focused cell by design then, so
+ * roving starts from that cell (from the first cell when nothing is
+ * focused) and the first arrow press moves off it instead of re-selecting
+ * it. IconColorPicker's lists carry the None sentinel at the head, so a null
  * value resolves to that first cell instead.
  */
 export function radioGroupKeyDown(
@@ -169,11 +171,18 @@ export function radioGroupKeyDown(
 ): void {
   const len = keys.length
   const idx = keys.indexOf(value ?? '')
+  // An unknown value has no index of its own; the group's tab stop is the
+  // focused cell then, so rove from where focus actually sits (first cell
+  // when nothing is focused). Starting from -1 instead would make the
+  // first ArrowRight re-select the cell focus already sits on.
+  const base = idx === -1
+    ? Math.max(0, cellRefs.current.findIndex((cell) => cell === document.activeElement))
+    : idx
   let next: number
   if (e.key === 'Home') next = 0
   else if (e.key === 'End') next = len - 1
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = idx <= 0 ? len - 1 : idx - 1
-  else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % len
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = base <= 0 ? len - 1 : base - 1
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (base + 1) % len
   else return
   e.preventDefault()
   onSelect(keys[next])

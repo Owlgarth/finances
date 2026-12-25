@@ -88,7 +88,7 @@ All interactive elements:
 
 ### NEVER
 
-- Use drop shadows of any kind (`shadow-sm`, `shadow-lg`, `shadow-card`, `shadow-float`, custom `box-shadow`)
+- Use drop shadows of any kind (`shadow-sm`, `shadow-lg`, `shadow-card`, `shadow-float`, custom `box-shadow`) - the focus ring is exempt, since Tailwind v4 builds rings as box-shadows and the ring is the focus mechanism, never depth (see `tokens.md`'s Zero Shadows exemption)
 - Use Material Symbols, HeroIcons, React Icons, or inline SVGs for icons
 - Hardcode Tailwind color classes (`bg-gray-100`, `text-blue-600`, `border-slate-300`)
 - Use `rounded-lg` (8px) or `rounded-xl` (16px) on containers — only `rounded-sm` (4px) or `rounded-none` (0px)

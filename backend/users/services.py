@@ -3,7 +3,9 @@
 import random
 import time
 from datetime import datetime
+from datetime import time as time_of_day
 from decimal import Decimal, InvalidOperation
+from zoneinfo import available_timezones
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -30,6 +32,8 @@ from common.tokens import (
 from core.legal import get_privacy, get_terms
 from core.schemas import UserPreferencesUpdate, UserUpdate
 from favorites.models import FavoriteType, TransactionFavorite
+from notifications.models import NotificationSettings
+from notifications.rules import normalize_rules
 from planned_transactions.exceptions import RecurringTransactionMaterializeAllLimitError
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from planned_transactions.services import RecurringTransactionService
@@ -65,7 +69,12 @@ from workspaces.models import Role, UserWorkspaceSettings, Workspace, WorkspaceM
 # wire by UserService.update_preferences; the model default is 5.
 BOOKMARK_VISIBLE_LIMITS = (0, 3, 5, 8)
 
-# Valid enum values for the v3 import's planned/recurring guards. Plain
+# The one export format this build writes and reads. Raise it with every change
+# to the exported keys or their meaning: import_all_data accepts exactly this
+# number, so the importer never carries fallbacks for older files.
+EXPORT_VERSION = 5
+
+# Valid enum values for the import's planned/recurring guards. Plain
 # tuples on purpose: tuple membership scans with ==, so a hand-edited
 # list/dict value is compared, never hashed - dict()/set() membership would
 # TypeError inside the atomic import and roll back the whole file.
@@ -538,6 +547,10 @@ class UserService:
             # this, but explicit for defense-in-depth)
             UserWorkspaceSettings.objects.filter(user=user).delete()
 
+            # Delete reminder settings (CASCADE handles this, but explicit for defense-in-depth;
+            # the reminders themselves cascade with the user)
+            NotificationSettings.objects.filter(user=user).delete()
+
             # Delete 2FA records (CASCADE handles this, but explicit for defense-in-depth)
             UserTwoFactor.objects.filter(user=user).delete()
 
@@ -691,13 +704,7 @@ class UserService:
                 'font_family': prefs.font_family,
                 'language': prefs.language,
                 'number_format': prefs.number_format,
-                # v3 additive key (no version bump): the sidebar/More-menu
-                # bookmark cap. Restored by import_all_data; older readers
-                # ignore the key and older files .get() the model default.
                 'bookmark_visible_limit': prefs.bookmark_visible_limit,
-                # v3 additive keys (no version bump): theme, start page and
-                # density. Restored by import_all_data; older readers ignore
-                # them and older files .get() the model defaults.
                 'theme': prefs.theme,
                 'start_page': prefs.start_page,
                 'density': prefs.density,
@@ -722,27 +729,44 @@ class UserService:
             .values('consent_type', 'version', 'granted_at', 'withdrawn_at', 'ip_address')
         )
 
-        # 5. Workspace data (v3: full account/budgeting hierarchy)
+        # 5. Reminder settings; the reminders themselves are derived and not exported
+        notification_row = NotificationSettings.objects.filter(user=user).first()
+        notification_settings = None
+        if notification_row:
+            muted = notification_row.muted_workspaces.filter(members__user=user)
+            notification_settings = {
+                'timezone': notification_row.timezone,
+                'remind_at': notification_row.remind_at.isoformat(),
+                'rules': normalize_rules(notification_row.rules),
+                'muted_workspace_names': list(muted.values_list('name', flat=True)),
+            }
+
+        # 6. Workspace data (full account/budgeting hierarchy)
         memberships = WorkspaceMember.objects.filter(user=user).select_related('workspace')
-        workspace_data = [UserService._export_workspace_v3(m) for m in memberships]
+        workspace_data = [UserService._export_workspace(m) for m in memberships]
 
         return {
-            'export_version': '3.0',
+            'export_version': EXPORT_VERSION,
+            'app_version': settings.APP_VERSION,
             'exported_at': timezone.now().isoformat(),
             'profile': profile,
             'preferences': preferences,
             'two_factor': two_factor_data,
             'consents': consents,
+            'notification_settings': notification_settings,
             'workspaces': workspace_data,
         }
 
     @staticmethod
-    def _export_workspace_v3(membership) -> dict:
-        """Serialize one workspace's full hierarchy for the v3 GDPR export.
+    def _export_workspace(membership) -> dict:
+        """Serialize one workspace's full hierarchy for the GDPR export.
 
         Rate-limited (3/hour), so the nested per-budget queries are acceptable.
         Records reference budgets/categories/accounts by name - names are
         unique within their scope, so the importer can rebuild every FK.
+        Transactions and recurring rules have no unique name, so each row
+        carries a `ref` (its own id, meaningful only inside this file) that a
+        planned payment points at.
         """
         from budgeting.models import Budget
         from categories.models import Category
@@ -771,14 +795,13 @@ class UserService:
                         'start_date': period.start_date.isoformat(),
                         'end_date': period.end_date.isoformat(),
                         'is_custom': period.is_custom,
-                        # v3 additive key (no version bump - same contract as
-                        # note): the plan's copy provenance as the source
-                        # period's start_date, resolved against the same
-                        # budget's periods on import. Older readers ignore the
-                        # key; the importer .get()s it for pre-link exports.
+                        # The plan's copy provenance as the source period's
+                        # start_date, resolved against the same budget's
+                        # periods on import.
                         'plan_copied_from_start': (
                             period.plan_copied_from.start_date.isoformat() if period.plan_copied_from_id else None
                         ),
+                        'plan_edited_at': period.plan_edited_at.isoformat() if period.plan_edited_at else None,
                         'category_budgets': [
                             {
                                 'category_name': cb.category.name,
@@ -807,8 +830,7 @@ class UserService:
                 }
             )
 
-        # v3 additive section (no export_version bump): personal bookmarks,
-        # exported name-referenced like every other section. params is the
+        # Personal bookmarks, name-referenced like every other section. params is the
         # one place raw ids appear in a bookmark (the transactions/planned/
         # transfers pages write CSVs of account/budget/category ids into the
         # URL query string), so the id-bearing keys translate to names here
@@ -818,9 +840,7 @@ class UserService:
         # that pair). Account bookmarks export the account FK by
         # account_name, mirroring budget_name. Personal rows only: the
         # section carries the exporting member's own bookmarks, never other
-        # members'. is_pinned is the one visibility flag; the dropped
-        # is_active/is_archived keys are re-derived on import from
-        # pre-rename files (the import-side mapping).
+        # members'.
         account_name_by_id = dict(Account.objects.for_workspace(ws.id).values_list('id', 'name'))
         budget_name_by_id = dict(Budget.objects.for_workspace(ws.id).values_list('id', 'name'))
         category_qualified_by_id = {
@@ -850,8 +870,7 @@ class UserService:
             .order_by('position', 'id')
         ]
 
-        # v3 additive section (no export_version bump): personal favorites,
-        # exported name-referenced like every other section. Personal rows
+        # Personal favorites, name-referenced like every other section. Personal rows
         # only: the section carries the exporting member's own favorites,
         # never other members'. budget_name is the category's budget (the
         # importer's category_map is keyed by exactly that pair).
@@ -873,8 +892,7 @@ class UserService:
             .order_by('position', 'id')
         ]
 
-        # v3 additive section (no export_version bump): workspace-shared
-        # tags, exported name-referenced like every other section (the
+        # Workspace-shared tags, name-referenced like every other section (the
         # transaction rows below carry tag_names; the importer rebuilds the
         # M2M links from this section keyed by lower-cased name). Shared
         # rows: every member's tags, never just the exporting member's.
@@ -885,13 +903,13 @@ class UserService:
         return {
             'workspace_id': ws.id,
             'workspace_name': ws.name,
-            # Appearance keys ride beside the name (v3 additive keys, no
-            # export_version bump); `or None` normalizes a blank string to
-            # null for cleaner JSON (the nullable-string export idiom).
+            # `or None` normalizes a blank string to null for cleaner JSON
+            # (the nullable-string export idiom).
             'icon': ws.icon or None,
             'color': ws.color or None,
             'role': membership.role,
             'joined_at': membership.created_at.isoformat(),
+            'default_budget_name': budget_name_by_id.get(ws.default_budget_id),
             'enabled_currencies': [
                 {
                     'code': wc.currency.code,
@@ -899,8 +917,6 @@ class UserService:
                     'symbol': wc.currency.symbol,
                     'decimals': wc.currency.decimals,
                     'is_custom': wc.currency.is_custom,
-                    # v3 additive key (no export_version bump): hidden-state
-                    # rides along; older readers ignore it.
                     'is_hidden': wc.is_hidden,
                 }
                 for wc in WorkspaceCurrency.objects.filter(workspace=ws).select_related('currency')
@@ -924,6 +940,7 @@ class UserService:
             'budgets': budgets,
             'transactions': [
                 {
+                    'ref': t.id,
                     'date': t.date.isoformat(),
                     'description': t.description,
                     'note': t.note,
@@ -935,23 +952,16 @@ class UserService:
                     'currency_code': t.currency_code,
                     'original_amount': t.original_amount,
                     'original_currency_code': t.original_currency_code,
-                    # v3 additive key (no version bump - same contract as note):
-                    # the account the linked auto-adjustment lives on, None when
-                    # the facet is informational-only. Older readers ignore the
-                    # key; the importer .get()s it for pre-facet-account exports.
-                    # all() + index reads the prefetch cache; .first() would
+                    # The account the linked auto-adjustment lives on, None when
+                    # the facet is informational-only. all() + index reads the prefetch cache; .first() would
                     # re-order by pk and re-query per row (at most one
                     # generated adjustment per source, so [0] is exact).
                     'original_account_name': (
                         adjustments[0].account.name if (adjustments := t.generated_adjustments.all()) else None
                     ),
-                    # v3 additive key (no version bump - same contract as
-                    # note): the transaction's tags as sorted names,
-                    # resolved against the tags section on import (ids are
-                    # not portable across instances). Older readers ignore
-                    # the key; the importer .get()s it for pre-tag exports.
-                    # all() reads the prefetch cache ('tags' is in the
-                    # prefetch list below).
+                    # Sorted names, resolved against the tags section on
+                    # import. all() reads the prefetch cache ('tags' is in
+                    # the prefetch list below).
                     'tag_names': sorted(tag.name for tag in t.tags.all()),
                     'items': [
                         {
@@ -959,15 +969,9 @@ class UserService:
                             'quantity': item.quantity,
                             'unit_price': item.unit_price,
                             'line_total': item.line_total,
-                            # v3 additive keys (no version bump - same contract
-                            # as note/original_account_name): the category
-                            # travels as a name resolved against the
-                            # transaction's budget on import (ids are not
-                            # portable across instances); the flag preserves
-                            # the user-editable remainder row (name +
-                            # category). Older readers ignore both keys; the
-                            # importer .get()s them for pre-item-category
-                            # exports.
+                            # The category is a name inside the transaction's
+                            # budget; the flag preserves the user-editable
+                            # remainder row (name + category).
                             'category_name': item.category.name if item.category else None,
                             'is_remainder': item.is_remainder,
                         }
@@ -983,11 +987,9 @@ class UserService:
                 .select_related('account', 'currency', 'category__budget', 'original_currency')
                 .prefetch_related('items__category', 'attachments', 'generated_adjustments__account', 'tags')
             ],
-            # v3 additive section (no export_version bump): open receipts,
-            # metadata plus base64 file. Saved receipts are left out - their
-            # file is the transaction's attachment, which travels above.
-            # Older readers ignore the key; the importer .get()s it with []
-            # for pre-receipt exports. A list section: [] when there are none.
+            # Open receipts, metadata plus base64 file. Saved receipts are
+            # left out - their file is the transaction's attachment, which
+            # travels above.
             'receipts': ReceiptService.export_open(ws.id),
             'transfers': [
                 {
@@ -1008,14 +1010,15 @@ class UserService:
                 {
                     'name': pt.name,
                     'amount': pt.amount,
-                    # v3 additive key (no export_version bump): income |
-                    # expense. Older readers ignore it; the importer
-                    # .get()s it with the model default for pre-type exports.
                     'type': pt.type,
                     'planned_date': pt.planned_date.isoformat() if pt.planned_date else None,
                     'payment_date': pt.payment_date.isoformat() if pt.payment_date else None,
                     'payment_amount': pt.payment_amount,
                     'status': pt.status,
+                    # The transaction that paid it and the rule that made it,
+                    # by the `ref` those rows carry in this file.
+                    'transaction_ref': pt.transaction_id,
+                    'recurring_ref': pt.recurring_id,
                     'budget_name': pt.category.budget.name if pt.category else None,
                     'category_name': pt.category_name,
                     'account_name': pt.account_name,
@@ -1025,17 +1028,11 @@ class UserService:
                     'account', 'category__budget', 'currency'
                 )
             ],
-            # v3 additive section (no export_version bump): older readers
-            # ignore the key; the importer .get()s it with [] for
-            # pre-recurring exports. Reference style matches the planned
-            # section (names, not ids - ids are not portable across
-            # instances).
             'recurring_transactions': [
                 {
+                    'ref': rt.id,
                     'name': rt.name,
                     'amount': rt.amount,
-                    # v3 additive key (no export_version bump), same
-                    # contract as the planned section's type above.
                     'type': rt.type,
                     'account_name': rt.account_name or None,
                     'currency_code': rt.currency_code,
@@ -1044,12 +1041,6 @@ class UserService:
                     'interval_kind': rt.interval_kind,
                     'interval_count': rt.interval_count,
                     'start_date': rt.start_date.isoformat(),
-                    # Field swap, still no export_version bump (additive
-                    # semantics in both directions): old importers reading
-                    # this file default the dropped lead_days key through
-                    # their .get('lead_days', 4); the new importer defaults
-                    # missing upfront_count/materialize_all on pre-change
-                    # files the same way.
                     'upfront_count': rt.upfront_count,
                     'materialize_all': rt.materialize_all,
                     'end_date': rt.end_date.isoformat() if rt.end_date else None,
@@ -1066,21 +1057,12 @@ class UserService:
                 )
             ],
             'bookmarks': bookmarks,
-            # v3 additive key (no export_version bump): the exporting
-            # member's own favorites, name-referenced. Older readers ignore
-            # the key; the importer .get()s it for pre-favorites exports.
             'favorites': favorites,
-            # v3 additive key (no export_version bump): the workspace's
-            # shared tags, name-referenced like favorites. Older readers
-            # ignore the key; the importer .get()s it for pre-tag exports.
             'tags': tags,
-            # v3 additive key (no export_version bump): the exporting
-            # member's own per-workspace view-settings blob, as-is. Unlike
+            # The exporting member's own per-workspace view-settings blob, as-is. Unlike
             # bookmark params there is nothing to translate - the blob's
             # enums are plain wire strings. None when the member never
-            # saved settings (the preferences-section absence idiom);
-            # older readers ignore the key, and the importer .get()s it
-            # for pre-member-settings exports.
+            # saved settings (the preferences-section absence idiom).
             'member_settings': member_settings_row.settings if member_settings_row else None,
         }
 
@@ -1125,13 +1107,13 @@ class UserService:
     @staticmethod
     @db_transaction.atomic
     def import_all_data(user, data) -> dict:
-        """Import personal data from a v3 GDPR export (same-system restore).
+        """Restore personal data from an export file of the same format.
 
         Rebuilds the full account/budgeting hierarchy: enabled currencies,
         accounts, budgets, categories, periods, category budgets, transactions
         (with their category + original facet), transfers, planned
-        transactions, and recurring rules. Only v3 exports are accepted; v1/v2 files go through the
-        dedicated legacy import endpoint.
+        transactions, and recurring rules. Only files with the current
+        EXPORT_VERSION are accepted.
         """
         from accounts.models import Account, AccountType
         from budgeting.models import Budget, BudgetCurrency, CategoryBudget, Period
@@ -1143,17 +1125,16 @@ class UserService:
         from workspaces.services import UserWorkspaceSettingsService
 
         export_data = data.data
-        workspace_filter = data.workspaces
         conflict_strategy = data.conflict_strategy
 
-        export_version = str(export_data.get('export_version', ''))
-        if not export_version.startswith('3.'):
+        if export_data.get('export_version') != EXPORT_VERSION:
             raise ValidationError(
                 _(
-                    'Incompatible export version: %(version)s. '
-                    'The main import accepts v3 exports only; use the legacy import for v1/v2 files.'
+                    'This file was made by another version of the app (%(version)s) and cannot be restored here. '
+                    'Only files exported by a version with the same file format work.'
                 )
-                % {'version': export_version or _('unknown')}
+                % {'version': export_data.get('app_version') or _('unknown')},
+                code='import_incompatible_version',
             )
 
         counts = {
@@ -1169,14 +1150,18 @@ class UserService:
             'imported_favorites': 0,
             'imported_tags': 0,
             'imported_receipts': 0,
+            'files_not_restored': 0,
         }
         skipped: dict[str, list[str]] = {'workspaces': [], 'errors': []}
         renamed: dict[str, str] = {}
+        notification_settings = export_data.get('notification_settings')
+        muted_names = (
+            notification_settings.get('muted_workspace_names') if isinstance(notification_settings, dict) else None
+        ) or []
+        muted_workspaces: list[Workspace] = []
 
         for ws_data in export_data.get('workspaces', []):
             original_name = ws_data.get('workspace_name')
-            if workspace_filter and original_name not in workspace_filter:
-                continue
 
             # Conflicts only against workspaces this user can see - a global check
             # would leak other tenants' workspace names via the rename report.
@@ -1189,8 +1174,6 @@ class UserService:
                     renamed[original_name] = new_name
                     original_name = new_name
 
-            # .get() defaults: an older v3 file predating the icon/color
-            # keys imports None for both (the additive-key import idiom).
             workspace = Workspace.objects.create(
                 name=original_name,
                 owner=user,
@@ -1199,6 +1182,8 @@ class UserService:
             )
             WorkspaceMember.objects.create(workspace=workspace, user=user, role=Role.OWNER)
             counts['imported_workspaces'] += 1
+            if ws_data.get('workspace_name') in muted_names:
+                muted_workspaces.append(workspace)
 
             for cur_data in ws_data.get('enabled_currencies', []):
                 code = cur_data.get('code')
@@ -1211,8 +1196,6 @@ class UserService:
                     name=cur_data.get('name'),
                     symbol=cur_data.get('symbol'),
                     decimals=cur_data.get('decimals', 2),
-                    # v3 additive key: older files predate it and import
-                    # visible (False) - the additive-key import idiom.
                     is_hidden=cur_data.get('is_hidden', False),
                 )
 
@@ -1232,7 +1215,6 @@ class UserService:
                     is_archived=acc_data.get('is_archived', False),
                     is_default_for_currency=acc_data.get('is_default_for_currency', False),
                     display_order=acc_data.get('display_order', 0),
-                    # v3 additive keys: older files predate them and import the defaults.
                     color=acc_data.get('color'),
                     icon=acc_data.get('icon'),
                     note=acc_data.get('note'),
@@ -1257,8 +1239,7 @@ class UserService:
                     cadence=budget_data.get('cadence', 'monthly'),
                     cadence_weeks=budget_data.get('cadence_weeks'),
                     cadence_anchor=UserService._parse_import_date(budget_data.get('cadence_anchor')),
-                    # v3 additive key (no export_version bump): older files
-                    # predate it and import the default. The coercion keeps a
+                    # The coercion keeps a
                     # hand-edited out-of-range value from firing the check
                     # constraint and rolling back the whole import.
                     month_start_day=UserService._coerce_import_month_start_day(budget_data.get('month_start_day')),
@@ -1269,7 +1250,6 @@ class UserService:
                 # category_map's key tuple only reaches budgets that HAVE
                 # categories, and a bookmark may target a category-less one.
                 budget_map[budget.name] = budget
-                # v3 field; absent key (payloads without it) imports an empty set.
                 codes = budget_data.get('currency_codes', [])
                 # Dedupe preserving first occurrence; list index becomes position.
                 for position, code in enumerate(list(dict.fromkeys(codes))):
@@ -1289,7 +1269,6 @@ class UserService:
                         budget=budget,
                         name=cat_data.get('name'),
                         is_archived=cat_data.get('is_archived', False),
-                        # v3 additive keys: older files predate them and import the defaults.
                         color=cat_data.get('color'),
                         icon=cat_data.get('icon'),
                         display_order=cat_data.get('display_order', 0),
@@ -1308,6 +1287,7 @@ class UserService:
                         start_date=UserService._parse_import_date(period_data.get('start_date')),
                         end_date=UserService._parse_import_date(period_data.get('end_date')),
                         is_custom=period_data.get('is_custom', False),
+                        plan_edited_at=UserService._parse_import_datetime(period_data.get('plan_edited_at')),
                         created_by=user,
                         updated_by=user,
                     )
@@ -1332,14 +1312,12 @@ class UserService:
                             updated_by=user,
                         )
 
-                # v3 additive key (no version bump - same contract as note):
                 # plan_copied_from_start names the copy source by start_date.
                 # ONE second pass per budget resolves it after ALL periods of
                 # the budget exist - the export writes periods newest-first,
                 # so the source row is created after the row referencing it.
-                # Absent key (older files) imports null; an unresolvable date
-                # imports null too (a dangling link is no worse than a
-                # pre-link period), no skip entry. A garbled date raises like
+                # An unresolvable date imports null (a dangling link is no
+                # worse than no link), no skip entry. A garbled date raises like
                 # every other date in the file.
                 period_by_start = {period.start_date: period for period, _ in imported_periods}
                 for period, period_data in imported_periods:
@@ -1348,10 +1326,13 @@ class UserService:
                         period.plan_copied_from = period_by_start[source_start]
                         period.save(update_fields=['plan_copied_from'])
 
-            # v3 additive section: workspace-shared tags, created BEFORE the
-            # transactions loop so its rows can link through tag_map. Older
-            # v3 files lack the key - the .get() default imports zero tags,
-            # no errors. Rows restore via objects.create - never the tag
+            default_budget = budget_map.get(ws_data.get('default_budget_name'))
+            if default_budget:
+                workspace.default_budget = default_budget
+                workspace.save(update_fields=['default_budget'])
+
+            # Workspace-shared tags, created BEFORE the
+            # transactions loop so its rows can link through tag_map. Rows restore via objects.create - never the tag
             # service's flows - mirroring the bookmarks/favorites sections.
             tag_map: dict[str, object] = {}
             tag_names_seen: set[str] = set()
@@ -1380,6 +1361,7 @@ class UserService:
                 tag_names_seen.add(name.lower())
                 counts['imported_tags'] += 1
 
+            transaction_by_ref: dict[int, Transaction] = {}
             for tx_data in ws_data.get('transactions', []):
                 # Grammar guard BEFORE the resolvers that write (the planned
                 # and recurring loops guard their own grammar the same way):
@@ -1424,7 +1406,6 @@ class UserService:
                     currency=currency,
                     date=UserService._parse_import_date(tx_data.get('date')),
                     description=tx_data.get('description'),
-                    # v3 field; absent key (older v3 exports) imports None.
                     note=tx_data.get('note'),
                     amount=tx_data.get('amount'),
                     type=tx_data.get('type'),
@@ -1436,7 +1417,7 @@ class UserService:
                     created_by=user,
                     updated_by=user,
                 )
-                # v3 additive key: the transaction's tags as sorted names,
+                # The transaction's tags as sorted names,
                 # resolved through tag_map (created above). An unknown name
                 # is DROPPED with no error - the row is whole without it
                 # (a tag is a label, not a reference the row needs; only a
@@ -1479,17 +1460,14 @@ class UserService:
                             quantity=item_data.get('quantity') or 1,
                             unit_price=item_data.get('unit_price'),
                             line_total=item_data.get('line_total'),
-                            # v3 additive keys; absent keys (older v3 exports)
-                            # import None / False -> inherit, user row.
                             category=item_category,
                             is_remainder=item_data.get('is_remainder', False),
                         )
                     )
                 TransactionItem.objects.bulk_create(imported_items)
-                # Coverage invariant (single writer helper from the write-path
-                # task): recreates the top-up remainder for older exports that
-                # predate remainder rows, resizes or drops it around the
-                # imported ones (the system owns its size), and no-ops
+                # Coverage invariant (the write path's single writer helper):
+                # resizes, adds or drops the remainder around the imported
+                # items (the system owns its size), and no-ops
                 # adjustments (they never carry items). JSON-round-tripped
                 # exports carry the amount as a string, and the in-memory
                 # instance keeps the raw value (Django coerces only on the DB
@@ -1501,14 +1479,14 @@ class UserService:
                 # Malformed hand-edited attachment entries (non-string
                 # content_b64, over-long filename) skip with a report line
                 # instead of TypeErroring inside this atomic block.
-                AttachmentService.import_for_transaction(
+                restored = AttachmentService.import_for_transaction(
                     user,
                     trans,
                     tx_data.get('attachments'),
                     skipped_errors=skipped['errors'],
                     workspace_name=original_name,
                 )
-                # v3 additive field (absent key -> None on older v3 exports).
+                counts['files_not_restored'] += len(tx_data.get('attachments') or []) - restored
                 # A resolvable, currency-matching facet account regenerates the
                 # linked auto-adjustment through the same helper the create
                 # path uses (single writer): sign, link, and description match
@@ -1531,22 +1509,24 @@ class UserService:
                             _('%(name)s: transaction facet references unknown account') % {'name': original_name}
                         )
                 counts['imported_transactions'] += 1
+                if isinstance(tx_data.get('ref'), int):
+                    transaction_by_ref[tx_data['ref']] = trans
 
-            # v3 additive section: open receipts (metadata plus base64 file).
-            # Older v3 files lack the key - .get() imports nothing and adds
-            # no errors. Rows restore through ReceiptService.import_open
+            # Open receipts (metadata plus base64 file). Rows restore through ReceiptService.import_open
             # (plain objects.create, nothing dispatched); the beat job reads
             # the waiting rows once the parser is reachable. Malformed
             # hand-edited entries (non-string content_b64, over-long
             # filename, non-string merchant) skip or degrade with a report
             # line instead of failing this atomic block.
-            counts['imported_receipts'] += ReceiptService.import_open(
+            restored = ReceiptService.import_open(
                 user,
                 workspace,
                 ws_data.get('receipts'),
                 skipped_errors=skipped['errors'],
                 workspace_name=original_name,
             )
+            counts['imported_receipts'] += restored
+            counts['files_not_restored'] += len(ws_data.get('receipts') or []) - restored
 
             for tr_data in ws_data.get('transfers', []):
                 from_account = account_map.get(tr_data.get('from_account_name'))
@@ -1569,6 +1549,7 @@ class UserService:
                 )
                 counts['imported_transfers'] += 1
 
+            planned_by_rule: list[tuple[PlannedTransaction, object]] = []
             for pt_data in ws_data.get('planned_transactions', []):
                 # Guard malformed enums BEFORE the resolvers that write: an
                 # explicit null would IntegrityError the NOT NULL column
@@ -1604,29 +1585,30 @@ class UserService:
                     account.currency if account else UserService._resolve_import_currency(workspace, currency_code)
                 )
                 category = category_map.get((pt_data.get('budget_name'), pt_data.get('category_name')))
-                PlannedTransaction.objects.create(
+                transaction_ref = pt_data.get('transaction_ref')
+                planned = PlannedTransaction.objects.create(
                     workspace=workspace,
                     account=account,
                     currency=currency,
                     name=pt_data.get('name'),
                     amount=pt_data.get('amount'),
-                    # Older v3 exports predate the key: every such row
-                    # imports as expense (the model default).
                     type=pt_data.get('type', 'expense'),
                     category=category,
                     planned_date=UserService._parse_import_date(pt_data.get('planned_date')),
                     payment_date=UserService._parse_import_date(pt_data.get('payment_date')),
                     payment_amount=pt_data.get('payment_amount'),
                     status=pt_data.get('status', 'pending'),
+                    transaction=transaction_by_ref.get(transaction_ref) if isinstance(transaction_ref, int) else None,
                     created_by=user,
                     updated_by=user,
                 )
+                planned_by_rule.append((planned, pt_data.get('recurring_ref')))
                 counts['imported_planned_transactions'] += 1
 
-            # v3 additive section: older v3 files lack the key entirely, so the
-            # top-level read uses .get([]) and every field reads through .get()
-            # with the model default - never data['field'] (KeyError on older
-            # exports). Tolerant shapes mirror the planned-rows loop above.
+            rule_by_ref: dict[int, RecurringTransaction] = {}
+            # Fields read through .get() with the model default - never
+            # data['field'], so a hand-edited file missing a key degrades to
+            # the default. Tolerant shapes mirror the planned-rows loop above.
             for rt_data in ws_data.get('recurring_transactions', []):
                 # Guard malformed grammar BEFORE the resolvers that write: a
                 # missing start_date would IntegrityError (500 + full rollback
@@ -1661,9 +1643,8 @@ class UserService:
                 # so it skips with a report line instead; a value above 32767
                 # (the PositiveSmallIntegerField ceiling) would fail the
                 # INSERT with an out-of-range error and rides the same guard.
-                # Missing key defaults to 1 (old v3 exports predate the
-                # field), and bool is excluded explicitly (an int subclass -
-                # true would otherwise pose as 1).
+                # bool is excluded explicitly (an int subclass - true would
+                # otherwise pose as 1).
                 interval_count = rt_data.get('interval_count', 1)
                 if (
                     isinstance(interval_count, bool)
@@ -1679,8 +1660,7 @@ class UserService:
                 # PositiveSmallIntegerField storage only at the INSERT inside
                 # this atomic block, so a hand-edited value outside the range
                 # (or a non-int, which breaks the INSERT typing) skips the
-                # rule with a report line. Missing key defaults to 1 (old v3
-                # exports predate the field); bool excluded as above.
+                # rule with a report line; bool excluded as above.
                 upfront_count = rt_data.get('upfront_count', 1)
                 if (
                     isinstance(upfront_count, bool)
@@ -1762,48 +1742,48 @@ class UserService:
                             _('%(name)s: recurring transaction materialize_all exceeds the occurrence cap')
                             % {'name': original_name}
                         )
-                RecurringTransaction.objects.create(
+                rule = RecurringTransaction.objects.create(
                     workspace=workspace,
                     account=account,
                     currency=currency,
                     category=category,
                     name=rt_data.get('name'),
                     amount=rt_data.get('amount'),
-                    # Older v3 exports predate the key: rules import as
-                    # expense (the model default).
                     type=rt_data.get('type', 'expense'),
                     interval_kind=rt_data.get('interval_kind', 'monthly'),
                     interval_count=interval_count,
                     start_date=start_date,
                     upfront_count=upfront_count,
-                    # Pre-change v3 files carry lead_days (ignored - the field
-                    # is gone) and lack both new keys, so the guarded locals
-                    # default to the model values (1 / False).
                     materialize_all=materialize_all,
                     end_date=end_date,
                     is_active=rt_data.get('is_active', True),
                     # Pointer preserved verbatim - the materialization engine
                     # skips occurrences D <= last_generated_date, so a restored
                     # rule never re-materializes what the source system
-                    # already generated (its materialized rows import above as
-                    # plain planned rows and would otherwise get duplicates).
+                    # already generated.
                     last_generated_date=last_generated_date,
                     created_by=user,
                     updated_by=user,
                 )
-                # Deliberately NOT relinking materialized planned rows to the
-                # restored rule: the planned section carries no rule link, so
-                # restored rows import as ordinary one-shot plans and lose
-                # their recurring badge. Accepted trade-off: relinking would
-                # need a rule-identity match the export format does not
-                # carry, and the partial unique constraint plus the preserved
-                # pointer keep future generation correct without it.
                 counts['imported_recurring_transactions'] += 1
+                if isinstance(rt_data.get('ref'), int):
+                    rule_by_ref[rt_data['ref']] = rule
 
-            # v3 additive section (older v3 files lack the key entirely - the
-            # .get() default imports zero bookmarks, no errors). DELIBERATE
-            # DIVERGENCE from the account skip-the-row pattern, recorded in
-            # the plan: an unresolvable id inside params_names DROPS that one
+            # Planned rows import before the rules, so their rule link lands in
+            # a second pass. A rule holds each date once
+            # (uniq_planned_per_recurring_date): a repeated date in a
+            # hand-edited file stays a plain planned payment.
+            linked_dates: set[tuple[int, object]] = set()
+            for planned, recurring_ref in planned_by_rule:
+                rule = rule_by_ref.get(recurring_ref) if isinstance(recurring_ref, int) else None
+                if rule is None or (rule.id, planned.planned_date) in linked_dates:
+                    continue
+                linked_dates.add((rule.id, planned.planned_date))
+                planned.recurring = rule
+                planned.save(update_fields=['recurring'])
+
+            # Personal bookmarks. DELIBERATE
+            # DIVERGENCE from the account skip-the-row pattern: an unresolvable id inside params_names DROPS that one
             # id (with an error entry) instead of skipping the row - a
             # bookmark is a convenience view, not financial data, and a
             # partly-resolved filter is strictly more useful than no
@@ -1816,10 +1796,7 @@ class UserService:
             # with positions pinned to file order: the enumerate index
             # renumbers 0..n-1, and since the export orders by (position,
             # id), relative order round-trips exactly without calling the
-            # service's next-position helper. Pinned: current files
-            # carry is_pinned; pre-rename files carry is_active/is_archived
-            # and map as the data migration does (pinned = active and not
-            # archived).
+            # service's next-position helper.
             bookmark_names: set[str] = set()
             for position, bm_data in enumerate(ws_data.get('bookmarks', [])):
                 # Malformed guard BEFORE any resolver that writes: a missing
@@ -1914,13 +1891,6 @@ class UserService:
                 if name.lower() in bookmark_names:
                     skipped['errors'].append(_('%(name)s: bookmark duplicate name') % {'name': original_name})
                     continue
-                # Pinned mapping: current files carry is_pinned
-                # directly; pre-rename files carry is_active/is_archived
-                # and map exactly as the data migration does (pinned =
-                # active and not archived).
-                is_pinned = bm_data.get('is_pinned')
-                if is_pinned is None:
-                    is_pinned = bm_data.get('is_active', True) and not bm_data.get('is_archived', False)
                 Bookmark.objects.create(
                     workspace=workspace,
                     user=user,
@@ -1929,7 +1899,7 @@ class UserService:
                     icon=bm_data.get('icon'),
                     color=bm_data.get('color'),
                     position=position,
-                    is_pinned=is_pinned,
+                    is_pinned=bool(bm_data.get('is_pinned', True)),
                     budget=budget,
                     account=account,
                     currency_code=currency_code,
@@ -1940,8 +1910,7 @@ class UserService:
                 bookmark_names.add(name.lower())
                 counts['imported_bookmarks'] += 1
 
-            # v3 additive section (older v3 files lack the key entirely - the
-            # .get() default imports zero favorites, no errors). A favorite is
+            # Personal favorites. A favorite is
             # a convenience template, so an unresolvable account or category
             # name imports as NULL with NO error (degradation - the row
             # stays), unlike financial rows which skip. Rows restore via
@@ -2012,10 +1981,7 @@ class UserService:
                 favorite_names.add(name.lower())
                 counts['imported_favorites'] += 1
 
-            # v3 additive section: the member's own per-workspace view-settings
-            # blob. Older v3 files lack the key entirely - .get() imports
-            # nothing and adds no errors (the bookmarks-section stale-file
-            # contract). Values flow through the settings service's
+            # The member's own per-workspace view-settings blob. Values flow through the settings service's
             # garbage-tolerant normalizer (a side-effect-free pure helper -
             # the sanctioned re-entry point; import never calls the service's
             # get_or_create/update), and the row restores via objects.create
@@ -2037,15 +2003,14 @@ class UserService:
                         updated_by=user,
                     )
 
-            # Preferences restore is deliberately minimal: the v3 import never
-            # overwrote the importing account's UX preferences (language, font,
-            # calendar, number format) and that does not change here - those
-            # describe the account being imported into. Four keys round-trip:
+            # Preferences restore is deliberately minimal: the import never
+            # overwrites the importing account's language, font, calendar and
+            # number format - those describe the account being imported into.
+            # Four keys round-trip:
             # bookmark_visible_limit is bookmarks data that happens to live on
             # the preferences row, and theme, start_page and density are the
-            # account-level display choices the settings redesign persists.
-            # Additive .get() semantics: an older file without a key leaves
-            # the existing value untouched.
+            # account-level display choices. A missing key leaves the existing
+            # value untouched.
             prefs_data = export_data.get('preferences') or {}
             if not isinstance(prefs_data, dict):
                 prefs_data = {}
@@ -2088,11 +2053,28 @@ class UserService:
                     setattr(preferences, field, value)
                 preferences.save(update_fields=list(restore_fields))
 
+        if isinstance(notification_settings, dict):
+            UserService._restore_notification_settings(user, notification_settings, muted_workspaces)
+
         if counts['imported_workspaces'] > 0:
             user.current_workspace = Workspace.objects.filter(owner=user).order_by('-id').first()
             user.save(update_fields=['current_workspace'])
 
         return {**counts, 'skipped': skipped, 'renamed': renamed}
+
+    @staticmethod
+    def _restore_notification_settings(user, data: dict, muted_workspaces: list[Workspace]) -> None:
+        """Replace the user's reminder settings with the file's; unusable values keep the current ones."""
+        row, _created = NotificationSettings.objects.get_or_create(user=user)
+        row.rules = normalize_rules(data.get('rules'))
+        if data.get('timezone') in available_timezones():
+            row.timezone = data['timezone']
+        try:
+            row.remind_at = time_of_day.fromisoformat(data.get('remind_at'))
+        except (TypeError, ValueError):
+            pass
+        row.save()
+        row.muted_workspaces.add(*muted_workspaces)
 
     @staticmethod
     def _parse_import_date(value):
@@ -2104,6 +2086,16 @@ class UserService:
             return datetime.strptime(value, '%Y-%m-%d').date()
         except (ValueError, TypeError):
             raise ValidationError(_('Invalid date in import data: %(value)r (expected YYYY-MM-DD)') % {'value': value})
+
+    @staticmethod
+    def _parse_import_datetime(value):
+        """Parse an exported timestamp, or raise a 400 with context."""
+        if not value:
+            return None
+        try:
+            return datetime.fromisoformat(value)
+        except (ValueError, TypeError):
+            raise ValidationError(_('Invalid time in import data: %(value)r') % {'value': value})
 
     @staticmethod
     def _coerce_import_month_start_day(value):

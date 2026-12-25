@@ -117,7 +117,7 @@ export default function SegmentedControl<T extends string | number>({
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(e, i)}
             className={
-              'flex-1 py-1.5 max-sm:min-h-[44px] pointer-coarse:min-h-[44px] text-xs font-medium transition-colors ' +
+              'flex-1 px-3 max-sm:px-2 sm:whitespace-nowrap py-1.5 max-sm:min-h-[44px] pointer-coarse:min-h-[44px] text-xs font-medium transition-colors ' +
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ' +
               (selected
                 ? tone === 'positive'

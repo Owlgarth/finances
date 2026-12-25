@@ -87,7 +87,7 @@ export default function WorkspaceDangerSection() {
           label={t('workspaceSettings.transferOwnership')}
           button={
             <button type="button" onClick={() => setTransferOpen(true)} className={secondaryButtonClass}>
-              {t('workspaceSettings.transferTitle')}
+              {t('workspaceSettings.transferOwnership')}
             </button>
           }
         />
@@ -102,7 +102,7 @@ export default function WorkspaceDangerSection() {
               onClick={() => setTransferOpen(true)}
               className="mt-2 text-sm font-medium text-primary hover:text-primary-hover transition-colors"
             >
-              {t('workspaceSettings.transferTitle')}
+              {t('workspaceSettings.transferOwnership')}
             </button>
           )}
         </div>
@@ -207,7 +207,7 @@ function TransferOwnershipModal({ workspaceId, workspaceName, members, onClose }
       className="p-6"
       title={t('workspaceSettings.transferTitle')}
       footer={
-        <div className="flex justify-end gap-3">
+        <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={transferMutation.isPending}>
             {t('workspaceSettings.cancel')}
           </button>
@@ -286,7 +286,7 @@ function DeleteWorkspaceDialog({ workspaceId, workspaceName, onClose }: DeleteWo
       className="p-6"
       title={t('workspaceSettings.deleteConfirmTitle', { name: workspaceName })}
       footer={
-        <div className="flex justify-end gap-3">
+        <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass} disabled={isDeleting}>
             {t('workspaceSettings.cancel')}
           </button>

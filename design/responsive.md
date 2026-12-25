@@ -76,7 +76,7 @@ The sidebar uses Architectural Ledger tokens — no shadows, borders for structu
 
 - Full 240px sidebar: `bg-surface border-r border-border` — brand, context selectors, nav labels, user footer
 - Main content area: `margin-left: 240px`
-- Page content padding: `28px 32px`
+- Page content padding: `24px` outside plus `24px` inside from 640px up, content at most `1024px` wide
 - Balance cards: `minmax(190px, 1fr)` — typically 3 per row
 - Major section spacing: `56–64px`
 - Table row height: **32px** strict (`h-8`)
@@ -88,9 +88,26 @@ The sidebar uses Architectural Ledger tokens — no shadows, borders for structu
 - User avatar shown, name hidden
 - Nav items: icon only; a title tooltip shows the label. Account and budget sub-rows do not render in the rail at all - the six-row caps and View-all links apply to the expanded sidebar only
 - Main content area: `margin-left: 56px`
-- Page content padding: `24px`
+- Page content padding: `24px` outside plus `24px` inside from 640px up, content at most `1024px` wide
 - Balance cards: typically 2 per row
 - Table row height: **32px** strict (`h-8`)
+
+### Full-width tables (640px up)
+
+Tables go edge to edge from **640px** up, for as long as the page padding still takes width away from them:
+
+| Sidebar | Tables are full width | From this width on |
+|---|---|---|
+| collapsed (56px) | 640px to 1127px | normal card with borders |
+| expanded (240px) | 640px to 1311px | normal card with borders |
+
+Why these numbers and not one fixed 1200px: content is at most 1024px wide and has 48px of padding, so it needs 1072px of space beside the sidebar. 1072 + 56 = 1128 and 1072 + 240 = 1312. A fixed 1200px would switch too late with a collapsed sidebar and too early with an expanded one.
+
+Two more parts of the rule:
+- Only the table goes full width. Title, tabs, filters and totals keep their padding.
+- When a side panel is open the table keeps its normal card.
+
+Phones (below 640px) do not change.
 
 ### Mobile (≤640px)
 
@@ -100,7 +117,7 @@ The sidebar uses Architectural Ledger tokens — no shadows, borders for structu
 - Page-header account actions (search + profile icon buttons) are phone-only via CSS (`sm:hidden`), not a layout branch: every page header renders the pair, and from 640px up it is hidden. The profile button opens the account menu sheet (overflow destinations + workspace/user controls); the provider wraps the layout's single tree (one subtree at every width - the phone/desktop chrome is CSS-gated, not a JS branch) so the context survives a 640px crossing
 - Planned's view switch is CSS-gated in both directions: the segmented row is `hidden sm:block`, and below 640px a phone-only recurring-rules icon button in the page header (`sm:hidden`) toggles the same `?view=` param
 - Main content area: full width, `padding-bottom: 72px` to clear bottom nav
-- Page content padding: `20px 16px`
+- Page content padding: `16px`
 - Balance cards: 1 per row (full width) or 2 narrow
 - Page header wraps: title on first line, actions row below
 - Paired filter inputs (date range, amount range) in the filter editor panels: below `sm` the pair cannot share one line, so each `w-full` input claims its own full line (`w-full` doubles as `basis-full`) and the separator between the two inputs hides; at `sm` and up the row stays a single line (the wrap is gated by `max-sm:flex-wrap`; landed in `components/filters/DateRangeEditor.tsx` and `components/filters/AmountRangeEditor.tsx`)
@@ -229,7 +246,7 @@ Do not "fix" individual inputs back down.
 | Category chips | Always visible | Always visible | May be hidden; show on expand |
 | Row actions | Inline / hover-revealed | Inline | Hidden; **row tap opens an action sheet** (`ActionSheet`) — hover reveals are never rendered on touch |
 | Major section spacing | `56–64px` | `48px` | `32px` |
-| Page content padding | `28px 32px` | `24px` | `20px 16px` |
+| Page content padding | `24px` outside + `24px` inside, content max `1024px` | `24px` outside + `24px` inside, content max `1024px` | `16px` |
 | Balance card columns | 3 | 2 | 1–2 |
 | Sidebar width | `240px` | `56px` (icons only) | Hidden |
 | Modal style | Centered, `rounded-sm`, `border border-border` | Centered, `rounded-sm` | Bottom sheet, `rounded-sm` top corners |

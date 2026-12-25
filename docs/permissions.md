@@ -122,6 +122,16 @@ its own rows.
 > whose reference was archived since it was made saves with the reference
 > cleared instead of failing.
 
+### Notifications (personal, no role gate)
+
+Notifications are one user's reminders, spanning all their workspaces - the
+bookmarks rule: any role, viewers included, manages only its own rows.
+
+| Action | Owner | Admin | Member | Viewer |
+|--------|:-----:|:-----:|:------:|:------:|
+| View own notifications + unread count, mark them read | ✓ | ✓ | ✓ | ✓ |
+| View / update own reminder settings (kinds, moments, remind-at time, timezone, muted workspaces) | ✓ | ✓ | ✓ | ✓ |
+
 ### Receipt Attachment & Extraction (`WRITE_ROLES`)
 
 | Action | Owner | Admin | Member | Viewer |

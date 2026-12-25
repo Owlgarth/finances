@@ -41,6 +41,18 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
       <span>Home</span>
     </a>
 
+    <!-- Notifications row: Bell + the unread-count badge (a number - hidden
+         at 0, "99+" past 99); a plain NavLink match on /notifications.
+         In the collapsed rail the badge pins to the row's top-right corner -->
+    <a class="flex items-center gap-2 h-8 px-3 rounded-none
+              text-text-muted hover:text-text hover:bg-surface-hover
+              text-xs transition-colors">
+      <Bell size={14} />
+      <span>Notifications</span>
+      <span class="ml-auto min-w-[16px] h-4 px-1 rounded-sm bg-primary text-white
+                   text-[10px] font-mono inline-flex items-center justify-center">3</span>
+    </a>
+
     <!-- Inactive nav item: Activity lights on /transactions, /planned
          and /transfers alike (pathname-prefix match) -->
     <a class="flex items-center gap-2 h-8 px-3 rounded-none
@@ -96,7 +108,7 @@ Fixed-width left navigation panel. No shadows, no container-low fills — only a
 | Inactive hover | `hover:text-text hover:bg-surface-hover` |
 | Divider | `border-t border-border` between sections |
 | Shadows | **None** — zero shadows |
-| Nav destinations | Home (`LayoutDashboard`), Activity (`FileText`), Accounts (`Landmark`), Budgets (`Wallet`); footer rows Members (`Users`) and Settings (`Settings`) above the user menu |
+| Nav destinations | Home (`LayoutDashboard`), Notifications (`Bell` - a top-level row carrying the unread-count badge; the badge pins to the row's top-right corner in the collapsed rail), Activity (`FileText`), Accounts (`Landmark`), Budgets (`Wallet`); footer rows Members (`Users`) and Settings (`Settings`) above the user menu |
 | Activity coverage | One row lights on all of `/transactions`, `/planned` and `/transfers` - the active state derives from the live pathname prefix, not NavLink's own match |
 | Sub-rows | Accounts and Budgets list up to six child rows beneath their item (account rows carry name + balance), then a View-all link; sub-rows render in the expanded sidebar only; an account excluded from the totals adds a muted 12px `EyeOff` mark after its amount ("Left out" as tooltip and accessible name), and a sub-row clips its overflow: the name truncates first, the amount with its currency code last |
 | Tablet (641–1024px) | Collapses to `56px` (`w-14`) — labels hidden, icons only |
@@ -185,6 +197,7 @@ Every page uses a compact single-row header with the page title and primary acti
 | Primary action | Flat primary button (see Buttons section) |
 | Secondary actions | Secondary button variant |
 | On mobile | Title and actions wrap; actions row sits below title |
+| Phone actions | Below the `sm` breakpoint, the pages with account actions render a phone-only icon group in the header row: search, a bell (`PhoneBell`, Lucide `Bell` 16px, 1.5px stroke) carrying the unread badge at its top-right, and the profile button - one icon-button register |
 
 ---
 
@@ -599,7 +612,7 @@ Replaces radio buttons for binary or ternary exclusive choices. Primary use: Exp
 
 **Rule:** Never use radio buttons for a binary choice that appears inside a modal or form. Always use the Segmented Control.
 
-**Navigation instance - the Activity tab row:** `layout/ActivityTabs.tsx`, shared by the three activity routes (`/transactions`, `/planned`, `/transfers`), renders this register with `NavLink` segments instead of `SegmentedControl`: the active segment is the active route (Transactions / Planned / Transfers, labels from the `nav` catalog), segments add the 44px phone floor (`max-sm:min-h-[44px]`) and a focus ring, and a tab switch carries the current scope in the query string - `from`/`to` always when present, and the `account` filter as a comma list between the two list pages or as a single id to Transfers only when exactly one account is selected (the transfers filter holds one id); every other param stays behind. The control carries no width class (it sizes to its segments); the segments carry `px-3` horizontal padding, so this padding is the labels' only side spacing; the shared register needs none because its `flex-1` segments fill a fixed container. Below 360px the segments step to `px-2` and the Receipts count badge steps to a 12px floor with 2px side padding, and the segments sit 2px apart (`gap-0.5`) so the active fill does not touch its neighbours; the step-down claws back 24px of row width at narrow widths (24px of segment padding and 4px of badge floor, minus 4px for the gap). The pages' row divs carry `max-sm:flex-wrap`, so when the one-line content does not fit the tab control keeps the first line (whole down to 320px in every locale - the control's own floor is 224.6-240.9px against the 288px a 320px viewport offers) and the trailing buttons wrap to a second line right-aligned by the Receipts button's `ml-auto`; the one-line floor with a three-digit count stays roughly 377px of viewport (Polish), below which the row wraps instead of clipping. The surrounding row - margins and the page's own header actions - belongs to the page. `ActivityTabs` itself renders a trailing action, the Receipts button (`ActivityReceiptsButton`), with its ready count (see `patterns.md` §14).
+**Navigation instance - the Activity tab row:** `layout/ActivityTabs.tsx`, shared by the three activity routes (`/transactions`, `/planned`, `/transfers`), renders this register with `NavLink` segments instead of `SegmentedControl`: the active segment is the active route (Transactions / Planned / Transfers, labels from the `nav` catalog), segments add the 44px phone floor (`max-sm:min-h-[44px]`) and a focus ring, and a tab switch carries the current scope in the query string - `from`/`to` always when present, and the `account` filter as a comma list between the two list pages or as a single id to Transfers only when exactly one account is selected (the transfers filter holds one id); every other param stays behind. The control carries no width class (it sizes to its segments); the segments carry `px-3` horizontal padding, so this padding is the labels' only side spacing; the shared register needs none because its `flex-1` segments fill a fixed container. Below 360px the segments step to `px-2` and the Receipts count badge steps to a 12px floor with 2px side padding, and the segments sit 2px apart (`gap-0.5`) so the active fill does not touch its neighbours; the step-down claws back 24px of row width at narrow widths (24px of segment padding and 4px of badge floor, minus 4px for the gap). The pages' row divs carry `max-sm:flex-wrap`, so when the one-line content does not fit the tab control keeps the first line (whole down to 320px in every locale - the control's own floor is 224.6-240.9px against the 288px a 320px viewport offers) and the trailing buttons wrap to a second line right-aligned by the Receipts button's `ml-auto`; when the Receipts button is hidden (it hides for viewers and while no parser is configured, unless receipts are already stored) the second line is the lone Calendar button at the line's left, since only the Receipts button carries `ml-auto`. The one-line floor with a three-digit count follows the Calendar button's width: on a fine pointer its content is 30px (icon 14 + `px-2` 16) and the floor stays roughly 377px of viewport (Polish), while on a coarse pointer `iconButtonClass`'s `pointer-coarse:min-w-[44px]` floors that button at 44px (the Receipts button already clears that floor with its badge, so only the Calendar button grows) and the floor rises to roughly 391px (377 + 14), below which the row wraps instead of clipping. The surrounding row - margins and the page's own header actions - belongs to the page. `ActivityTabs` itself renders a trailing action, the Receipts button (`ActivityReceiptsButton`), with its ready count (see `patterns.md` §14).
 
 ---
 
@@ -1789,10 +1802,12 @@ Progress checklists (staged setup panels): a completed step renders a Lucide `Ch
 
 Desktop shows numbered pages with prev/next; mobile uses "Load More". All styling uses the Architectural Ledger tokens.
 
+The pagination strip sits inside the list card, directly under the ledger rows: the container is `px-4 py-2` and it has no top border of its own.
+
 ### Desktop Pagination
 
 ```html
-<div class="flex flex-col sm:flex-row items-center justify-between gap-4 px-3 py-2 border-t border-border">
+<div class="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2">
   <!-- Left: info + page size -->
   <div class="flex items-center gap-3">
     <span class="font-mono text-[11px] text-text-muted">1–50 of 1,234</span>
@@ -1845,8 +1860,8 @@ Desktop shows numbered pages with prev/next; mobile uses "Load More". All stylin
 
 | Property | Value |
 |---|---|
-| Container border | `border-t border-border` |
-| Container padding | `px-3 py-2` |
+| Container border | none - the strip sits inside the list card and carries no top border of its own |
+| Container padding | `px-4 py-2` |
 | Count text | JetBrains Mono, 11px, `text-text-muted` |
 | "Rows" label | Geist, 10px, uppercase, `tracking-wider`, `text-text-muted` |
 | Page size select | `border border-border rounded-none`, JetBrains Mono 11px |

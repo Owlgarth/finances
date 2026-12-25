@@ -14,6 +14,7 @@
   "today": "Today",
   "rangeLabelAria": "Choose date",
   "dayListAria": "Day entries",
+  "closeDay": "Close the day",
   "monthGridAria": "Month grid",
   "compactMonthAria": "Month overview",
   "weekColumnsAria": "Week grid",

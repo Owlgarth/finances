@@ -70,28 +70,6 @@ class PlannedTransactionExecute(BaseModel):
     category_id: Optional[int] = None
 
 
-class PlannedTransactionImport(BaseModel):
-    """Schema for importing a planned transaction.
-
-    type is income | expense: it rides the export payload and
-    restores verbatim; an old file without the key imports as expense
-    (the model default, same tolerance as the GDPR importer).
-    """
-
-    name: str = Field(..., max_length=200)
-    amount: Decimal = Field(..., gt=0)
-    type: str = Field(default='expense', pattern=r'^(income|expense)$')
-    category_name: Optional[str] = Field(None, max_length=100)
-    planned_date: date
-
-    @field_validator('name')
-    @classmethod
-    def name_not_empty(cls, v):
-        if not v.strip():
-            raise ValueError(_('Name cannot be empty'))
-        return v.strip()
-
-
 class CategoryOut(BaseModel):
     """Schema for category in planned transaction response."""
 

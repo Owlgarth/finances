@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../i18n/LanguageContext'
 import { getDateLocale } from '../../i18n/dateLocales'
 import type { Receipt } from '../../types'
-import { formatAmount, getNumberStyle } from '../../utils/format'
+import { formatAmount, getLanguage, getNumberStyle } from '../../utils/format'
 import { countValuesToCheck } from '../../utils/receiptMapping'
 import { useCheckedRowCount } from '../../hooks/useReceiptCheckedRows'
 
@@ -37,10 +37,13 @@ interface ReceiptRowProps {
   menuitem?: boolean
 }
 
-// The date part follows formatFullDate's two styles; the time is added because a queue
-// fills up within a day.
+// The date part reuses formatFullDate's per-language order - month-first in
+// English only, day-first in every other language, digits-and-dots for the eu
+// number style - with the time appended, because a queue fills up within a day.
 function formatCapturedAt(iso: string, locale: Locale): string {
-  const pattern = getNumberStyle() === 'eu' ? 'dd.MM.yyyy HH:mm' : 'MMM d y, HH:mm'
+  const pattern = getNumberStyle() === 'eu'
+    ? 'dd.MM.yyyy HH:mm'
+    : (getLanguage() === 'en' ? 'MMM d y, HH:mm' : 'd MMM y, HH:mm')
   return format(parseISO(iso), pattern, { locale })
 }
 

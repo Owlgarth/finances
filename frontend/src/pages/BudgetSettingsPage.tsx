@@ -541,7 +541,7 @@ function DangerZoneSection({ budget, onDeleted }: { budget: Budget; onDeleted: (
         </div>
         <div className="bg-negative-bg rounded-sm border border-border p-6 max-sm:p-4">
           <p className="text-sm font-medium text-text">{t('settingsPage.deleteTitle')}</p>
-          <p className="text-sm text-text-muted mt-1 mb-3">{t('settingsPage.deleteDesc')}</p>
+          <p className="text-sm text-text mt-1 mb-3">{t('settingsPage.deleteDesc')}</p>
           <button type="button" onClick={() => setDeleteOpen(true)} className={destructiveButtonClass}>
             {t('settingsPage.delete')}
           </button>
@@ -583,7 +583,7 @@ export default function BudgetSettingsPage() {
 
   if (!budget) {
     return (
-      <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+      <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
         <PageHeader
           breadcrumb={t('budgetFallback')}
           backTo="/budgets"
@@ -605,7 +605,7 @@ export default function BudgetSettingsPage() {
   }
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-4xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader
         breadcrumb={budget.name}
         backTo={`/budgets/${budgetId}`}

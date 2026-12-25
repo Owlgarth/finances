@@ -26,8 +26,8 @@ export function todayIsoDate(): string {
  *  write - the same degrade-and-keep discipline the list pages apply to
  *  garbage enum params.
  *
- * Worked examples (docblock examples are the review contract - the
- * frontend has no test runner):
+ * Worked examples (docblock examples are the review contract - no
+ * test file pins these examples):
  *   isIsoDate('2026-11-25') === true
  *   isIsoDate('2026-11-2')  === false
  *   isIsoDate('25 Nov')     === false
@@ -92,8 +92,8 @@ export interface CalendarMonth {
  * comparison), and require BOTH bounds to match - the returned address
  * is exact by construction.
  *
- * Worked examples (docblock examples are the review contract - the
- * frontend has no test runner):
+ * Worked examples (docblock examples are the review contract - no
+ * test file pins these examples):
  *   isCalendarMonth('2026-10-01', '2026-10-31') === { year: 2026, month: 9 }
  *   isCalendarMonth('2028-02-01', '2028-02-29') === { year: 2028, month: 1 }  // leap year
  *   isCalendarMonth('2026-10-01', '2026-11-30') === null                       // two months

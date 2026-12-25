@@ -45,7 +45,7 @@ interface TotalsLine {
 // hover reveals do not exist there, and an invisible button would still
 // intercept the header's taps.
 const COLUMN_ADD_CLASS =
-  'absolute right-0.5 top-0.5 hidden lg:flex w-6 h-6 items-center justify-center rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors touch-hit ' +
+  'hidden lg:flex w-6 h-6 pointer-coarse:w-11 pointer-coarse:h-11 items-center justify-center rounded-sm text-text-muted hover:text-text hover:bg-surface-hover transition-colors ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus'
 const COLUMN_ADD_REVEAL_CLASS =
   COLUMN_ADD_CLASS +
@@ -210,7 +210,11 @@ export default function WeekColumns({ date, daysByDate, onOpenDay, onShift, isEr
             className="bg-surface relative group/colhead flex flex-col items-center gap-0.5 px-1 py-1.5"
           >
             {canWrite && (!isTouch || iso === date) && (
-              <CalendarAddMenu date={iso} className={iso === date ? COLUMN_ADD_CLASS : COLUMN_ADD_REVEAL_CLASS} />
+              // The wrapper carries the corner position: the menu's own box
+              // is relative, so the button cannot reach the header cell.
+              <div className="absolute right-0.5 top-0.5">
+                <CalendarAddMenu date={iso} className={iso === date ? COLUMN_ADD_CLASS : COLUMN_ADD_REVEAL_CLASS} />
+              </div>
             )}
             <span className="text-[10px] font-medium uppercase tracking-wider text-text-muted">
               {weekdayNames[i]}
@@ -285,7 +289,7 @@ export default function WeekColumns({ date, daysByDate, onOpenDay, onShift, isEr
                 (iso === date ? 'bg-surface-hover' : 'bg-surface')
               }
             >
-              <div className="flex flex-col gap-0.5 min-w-0">
+              <div className="@container flex flex-col gap-1 min-w-0">
                 {chips.map((entry) => (
                   <EntryChip key={`${entry.kind}-${entry.id}`} entry={entry} actions={actions} />
                 ))}

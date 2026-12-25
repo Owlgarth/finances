@@ -93,7 +93,10 @@ export default function AccountsPage() {
   const editQuery = useQuery({
     queryKey: wsKey(workspace?.id, ['accounts', 'detail', editId]),
     queryFn: () => accountsApi.get(editId!),
-    enabled: editOpen,
+    // The null-id arm keeps a garbage route id (/accounts/abc/edit) from
+    // firing the fetch; the unloadable redirect below still closes the
+    // panel for it.
+    enabled: editOpen && editId !== null,
   })
   // An edit account that cannot load (garbage, foreign or deleted id) has
   // no form to show: the list closes the panel. Below 1024 the full-page
@@ -176,8 +179,8 @@ export default function AccountsPage() {
                 </button>
               )}
               {canManageAccounts && (
-                <button onClick={openNew} className={primaryButtonClass}>
-                  <Plus size={13} className="inline mr-1" /> {t('form.titleCreate')}
+                <button type="button" onClick={openNew} className={primaryButtonClass}>
+                  <Plus size={13} className="inline mr-1" /> {t('form.openCreate')}
                 </button>
               )}
               {canManageAccounts && activeAccounts.length > 1 && (
@@ -194,7 +197,7 @@ export default function AccountsPage() {
       {/* The one-sentence account explainer, page-top placement; the empty
           state repeats it for the no-accounts view. */}
       {!isLoading && accounts.length > 0 && (
-        <p className="mb-4 max-w-xl text-sm text-text-muted">{t('explainer')}</p>
+        <p className="-mt-4 mb-6 max-w-3xl text-sm text-text-muted">{t('explainer')}</p>
       )}
 
       {/* An unloadable edit form has no panel to show; replace keeps the

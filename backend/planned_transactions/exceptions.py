@@ -50,11 +50,6 @@ class PlannedTransactionRestoreNotAllowedError(ValidationError):
     default_code = 'restore_not_allowed'
 
 
-class PlannedTransactionImportError(ValidationError):
-    def __init__(self, message: str):
-        super().__init__(message, code='import_error')
-
-
 class RecurringTransactionNotFoundError(NotFoundError):
     default_message = gettext_lazy('Recurring transaction not found')
     default_code = 'not_found'

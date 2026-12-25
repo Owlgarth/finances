@@ -575,17 +575,6 @@ msgid "Invalid JSON file."
 msgstr "Недійсний файл JSON."
 
 
-#: planned_transactions/api.py:215
-msgid "No new planned transactions to import."
-msgstr "Немає нових запланованих транзакцій для імпорту."
-
-
-#: planned_transactions/api.py:216
-#, python-format
-msgid "Successfully imported %(count)s new planned transactions."
-msgstr "Успішно імпортовано нові заплановані транзакції (%(count)s)."
-
-
 #: planned_transactions/exceptions.py:9
 msgid "Planned transaction not found"
 msgstr "Заплановану транзакцію не знайдено"
@@ -674,17 +663,6 @@ msgstr "Створення всіх входжень перевищило б д�
 #, python-format
 msgid "The date range cannot exceed %(days)s days"
 msgstr "Діапазон дат не може перевищувати %(days)s днів"
-
-
-#: transactions/api.py:212
-msgid "No new transactions to import."
-msgstr "Немає нових транзакцій для імпорту."
-
-
-#: transactions/api.py:213
-#, python-format
-msgid "Successfully imported %(count)s new transactions."
-msgstr "Успішно імпортовано нові транзакції (%(count)s)."
 
 
 #: transactions/api.py:450
@@ -902,12 +880,6 @@ msgid ""
 msgstr "Коригування для «%(description)s» (сплачено в %(original)s, записано в %(recorded)s)"
 
 
-#: transactions/services.py:1379
-#, python-format
-msgid "Invalid data format: %(error)s"
-msgstr "Недійсний формат даних: %(error)s"
-
-
 #: transfers/exceptions.py:9
 msgid "Transfer not found"
 msgstr "Переказ не знайдено"
@@ -1005,24 +977,6 @@ msgid "New email must be different from current email"
 msgstr "Нова електронна пошта має відрізнятися від поточної"
 
 
-#: users/legacy_import.py:70
-#, python-format
-msgid "%(context)s: invalid date %(value)r (expected YYYY-MM-DD)"
-msgstr "%(context)s: недійсна дата %(value)r (очікується YYYY-MM-DD)"
-
-
-#: users/legacy_import.py:78
-#, python-format
-msgid "%(context)s: date is missing"
-msgstr "%(context)s: дата відсутня"
-
-
-#: users/legacy_import.py:86
-#, python-format
-msgid "%(context)s: name is missing"
-msgstr "%(context)s: назва відсутня"
-
-
 #: users/models.py:46
 msgid "The Email field must be set"
 msgstr "Поле Email має бути встановлено"
@@ -1093,16 +1047,6 @@ msgid ""
 msgstr ""
 "Ці робочі простори є спільними з іншими учасниками: %(workspaces)s. "
 "Встановіть confirm_shared, щоб усе одно видалити їх."
-
-
-#: users/services.py:1132
-#, python-format
-msgid ""
-"Incompatible export version: %(version)s. The main import accepts v3 exports "
-"only; use the legacy import for v1/v2 files."
-msgstr ""
-"Несумісна версія експорту: %(version)s. Головний імпорт приймає лише "
-"експорти v3; для файлів v1/v2 використовуйте старий імпорт."
 
 
 #: users/services.py:1135
@@ -1551,3 +1495,26 @@ msgstr "Посилання для скидання пароля надіслан
 #: workspaces/services.py:972
 msgid "Ownership transferred successfully"
 msgstr "Право власності успішно передано"
+
+
+#: users/services.py:1111
+#, python-format
+msgid "This file was made by another version of the app (%(version)s) and cannot be restored here. Only files exported by a version with the same file format work."
+msgstr "Цей файл створила інша версія застосунку (%(version)s), тому відновити його тут неможливо. Підходять лише файли, експортовані версією з таким самим форматом."
+
+
+#: users/services.py:2050
+#, python-format
+msgid "Invalid time in import data: %(value)r"
+msgstr "Недійсний час у даних імпорту: %(value)r"
+
+
+#: notifications/schemas.py:31
+msgid "Unknown time zone"
+msgstr "Невідомий часовий пояс"
+
+
+#: notifications/schemas.py:41
+#, python-format
+msgid "Choose 1 to %(count)s values between %(min)s and %(max)s"
+msgstr "Виберіть від 1 до %(count)s значень у межах від %(min)s до %(max)s"

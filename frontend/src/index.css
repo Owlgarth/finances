@@ -32,6 +32,19 @@
    control floors are untouched. */
 @custom-variant density-compact (&:where([data-density="compact"], [data-density="compact"] *));
 
+/* Full-width tables: a `data-bleed` element (and anything inside it) drops
+   the page padding while that padding still costs it width. Content is at
+   most 1024px plus 48px of padding, so the switch sits at 1072px plus the
+   sidebar: 56px collapsed, 240px expanded (MainLayout's data-sidebar). */
+@custom-variant full-bleed {
+  @media (width >= 640px) and (width < 1128px) {
+    &:where([data-bleed], [data-bleed] *) { @slot; }
+  }
+  @media (width >= 640px) and (width < 1312px) {
+    &:where([data-sidebar='expanded'] [data-bleed], [data-sidebar='expanded'] [data-bleed] *) { @slot; }
+  }
+}
+
 /* Design tokens (design/tokens.md is the contract) - inline mode: utilities emit the
    :root/.dark runtime vars below, no duplicate :root emission. Key name == var name. */
 @theme inline {
@@ -596,8 +609,16 @@ body {
   min-height: 100vh;
 }
 
-button {
-  font-family: inherit;
+/* Buttons inherit the app font so text-only buttons render Geist. Lives in
+   @layer base, never unlayered: unlayered author rules form an implicit final
+   layer that shadows every named layer, so an unlayered rule here would beat
+   the font-mono utility on buttons that show an amount, code, number or date
+   (page numbers, currency codes, month labels). Layered, the utility wins
+   where a button carries one and this stays the default everywhere else. */
+@layer base {
+  button {
+    font-family: inherit;
+  }
 }
 
 /* Global keyboard-focus ring. Lives in @layer base, never unlayered: unlayered
@@ -699,7 +720,7 @@ button {
 /* --- Scrollbar styling (§9) ---
    These globals live in @layer base, never unlayered: unlayered author rules
    form an implicit final layer that shadows every named layer at equal
-   importance (utilities declared last by @import "tailwindcss), so an
+   importance (utilities declared last by @import "tailwindcss"), so an
    unlayered `* { scrollbar-width: thin }` here would silence the
    scrollbar-none utility everywhere it is used. Layered, the global thin
    stays the default and loses only where a scrollbar-none variant applies. */
@@ -1027,6 +1048,30 @@ button {
   --rdp-nav_button-height: 1.75rem;
   --rdp-nav_button-width: 1.75rem;
   --rdp-weekday-padding: 0.25rem 0;
+}
+
+/* A range reads as one bar: the day button fills its cell, days between the
+   endpoints drop the solid fill of a single selected day, and their cells
+   carry the tint from edge to edge. */
+.rdp-range-editor .rdp-day_button {
+  width: 100%;
+}
+.rdp-range-editor .rdp-range_middle {
+  background-color: var(--color-surface-hover);
+}
+.rdp-range-editor .rdp-range_middle .rdp-day_button,
+.rdp-range-editor .rdp-range_middle .rdp-day_button:not(:disabled):hover {
+  background-color: transparent;
+  color: var(--color-text);
+  border-radius: 0;
+}
+.rdp-range-editor .rdp-range_start:not(.rdp-range_end) .rdp-day_button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.rdp-range-editor .rdp-range_end:not(.rdp-range_start) .rdp-day_button {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
 }
 
 /* 44px day/nav targets key on POINTER COARSENESS, not sheet membership:

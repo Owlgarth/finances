@@ -20,6 +20,7 @@ from core.api import router as auth_router
 from core.legal_api import router as legal_router
 from currencies.api import router as currencies_router
 from favorites.api import router as favorites_router
+from notifications.api import router as notifications_router
 from planned_transactions.api import recurring_router
 from planned_transactions.api import router as planned_transactions_router
 from reports.api import router as reports_router
@@ -58,6 +59,7 @@ api.add_router('/bookmarks', bookmarks_router)
 api.add_router('/favorites', favorites_router)
 api.add_router('/budgets', budgeting_router)
 api.add_router('/currencies', currencies_router)
+api.add_router('/notifications', notifications_router)
 api.add_router('/planned-transactions', planned_transactions_router)
 api.add_router('/recurring-transactions', recurring_router)
 api.add_router('/reports', reports_router)

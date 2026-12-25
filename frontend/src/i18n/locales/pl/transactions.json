@@ -208,6 +208,9 @@
     "removed": "Załącznik usunięty",
     "uploadFailed": "Nie udało się przesłać",
     "removeFailed": "Nie udało się usunąć",
+    "receiptGone": "Tego paragonu nie ma już na serwerze.",
+    "storageUnavailable": "Magazyn plików jest chwilowo niedostępny.",
+    "downloadFailed": "Nie udało się pobrać paragonu",
     "extractionFailed": "Rozpoznawanie nie powiodło się"
   },
   "record": {

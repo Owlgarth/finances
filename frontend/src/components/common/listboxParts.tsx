@@ -51,9 +51,11 @@ export const listboxPanelClass =
 // as the anchored class: a floating panel crosses sticky bands by
 // construction. Width placement is the hook's inline style entirely:
 // minWidth floors the panel at the trigger (the class's min-w-full would
-// resolve against the viewport at position: fixed) and maxWidth caps it
-// at the room on the side it opened toward, so this class carries no
-// width utilities.
+// resolve against the viewport at position: fixed), maxWidth caps it at
+// the room on the side it opened toward, and both beat the class's
+// w-max/min-w-full - so this class carries no viewport cap: its width
+// utilities stay, and only the anchored class's max-w-[calc(100vw_-_1rem)]
+// is dropped.
 export const floatingListboxPanelClass =
   'absolute z-popover w-max min-w-full ' +
   'bg-surface border border-border rounded-sm ' +
@@ -140,8 +142,8 @@ export function SheetOptionRow({ label, secondary, leading, selected, mono = fal
       {secondary != null && (
         // font-normal holds against a selected row's font-medium. The colour
         // is the row's own (muted while unselected); a caller that wraps its
-        // value in a colour class (text-negative for a negative amount) wins
-        // over it.
+        // value in a colour class (text-negative-text for a negative amount)
+        // wins over it.
         <span className={optionSecondaryClass + (selected ? 'text-text' : 'text-text-muted')}>{secondary}</span>
       )}
     </button>

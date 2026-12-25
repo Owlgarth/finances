@@ -67,8 +67,10 @@ export default function CreateWorkspaceForm({ onClose }: CreateWorkspaceFormProp
   // with workspace == null is unreachable).
   const [startFrom, setStartFrom] = useState<'empty' | 'copy'>('empty')
   // Workspace appearance keys; a null pair creates the workspace without one
-  // (the update path has no clear-to-null either, so the picker never offers
-  // an unset choice - picking a key is the only way a value appears).
+  // (nothing is stored yet to clear - clearing happens on the update wire
+  // via an explicit null - so the picker offers no unset choice: a new
+  // workspace starts unset, and picking a key is the only way a value
+  // appears).
   const [icon, setIcon] = useState<string | null>(null)
   const [color, setColor] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -290,7 +292,7 @@ function CreateWorkspaceButton({ onClick }: { onClick: () => void }) {
       className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary text-white text-xs font-medium rounded-sm hover:bg-primary-hover transition-colors"
     >
       <Plus size={14} />
-      {t('createWorkspace.title')}
+      {t('createWorkspace.open')}
     </button>
   )
 }

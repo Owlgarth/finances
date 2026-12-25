@@ -17,7 +17,7 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
 import { signedAmountClass } from '../utils/amountStyle'
-import { formatAmount } from '../utils/format'
+import { formatAmount, formatShortDate } from '../utils/format'
 import { isCalendarMonth, shiftMonth } from '../utils/dates'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
@@ -295,7 +295,7 @@ export default function Transactions() {
   }
 
   return (
-    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
+    <div className="p-6 max-sm:p-0 max-w-5xl mx-auto [&>header]:max-sm:mb-2">
       {/* The title row and the Activity tab row stay mounted through the gate:
           route changes move focus to the page h1, and chrome that pops in
           after the gate is churn. The gated region is everything below the
@@ -1012,16 +1012,14 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
   // inside the split view's list slot - at 1024+ the strip must sit under
   // the table, not span the panel too).
   const pagination = data && data.total > 0 ? (
-    <div className="mt-4">
-      <Pagination
-        page={data.page}
-        total_pages={data.total_pages}
-        total={data.total}
-        page_size={data.page_size}
-        onPageChange={(p) => updateParams({ page: p })}
-        onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
-      />
-    </div>
+    <Pagination
+      page={data.page}
+      total_pages={data.total_pages}
+      total={data.total}
+      page_size={data.page_size}
+      onPageChange={(p) => updateParams({ page: p })}
+      onPageSizeChange={(s) => { setPageSize(s); setStoredPageSize(s); updateParams({ page: null }) }}
+    />
   ) : null
 
   return (
@@ -1038,19 +1036,17 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
           onOpenEditor={() => setSheetOpen(true)}
         />
       </div>
-      {/* Below sm the row holds the search box (full wrap line) and the
-          phone Filters trigger; the bookmark/save/sort actions live in the
-          phone filter sheet's save rows. The wrap recipe is unchanged: the
-          search box claims the full first line (max-sm:basis-full), the
-          trigger flows onto the next. min-w-0 lets the search box shrink
-          where the row still holds one line. */}
-      <div className="flex max-sm:flex-wrap gap-2 mb-3 sm:hidden">
+      {/* Below sm one line holds the search box and the phone Filters
+          trigger, which sits at the row's right end on every Activity list.
+          The bookmark/save/sort actions live in the phone filter sheet's
+          save rows. min-w-0 lets the search box shrink. */}
+      <div className="flex gap-2 mb-3 sm:hidden">
         <SearchInput
           value={search}
           onChange={handleSearchChange}
           placeholder={t('searchPlaceholder')}
           aria-label={t('searchAria')}
-          className="flex-1 min-w-0 max-w-sm max-sm:max-w-none max-sm:basis-full"
+          className="flex-1 min-w-0"
         />
         <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
       </div>
@@ -1109,6 +1105,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
           tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           help={t('totals.help')}
           isLoading={totalsIsLoading || pendingId != null}
+          lineCountHint={currencies.length}
         />
       )}
 
@@ -1160,7 +1157,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                         Tag names ride after the other segments; an empty list
                         adds nothing. */}
                     <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">
-                      {[tx.date, tx.category_name, showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null, ...tx.tags.map((tag) => tag.name)]
+                      {[formatShortDate(tx.date), tx.category_name, showAccountColumn || !tx.account_name ? tx.account_name ?? t('noAccount') : null, ...tx.tags.map((tag) => tag.name)]
                         .filter(Boolean)
                         .join(' · ')}
                     </div>
@@ -1193,11 +1190,12 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                 </SwipeRow>
               )
             })}
+            {pagination}
           </div>
-          {pagination}
         </>
       ) : (
         <SplitView
+          bleed
           list={
             <>
               {/* Inline create row: desktop tier, writers only (the
@@ -1220,18 +1218,17 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                     hotkeyEnabled={recordId == null && !searchParams.has('new')}
                   />
                 ) : null}
+                footer={pagination}
               />
-              {pagination}
             </>
           }
           panel={createOpen ? (
             <CreateTransactionPanel onClose={closeCreatePanel} />
           ) : isDesktop && recordId != null ? (
             // The record renders its own footer internally (Duplicate and
-            // Delete), so the panel shell passes no footer. The title falls
-            // back to the generic record label only for the loading window;
-            // once loaded the description is the title.
-            <DetailPanel title={record?.description ?? t('record.title')} onClose={handleClosePanel}>
+            // Delete), so the panel shell passes no footer. The title is
+            // the generic label: the record's own first lines name it.
+            <DetailPanel title={t('record.title')} onClose={handleClosePanel}>
               {recordLoading ? (
                 // Hold, never flash: fields would flash unstyled while the
                 // row loads. A record that errors out (deleted, foreign)

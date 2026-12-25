@@ -50,8 +50,8 @@ function displayNamesFor(language: string): Intl.DisplayNames | undefined {
  *  then answers the code itself, which is the three-letter custom
  *  currency case.
  *
- *  Worked examples (docblock examples are the contract - the frontend
- *  has no test runner, so they are the review reference; keep them in
+ *  Worked examples (docblock examples are the contract - no test file
+ *  pins these examples, so they are the review reference; keep them in
  *  sync if the behavior ever changes):
  *    en (default): currencyDisplayName('PLN', 'Polish Zloty') === 'Polish Zloty'
  *    pl:           currencyDisplayName('PLN', 'Polish Zloty') === 'złoty polski'
