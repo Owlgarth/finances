@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { Archive, CalendarRange, PieChart, Plus, Settings, Star } from 'lucide-react'
+import { Archive, CalendarRange, MoreHorizontal, PieChart, Plus, Settings, Star } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import ActionSheet, { type ActionSheetAction } from '../common/ActionSheet'
 import ArchivedBadge from '../common/ArchivedBadge'
+import OverflowMenu, { OVERFLOW_TRIGGER_CLASS } from '../common/OverflowMenu'
 import UndoToast from '../common/UndoToast'
 import BudgetBar from './BudgetBar'
 import type { Budget, Cadence } from '../../types'
@@ -11,11 +14,13 @@ import { budgetsApi, reportsApi, workspacesApi } from '../../api/client'
 import { wsKey, wsPlaceholder } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { usePermissions } from '../../hooks/usePermissions'
+import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useMultiCurrency } from '../../hooks/useDomain'
 import { getApiErrorMessage } from '../../utils/errors'
 import { formatAmount, subtractAmounts } from '../../utils/format'
 import { parseAmountNumber } from '../../utils/amountInput'
 import { elapsedShare } from '../../utils/budgetPace'
+import { stopActivationKeys } from '../../utils/tappable'
 import { recordGlyph } from '../common/IconColorPicker'
 
 // Keys only: t() resolves at render time inside the component (a module-level
@@ -85,6 +90,8 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
   const { canManageAccounts } = usePermissions()
   const { workspace } = useWorkspace()
   const multiCurrency = useMultiCurrency()
+  const isTouch = useIsTouch()
+  const [menuOpen, setMenuOpen] = useState(false)
 
   // Figures need the current period. Custom cadence has no derived current
   // period (the GET 400s when no period covers today), so the query stays
@@ -178,16 +185,26 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
   // pulse line below instead of an empty gap (the Home widget's gate shape).
   const figuresPending = budget.cadence !== 'custom' && summary == null
 
-  // Adjacent icon buttons: real padded hit areas instead of the shared
-  // hit-area utility, whose expanded areas would overlap (responsive.md).
-  // On coarse pointers they grow to the 44px floor; -my keeps the card
-  // header height unchanged. View-periods is read-only (all roles);
-  // add-period gates on custom cadence + admin, the same predicate as
-  // BudgetDetailPage's period-management cluster. Buttons, not nested
-  // Links - a Link cannot nest inside the card's Link; preventDefault +
-  // stopPropagation keep the click from triggering the card's navigation.
-  const actionButtonClass =
-    'flex items-center justify-center p-1.5 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] pointer-coarse:-my-3 text-text-muted hover:text-text'
+  // View periods is read-only (all roles); the rest is for people who manage
+  // budgets. Adding a period by hand exists only for custom periods.
+  const menuLabel = t('cardActions.moreAria', { name: budget.name })
+  const menuActions: ActionSheetAction[] = [
+    { label: t('cardActions.viewPeriods'), icon: CalendarRange, onSelect: () => navigate(`/budgets/${budget.id}/periods`) },
+    ...(canManageAccounts
+      ? [
+          ...(budget.cadence === 'custom'
+            ? [{ label: t('cardActions.addPeriod'), icon: Plus, onSelect: () => onAddPeriod(budget) }]
+            : []),
+          { label: t('cardActions.settings'), icon: Settings, onSelect: () => navigate(`/budgets/${budget.id}/settings`) },
+          ...(workspace != null && budget.is_active && !isMain
+            ? [{ label: t('cardActions.makeMain'), icon: Star, onSelect: () => makeMainMutation.mutate() }]
+            : []),
+          budget.is_active
+            ? { label: t('cardActions.archive'), icon: Archive, onSelect: () => archiveMutation.mutate() }
+            : { label: t('cardActions.unarchive'), icon: Archive, onSelect: () => unarchiveMutation.mutate() },
+        ]
+      : []),
+  ]
 
   return (
     <Link to={`/budgets/${budget.id}`} className="border border-border rounded-sm bg-surface p-4 hover:bg-surface-hover active:bg-surface-hover transition-colors">
@@ -208,72 +225,23 @@ export default function BudgetCard({ budget, isMain, onAddPeriod }: BudgetCardPr
             {t('mainChip')}
           </span>
         )}
-        <span className="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate(`/budgets/${budget.id}/periods`) }}
-            className={actionButtonClass}
-            title={t('cardActions.viewPeriods')}
-            aria-label={t('cardActions.viewPeriodsAria', { name: budget.name })}
-          >
-            <CalendarRange size={13} />
-          </button>
-          {budget.cadence === 'custom' && canManageAccounts && (
-            <button
-              type="button"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); onAddPeriod(budget) }}
-              className={actionButtonClass}
-              title={t('cardActions.addPeriod')}
-              aria-label={t('cardActions.addPeriodAria', { name: budget.name })}
-            >
-              <Plus size={13} />
-            </button>
-          )}
-          {canManageAccounts && (
-            <button
-              type="button"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate(`/budgets/${budget.id}/settings`) }}
-              className={actionButtonClass}
-              title={t('cardActions.settings')}
-              aria-label={t('cardActions.settingsAria', { name: budget.name })}
-            >
-              <Settings size={13} />
-            </button>
-          )}
-          {canManageAccounts && workspace != null && budget.is_active && !isMain && (
-            <button
-              type="button"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); makeMainMutation.mutate() }}
-              className={actionButtonClass}
-              title={t('cardActions.makeMain')}
-              aria-label={t('cardActions.makeMainAria', { name: budget.name })}
-            >
-              <Star size={13} />
-            </button>
-          )}
-          {/* Active cards offer archive (reversible through the toast's
-              Undo); archived cards keep the restore action. */}
-          {budget.is_active && canManageAccounts && (
-            <button
-              type="button"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); archiveMutation.mutate() }}
-              className={actionButtonClass}
-              title={t('cardActions.archive')}
-              aria-label={t('cardActions.archiveAria', { name: budget.name })}
-            >
-              <Archive size={13} />
-            </button>
-          )}
-          {!budget.is_active && canManageAccounts && (
-            <button
-              type="button"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); unarchiveMutation.mutate() }}
-              className={actionButtonClass}
-              title={t('cardActions.unarchive')}
-              aria-label={t('cardActions.unarchiveAria', { name: budget.name })}
-            >
-              <Archive size={13} />
-            </button>
+        {/* The menu lives inside the card's Link. The wrapper cancels the
+            link for every click in it, the touch sheet included, and keeps
+            Enter and Space on the menu from following the link. */}
+        <span
+          className="ml-auto shrink-0"
+          onClick={(e) => { e.preventDefault(); e.stopPropagation() }}
+          onKeyDown={stopActivationKeys}
+        >
+          {isTouch ? (
+            <>
+              <button type="button" aria-label={menuLabel} onClick={() => setMenuOpen(true)} className={OVERFLOW_TRIGGER_CLASS}>
+                <MoreHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+              <ActionSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={budget.name} actions={menuActions} />
+            </>
+          ) : (
+            <OverflowMenu label={menuLabel} actions={menuActions} />
           )}
         </span>
       </div>
