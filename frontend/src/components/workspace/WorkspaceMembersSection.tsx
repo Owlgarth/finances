@@ -124,10 +124,12 @@ export default function WorkspaceMembersSection() {
 
   return (
     <div>
-      <div className="flex items-center justify-end gap-4 mb-4">
-        {/* Labelled at every width: an icon-only button has no accessible name
-            on its own, and the label fits beside the icon down to 320px. */}
-        {canManageMembers && (
+      {/* From sm up the row slides up beside the page's section heading
+          (20px line plus 12px margin). Labelled at every width: an icon-only
+          button has no accessible name on its own, and the label fits beside
+          the icon down to 320px. */}
+      {canManageMembers && (
+        <div className="flex items-center justify-end mb-4 sm:-mt-8">
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
@@ -136,8 +138,8 @@ export default function WorkspaceMembersSection() {
             <UserPlus size={14} />
             <span>{t('addModal.open')}</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {members && members.length === 0 ? (
         <EmptyState
@@ -160,8 +162,8 @@ export default function WorkspaceMembersSection() {
           })}
         </div>
       ) : (
-        <div className="bg-surface rounded-sm overflow-hidden border border-border">
-          <table className="min-w-full">
+        <div className="bg-surface rounded-sm overflow-x-auto border border-border">
+          <table className="min-w-full max-lg:[&_:is(th,td)]:px-2">
             <thead className="bg-surface-hover">
               <tr>
                 <th className="px-6 py-3 text-left font-mono text-[9px] uppercase tracking-widest text-text-muted">
