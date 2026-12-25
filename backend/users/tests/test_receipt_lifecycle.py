@@ -93,7 +93,7 @@ class ReceiptStorageMixin:
 
 
 class ReceiptExportTests(ReceiptStorageMixin, AuthMixin, TestCase):
-    """The v3 export's receipts section: open receipts with their files."""
+    """The export's receipts section: open receipts with their files."""
 
     def _exported_receipts(self) -> list[dict]:
         data = UserService.export_all_data(self.user)
@@ -148,7 +148,7 @@ class ReceiptExportTests(ReceiptStorageMixin, AuthMixin, TestCase):
 
 
 class ReceiptImportTests(ReceiptStorageMixin, AuthMixin, TestCase):
-    """The v3 import's receipts section: restore, skip, tolerate older files."""
+    """The import's receipts section: restore and skip."""
 
     def _import(self, export):
         from core.schemas import FullImportIn

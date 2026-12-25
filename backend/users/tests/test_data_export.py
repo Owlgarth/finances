@@ -87,6 +87,7 @@ class DataExportTests(AuthMixin, TestCase):
 
         required_keys = {
             'export_version',
+            'app_version',
             'exported_at',
             'profile',
             'preferences',
@@ -358,9 +359,8 @@ class ItemCategoryExportTests(AuthMixin, TestCase):
             [('Bread', 'Food', False), ('Detergent', 'Home', False), ('Rest', None, True)],
         )
 
-    def test_export_item_keys_stay_additive(self):
-        """The item dict keeps the four legacy keys so older readers (and the
-        pre-change key set) stay stable - additive contract, no version bump."""
+    def test_export_item_keys(self):
+        """The exact key set of an item: a change here needs a new EXPORT_VERSION."""
         CurrencyCatalogService.enable(self.user, self.workspace.id, 'PLN')
         account = AccountFactory(workspace=self.workspace)
         shop = TransactionFactory(
@@ -543,7 +543,6 @@ class BookmarkExportTests(AuthMixin, TestCase):
 
         data = UserService.export_all_data(self.user)
 
-        # Additive preferences key rides the existing preferences dict.
         self.assertEqual(data['preferences']['bookmark_visible_limit'], 8)
         bookmarks = data['workspaces'][0]['bookmarks']
         self.assertEqual([b['name'] for b in bookmarks], ['Household PLN', 'Card spends', 'All planned', 'Cash page'])
