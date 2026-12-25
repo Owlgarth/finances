@@ -1050,6 +1050,30 @@ body {
   --rdp-weekday-padding: 0.25rem 0;
 }
 
+/* A range reads as one bar: the day button fills its cell, days between the
+   endpoints drop the solid fill of a single selected day, and their cells
+   carry the tint from edge to edge. */
+.rdp-range-editor .rdp-day_button {
+  width: 100%;
+}
+.rdp-range-editor .rdp-range_middle {
+  background-color: var(--color-surface-hover);
+}
+.rdp-range-editor .rdp-range_middle .rdp-day_button,
+.rdp-range-editor .rdp-range_middle .rdp-day_button:not(:disabled):hover {
+  background-color: transparent;
+  color: var(--color-text);
+  border-radius: 0;
+}
+.rdp-range-editor .rdp-range_start:not(.rdp-range_end) .rdp-day_button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.rdp-range-editor .rdp-range_end:not(.rdp-range_start) .rdp-day_button {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
 /* 44px day/nav targets key on POINTER COARSENESS, not sheet membership:
    a 640-1023 touch tablet hosts these editors in popovers, not bottom
    sheets, and must get the same targets (.rdp-sheet cannot serve them).
