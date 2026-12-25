@@ -375,7 +375,8 @@ frontend/src/
 │   │                       #   PlannedFormFields, RecurringFormFields, PayPlannedForm,
 │   │                       #   AmountField), record content (TransactionRecord,
 │   │                       #   TransferRecord, PlannedRecord, PlannedStatusChip,
-│   │                       #   recordParts: FieldEditorShell + Section), items editor,
+│   │                       #   recordParts: FieldEditorShell + Section),
+│   │                       #   split editor (SplitRow, TransactionItemsList),
 │   │                       #   FavoriteChips + FavoriteFormModal (personal quick
 │   │                       #   fills on the create flow),
 │   │                       #   attachments + the inline receipt read result,
