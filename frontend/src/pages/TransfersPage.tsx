@@ -16,7 +16,7 @@ import { useUserPreferences } from '../contexts/UserPreferencesContext'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
 import { useTransferForm } from '../hooks/useTransferForm'
-import { formatAmount } from '../utils/format'
+import { formatAmount, formatShortDate } from '../utils/format'
 import { isCalendarMonth, shiftMonth, todayIsoDate } from '../utils/dates'
 import { getApiErrorMessage } from '../utils/errors'
 import { getStoredPageSize, setStoredPageSize } from '../utils/pageSize'
@@ -652,7 +652,7 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                           {row.from_account_name} → {row.to_account_name}
                           {row.description && <span className="text-text-muted"> · {row.description}</span>}
                         </div>
-                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">{row.date}</div>
+                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">{formatShortDate(row.date)}</div>
                       </div>
                       <div className="flex items-center gap-3 shrink-0 pl-3">
                         {/* Cross-currency: second small line instead of one long string

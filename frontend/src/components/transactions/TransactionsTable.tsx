@@ -1,12 +1,8 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { signedAmountClass } from '../../utils/amountStyle'
-import { formatAmount, formatQuickPickDate } from '../../utils/format'
+import { formatAmount, formatShortDate } from '../../utils/format'
 import type { Transaction } from '../../types'
-
-// The short-date variant label, hoisted so the literal-string lint sees a
-// binding, not a rendered string (the variant itself is never UI text).
-const SHORT_DATE_VARIANT = 'date' as const
 
 // Row height floors use HEIGHT, not min-height: Chrome's automatic table
 // layout ignores min-height on both table-row and table-cell (measured - a
@@ -47,10 +43,10 @@ interface TransactionsTableProps {
  * that resolve against the nearest @container ancestor - SplitView's list
  * wrapper, whose inline-size IS the table width:
  *
- *   under 560   Date (short) + Description with an "account · category"
+ *   under 560   Date + Description with an "account · category"
  *               second line + Amount
  *   560 - 759   + Category column; the second line drops its category part
- *   760 and up  Date (full) + Description + Account + Category + Amount,
+ *   760 and up  Date + Description + Account + Category + Amount,
  *               no second line
  *
  * Boundary pairs are complementary (@min-[560px] against a base state, the
@@ -171,16 +167,12 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                   {/* Column floor: when the list slot narrows beside the open
                       record panel, Chrome's table layout used to shrink this
                       nowrap column below the date text and clip it. 104px
-                      covers the fixed forms (the 10-glyph ISO date in the
-                      widest set; the localized short form below 760 is
-                      narrower), so the squeeze lands on the description
+                      covers the short date with its year and the ISO date
+                      in the quick-add row's picker, so the squeeze lands on the description
                       column first (its floor is zero) and on the
                       account/category cells the container bands hide, never
                       on the date. */}
-                  {/* Short form (locale-aware, auto-year for far dates) in
-                      A/B; the raw ISO in C - the header labels both. */}
-                  <span className="@min-[760px]:hidden">{formatQuickPickDate(tx.date, SHORT_DATE_VARIANT)}</span>
-                  <span className="hidden @min-[760px]:inline">{tx.date}</span>
+                  {formatShortDate(tx.date)}
                 </td>
                 <td className="px-3 py-1 text-[13px] text-text min-w-0 @min-[560px]:min-w-[10rem]">
                   {/* The description column must not feed the table's
