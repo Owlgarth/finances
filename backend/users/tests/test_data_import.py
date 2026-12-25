@@ -6,7 +6,7 @@ hierarchy restore, and the export→wipe→import round-trip.
 
 import base64
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from unittest import mock
 
@@ -30,6 +30,9 @@ from currencies.models import WorkspaceCurrency
 from currencies.services import CurrencyCatalogService
 from favorites.factories import TransactionFavoriteFactory
 from favorites.models import TransactionFavorite
+from notifications.factories import NotificationFactory
+from notifications.models import Notification, NotificationSettings
+from notifications.rules import default_rules
 from planned_transactions.factories import PlannedTransactionFactory, RecurringTransactionFactory
 from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from planned_transactions.services import RecurringTransactionService
@@ -3291,3 +3294,48 @@ class AppearanceImportTests(AuthMixin, TestCase):
         ws = Workspace.objects.get(owner=self.user, name='Imported Workspace')
         account = Account.objects.get(workspace=ws, name='Odd')
         self.assertEqual(account.color, 'neon')
+
+
+class NotificationSettingsRoundTripTests(AuthMixin, TestCase):
+    """Reminder settings travel with the file; the reminders themselves do not."""
+
+    def _import(self, data):
+        from core.schemas import FullImportIn
+
+        return UserService.import_all_data(self.user, FullImportIn(data=data, conflict_strategy='rename'))
+
+    def test_settings_round_trip_with_the_muted_workspace(self):
+        rules = {**default_rules(), 'payment_due': {'in_app': True, 'email': True, 'steps': [48, 3]}}
+        row = NotificationSettings.objects.create(
+            user=self.user, timezone='Europe/Warsaw', remind_at=time(18, 30), rules=rules
+        )
+        row.muted_workspaces.add(self.workspace)
+        NotificationFactory(user=self.user, workspace=self.workspace)
+        data = json.loads(json.dumps(UserService.export_all_data(self.user), default=str))
+        row.delete()
+
+        result = self._import(data)
+
+        self.assertEqual(result['skipped']['errors'], [])
+        restored = NotificationSettings.objects.get(user=self.user)
+        self.assertEqual((restored.timezone, restored.remind_at), ('Europe/Warsaw', time(18, 30)))
+        self.assertEqual(restored.rules, rules)
+        copy = Workspace.objects.filter(owner=self.user).exclude(id=self.workspace.id).get()
+        self.assertEqual(list(restored.muted_workspaces.all()), [copy])
+        self.assertEqual(Notification.objects.filter(workspace=copy).count(), 0)
+
+    def test_a_file_without_settings_keeps_the_current_ones(self):
+        data = json.loads(json.dumps(UserService.export_all_data(self.user), default=str))
+        self.assertIsNone(data['notification_settings'])
+        NotificationSettings.objects.create(user=self.user, timezone='Europe/Warsaw')
+
+        self._import(data)
+
+        self.assertEqual(NotificationSettings.objects.get(user=self.user).timezone, 'Europe/Warsaw')
+
+    def test_hand_edited_values_fall_back(self):
+        broken = {'timezone': 5, 'remind_at': 'late', 'rules': [], 'muted_workspace_names': None}
+        self._import({'export_version': EXPORT_VERSION, 'workspaces': [], 'notification_settings': broken})
+
+        row = NotificationSettings.objects.get(user=self.user)
+        self.assertEqual((row.timezone, row.remind_at, row.rules), ('', time(9, 0), default_rules()))

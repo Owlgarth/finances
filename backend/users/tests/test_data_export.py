@@ -92,6 +92,7 @@ class DataExportTests(AuthMixin, TestCase):
             'profile',
             'preferences',
             'consents',
+            'notification_settings',
             'workspaces',
             'two_factor',
         }

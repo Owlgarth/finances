@@ -3,6 +3,7 @@
     "profile": "Profile",
     "security": "Security",
     "preferences": "Preferences",
+    "notifications": "Notifications",
     "lists": "Lists",
     "favorites": "Favorites",
     "data": "Data",
@@ -11,6 +12,7 @@
   "summaries": {
     "security": "Password and two-factor authentication",
     "preferences": "Language, theme, formats and font",
+    "notifications": "What to be told about, and when",
     "favorites": "Quick-fill presets for new records",
     "data": "Export and import your data",
     "danger": "Reset or delete your account"

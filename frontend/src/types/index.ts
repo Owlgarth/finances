@@ -1200,3 +1200,51 @@ export interface ImportResult {
   renamed: Record<string, string>;
 }
 
+export type NotificationKind = 'payment_due' | 'income_due' | 'overdue' | 'budget_limit' | 'low_balance';
+
+/** One notification. Planned kinds carry the payment as it is now. */
+export interface AppNotification {
+  id: number;
+  kind: NotificationKind;
+  workspace_id: number;
+  workspace_name: string;
+  event_date: string;
+  is_read: boolean;
+  created_at: string;
+  /** The planned payment's name, the category's or the account's. */
+  name: string;
+  amount: string;
+  currency_code: string;
+  planned_type: 'expense' | 'income' | null;
+  planned_id: number | null;
+  account_id: number | null;
+  budget_id: number | null;
+  percent: number | null;
+  planned_amount: string | null;
+}
+
+export interface NotificationRule {
+  in_app: boolean;
+  email: boolean;
+  /** Hours, percents or days: the kind's `unit` decides. */
+  steps: number[];
+}
+
+export interface NotificationLimits {
+  unit: 'hours_before' | 'hours_after' | 'percent' | 'days_ahead';
+  minimum: number;
+  maximum: number;
+  max_steps: number;
+}
+
+export interface NotificationSettings {
+  /** IANA name; empty until the app reports the browser's zone. */
+  timezone: string;
+  /** HH:MM:SS - the moment of a payment's date that hours are counted from. */
+  remind_at: string;
+  rules: Record<NotificationKind, NotificationRule>;
+  limits: Record<NotificationKind, NotificationLimits>;
+  muted_workspace_ids: number[];
+  can_email: boolean;
+}
+

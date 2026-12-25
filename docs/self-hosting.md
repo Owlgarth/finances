@@ -229,6 +229,16 @@ pin the new tag, pull, restart. How tags are produced and what a `vX.Y.Z` tag
 guarantees (test gate, dual-arch images) is in
 [Releasing](workflow.md#releasing).
 
+This update ships privacy policy 2.9 and the reminders feature, with two follow-ups:
+
+- The privacy policy is now version 2.9. The boot-time entrypoint seeds legal
+  documents, so the restart above puts it in place (or run `docker compose exec api
+  python manage.py seed_legal_documents` by hand); every user is then asked to accept
+  the new policy at next sign-in.
+- Reminders about payments, budgets and balances need the `beat` service running -
+  the compose file already defines it, and its `send-notifications` job runs every
+  15 minutes.
+
 ## TLS and the reverse proxy (deferred)
 
 Nothing in this stack terminates TLS or routes domains - that layer is

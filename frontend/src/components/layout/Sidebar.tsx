@@ -1,6 +1,7 @@
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
+  Bell,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -21,10 +22,12 @@ import { useUserPreferences } from '../../contexts/UserPreferencesContext'
 import { useVisibleBookmarks } from '../../hooks/useBookmarks'
 import { useBookmarkSummaryLookups } from '../../hooks/useBookmarkSummaries'
 import { useAccounts, useBudgets, useMultiCurrency } from '../../hooks/useDomain'
+import { useUnreadNotifications } from '../../hooks/useNotifications'
 import { bookmarkIsActive, bookmarkLinkState, bookmarkTargetPath } from '../../utils/bookmarks'
 import { describeView } from '../../utils/bookmarkSummary'
 import { formatAmount } from '../../utils/format'
 import { BookmarkGlyph } from '../bookmarks/bookmarkMeta'
+import NotificationBadge from '../notifications/NotificationBadge'
 import { recordGlyph } from '../common/IconColorPicker'
 import { isMacLike, openPageSearch } from '../common/CommandPalette'
 import { controlHeightClass } from '../common/formStyles'
@@ -87,6 +90,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const summaryLookups = useBookmarkSummaryLookups()
   const { calendarStartDay } = useUserPreferences()
   const multiCurrency = useMultiCurrency()
+  const unreadCount = useUnreadNotifications()
   // Same key as the Dashboard/Accounts balances view: saves elsewhere in
   // the app invalidate the ['current-balances'] prefix, so this entry
   // refreshes with zero extra wiring.
@@ -131,6 +135,18 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
       >
         <LayoutDashboard size={14} className="shrink-0" />
         {!collapsed && <span className="font-mono text-xs uppercase tracking-wider">{t('home')}</span>}
+      </NavLink>
+      <NavLink
+        to="/notifications"
+        className={({ isActive }) => `${navRowClass(isActive)} relative`}
+        title={collapsed ? t('notifications') : undefined}
+        aria-label={unreadCount > 0 ? t('notificationsWithCount', { count: unreadCount }) : t('notifications')}
+      >
+        <Bell size={14} className="shrink-0" />
+        {!collapsed && (
+          <span className="font-mono text-xs uppercase tracking-wider flex-1">{t('notifications')}</span>
+        )}
+        <NotificationBadge count={unreadCount} className={collapsed ? 'absolute top-0 right-0' : ''} />
       </NavLink>
       <NavLink
         to="/transactions"

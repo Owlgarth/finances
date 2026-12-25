@@ -35,5 +35,7 @@
   "leftOut": "Left out",
   "favoritesTitle": "Favorites",
   "calendar": "Calendar",
-  "receiptsWithCount": "Receipts ({{count}} ready to check)"
+  "receiptsWithCount": "Receipts ({{count}} ready to check)",
+  "notifications": "Notifications",
+  "notificationsWithCount": "Notifications, {{count}} new"
 }

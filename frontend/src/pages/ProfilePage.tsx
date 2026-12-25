@@ -19,6 +19,7 @@ import FavoritesSection from '../components/settings/FavoritesSection'
 import DeleteAccountSection from '../components/profile/DeleteAccountSection'
 import ResetAccountSection from '../components/profile/ResetAccountSection'
 import TwoFactorSection from '../components/profile/TwoFactorSection'
+import NotificationSettingsSection from '../components/profile/NotificationSettingsSection'
 import ImportSummary from '../components/profile/ImportSummary'
 import PageHeader from '../components/layout/PageHeader'
 import { SETTINGS_SECTIONS, isSettingsSectionKey } from '../components/profile/settingsSections'
@@ -231,6 +232,8 @@ export default function ProfilePage() {
           </div>
 
           {shownKey === 'preferences' && <PreferencesForm />}
+
+          {shownKey === 'notifications' && <NotificationSettingsSection />}
 
           {shownKey === 'lists' && <WorkspaceDefaultsSection />}
 

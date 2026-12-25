@@ -1507,3 +1507,14 @@ msgstr "Ten plik utworzyła inna wersja aplikacji (%(version)s) i nie można go 
 #, python-format
 msgid "Invalid time in import data: %(value)r"
 msgstr "Nieprawidłowy czas w importowanych danych: %(value)r"
+
+
+#: notifications/schemas.py:31
+msgid "Unknown time zone"
+msgstr "Nieznana strefa czasowa"
+
+
+#: notifications/schemas.py:41
+#, python-format
+msgid "Choose 1 to %(count)s values between %(min)s and %(max)s"
+msgstr "Wybierz od 1 do %(count)s wartości z zakresu od %(min)s do %(max)s"
