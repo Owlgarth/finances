@@ -1036,19 +1036,17 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
           onOpenEditor={() => setSheetOpen(true)}
         />
       </div>
-      {/* Below sm the row holds the search box (full wrap line) and the
-          phone Filters trigger; the bookmark/save/sort actions live in the
-          phone filter sheet's save rows. The wrap recipe is unchanged: the
-          search box claims the full first line (max-sm:basis-full), the
-          trigger flows onto the next. min-w-0 lets the search box shrink
-          where the row still holds one line. */}
-      <div className="flex max-sm:flex-wrap gap-2 mb-3 sm:hidden">
+      {/* Below sm one line holds the search box and the phone Filters
+          trigger, which sits at the row's right end on every Activity list.
+          The bookmark/save/sort actions live in the phone filter sheet's
+          save rows. min-w-0 lets the search box shrink. */}
+      <div className="flex gap-2 mb-3 sm:hidden">
         <SearchInput
           value={search}
           onChange={handleSearchChange}
           placeholder={t('searchPlaceholder')}
           aria-label={t('searchAria')}
-          className="flex-1 min-w-0 max-w-sm max-sm:max-w-none max-sm:basis-full"
+          className="flex-1 min-w-0"
         />
         <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
       </div>
