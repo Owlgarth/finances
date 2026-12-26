@@ -225,8 +225,10 @@ database transaction, and the response itself carries `transaction_id` - the boo
 part of the request's transaction and works with the Celery worker stopped.
 An omitted request date books on the plan's own `planned_date` (or today when that is
 still ahead; today is the user's calendar day - each request activates the user's
-timezone); a supplied amount is stored on `payment_amount` - NULL means as planned -
-and the plan's own `amount` is never rewritten; optional `account_id`/`category_id`
+timezone); a supplied amount is stored on `payment_amount` - NULL means as planned
+on an account in the plan's own currency, an override account in another currency
+requires an explicit amount - and the plan's own `amount` is never rewritten;
+optional `account_id`/`category_id`
 overrides re-target where the transaction books (validated like a transaction create).
 The booking builds on `TransactionService.create`, so the transaction carries the picked
 account's derived currency (the plan's own stored currency when account-less) and the
@@ -243,6 +245,8 @@ unpay is the way back. `POST .../restore` returns a cancelled item to pending.
 Celery worker has no request, so no user timezone is activated): every active
 rule in every workspace materializes its due occurrences as pending
 `PlannedTransaction` rows via `PlannedTransactionService.create_from_recurring`.
+A rule whose account is archived waits: the generator skips it until the
+account comes back.
 Each rule keeps an upfront window
 of `upfront_count` (1-24, default 1) pending rows with `planned_date > today`
 materialized: the nightly run tops the window back up whenever rows leave it -
