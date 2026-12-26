@@ -276,6 +276,7 @@ export default function FilterChipsBar<V, L>({
         <button
           ref={menuTriggerRef}
           type="button"
+          data-tour="filters"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setOpenPopover((p) => (p?.kind === 'menu' ? null : { kind: 'menu' }))}

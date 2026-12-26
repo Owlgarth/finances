@@ -1,0 +1,54 @@
+{
+  "open": "Pokaż przewodnik",
+  "progress": "{{current}} z {{total}}",
+  "start": "Rozpocznij",
+  "notNow": "Nie teraz",
+  "skip": "Pomiń",
+  "back": "Wstecz",
+  "next": "Dalej",
+  "done": "Gotowe",
+  "welcome": {
+    "title": "Witaj w Owlgarth Finances",
+    "body": "Krótki przewodnik pokaże, gdzie co jest i do czego służy. Zajmie około minuty i możesz go przerwać w każdej chwili."
+  },
+  "home": {
+    "title": "Start: jak wygląda sytuacja dziś",
+    "body": "Ile masz pieniędzy, ile zostało w budżecie i która płatność jest następna. Naciśnij liczbę, aby zobaczyć, z czego się składa."
+  },
+  "accounts": {
+    "title": "Konta: gdzie są Twoje pieniądze",
+    "body": "Dodaj po jednym dla każdego prawdziwego miejsca: konto bankowe, karta, gotówka, oszczędności. Raz wpisz dzisiejsze saldo, a dalej aplikacja liczy je z Twoich zapisów."
+  },
+  "add": {
+    "title": "Zapisuj wydatki i przychody",
+    "body": "Wpisz kwotę i wybierz kategorię. Kategoria mówi, na co poszły pieniądze, i uwzględnia je w budżecie. Jeden paragon za różne rzeczy? Podziel go na pozycje."
+  },
+  "activity": {
+    "title": "Trzy rodzaje zapisów",
+    "body": "Transakcje: pieniądze wydane lub zarobione. Zaplanowane: płatności, które są dopiero przed Tobą. Przelewy: pieniądze, które tylko zmieniają miejsce, między Twoimi kontami albo do osoby lub od niej."
+  },
+  "filters": {
+    "title": "Znajdź każdy zapis",
+    "body": "Filtruj według konta, kategorii, tagu, typu lub daty. Użyte filtry są widoczne nad zapisami, a często używany zestaw możesz zapisać."
+  },
+  "planned": {
+    "title": "Powtarzające się płatności i przychody",
+    "body": "Dodaj czynsz, subskrypcję lub pensję raz jako regułę cykliczną, a aplikacja przygotuje każdą płatność. Po zapłaceniu oznacz ją jako opłaconą: stanie się transakcją."
+  },
+  "budgets": {
+    "title": "Budżety: plan dla każdej kategorii",
+    "body": "Zdecyduj, ile wydać w każdej kategorii w danym okresie, na przykład w miesiącu. Resztę uzupełnią Twoje zapisy i zobaczysz, ile zostało."
+  },
+  "reminders": {
+    "title": "Przypomnienia przed płatnością",
+    "body": "Aplikacja informuje o nadchodzących i zaległych płatnościach. W ustawieniach, w sekcji Powiadomienia, wybierz, o czym i z jakim wyprzedzeniem przypominać."
+  },
+  "search": {
+    "title": "Szybkie przejście",
+    "body": "Wyszukiwarka otwiera każdą stronę, konto lub budżet oraz znajduje transakcje i zaplanowane płatności po nazwie."
+  },
+  "finish": {
+    "title": "To wszystko",
+    "body": "W tym menu są ustawienia oraz przewodnik, jeśli zechcesz zobaczyć go ponownie."
+  }
+}

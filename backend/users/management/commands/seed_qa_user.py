@@ -2,9 +2,9 @@
 
 Idempotent orchestrator over existing services - it never sends emails and
 never touches other users' data. The default run heals the user (known
-password, active, verified, 2FA cleared, current legal consents recorded)
-without touching workspace data. ``--reset`` instead wipes every workspace
-the user owns via ``UserService.reset_account`` and layers demo fixtures on
+password, active, verified, 2FA cleared, guided tour marked as seen, current
+legal consents recorded) without touching workspace data. ``--reset`` instead
+wipes every workspace the user owns via ``UserService.reset_account`` and layers demo fixtures on
 the fresh workspace. Refuses to run with known credentials when
 ``settings.DEBUG`` is False unless ``--force`` is passed.
 """
@@ -71,6 +71,10 @@ def _heal_user(user, password: str) -> None:
     # credential login; UserTwoFactor is OneToOne, so filter().delete() is a
     # no-op when none exists.
     UserTwoFactor.objects.filter(user=user).delete()
+    # The guided tour would cover the page a browser test wants to check.
+    preferences = UserService.get_or_create_preferences(user)
+    preferences.tutorial_seen = True
+    preferences.save(update_fields=['tutorial_seen'])
 
 
 def _record_consents(user) -> None:

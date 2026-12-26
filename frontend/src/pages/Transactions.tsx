@@ -322,6 +322,7 @@ export default function Transactions() {
             {canWrite && (
               <button
                 type="button"
+                data-tour="add"
                 onClick={handleCreate}
                 className={`${primaryButtonClass} max-sm:hidden`}
               >

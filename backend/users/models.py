@@ -147,6 +147,10 @@ class UserPreferences(models.Model):
         default=DensityChoices.COMFORTABLE,
         help_text='UI density for lists and tables',
     )
+    tutorial_seen = models.BooleanField(
+        default=False,
+        help_text='The guided tour was finished or skipped once, so it no longer opens by itself',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

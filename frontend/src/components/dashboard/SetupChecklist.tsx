@@ -99,7 +99,7 @@ function SetupChecklistCard({ workspaceId }: { workspaceId: number }) {
   }
 
   return (
-    <div className="bg-surface border border-border rounded-sm p-4 mb-4">
+    <div data-tour="setup" className="bg-surface border border-border rounded-sm p-4 mb-4">
       <div className="flex items-center justify-between gap-2 mb-3">
         <h3 className="text-sm font-medium text-text flex items-center gap-2">
           <ListChecks size={14} strokeWidth={1.5} aria-hidden="true" /> {t('setup.title')}

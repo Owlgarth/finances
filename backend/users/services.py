@@ -163,6 +163,9 @@ class UserService:
         if data.density is not None:
             preferences.density = data.density
 
+        if data.tutorial_seen is not None:
+            preferences.tutorial_seen = data.tutorial_seen
+
         preferences.save()
         return preferences
 
@@ -708,6 +711,7 @@ class UserService:
                 'theme': prefs.theme,
                 'start_page': prefs.start_page,
                 'density': prefs.density,
+                'tutorial_seen': prefs.tutorial_seen,
                 'created_at': prefs.created_at.isoformat(),
                 'updated_at': prefs.updated_at.isoformat(),
             }
@@ -2027,10 +2031,11 @@ class UserService:
             # Preferences restore is deliberately minimal: the import never
             # overwrites the importing account's language, font, calendar and
             # number format - those describe the account being imported into.
-            # Four keys round-trip:
+            # Five keys round-trip:
             # bookmark_visible_limit is bookmarks data that happens to live on
-            # the preferences row, and theme, start_page and density are the
-            # account-level display choices. A missing key leaves the existing
+            # the preferences row, theme, start_page and density are the
+            # account-level display choices, and tutorial_seen keeps the guided
+            # tour closed for someone who already saw it. A missing key leaves the existing
             # value untouched.
             prefs_data = export_data.get('preferences') or {}
             if not isinstance(prefs_data, dict):
@@ -2067,6 +2072,9 @@ class UserService:
                     restore_fields[field] = value
                 else:
                     restore_fields[field] = UserPreferences._meta.get_field(field).default
+
+            if prefs_data.get('tutorial_seen') is True:
+                restore_fields['tutorial_seen'] = True
 
             if restore_fields:
                 preferences = UserService.get_or_create_preferences(user)

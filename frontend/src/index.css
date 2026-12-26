@@ -78,6 +78,7 @@
   --color-remaining: var(--color-remaining);
   /* Overlays */
   --color-scrim: var(--color-scrim);
+  --color-tour-shade: var(--color-tour-shade);
 }
 
 @theme {
@@ -559,6 +560,7 @@
 
   /* Overlays */
   --color-scrim: rgba(23, 23, 23, 0.20);   /* #171717 (primary) at 20% - modal/drawer backdrop */
+  --color-tour-shade: rgba(23, 23, 23, 0.60);   /* around the element the guided tour points at */
 
   /* Data-viz series (validated: CVD ΔE 73.6, lightness band + chroma floor pass on #FFFFFF).
      Slot 2 is 2.82:1 on the light surface - relief rule: charts using it always ship a
@@ -685,6 +687,7 @@ body {
 
   /* Overlays */
   --color-scrim: rgba(0, 0, 0, 0.50);      /* pure black at 50% */
+  --color-tour-shade: rgba(0, 0, 0, 0.75);
 
   /* Data-viz series - dark steps of the same hues (validated on #171717: all ≥3:1, ΔE 69.8) */
   --chart-series-1: #3987e5;

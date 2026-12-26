@@ -3,6 +3,15 @@
 The main user flows in Owlgarth Finances' account-based model. For the data model and
 permissions see [architecture.md](architecture.md) and [permissions.md](permissions.md).
 
+## Guided tour
+
+A first-time visitor gets a short guided tour: it opens by itself on Home and walks
+through the real pages, highlighting one element at a time with a short explanation
+card. It stops offering itself once the visitor finishes or skips it - the answer is
+saved with the account (`tutorial_seen`). "Show the tour" in the desktop user menu,
+the phone account menu or the command palette opens it again at any time, as does
+any link to `/?tour=1`.
+
 ## Registration & Authentication
 
 **Registration** (`POST /api/auth/register`): the user provides email, password,

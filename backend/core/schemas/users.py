@@ -33,6 +33,7 @@ class UserPreferencesOut(BaseModel):
     theme: str
     start_page: str
     density: str
+    tutorial_seen: bool
 
 
 class UserPreferencesUpdate(BaseModel):
@@ -53,3 +54,4 @@ class UserPreferencesUpdate(BaseModel):
     theme: str | None = None
     start_page: str | None = None
     density: str | None = None
+    tutorial_seen: bool | None = None

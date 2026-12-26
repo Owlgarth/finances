@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, Bell, CalendarClock, CornerDownLeft, FileText, Landmark, LayoutDashboard, Search, Settings, Users, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Bell, CalendarClock, CornerDownLeft, FileText, Landmark, LayoutDashboard, Route, Search, Settings, Users, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { plannedTransactionsApi, transactionsApi } from '../../api/client'
@@ -58,6 +58,7 @@ interface StaticPageBase {
 type StaticPageEntry =
   | ({ ns: 'nav'; labelKey: NavPageKey } & StaticPageBase)
   | ({ ns: 'common'; labelKey: 'palette.transfers' } & StaticPageBase)
+  | ({ ns: 'tour'; labelKey: 'open' } & StaticPageBase)
 
 // Keys only: t() is resolved at render time inside the component (a
 // module-level t() call would freeze the language at load time).
@@ -73,6 +74,7 @@ const STATIC_PAGES: StaticPageEntry[] = [
   { ns: 'nav', labelKey: 'notifications', to: '/notifications', icon: Bell, keywords: ['reminders', 'alerts'] },
   { ns: 'nav', labelKey: 'members', to: '/workspace?section=members', icon: Users },
   { ns: 'nav', labelKey: 'settings', to: '/settings', icon: Settings, keywords: ['profile', 'preferences'] },
+  { ns: 'tour', labelKey: 'open', to: '/?tour=1', icon: Route, keywords: ['help', 'tutorial', 'guide'] },
 ]
 
 function matches(entry: PageEntry, query: string): boolean {
@@ -138,6 +140,7 @@ export default function CommandPalette() {
   const navigate = useNavigate()
   const { t } = useTranslation('common')
   const { t: tNav } = useTranslation('nav')
+  const { t: tTour } = useTranslation('tour')
   const { isMobile } = useBreakpoint()
   const { workspace } = useWorkspace()
   const [open, setOpen] = useState(false)
@@ -207,7 +210,7 @@ export default function CommandPalette() {
         to: p.to,
         icon: p.icon,
         keywords: p.keywords,
-        label: p.ns === 'nav' ? tNav(p.labelKey) : t(p.labelKey),
+        label: p.ns === 'nav' ? tNav(p.labelKey) : p.ns === 'tour' ? tTour(p.labelKey) : t(p.labelKey),
         group: 'Pages' as const,
       })),
       ...budgets.map<PageEntry>((b) => ({
@@ -217,7 +220,7 @@ export default function CommandPalette() {
         group: 'Budgets',
       })),
     ],
-    [budgets, t, tNav],
+    [budgets, t, tNav, tTour],
   )
 
   const staticResults = useMemo(() => entries.filter((e) => matches(e, query)), [entries, query])

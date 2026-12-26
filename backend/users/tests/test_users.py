@@ -327,6 +327,18 @@ class TestPreferences(AuthTestCase):
         self.patch('/api/users/me/preferences', {'theme': 1}, **self.auth_headers(token))
         self.assertStatus(422)
 
+    def test_guided_tour_is_offered_until_it_was_seen(self):
+        token = self.register_and_login('prefs_tour@example.com', 'password123', 'Prefs Test')
+        self.assertIs(self.get('/api/users/me/preferences', **self.auth_headers(token))['tutorial_seen'], False)
+
+        data = self.patch('/api/users/me/preferences', {'tutorial_seen': True}, **self.auth_headers(token))
+        self.assertStatus(200)
+        self.assertIs(data['tutorial_seen'], True)
+
+        # Another preference saved later does not bring the tour back.
+        data = self.patch('/api/users/me/preferences', {'theme': 'dark'}, **self.auth_headers(token))
+        self.assertIs(data['tutorial_seen'], True)
+
     def test_patch_one_display_field_leaves_others_untouched(self):
         """A one-field PATCH leaves every other field (old and new) unchanged."""
         token = self.register_and_login('prefs_partial@example.com', 'password123', 'Prefs Test')

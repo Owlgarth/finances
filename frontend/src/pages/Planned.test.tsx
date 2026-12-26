@@ -179,6 +179,7 @@ const PREFERENCES: UserPreferences = {
   theme: 'system',
   start_page: 'home',
   density: 'comfortable',
+  tutorial_seen: true,
 }
 
 beforeEach(() => {

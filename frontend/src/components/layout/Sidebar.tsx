@@ -121,6 +121,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
     <nav className={`flex-1 overflow-y-auto py-2 ${collapsed ? 'px-[5px]' : 'px-2'}`}>
       <button
         type="button"
+        data-tour="search"
         onClick={openPageSearch}
         title={collapsed ? t('search') : undefined}
         className={`w-full flex items-center gap-3 px-3 py-2 rounded-sm transition-colors mb-1 ${controlHeightClass} pointer-coarse:min-w-[44px] text-text-muted hover:bg-surface-hover hover:text-text`}
@@ -138,6 +139,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
       <NavLink
         to="/"
         end
+        data-tour="nav-home"
         className={({ isActive }) => navRowClass(isActive)}
         title={collapsed ? t('home') : undefined}
       >
@@ -146,6 +148,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
       </NavLink>
       <NavLink
         to="/notifications"
+        data-tour="notifications"
         className={({ isActive }) => `${navRowClass(isActive)} relative`}
         title={collapsed ? t('notifications') : undefined}
         aria-label={unreadCount > 0 ? t('notificationsWithCount', { count: unreadCount }) : t('notifications')}
@@ -197,6 +200,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
         row={
           <NavLink
             to="/accounts"
+            data-tour="nav-accounts"
             className={({ isActive }) => navRowClass(isActive)}
             title={collapsed ? t('accounts') : undefined}
           >
@@ -255,6 +259,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
         row={
           <NavLink
             to="/budgets"
+            data-tour="nav-budgets"
             className={({ isActive }) => navRowClass(isActive)}
             title={collapsed ? t('budgets') : undefined}
           >

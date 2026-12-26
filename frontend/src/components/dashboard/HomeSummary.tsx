@@ -142,6 +142,7 @@ export default function HomeSummary() {
 
   return (
     <section
+      data-tour="summary"
       aria-label={t('summary.aria')}
       className="mb-4 flex divide-border rounded-sm border border-border bg-surface max-sm:flex-col max-sm:divide-y sm:divide-x"
     >

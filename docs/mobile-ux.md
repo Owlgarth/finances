@@ -43,8 +43,8 @@ is `design/patterns.md` §14.
   only overlay layer; creating never switches on its own - the created
   notice offers "Switch to it now"). Then a bookmarks section (the user's pinned
   bookmarks, with a Manage link to `/bookmarks` - shown only
-  when they have any), then the **You** group: Settings, dark mode, language (closes
-  the sheet
+  when they have any), then the **You** group: Settings, "Show the tour" (reopens
+  the guided tour via `/?tour=1`), dark mode, language (closes the sheet
   and opens the language picker - one card per registry language, showing the
   active one's native name on the row; a tap applies the switch immediately),
   disable-zoom toggle (opt-in,

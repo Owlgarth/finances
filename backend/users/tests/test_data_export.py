@@ -127,13 +127,15 @@ class DataExportTests(AuthMixin, TestCase):
         preferences.theme = 'dark'
         preferences.start_page = 'budget'
         preferences.density = 'compact'
-        preferences.save(update_fields=['theme', 'start_page', 'density'])
+        preferences.tutorial_seen = True
+        preferences.save(update_fields=['theme', 'start_page', 'density', 'tutorial_seen'])
 
         data = UserService.export_all_data(self.user)
 
         self.assertEqual(data['preferences']['theme'], 'dark')
         self.assertEqual(data['preferences']['start_page'], 'budget')
         self.assertEqual(data['preferences']['density'], 'compact')
+        self.assertIs(data['preferences']['tutorial_seen'], True)
 
     def test_export_contains_budget_currency_codes(self):
         """Budget currency sets export as ordered currency_codes lists."""

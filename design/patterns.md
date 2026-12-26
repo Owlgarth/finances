@@ -473,6 +473,14 @@ they are; the nav yields instead. The nav's own favorites sheet is a DOM child
 of the nav, so it restores `visibility: visible` on its wrapper and is not
 taken down with the hidden bar.
 
+The guided tour is the standing exception: its shade is `bg-tour-shade`, with no
+blur, and it registers on the overlay stack with the page left uncovered
+(`coversPage: false` on the shared overlay hook), so the bottom bar stays visible
+while a step is open - the tour points at the page, the phone's bottom bar
+included. Once a step has found its element, the full-screen shade div drops
+`bg-tour-shade` and the shade becomes the highlight frame's own outer shadow
+(`0 0 0 200vmax var(--color-tour-shade)`), leaving the framed element clear.
+
 ---
 
 ## 7. Tooltips

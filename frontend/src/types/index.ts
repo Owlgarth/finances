@@ -904,6 +904,8 @@ export interface UserPreferences {
   theme: 'system' | 'light' | 'dark';
   start_page: 'home' | 'activity' | 'budget';
   density: 'comfortable' | 'compact';
+  /** False until the guided tour was finished or skipped once. */
+  tutorial_seen: boolean;
 }
 
 export type Role = 'owner' | 'admin' | 'member' | 'viewer';

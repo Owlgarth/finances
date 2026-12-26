@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Globe, LogOut, RotateCw, User } from 'lucide-react'
+import { Globe, LogOut, Route, RotateCw, User } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../i18n/LanguageContext'
@@ -16,6 +16,9 @@ interface UserMenuProps {
 export default function UserMenu({ collapsed = false }: UserMenuProps) {
   const { user, logout } = useAuth()
   const { t } = useTranslation('nav')
+  const { t: tTour } = useTranslation('tour')
+  // Hoisted: the literal-string lint knows only the unaliased t().
+  const tourLabel = tTour('open')
   const { language } = useLanguage()
   const [isOpen, setIsOpen] = useState(false)
   // Language picker modal; the dropdown closes itself before this opens.
@@ -28,6 +31,7 @@ export default function UserMenu({ collapsed = false }: UserMenuProps) {
       <div className="relative">
       <button
         type="button"
+        data-tour="menu"
         onClick={() => setIsOpen(!isOpen)}
         className={`flex items-center gap-3 w-full px-3 py-2 rounded-sm border-l-2 border-transparent text-text-muted hover:bg-surface-hover hover:text-primary transition-all ${controlHeightClass} pointer-coarse:min-w-[44px]`}
         title={collapsed ? (user?.full_name || user?.email) : undefined}
@@ -92,6 +96,17 @@ export default function UserMenu({ collapsed = false }: UserMenuProps) {
             >
               <User size={14} />
               {t('profile')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false)
+                navigate('/?tour=1')
+              }}
+              className={`w-full text-left px-4 py-2 text-sm text-text ${controlHeightClass} hover:bg-surface-hover transition-colors flex items-center gap-2`}
+            >
+              <Route size={14} />
+              {tourLabel}
             </button>
             <button
               onClick={() => {

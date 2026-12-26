@@ -3022,6 +3022,19 @@ class DisplayPreferencesImportTests(AuthMixin, TestCase):
         self.assertEqual(preferences.start_page, 'budget')
         self.assertEqual(preferences.density, 'compact')
 
+    def test_seen_tour_stays_seen(self):
+        """A restore can mark the guided tour as seen, never as unseen."""
+        preferences = UserService.get_or_create_preferences(self.user)
+        for value, stored, expected in ((True, False, True), (False, True, True), ('yes', False, False)):
+            with self.subTest(value=value):
+                preferences.tutorial_seen = stored
+                preferences.save(update_fields=['tutorial_seen'])
+                export = self._export()
+                export['preferences'] = {'tutorial_seen': value}
+                UserService.import_all_data(self.user, self._make_import_input(export))
+                preferences.refresh_from_db()
+                self.assertIs(preferences.tutorial_seen, expected)
+
     def test_file_without_display_keys_leaves_account_values_untouched(self):
         """A file whose preferences carry only the bookmark key leaves
         the three display choices alone (and still restores the key it has)."""

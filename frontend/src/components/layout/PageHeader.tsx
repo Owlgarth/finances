@@ -55,6 +55,7 @@ function PhoneBell() {
   return (
     <button
       type="button"
+      data-tour="notifications"
       onClick={() => navigate('/notifications')}
       aria-label={count > 0 ? t('notificationsWithCount', { count }) : t('notifications')}
       className={`${iconButtonClass} relative`}
@@ -95,11 +96,13 @@ export default function PageHeader({ title, breadcrumb, backTo, onBack, actions,
               <ChevronLeft size={14} strokeWidth={1.5} aria-hidden="true" />
             </button>
           )}
+          {/* On phones the account buttons need the width; the pages that
+              show both repeat the breadcrumb's date in their own controls. */}
           {breadcrumb && (
-            <span className="font-mono text-[11px] text-text-muted truncate">{breadcrumb}</span>
+            <span className={`font-mono text-[11px] text-text-muted truncate ${showAccountActions ? 'max-sm:hidden' : ''}`}>{breadcrumb}</span>
           )}
           {breadcrumb && (
-            <span className="text-text-muted" aria-hidden="true">/</span>
+            <span className={`text-text-muted ${showAccountActions ? 'max-sm:hidden' : ''}`} aria-hidden="true">/</span>
           )}
           {/* Route-focus target: the layout's route-focus hook lands here
               on navigation. tabIndex={-1} + outline-hidden is Modal's
@@ -113,6 +116,7 @@ export default function PageHeader({ title, breadcrumb, backTo, onBack, actions,
           <div className="flex items-center gap-2 sm:hidden">
             <button
               type="button"
+              data-tour="search"
               onClick={openPageSearch}
               aria-label={t('pageHeader.search')}
               className={iconButtonClass}
@@ -122,6 +126,7 @@ export default function PageHeader({ title, breadcrumb, backTo, onBack, actions,
             <PhoneBell />
             <button
               type="button"
+              data-tour="menu"
               onClick={openAccountMenu}
               aria-label={t('pageHeader.profile')}
               className={iconButtonClass}

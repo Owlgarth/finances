@@ -144,6 +144,7 @@ Semantic text colors shift to lighter, more vivid values in dark mode to maintai
 | `--color-actual` | `#A3814F` | `#D9BC8F` | Actual-spend ledger column (tan) |
 | `--color-remaining` | `#5E937B` | `#9CC9B2` | Remaining-value ledger column (sage green) |
 | `--color-scrim` | `rgba(23, 23, 23, 0.20)` | `rgba(0, 0, 0, 0.50)` | Modal/drawer backdrop (see §10) |
+| `--color-tour-shade` | `rgba(23, 23, 23, 0.60)` | `rgba(0, 0, 0, 0.75)` | Shade around the element the guided tour highlights |
 
 The ledger columns become lighter pastel steps of the same hues in dark mode, keeping the three value columns tellable apart without competing with semantic red/green.
 

@@ -5,6 +5,10 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 // form modal - closing both would silently discard the form input).
 const overlayStack: symbol[] = []
 
+// The open overlays that cover the page. The guided tour is the exception: it
+// points at the page, the phone's bottom bar included.
+const coveringOverlays = new Set<symbol>()
+
 // Change listeners for reactive readers (useOverlayActive). The stack itself
 // is module state, so without these a subscriber would never re-render when
 // the first overlay opens or the last one closes.
@@ -22,7 +26,7 @@ function subscribeToStack(listener: () => void): () => void {
 }
 
 function getStackSnapshot(): boolean {
-  return overlayStack.length > 0
+  return coveringOverlays.size > 0
 }
 
 // Refcounted body scroll lock - with stacked overlays, the lock releases only
@@ -41,7 +45,7 @@ export function hasActiveOverlay(): boolean {
 
 /**
  * Reactive form of hasActiveOverlay(): re-renders the caller whenever the
- * first blocking overlay opens or the last one closes. Persistent chrome that
+ * first covering overlay opens or the last one closes. Persistent chrome that
  * must yield to overlays subscribes through this (the phone bottom nav hides
  * while any is open).
  */
@@ -68,8 +72,9 @@ function releaseScrollLock() {
  * Shared behavior for blocking overlays (Modal, BottomSheet): stack-aware
  * Escape-to-close, refcounted body scroll lock, and focus capture/restore.
  * Attach the returned ref to the panel element (give it `tabIndex={-1}`).
+ * `coversPage: false` keeps the phone's bottom bar on screen.
  */
-export function useOverlay(active: boolean, onClose: () => void) {
+export function useOverlay(active: boolean, onClose: () => void, { coversPage = true }: { coversPage?: boolean } = {}) {
   const panelRef = useRef<HTMLDivElement>(null)
   const id = useRef<symbol | null>(null)
   if (id.current === null) id.current = Symbol('overlay')
@@ -85,6 +90,7 @@ export function useOverlay(active: boolean, onClose: () => void) {
 
     const self = id.current!
     overlayStack.push(self)
+    if (coversPage) coveringOverlays.add(self)
     notifyStackChange()
     acquireScrollLock()
 
@@ -102,11 +108,12 @@ export function useOverlay(active: boolean, onClose: () => void) {
       document.removeEventListener('keydown', handleKeydown)
       const index = overlayStack.indexOf(self)
       if (index !== -1) overlayStack.splice(index, 1)
+      coveringOverlays.delete(self)
       notifyStackChange()
       releaseScrollLock()
       previouslyFocused?.focus()
     }
-  }, [active])
+  }, [active, coversPage])
 
   return panelRef
 }
