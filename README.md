@@ -24,7 +24,7 @@ This project started as a personal pet project to replace Excel spreadsheets for
 
 Owlgarth Finances is a comprehensive financial management tool designed for individuals and teams:
 
-- **Accounts with computed balances** - Cash, bank, and other accounts; every balance is derived from opening balance + transactions ± transfers, never stored
+- **Accounts with computed balances** - Cash, bank, and other accounts; every balance is derived from opening balance + transactions ± transfers up to today, never stored
 - **Budgets & periods** - Budgets plan money with a cadence (monthly / every-N-weeks / custom); periods materialize on demand, or are user-defined date ranges for the custom cadence; per-category planned-vs-actual
 - **Per-item categories** - Line items can carry their own category (unset inherits the transaction's), so one purchase can split across budget categories; budget spending counts items by effective category, with a system-managed remainder covering the uncovered amount
 - **Transfers** - Move money between accounts or with a person, including cross-currency with an implied rate
