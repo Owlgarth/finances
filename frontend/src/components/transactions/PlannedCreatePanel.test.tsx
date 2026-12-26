@@ -10,6 +10,7 @@ import {
   currenciesApi,
   plannedTransactionsApi,
   reportsApi,
+  transfersApi,
 } from '../../api/client'
 import type {
   Account,
@@ -257,5 +258,39 @@ describe('PlannedCreatePanel enter-submit', () => {
     await waitFor(() => expect(screen.getByText(/Amount is required/)).toBeTruthy())
     expect(vi.mocked(plannedTransactionsApi.create)).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('plans a transfer to a person', async () => {
+    vi.mocked(plannedTransactionsApi.create).mockResolvedValue(createdItem('For Mom'))
+    vi.mocked(transfersApi.people).mockResolvedValue([])
+    const user = userEvent.setup()
+
+    renderWithProviders(
+      <UserPreferencesProvider>
+        <LanguageProvider>
+          <PlannedCreatePanel mode="create" copyId={null} onClose={vi.fn()} />
+        </LanguageProvider>
+      </UserPreferencesProvider>,
+    )
+    await screen.findByText('New planned transaction')
+    await user.click(screen.getByRole('radio', { name: 'Transfer' }))
+    expect(screen.queryByText('Category (optional)')).toBeNull()
+    await user.type(screen.getByLabelText(/^Name/), 'For Mom')
+    await user.type(screen.getByLabelText(/Amount/), '300')
+    // The default account is already in From.
+    const form = screen.getByLabelText(/^Name/).closest('form') as HTMLFormElement
+
+    fireEvent.submit(form)
+    expect((await screen.findByRole('alert')).textContent).toBe('Choose the account the money goes to')
+
+    await user.click(screen.getByRole('radio', { name: 'To someone else' }))
+    expect(screen.getByRole('alert').textContent).toBe('Enter who gets the money')
+    await user.type(screen.getByLabelText(/To whom/), 'Mom ')
+    fireEvent.submit(form)
+
+    await waitFor(() => expect(vi.mocked(plannedTransactionsApi.create)).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(plannedTransactionsApi.create).mock.calls[0][0]).toMatchObject({
+      type: 'transfer', account_id: 11, to_account_id: null, counterparty: 'Mom', category_id: null,
+    })
   })
 })

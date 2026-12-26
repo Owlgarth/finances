@@ -14,6 +14,7 @@ import { useButtonBlurGuard } from '../../hooks/useButtonBlurGuard'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
 import { controlHeightClass, inputClass, labelClass } from '../common/formStyles'
 import CategoryPicker from '../categories/CategoryPicker'
+import TransferSideFields from './TransferSideFields'
 
 /** Visual order of the error-capable fields (name, amount, the currency
  *  button beside it, the interval count, plan ahead) - after a submit
@@ -81,6 +82,7 @@ export default function RecurringFormFields({ form, focusNameOnMount = true }: P
   const typeAria = tTx('form.typeAria')
   const expenseLabel = tTx('type.expense')
   const incomeLabel = tTx('type.income')
+  const transferLabel = tTx('type.transfer')
 
   // Error-display gate: an error shows after its field's first invalid
   // USER blur (touched) or after any submit attempt; once shown it tracks
@@ -227,7 +229,7 @@ export default function RecurringFormFields({ form, focusNameOnMount = true }: P
         )}
       </div>
 
-      {/* 2. Type: Expense / Income first among the inputs, as on the
+      {/* 2. Type: Expense / Income / Transfer first among the inputs, as on the
           transaction form. Income uses the positive tone. */}
       <div>
         <label className={labelClass}>{typeLabel}</label>
@@ -238,6 +240,7 @@ export default function RecurringFormFields({ form, focusNameOnMount = true }: P
           options={[
             { value: 'expense', label: expenseLabel },
             { value: 'income', label: incomeLabel, tone: 'positive' },
+            { value: 'transfer', label: transferLabel },
           ]}
         />
       </div>
@@ -338,7 +341,18 @@ export default function RecurringFormFields({ form, focusNameOnMount = true }: P
         </div>
       </div>
 
-      {/* 7. Account | Category (every workspace category). */}
+      {/* 7. Account | Category (every workspace category); From and To for a
+          transfer. */}
+      {form.type === 'transfer' ? (
+        <TransferSideFields
+          fromId={form.accountId}
+          onFromChange={form.handleAccountChange}
+          side={form.side}
+          onSideChange={form.setSide}
+          missing={showAll ? (form.errors.side ?? null) : null}
+          storedOptions={form.storedSideOptions}
+        />
+      ) : (
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelClass}>{t('form.accountLabel')}</label>
@@ -361,6 +375,7 @@ export default function RecurringFormFields({ form, focusNameOnMount = true }: P
           />
         </div>
       </div>
+      )}
 
       {/* 8. Active (edit only) and Adopt (make-recurring only) stay in the
           main body: adopt defaults to on and rewrites the planned row, so

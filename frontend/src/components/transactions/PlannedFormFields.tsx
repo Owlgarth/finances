@@ -11,6 +11,7 @@ import { useButtonBlurGuard } from '../../hooks/useButtonBlurGuard'
 import { NO_ACCOUNT } from '../../utils/accountSelect'
 import { inputClass, labelClass } from '../common/formStyles'
 import CategoryPicker from '../categories/CategoryPicker'
+import TransferSideFields from './TransferSideFields'
 
 interface Props {
   /** The planned form hook's full return value. Host-agnostic: the host
@@ -50,6 +51,7 @@ export default function PlannedFormFields({ form }: Props) {
   const typeAria = tTx('form.typeAria')
   const expenseLabel = tTx('type.expense')
   const incomeLabel = tTx('type.income')
+  const transferLabel = tTx('type.transfer')
   const isTouch = useIsTouch()
   // The form's currency floats its default-flagged account to the top of
   // the account list (the shared hook's ordering).
@@ -114,7 +116,7 @@ export default function PlannedFormFields({ form }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Type: Expense / Income first, as on the transaction form.
+      {/* Type: Expense / Income / Transfer first, as on the transaction form.
           Income uses the positive tone. */}
       <div>
         <label className={labelClass}>{typeLabel}</label>
@@ -125,6 +127,7 @@ export default function PlannedFormFields({ form }: Props) {
           options={[
             { value: 'expense', label: expenseLabel },
             { value: 'income', label: incomeLabel, tone: 'positive' },
+            { value: 'transfer', label: transferLabel },
           ]}
         />
       </div>
@@ -179,7 +182,17 @@ export default function PlannedFormFields({ form }: Props) {
 
       {/* Account | Category, both optional. No cross-axis alignment on the
           pair: an end-aligned control drops below its sibling as soon as
-          the sibling shows its error line. */}
+          the sibling shows its error line. A transfer has two sides and no
+          category instead. */}
+      {form.type === 'transfer' ? (
+        <TransferSideFields
+          fromId={form.accountId}
+          onFromChange={form.handleAccountChange}
+          side={form.side}
+          onSideChange={form.setSide}
+          missing={showAll ? (form.errors.side ?? null) : null}
+        />
+      ) : (
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="planned-account" className={labelClass}>{t('form.accountLabel')}</label>
@@ -204,6 +217,7 @@ export default function PlannedFormFields({ form }: Props) {
           />
         </div>
       </div>
+      )}
     </div>
   )
 }
