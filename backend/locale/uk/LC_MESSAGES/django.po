@@ -1539,3 +1539,25 @@ msgstr "Рік має бути від %(first)s до %(last)s"
 #: planned_transactions/exceptions.py:39
 msgid "This account uses another currency. Enter the amount paid in that currency."
 msgstr "Цей рахунок в іншій валюті. Введіть суму, сплачену в цій валюті."
+
+
+#: planned_transactions/schemas.py:50
+msgid "Choose the account the money leaves"
+msgstr "Виберіть рахунок, з якого йдуть гроші"
+
+
+#: planned_transactions/schemas.py:56
+msgid "Choose where the money goes"
+msgstr "Вкажіть, куди йдуть гроші"
+
+
+#: users/services.py:1635
+#, python-format
+msgid "%(name)s: planned transfer has no valid destination"
+msgstr "%(name)s: запланований переказ не має дійсного отримувача"
+
+
+#: users/services.py:1773
+#, python-format
+msgid "%(name)s: recurring transfer has no valid destination"
+msgstr "%(name)s: регулярний переказ не має дійсного отримувача"
