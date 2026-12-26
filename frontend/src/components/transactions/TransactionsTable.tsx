@@ -4,6 +4,7 @@ import { signedAmountClass } from '../../utils/amountStyle'
 import { formatAmount, formatShortDate } from '../../utils/format'
 import { categoryText } from '../../utils/transactionItems'
 import type { Transaction } from '../../types'
+import FutureBadge from '../common/FutureBadge'
 
 // Row height floors use HEIGHT, not min-height: Chrome's automatic table
 // layout ignores min-height on both table-row and table-cell (measured - a
@@ -191,6 +192,7 @@ export default function TransactionsTable({ items, selectedId, showAccountColumn
                       spare width instead. */}
                   <div className="flex items-center gap-2 w-0 min-w-full">
                     <span className="truncate">{tx.description}</span>
+                    <FutureBadge date={tx.date} incoming={tx.type === 'income'} />
                     {tx.type === 'adjustment' && (
                       <span className="text-[9px] font-mono uppercase tracking-wider text-warning-text border border-warning/40 rounded-sm px-1">{t('adjBadge')}</span>
                     )}
