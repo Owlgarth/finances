@@ -58,6 +58,12 @@ in the SKILL.md Verification section - read that first. Exemplars:
   mutate before render is the only controllable seam. `ResizeObserver` exists
   in happy-dom but never delivers observations: stub it with manual delivery
   (exemplar: `src/components/charts/Columns.test.tsx`).
+- **Census the typed response fixtures before widening a shared response shape.** A
+  required field added to a schema or interface breaks tsc in every test file holding
+  a literal of the old shape (`satisfies XResponse` fixtures, typed mock objects), so
+  grep the shape's name across the suite and pre-scope those files into the widening
+  task (or land the fixture updates first) - the fix landing out of scope under gate
+  pressure is how a later fixture-only task turns entirely dead.
 
 ## Querying labeled inputs
 
