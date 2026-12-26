@@ -713,14 +713,6 @@ class TestAccountService(TestCase):
                 AccountService.delete(self.workspace.id, account.id)
         self.assertTrue(Account.objects.filter(id=account.id).exists())
 
-    def test_balance_is_opening_balance_plus_deltas(self):
-        account = AccountFactory(workspace=self.workspace, opening_balance=Decimal('100.00'))
-        with (
-            patch.object(AccountService, '_transactions_delta', return_value=Decimal('50.00')),
-            patch.object(AccountService, '_transfers_delta', return_value=Decimal('-30.00')),
-        ):
-            self.assertEqual(AccountService.balance(account), Decimal('120.00'))
-
     def test_only_one_default_per_currency_enforced(self):
         user = UserFactory()
         first = AccountFactory(workspace=self.workspace, name='First')

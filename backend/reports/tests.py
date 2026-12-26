@@ -1897,15 +1897,10 @@ class TestBalanceHistory(ReportsTestCase):
         # adjustment; the next-month income is not in either.
         self.assertEqual(by_name['Checking']['balances'], ['1100.00', '1020.00'])
 
-        # For every account: latest month-end balance plus the
-        # records dated after it equals AccountService's computed balance.
+        # The last figure is the balance of today, for every account.
         instances = {'Checking': self.checking, 'Dollars': self.dollars}
-        after_window = {'Checking': Decimal('300.00'), 'Dollars': Decimal('0')}
         for name, row in by_name.items():
-            self.assertEqual(
-                Decimal(row['balances'][-1]) + after_window[name],
-                AccountService.balance(instances[name]),
-            )
+            self.assertEqual(Decimal(row['balances'][-1]), AccountService.balance(instances[name]))
 
     def test_transfers_move_both_accounts_in_their_own_month(self):
         savings = AccountFactory(workspace=self.workspace, name='Savings', opening_balance=Decimal('500.00'))
