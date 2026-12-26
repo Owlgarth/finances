@@ -12,6 +12,7 @@ The user-facing procedures (language lifecycle walkthroughs, the command table, 
 | Change area | Read first |
 |-------------|------------|
 | Backend gettext catalogs (`backend/locale/**`, makemessages, translation passes, msgfmt) | [references/backend-gettext.md](references/backend-gettext.md) |
+| The i18next ESLint rule config (`no-literal-string` findings, hoisting, `frontend/eslint.config.js`) | [references/eslint-rule.md](references/eslint-rule.md) |
 
 ## Single Registry
 
@@ -60,6 +61,8 @@ Cross-task catalog appends dedupe against the LANDED keys before inserting: a la
 
 Key-presence greps over the pretty-printed catalogs cannot use the dotted key path: a nested key (`pageHeader.back`) spans two physical lines (the `"pageHeader": {` opener and the `"back": "Back"` leaf), so `grep -c 'pageHeader.back'` returns 0 against a correctly landed key and reads as a missing one. Gate key presence with per-line greps on the section name and the leaf (`grep -c '"pageHeader"'`, `grep -c '"back":'`) or a JSON parse, never the dotted form - its false miss invites re-adding the key, which is the duplicate-key bug above.
 
+**A `{ count: n }` key may be authored without plural suffixes.** i18next falls back to the base key when no `_one`/`_other` family exists, so one string per language covers every count (`common.totalsLeftOut`, pinned by tests asserting exact strings at count 1 and 2 through the real i18next singleton), and `i18n:check`'s plural-category gate applies only to keys that carry suffixed forms. Never "fix" a suffix-less count key into a suffix family or pre-invent suffixes for a `{ count }` call: the family breaks parity with the shipped translations in the other languages and with the pinned test strings, and uk/pl would need their full 4-form sets where one line did the job.
+
 ## Key Removal Gates
 
 - `key:rm` refuses while `key:find` still sees references; `--force` is only sane when every remaining hit has been READ and adjudicated a non-reference by inspection - dead code comments, doc-comment example text containing the bare string, and keyword-array literals (a palette's `keywords: ['txns']` search terms are data, not keys). `key:find`'s bare-string rule counts comment literals too, so a spec's "exactly N hits" prediction can UNDER-count the real total. The live-reference proof is the direct `t('key')` grep returning 0 across the tree. Never force past a hit you have not read; never force past a live reference - delete the referencing code (the dead component) in the same change.
@@ -77,14 +80,3 @@ A new check in `i18n-check.mjs` follows the collect-all convention: wrap its par
 ## Round-Trip Gate
 
 After any change to a writer: `npm run lang:add <code> ... && npm run lang:rm <code>` must leave `git diff backend/common/languages.json frontend/i18next.config.ts` empty (covers push insert, middle splice insert, filter removal, and both no-ops). This is the only gate that proves byte preservation end to end.
-
-## i18next ESLint Rule Config
-
-`i18next/no-literal-string` (warn) is configured in `frontend/eslint.config.js`:
-
-- String patterns are full-match anchored (the plugin appends `^pattern$`), so a prefix exclusion needs `^Owlgarth.*`, not `Owlgarth`.
-- `words.exclude` REPLACES the plugin defaults, never extends them: restate digits, punctuation, and ALL-CAPS words when adding to it.
-- The floor is ZERO: the historical 12-warning false-positive baseline was eliminated by hoisting, and `eslint.config.js` documents that any new warning is a regression. Fix a new finding by hoisting the literal out of the JSX expression container into a module-level const/helper, or by routing genuinely rendered text through `t()` - never by `eslint-disable`, and never by widening `words.exclude`, which would also silence those same words in genuine UI positions.
-- Why hoisting is the sanctioned silence: in jsx-only mode the rule flags only literals lexically inside a JSX expression container, skips `t(...)` callees (ONLY the unaliased `t` - an aliased `tBookmarks('key')` is flagged in every JSX position; authoring rule in `frontend-react`), and skips non-`+` binary comparisons - a module-level const is structurally invisible while the rule stays fully armed inside JSX. UPPER_SNAKE authored literal consts (`DETAIL_TABS`) are VariableDeclarator-skipped in any position.
-- The re-fire trap: a string literal passed as an argument of a non-excluded callee INSIDE JSX re-fires the rule (the `list('item-', i)` shape) - hoist an object-returning helper (`itemDomIds(i)`) instead of a string-suffix helper. Before converting a flagged site, verify what it renders: labels already resolved through `t()` are pure hoists with zero catalog edits.
-- The plugin's TypeScript contextual-literal-union escape is dead under this config - linting runs non-type-checked, so a string-literal-typed argument stays flagged. Do not reach for it.
