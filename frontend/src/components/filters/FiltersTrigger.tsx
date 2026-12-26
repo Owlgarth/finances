@@ -19,6 +19,7 @@ export function FiltersTrigger({ open, count, onOpen }: FiltersTriggerProps) {
   return (
     <button
       type="button"
+      data-tour="filters"
       onClick={onOpen}
       aria-expanded={open}
       aria-haspopup="dialog"

@@ -9,6 +9,7 @@ import {
   Loader2,
   LogOut,
   Plus,
+  Route,
   RotateCw,
   Search,
   Settings,
@@ -61,6 +62,8 @@ export default function AccountMenuSheet() {
   // the unaliased t in JSX positions.
   const { t: tSettings } = useTranslation('settings')
   const createWorkspaceLabel = tSettings('createWorkspace.open')
+  const { t: tTour } = useTranslation('tour')
+  const tourLabel = tTour('open')
   const location = useLocation()
   const navigate = useNavigate()
   const { logout } = useAuth()
@@ -261,6 +264,10 @@ export default function AccountMenuSheet() {
             >
               <Settings size={16} strokeWidth={1.5} className="shrink-0" />
               {t('settings')}
+            </NavLink>
+            <NavLink to="/?tour=1" onClick={() => setMoreOpen(false)} className={moreRowClass}>
+              <Route size={16} strokeWidth={1.5} className="shrink-0" />
+              {tourLabel}
             </NavLink>
             <ThemeToggleRow />
             {/* Closes the sheet before opening the language picker, so the

@@ -22,10 +22,12 @@ interface TabProps {
   // match covers only `to`, so a tab standing for several routes derives
   // its active state from the live pathname instead.
   activeFor?: readonly string[]
+  /** The guided tour's name for this tab. */
+  tour?: string
 }
 
 // components.md §19: 20px icons, 10px uppercase labels, active = text-primary.
-function Tab({ to, label, icon: Icon, exact = false, activeFor }: TabProps) {
+function Tab({ to, label, icon: Icon, exact = false, activeFor, tour }: TabProps) {
   const location = useLocation()
   const tabClass = (active: boolean) =>
     `flex-1 flex flex-col items-center gap-0.5 pt-1.5 pb-2 min-h-[44px] transition-colors ${
@@ -35,6 +37,7 @@ function Tab({ to, label, icon: Icon, exact = false, activeFor }: TabProps) {
     <NavLink
       to={to}
       end={exact}
+      data-tour={tour}
       className={
         activeFor
           ? () => tabClass(activeFor.some((prefix) => location.pathname.startsWith(prefix)))
@@ -146,7 +149,7 @@ export default function BottomNav() {
         overlayOpen ? 'invisible' : ''
       }`}
     >
-      <Tab to="/" label={t('home')} icon={LayoutDashboard} exact />
+      <Tab to="/" label={t('home')} icon={LayoutDashboard} exact tour="nav-home" />
       <Tab
         to="/transactions"
         label={t('activity')}
@@ -165,6 +168,7 @@ export default function BottomNav() {
              500 ms hold. */
           <button
             type="button"
+            data-tour="add"
             onClick={handleQuickAddClick}
             onPointerDown={handlePressStart}
             onPointerMove={handlePressMove}
@@ -185,8 +189,8 @@ export default function BottomNav() {
         )}
       </div>
 
-      <Tab to="/accounts" label={t('accounts')} icon={Landmark} />
-      <Tab to="/budgets" label={t('budgets')} icon={Wallet} />
+      <Tab to="/accounts" label={t('accounts')} icon={Landmark} tour="nav-accounts" />
+      <Tab to="/budgets" label={t('budgets')} icon={Wallet} tour="nav-budgets" />
 
       {/* Long-press favorites menu (touch shortcut; the chips row on /new is
           its visible equivalent). Lives inside the nav so it hides with the

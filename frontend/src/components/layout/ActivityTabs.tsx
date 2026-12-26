@@ -72,7 +72,7 @@ export default function ActivityTabs() {
   return (
     <>
       {/* The 2px gap keeps the active segment's fill off its neighbours. */}
-      <div className="flex gap-0.5 border border-border rounded-none overflow-hidden">
+      <div data-tour="activity-tabs" className="flex gap-0.5 border border-border rounded-none overflow-hidden">
         {ACTIVITY_TABS.map((tab, i) => (
           <NavLink
             key={tab.to}

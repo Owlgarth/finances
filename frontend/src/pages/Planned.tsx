@@ -438,6 +438,7 @@ export default function Planned() {
                   toggles back from them. Phones show the icon alone. */}
               <button
                 type="button"
+                data-tour="recurring"
                 onClick={() => switchView(view === 'recurring' ? 'planned' : 'recurring')}
                 aria-pressed={view === 'recurring'}
                 title={rulesButtonLabel}
