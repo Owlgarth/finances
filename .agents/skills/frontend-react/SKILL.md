@@ -54,6 +54,7 @@ Rules cited elsewhere as "§Section Name" keep their original headings inside th
 - Every non-submit `<button>` carries `type="button"`.
 - Presentation defaults (placeholders, aria-labels) live inside the component; call sites pass data and handlers only. Remove unused props.
 - Copy at two consumers, extract at the third.
+- A changed page checks whether a tour step points at it: `utils/tour.ts` highlights elements by their `data-tour="name"` mark. Move the mark together with its element, and when the element is gone - or the step should follow something else - update `TOUR_STEPS` in the same change: a dangling name finds no visible element and the step's card shows without a highlight.
 
 ### State
 - `react-hooks/set-state-in-effect` is a build error. Reset or seed state in the event handler that caused the change, or with a render-adjust (a prev-value latch checked during render); never `useEffect` + `setState`. Patterns and exemplars: `references/state-and-effects.md`.

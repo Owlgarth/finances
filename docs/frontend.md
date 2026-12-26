@@ -28,11 +28,21 @@ UI is gated on `useExtractionConfig().enabled`: hidden when no parser is
 configured, except the entry points to receipts already stored, which stay so
 those receipts can be checked or filled in by hand.
 
+## Guided tour
+
+`components/tour/GuidedTour.tsx` walks a first-time visitor through the real pages and
+highlights one element at a time (it opens by itself on Home until finished or skipped
+once - `tutorial_seen` - and "Show the tour" or `/?tour=1` reopens it; see
+[workflow.md](workflow.md)). The steps and the card-placement arithmetic live in
+`utils/tour.ts`. A highlighted element carries a `data-tour="name"` mark in the markup,
+and the mark moves together with its element: a refactoring that leaves it behind
+points the tour at nothing.
+
 ## Internationalization (i18n)
 
 The UI ships in English, Ukrainian, and Polish; language and number-format are
 per-user preferences with localStorage + browser detection for anonymous visitors.
-Catalogs live in `src/i18n/locales/<lang>/<ns>.json` (15 domain namespaces);
+Catalogs live in `src/i18n/locales/<lang>/<ns>.json` (16 domain namespaces);
 `src/i18n/index.ts` initializes i18next synchronously before render (no flash), and
 `LanguageContext` exposes `useLanguage()` for switching (optimistic local switch +
 fire-and-forget preferences PATCH). Number/date formatting goes through the
