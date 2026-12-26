@@ -111,7 +111,12 @@ class AccountBalanceRow(BaseModel):
     currency_code: str
     is_archived: bool
     exclude_from_totals: bool
+    # What the account holds today. Records dated later are not in it:
+    # `reserved` is what they will take, `incoming` what they will bring.
     balance: Decimal
+    reserved: Decimal
+    incoming: Decimal
+    available: Decimal
 
 
 class CurrentBalancesResponse(BaseModel):
@@ -122,6 +127,10 @@ class CurrentBalancesResponse(BaseModel):
     # Per-currency sums over accounts flagged exclude_from_totals; they stay
     # out of `totals`. Empty when no account is flagged.
     excluded_totals: dict[str, Decimal]
+    # The share of `totals` that later-dated records already claim, only for
+    # currencies that have any. Money moving between two counted accounts of one
+    # currency stays in the total and is not claimed.
+    reserved_totals: dict[str, Decimal]
 
 
 class CashFlowMonthTotals(BaseModel):

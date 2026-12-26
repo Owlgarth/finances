@@ -5,11 +5,11 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import get_args
 
-from django.db.models import Case, DateField, DecimalField, F, Max, Q, Sum, Value, When
+from django.db.models import DateField, F, Max, Q, Sum, Value
 from django.db.models.functions import Coalesce, Trunc
 from django.utils import timezone
 
-from accounts.services import AccountService
+from accounts.services import SIGNED_AMOUNT, AccountService
 from budgeting.models import CategoryBudget
 from budgeting.services import BudgetService, PeriodService
 from categories.models import Category
@@ -228,14 +228,18 @@ class ReportService:
 
         Accounts flagged exclude_from_totals stay in `accounts` with their
         balance but are summed into `excluded_totals` instead of `totals`.
+        Balances are today's; later-dated records count as reserved or incoming.
         """
         accounts = AccountService.list(workspace_id, include_archived=include_archived)
+        figures = AccountService.figures(accounts)
 
         account_rows = []
         totals: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
         excluded_totals: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
+        reserved_totals: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
         for account in accounts:
-            balance = AccountService.balance(account)
+            own = figures[account.id]
+            balance = own.balance
             account_rows.append(
                 {
                     'account_id': account.id,
@@ -244,14 +248,39 @@ class ReportService:
                     'is_archived': account.is_archived,
                     'exclude_from_totals': account.exclude_from_totals,
                     'balance': balance,
+                    'reserved': own.reserved,
+                    'incoming': own.incoming,
+                    'available': own.available,
                 }
             )
             if account.exclude_from_totals:
                 excluded_totals[account.currency.code] += balance
             else:
                 totals[account.currency.code] += balance
+                reserved_totals[account.currency.code] += own.reserved
 
-        return {'accounts': account_rows, 'totals': dict(totals), 'excluded_totals': dict(excluded_totals)}
+        counted = [account.id for account in accounts if not account.exclude_from_totals]
+        internal = (
+            Transfer.objects.for_workspace(workspace_id)
+            .filter(
+                date__gt=timezone.localdate(),
+                from_account_id__in=counted,
+                to_account_id__in=counted,
+                from_account__currency_id=F('to_account__currency_id'),
+            )
+            .values_list('from_account__currency__code')
+            .annotate(total=Sum('from_amount'))
+            .order_by('from_account__currency__code')
+        )
+        for code, total in internal:
+            reserved_totals[code] -= total
+
+        return {
+            'accounts': account_rows,
+            'totals': dict(totals),
+            'excluded_totals': dict(excluded_totals),
+            'reserved_totals': {code: total for code, total in reserved_totals.items() if total},
+        }
 
     @staticmethod
     def get_cash_flow(workspace_id: int, months: int = 6) -> dict:
@@ -347,7 +376,8 @@ class ReportService:
         accounts - never per account per month - so the query count is
         constant in accounts and months. The window ends with the
         current month; its month-end date is the month's last day, and
-        its balance already folds the month's later-dated records in.
+        its balance is today's: records dated after today are left out,
+        as in the balance report.
 
         Inclusion mirrors the balance report's totals side: archived
         accounts are left out and accounts flagged exclude_from_totals
@@ -379,31 +409,21 @@ class ReportService:
         ]
         account_ids = [account.id for account in accounts]
 
-        # One aggregate per source over the WHOLE history (no date
-        # filter): a month-end balance folds every record through that
-        # month end, so buckets before the window are needed as well.
+        # One aggregate per source over the WHOLE history up to today: a
+        # month-end balance folds every record through that month end, so
+        # buckets before the window are needed as well.
         tx_rows = (
             Transaction.objects.for_workspace(workspace_id)
-            .filter(account_id__in=account_ids)
+            .filter(account_id__in=account_ids, date__lte=today)
             .annotate(month=Trunc('date', 'month', output_field=DateField()))
             .values('account_id', 'month')
-            .annotate(
-                # Same signed amount as AccountService._transactions_delta:
-                # expense negative, income and signed adjustments positive.
-                delta=Sum(
-                    Case(
-                        When(type='expense', then=-F('amount')),
-                        default=F('amount'),
-                        output_field=DecimalField(max_digits=15, decimal_places=2),
-                    )
-                )
-            )
+            .annotate(delta=Sum(SIGNED_AMOUNT))
             # Explicit order_by pins the GROUP BY (aggregation discipline).
             .order_by('account_id', 'month')
         )
         transfers_in = (
             Transfer.objects.for_workspace(workspace_id)
-            .filter(to_account_id__in=account_ids)
+            .filter(to_account_id__in=account_ids, date__lte=today)
             .annotate(month=Trunc('date', 'month', output_field=DateField()))
             .values('to_account_id', 'month')
             .annotate(incoming=Sum('to_amount'))
@@ -412,7 +432,7 @@ class ReportService:
         )
         transfers_out = (
             Transfer.objects.for_workspace(workspace_id)
-            .filter(from_account_id__in=account_ids)
+            .filter(from_account_id__in=account_ids, date__lte=today)
             .annotate(month=Trunc('date', 'month', output_field=DateField()))
             .values('from_account_id', 'month')
             .annotate(outgoing=Sum('from_amount'))
