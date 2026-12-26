@@ -2,6 +2,73 @@
 
 All notable changes to Owlgarth Finances will be documented in this file.
 
+## [0.8.0] - 2026-12-26
+
+### Features
+
+- Full-width tables and table columns (#169)
+- Notifications (#175)
+- Transfers with other people (#181)
+- Transfers between workspaces (#186)
+- Split a transaction by category (#188)
+- Phase 10 - easier to find your way (Home summary, explained numbers, foldable sidebar, one Filters button, Planned header switch) (#192)
+- Money reserved by future records (#194)
+- Guided tour for first-time visitors (#196)
+- Planned and recurring transfers (#198)
+- Accounts left out of totals everywhere (#200)
+
+
+### Bug Fixes
+
+- Shared controls and quick fixes (#163)
+- Page shell - footers, widths, sidebar row stability (#167)
+- Record details, forms, settings and dialogs follow one style (#171)
+- Activity list headers, planned row names and one date format (#173)
+- Calendar display - readable entries, full-width grid, week header, range bar (#176)
+- Home charts and cards - signed axes, aligned points, full-line bars, masonry layout (#178)
+- Budgets and periods UI - card menus, phone name room, periods page alignment (#184)
+- Rules that contradict each other (#190)
+
+
+### Documentation
+
+- Post-merge follow-up for ui-shared-controls (#164)
+- Post-merge follow-up for import-current-format (#166)
+- Post-merge follow-up for ui-page-shell (#168)
+- Post-merge follow-up for ui-full-width-tables (#170)
+- Post-merge follow-up for ui-forms-and-settings (#172)
+- Post-merge follow-up for ui-activity-lists (#174)
+- Post-merge follow-up for notifications (#177)
+- Post-merge follow-up for select-error-slot-alignment (#162)
+- Post-merge follow-up for auth-session-errors (#133)
+- Post-merge follow-up for planned-calendar-followups (#137)
+- Post-merge follow-up for form-errors-editors (#141)
+- Post-merge follow-up for home-budgets-isolation (#135)
+- Post-merge follow-up for backend-followups (#139)
+- Post-merge follow-up for receipts-items-followups (#143)
+- Post-merge follow-up for ui-home-charts (#179)
+- Post-merge follow-up for transfers-with-people (#183)
+- Post-merge follow-up for ui-budgets (#185)
+- Post-merge follow-up for transfers-between-workspaces (#187)
+- Post-merge follow-up for split-by-category (#189)
+- Post-merge follow-up for money-rules (#191)
+- Post-merge follow-up for ui-navigation (#193)
+- Post-merge follow-up for reserved-money (#195)
+- Post-merge follow-up for guided-tour (#197)
+- Post-merge follow-up for planned-transfers (#199)
+- Post-merge follow-up for left-out-everywhere (#201)
+
+
+### Miscellaneous
+
+- Import and export use one format only (#165)
+- *(deps)* Bump i18next from 26.5.11 to 27.2.11 in /frontend (#4)
+- *(deps)* Bump react-i18next from 17.1.9 to 18.0.3 in /frontend (#5)
+- *(deps)* Bump astral-sh/setup-uv from 10.3.3 to 10.4.2 in the minor-and-patch group across 1 directory (#29)
+- *(deps)* Bump the minor-and-patch group across 1 directory with 10 updates (#157)
+- *(deps)* Bump the minor-and-patch group across 1 directory with 17 updates (#180)
+- *(deps)* Bump the minor-and-patch group across 1 directory with 18 updates (#182)
+
 ## [0.7.2] - 2026-12-21
 
 
