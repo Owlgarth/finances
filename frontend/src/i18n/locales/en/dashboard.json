@@ -5,7 +5,7 @@
     "aria": "Summary",
     "aboutAria": "About: {{field}}",
     "now": "Money now",
-    "nowHint": "What your accounts hold together. Accounts left out of the totals are not counted.",
+    "nowHint": "What your accounts hold today. Money in future-dated transactions is still here and is shown as reserved. Accounts left out of the totals are not counted.",
     "free": "Left to spend",
     "freeHint": "This period's plan minus what is already spent and minus planned payments you have not paid yet.",
     "bill": "Next bill",

@@ -35,6 +35,7 @@ import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
 import { useTransactionForm } from '../hooks/useTransactionForm'
 import { tappableProps } from '../utils/tappable'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
+import FutureBadge from '../components/common/FutureBadge'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import Pagination from '../components/common/Pagination'
 import SearchInput from '../components/common/SearchInput'
@@ -1140,6 +1141,7 @@ function TransactionsContent({ settings, calendarStartDay }: TransactionsContent
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="text-text truncate">{tx.description}</span>
+                      <FutureBadge date={tx.date} incoming={tx.type === 'income'} />
                       {tx.type === 'adjustment' && (
                         <span className="text-[9px] font-mono uppercase tracking-wider text-warning-text border border-warning/40 rounded-sm px-1">{t('adjBadge')}</span>
                       )}

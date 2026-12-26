@@ -147,7 +147,7 @@ const COPY_SOURCE: Transaction = {
 }
 
 function emptyBalances(): CurrentBalancesResponse {
-  return { accounts: [], totals: {}, excluded_totals: {} }
+  return { accounts: [], totals: {}, excluded_totals: {}, reserved_totals: {} }
 }
 
 beforeEach(() => {

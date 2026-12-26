@@ -22,6 +22,15 @@
     "close": "Zamknij"
   },
   "archivedBadge": "Zarchiwizowane",
+  "later": {
+    "reserved": "{{amount}} zarezerwowane",
+    "available": "{{amount}} dostępne",
+    "incoming": "{{amount}} oczekiwane",
+    "reservedBadge": "Rezerwacja",
+    "incomingBadge": "Oczekiwane",
+    "hint": "Data w przyszłości: saldo zmieni się tego dnia.",
+    "dateHint": "Ta data jest w przyszłości: saldo zmieni się tego dnia. Do tego czasu wydawana kwota jest pokazana jako zarezerwowana."
+  },
   "undo": "Cofnij",
   "filters": {
     "toggle": "Filtry",

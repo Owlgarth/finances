@@ -114,6 +114,7 @@ export default function DateQuickPick({ value, onChange, disabled = false, 'aria
         disabled={disabled}
         className="hidden"
       />
+      {value > todayIso && <p role="status" className="mt-1.5 text-xs text-text-muted">{t('later.dateHint')}</p>}
     </div>
   )
 }

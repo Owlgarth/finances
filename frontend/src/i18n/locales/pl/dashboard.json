@@ -5,7 +5,7 @@
     "aria": "Podsumowanie",
     "aboutAria": "Wyjaśnienie: {{field}}",
     "now": "Pieniądze teraz",
-    "nowHint": "Suma na Twoich kontach. Konta pominięte w sumach nie są liczone.",
+    "nowHint": "Ile masz dziś na kontach. Kwoty transakcji z przyszłą datą nadal tu są i są pokazane jako zarezerwowane. Konta poza sumami nie są liczone.",
     "free": "Zostało do wydania",
     "freeHint": "Plan na ten okres minus to, co już wydano, i minus zaplanowane płatności, których jeszcze nie opłacono.",
     "bill": "Następna płatność",

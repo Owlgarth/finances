@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction as db_transaction
 from django.utils import timezone
 
+from accounts.models import Account
 from accounts.services import AccountService
 from budgeting.models import Period
 from common.email import EmailService
@@ -303,39 +304,47 @@ class NotificationService:
 
     @staticmethod
     def _balance_candidates(workspace, days: int, today: date) -> Iterator[_Candidate]:
-        """Accounts whose planned payments will not be covered by their balance.
+        """Accounts whose balance will not cover what is planned or already reserved.
 
-        Walks each account's pending items in date order and reports the first
-        date the balance would fall below zero. An account that is already
-        below zero (a credit card) is left alone.
+        Walks each account's pending items and later-dated records in date
+        order and reports the first date the balance would fall below zero. An
+        account that is already below zero (a credit card) is left alone.
         """
-        by_account: dict[int, list[PlannedTransaction]] = {}
+        until = today + timedelta(days=days)
+        accounts = {
+            account.id: account
+            for account in Account.objects.for_workspace(workspace.id)
+            .filter(is_archived=False)
+            .select_related('currency')
+        }
+        movements: dict[int, list[tuple[date, Decimal]]] = {}
         pending = (
             PlannedTransaction.objects.for_workspace(workspace.id)
             .filter(
                 status='pending',
-                account__isnull=False,
-                account__is_archived=False,
-                planned_date__lte=today + timedelta(days=days),
+                account_id__in=accounts,
+                planned_date__lte=until,
             )
-            .select_related('account__currency')
-            # Income first within a day: money that arrives that day counts.
-            .order_by('planned_date', '-type', 'id')
+            .values_list('account_id', 'planned_date', 'type', 'amount')
         )
-        for planned in pending:
-            by_account.setdefault(planned.account_id, []).append(planned)
-        for items in by_account.values():
-            account = items[0].account
-            balance = AccountService.balance(account)
+        for account_id, on, kind, amount in pending:
+            movements.setdefault(account_id, []).append((on, amount if kind == 'income' else -amount))
+        for account_id, on, amount in AccountService.later_movements(accounts, until):
+            movements.setdefault(account_id, []).append((on, amount))
+        figures = AccountService.figures(accounts[account_id] for account_id in movements)
+        for account_id, items in movements.items():
+            account = accounts[account_id]
+            balance = figures[account_id].balance
             if balance < 0:
                 continue
-            for planned in items:
-                balance += planned.amount if planned.type == 'income' else -planned.amount
+            # Income first within a day: money that arrives that day counts.
+            for on, amount in sorted(items, key=lambda item: (item[0], -item[1])):
+                balance += amount
                 if balance < 0:
-                    short_on = max(planned.planned_date, today)
+                    short_on = max(on, today)
                     yield _Candidate(
                         kind=NotificationKind.LOW_BALANCE,
-                        key=f'low_balance:{account.id}:{planned.planned_date}',
+                        key=f'low_balance:{account.id}:{on}',
                         workspace=workspace,
                         event_date=short_on,
                         data={

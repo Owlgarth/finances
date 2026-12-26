@@ -27,6 +27,8 @@ import { secondaryButtonClass } from '../components/common/formStyles'
 import { listboxPanelClass } from '../components/common/listboxParts'
 import PageHeader from '../components/layout/PageHeader'
 import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
+import ReservedNote from '../components/accounts/ReservedNote'
+import FutureBadge from '../components/common/FutureBadge'
 import SetBalanceModal from '../components/accounts/SetBalanceModal'
 import SaveViewMenu from '../components/bookmarks/SaveViewMenu'
 import BookmarkFormModal from '../components/modals/bookmarks/BookmarkFormModal'
@@ -96,7 +98,7 @@ export default function AccountPage() {
     enabled: !!account,
   })
   // The shared-entry balance for this account, when the entry has loaded.
-  const sharedBalance = balances?.accounts.find((r) => r.account_id === accountId)?.balance
+  const figures = balances?.accounts.find((r) => r.account_id === accountId)
 
   // Money in/out for the current month: transactions grouped by type over
   // the calendar-month bounds. income/expense are the in/out figures;
@@ -269,7 +271,7 @@ export default function AccountPage() {
   // Fallback to the opening balance while the shared balances entry is
   // still in flight (the Accounts list card does the same); derived here
   // so account's post-guard narrowing applies.
-  const balance = sharedBalance ?? account.opening_balance
+  const balance = figures?.balance ?? account.opening_balance
   // Hoisted out of the JSX below: the literal-string lint flags string
   // literals inside JSX expression containers, and these map keys are
   // data sentinels, not UI text.
@@ -380,6 +382,7 @@ export default function AccountPage() {
         <div className="mt-3 font-mono text-base text-text">
           {formatAmount(balance)} {multiCurrency ? account.currency_code : ''}
         </div>
+        <ReservedNote balance={balance} reserved={figures?.reserved} incoming={figures?.incoming} />
         {/* In/out in normal text color - color-positive/negative are
             reserved for fills/bars/icons, never text under 24px on light
             surfaces. */}
@@ -440,7 +443,10 @@ export default function AccountPage() {
             {transactionItems.map((tx) => (
               <Link key={tx.id} to={`/transactions/${tx.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-surface-hover transition-colors">
                 <div className="min-w-0 flex-1">
-                  <div className="text-text truncate">{tx.description}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-text">{tx.description}</span>
+                    <FutureBadge date={tx.date} incoming={tx.type === 'income'} />
+                  </div>
                   <div className="text-[10px] font-mono text-text-muted">{formatShortDate(tx.date)}</div>
                 </div>
                 <span className={`font-mono whitespace-nowrap ${signedAmountClass(tx.type)}`}>
@@ -471,7 +477,10 @@ export default function AccountPage() {
                     {row.from_account_name} → {row.to_account_name}
                     {row.description && <span className="text-text-muted"> · {row.description}</span>}
                   </div>
-                  <div className="text-[10px] font-mono text-text-muted">{formatShortDate(row.date)}</div>
+                  <div className="flex items-center gap-2 font-mono text-[10px] text-text-muted">
+                    {formatShortDate(row.date)}
+                    <FutureBadge date={row.date} incoming={row.from_account_id !== account.id} />
+                  </div>
                 </div>
                 <span className="font-mono text-text text-right whitespace-nowrap">
                   {formatAmount(row.from_amount)} {row.from_currency_code}

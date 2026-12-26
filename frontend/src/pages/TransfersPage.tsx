@@ -28,6 +28,7 @@ import { canRepeatTransfer } from '../utils/transferKind'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useTransferDeferredDelete } from '../hooks/useDeferredDelete'
 import { stopActivationKeys, tappableProps } from '../utils/tappable'
+import FutureBadge from '../components/common/FutureBadge'
 import ConfirmDialog from '../components/common/ConfirmDialog'
 import EmptyState from '../components/common/EmptyState'
 import OverflowMenu from '../components/common/OverflowMenu'
@@ -687,7 +688,10 @@ function TransfersContent({ settings, calendarStartDay, onSaveDefaults, saveDefa
                           {row.from_account_name} → {row.to_account_name}
                           {row.description && <span className="text-text-muted"> · {row.description}</span>}
                         </div>
-                        <div className="text-[10px] font-mono text-text-muted density-compact:hidden">{formatShortDate(row.date)}</div>
+                        <div className="flex items-center gap-2 text-[10px] font-mono text-text-muted density-compact:hidden">
+                          {formatShortDate(row.date)}
+                          <FutureBadge date={row.date} incoming={row.from_account_id === null} />
+                        </div>
                       </div>
                       <div className="flex items-center gap-3 shrink-0 pl-3">
                         {/* Cross-currency: second small line instead of one long string
