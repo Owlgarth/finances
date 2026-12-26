@@ -173,6 +173,7 @@ The three ledger columns are deliberately muted pastels so the planned/actual/re
 | Token | CSS Variable | Value | Use |
 |---|---|---|---|
 | `scrim` | `--color-scrim` | `rgba(23, 23, 23, 0.20)` | Modal/drawer backdrop - `#171717` (primary) at 20%; dark mode uses pure black at 50% |
+| `tour-shade` | `--color-tour-shade` | `rgba(23, 23, 23, 0.60)` | Shade around the element the guided tour points at; dark mode uses pure black at 75% |
 
 ---
 
@@ -196,6 +197,19 @@ Since Tailwind CSS 4 the theme lives in CSS at the top of `frontend/src/index.cs
    collapses the ledger rows to the fine-pointer height on every pointer;
    control floors are untouched. */
 @custom-variant density-compact (&:where([data-density="compact"], [data-density="compact"] *));
+
+/* Full-width tables: a `data-bleed` element (and anything inside it) drops
+   the page padding while that padding still costs it width. Content is at
+   most 1024px plus 48px of padding, so the switch sits at 1072px plus the
+   sidebar: 56px collapsed, 240px expanded (MainLayout's data-sidebar). */
+@custom-variant full-bleed {
+  @media (width >= 640px) and (width < 1128px) {
+    &:where([data-bleed], [data-bleed] *) { @slot; }
+  }
+  @media (width >= 640px) and (width < 1312px) {
+    &:where([data-sidebar='expanded'] [data-bleed], [data-sidebar='expanded'] [data-bleed] *) { @slot; }
+  }
+}
 
 /* Design tokens (design/tokens.md is the contract) - inline mode: utilities emit the
    :root/.dark runtime vars below, no duplicate :root emission. Key name == var name. */
@@ -230,6 +244,7 @@ Since Tailwind CSS 4 the theme lives in CSS at the top of `frontend/src/index.cs
   --color-remaining: var(--color-remaining);
   /* Overlays */
   --color-scrim: var(--color-scrim);
+  --color-tour-shade: var(--color-tour-shade);
 }
 
 @theme {
