@@ -438,6 +438,10 @@ class TransactionService:
         and effective total (Coalesce(line_total, quantity * unit_price, 0))
         - see `effective_category_items`. The type and tag branches keep
         summing whole transaction amounts.
+
+        Accounts flagged exclude_from_totals are not counted, unless the
+        request names accounts: then the totals are about exactly those.
+        `left_out_count` says how many matching rows this skips.
         """
         queryset = TransactionService._build_filtered_queryset(
             workspace_id=workspace_id,
@@ -454,6 +458,8 @@ class TransactionService:
             amount_lte=amount_lte,
             uncategorized=uncategorized,
         ).exclude(type='adjustment')
+        if not account_id:
+            queryset = queryset.exclude(account__exclude_from_totals=True)
 
         if group_by == 'tag':
             # Whole-transaction amounts per (tag name, currency). The tags
@@ -497,6 +503,19 @@ class TransactionService:
         return [{'group': r['type'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
 
     @staticmethod
+    def left_out_count(account_id: list | None = None, **filters) -> int:
+        """How many transactions match the filters but are in no total,
+        because their account is left out of totals."""
+        if account_id:
+            return 0
+        return (
+            TransactionService._build_filtered_queryset(**filters)
+            .exclude(type='adjustment')
+            .filter(account__exclude_from_totals=True)
+            .count()
+        )
+
+    @staticmethod
     def totals_combined(
         workspace_id: int,
         date_from=None,
@@ -517,6 +536,7 @@ class TransactionService:
         Returns {'by_type': [...], 'by_category': [...]}. Adjustments excluded.
         Type totals sum whole transaction amounts; category totals aggregate
         item rows by effective category (see `effective_category_items`).
+        Accounts left out of totals follow the rule in `totals`.
         """
         queryset = TransactionService._build_filtered_queryset(
             workspace_id=workspace_id,
@@ -533,6 +553,8 @@ class TransactionService:
             amount_lte=amount_lte,
             uncategorized=uncategorized,
         ).exclude(type='adjustment')
+        if not account_id:
+            queryset = queryset.exclude(account__exclude_from_totals=True)
 
         type_rows = queryset.annotate(currency_code=F('currency__code')).values_list('type', 'currency_code', 'amount')
 
@@ -576,8 +598,8 @@ class TransactionService:
         'currency_code', 'total'}: expense items dated within [date_from,
         date_to] whose effective category (own when set, else the
         transaction's) belongs to `budget_id`. Explicit item categories in
-        another budget are attributed to that budget, never this one. Totals
-        are unquantized sums of effective totals; callers quantize.
+        another budget are attributed to that budget, never this one.
+        Accounts left out of totals are not counted. Totals are unquantized sums of effective totals; callers quantize.
         """
         return list(
             TransactionItem.objects.filter(
@@ -586,6 +608,8 @@ class TransactionService:
                 transaction__date__gte=date_from,
                 transaction__date__lte=date_to,
             )
+            # Keeps account-less rows: NULL never matches the excluded value.
+            .exclude(transaction__account__exclude_from_totals=True)
             .filter(
                 Q(category__budget_id=budget_id) | Q(category__isnull=True, transaction__category__budget_id=budget_id)
             )
@@ -617,7 +641,8 @@ class TransactionService:
         not items. Income sums whole transaction amounts (the type
         branch precedent in `totals`); item-less income rows count.
         Expense rows feed the uncategorized figures, income transactions
-        feed `income`; adjustments never appear. Totals are unquantized;
+        feed `income`; adjustments and accounts left out of totals never
+        appear. Totals are unquantized;
         callers quantize.
         """
         uncategorized_rows = (
@@ -629,6 +654,7 @@ class TransactionService:
                 category__isnull=True,
                 transaction__category__isnull=True,
             )
+            .exclude(transaction__account__exclude_from_totals=True)
             .annotate(currency_code=F('transaction__currency__code'))
             # order_by() clears Meta.ordering ('position', 'id'); left in
             # place it would enter the GROUP BY and split every row apart.
@@ -642,6 +668,7 @@ class TransactionService:
         income_rows = (
             Transaction.objects.for_workspace(workspace_id)
             .filter(type='income', date__gte=date_from, date__lte=date_to)
+            .exclude(account__exclude_from_totals=True)
             .annotate(currency_code=F('currency__code'))
             # Explicit order_by pins the GROUP BY (aggregation discipline).
             .order_by()

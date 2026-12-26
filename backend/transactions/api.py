@@ -132,6 +132,9 @@ def get_transaction_totals(
     group_by=tag sums whole transaction amounts per (tag, currency): a
     transaction carrying several tags counts once under each of its tags,
     and transactions without tags form no group.
+
+    Accounts left out of totals are not counted unless account_id names
+    accounts; left_out is the number of matching transactions skipped.
     """
     workspace_id = request.auth.current_workspace_id
     common_kwargs = dict(
@@ -150,9 +153,10 @@ def get_transaction_totals(
         uncategorized=uncategorized,
     )
     if group_by == 'type,category':
-        return TransactionService.totals_combined(**common_kwargs)
-    totals = TransactionService.totals(**common_kwargs, group_by=group_by)
-    return {'totals': totals}
+        totals = TransactionService.totals_combined(**common_kwargs)
+    else:
+        totals = {'totals': TransactionService.totals(**common_kwargs, group_by=group_by)}
+    return {**totals, 'left_out': TransactionService.left_out_count(**common_kwargs)}
 
 
 @router.get('/export/', auth=WorkspaceJWTAuth())

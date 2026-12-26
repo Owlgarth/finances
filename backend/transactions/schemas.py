@@ -178,6 +178,8 @@ class TransactionTotalsResponse(BaseModel):
     totals: list[TransactionTotalsItem] | None = None
     by_type: list[TransactionTotalsItem] | None = None
     by_category: list[TransactionTotalsItem] | None = None
+    # Matching transactions that no total counts: their account is left out of totals.
+    left_out: int = 0
 
 
 class FrequentDescriptionItem(BaseModel):
