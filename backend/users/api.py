@@ -88,6 +88,7 @@ def get_preferences(request):
             'theme': preferences.theme,
             'start_page': preferences.start_page,
             'density': preferences.density,
+            'tutorial_seen': preferences.tutorial_seen,
         },
     )
 
@@ -114,6 +115,7 @@ def update_preferences(request, data: UserPreferencesUpdate):
             'theme': preferences.theme,
             'start_page': preferences.start_page,
             'density': preferences.density,
+            'tutorial_seen': preferences.tutorial_seen,
         },
     )
 

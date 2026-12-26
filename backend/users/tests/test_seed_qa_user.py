@@ -233,6 +233,7 @@ class TestSeedQAUserHealRepairs(QACommandTestCase):
         self.assertTrue(user.is_active)
         self.assertTrue(user.email_verified)
         self.assertEqual(UserTwoFactor.objects.filter(user=user).count(), 0)
+        self.assertTrue(user.preferences.tutorial_seen)
         self.assertGreater(user.password_changed_at, drifted_stamp)
 
     def test_heal_with_no_current_workspace_creates_one(self):
