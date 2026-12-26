@@ -91,7 +91,7 @@ class AccountOut(BaseModel):
 
 
 class AccountBalanceOut(BaseModel):
-    """Schema for the computed account balance response."""
+    """What an account holds today; later-dated records are not in it."""
 
     account_id: int
     currency_code: str

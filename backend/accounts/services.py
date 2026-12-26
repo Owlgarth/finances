@@ -1,9 +1,13 @@
 """Business logic for the accounts app."""
 
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from django.db import transaction as db_transaction
-from django.db.models import ProtectedError
+from django.db.models import Case, DecimalField, F, ProtectedError, Q, Sum, When
+from django.utils import timezone
 
 from accounts.exceptions import (
     AccountArchivedDefaultError,
@@ -16,6 +20,30 @@ from accounts.exceptions import (
 from accounts.models import Account
 from accounts.schemas import AccountArchive, AccountCreate, AccountOrderIn, AccountUpdate
 from currencies.services import CurrencyCatalogService
+from transactions.models import Transaction
+from transfers.models import Transfer
+
+# What a transaction does to its account: spending takes, income gives, an
+# adjustment carries its own sign.
+SIGNED_AMOUNT = Case(
+    When(type='expense', then=-F('amount')),
+    default=F('amount'),
+    output_field=DecimalField(max_digits=15, decimal_places=2),
+)
+
+
+@dataclass(frozen=True)
+class AccountFigures:
+    """An account's money today, and what records dated later will change."""
+
+    balance: Decimal
+    reserved: Decimal
+    incoming: Decimal
+
+    @property
+    def available(self) -> Decimal:
+        """What is free to use: money still to come is not counted."""
+        return self.balance - self.reserved
 
 
 class AccountService:
@@ -31,35 +59,55 @@ class AccountService:
         )
 
     @staticmethod
-    def _transactions_delta(account: Account) -> Decimal:
-        """Net effect of transactions on the account balance.
+    def figures(accounts: Iterable[Account]) -> dict[int, AccountFigures]:
+        """What each account holds today, and what its future records already claim.
 
-        + income − expense + signed adjustments, in a single aggregate query.
+        A record dated after today has not moved money yet, so it is not part
+        of the balance: money going out is `reserved`, money coming in is
+        `incoming`. Three queries, however many accounts.
         """
-        from django.db.models import Case, DecimalField, F, Sum, When
+        accounts = {account.id: account for account in accounts}
+        today = timezone.localdate()
+        done, later = Q(date__lte=today), Q(date__gt=today)
+        balance = {account.id: account.opening_balance for account in accounts.values()}
+        reserved = dict.fromkeys(accounts, Decimal('0.00'))
+        incoming = dict.fromkeys(accounts, Decimal('0.00'))
 
-        result = account.transactions.aggregate(
-            delta=Sum(
-                Case(
-                    When(type='expense', then=-F('amount')),
-                    default=F('amount'),
-                    output_field=DecimalField(max_digits=15, decimal_places=2),
-                )
+        transactions = (
+            Transaction.objects.filter(account_id__in=accounts)
+            .annotate(effect=SIGNED_AMOUNT)
+            .values('account_id')
+            .annotate(
+                moved=Sum('effect', filter=done),
+                claimed=Sum('effect', filter=later & Q(effect__lt=0)),
+                expected=Sum('effect', filter=later & Q(effect__gt=0)),
             )
+            .order_by('account_id')
         )
-        return result['delta'] or Decimal('0')
+        for row in transactions:
+            balance[row['account_id']] += row['moved'] or 0
+            reserved[row['account_id']] -= row['claimed'] or 0
+            incoming[row['account_id']] += row['expected'] or 0
+        received = (
+            Transfer.objects.filter(to_account_id__in=accounts)
+            .values('to_account_id')
+            .annotate(moved=Sum('to_amount', filter=done), expected=Sum('to_amount', filter=later))
+            .order_by('to_account_id')
+        )
+        for row in received:
+            balance[row['to_account_id']] += row['moved'] or 0
+            incoming[row['to_account_id']] += row['expected'] or 0
+        sent = (
+            Transfer.objects.filter(from_account_id__in=accounts)
+            .values('from_account_id')
+            .annotate(moved=Sum('from_amount', filter=done), claimed=Sum('from_amount', filter=later))
+            .order_by('from_account_id')
+        )
+        for row in sent:
+            balance[row['from_account_id']] -= row['moved'] or 0
+            reserved[row['from_account_id']] += row['claimed'] or 0
 
-    @staticmethod
-    def _transfers_delta(account: Account) -> Decimal:
-        """Net effect of transfers on the account balance.
-
-        + Σ transfers_in.to_amount − Σ transfers_out.from_amount.
-        """
-        from django.db.models import Sum
-
-        incoming = account.transfers_in.aggregate(total=Sum('to_amount'))['total'] or Decimal('0')
-        outgoing = account.transfers_out.aggregate(total=Sum('from_amount'))['total'] or Decimal('0')
-        return incoming - outgoing
+        return {id_: AccountFigures(balance[id_], reserved[id_], incoming[id_]) for id_ in accounts}
 
     @staticmethod
     def list(workspace_id: int, include_archived: bool = False) -> list[Account]:
@@ -283,14 +331,27 @@ class AccountService:
         return [by_id[account_id] for account_id in submitted]
 
     @staticmethod
-    def net_delta(account: Account) -> Decimal:
-        """Net effect of all records on the account, excluding the opening balance."""
-        return AccountService._transactions_delta(account) + AccountService._transfers_delta(account)
+    def later_movements(account_ids: Iterable[int], until: date) -> Iterable[tuple[int, date, Decimal]]:
+        """(account, date, signed amount) of the records dated after today, up to `until`."""
+        account_ids = [*account_ids]
+        dates = Q(date__gt=timezone.localdate(), date__lte=until)
+        yield from (
+            Transaction.objects.filter(dates, account_id__in=account_ids)
+            .annotate(effect=SIGNED_AMOUNT)
+            .values_list('account_id', 'date', 'effect')
+        )
+        yield from Transfer.objects.filter(dates, to_account_id__in=account_ids).values_list(
+            'to_account_id', 'date', 'to_amount'
+        )
+        for account_id, on, amount in Transfer.objects.filter(dates, from_account_id__in=account_ids).values_list(
+            'from_account_id', 'date', 'from_amount'
+        ):
+            yield account_id, on, -amount
 
     @staticmethod
     def balance(account: Account) -> Decimal:
-        """Computed balance: opening balance plus the net effect of all records."""
-        return account.opening_balance + AccountService.net_delta(account)
+        """What the account holds today: opening balance plus every record up to today."""
+        return AccountService.figures([account])[account.id].balance
 
     @staticmethod
     def usage(account_id: int, workspace_id: int) -> dict:
