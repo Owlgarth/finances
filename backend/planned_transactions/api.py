@@ -145,26 +145,24 @@ def planned_totals(
 
     include_overdue=true matches the list endpoint's flag (filter
     parity). Done items sum what was paid when recorded, else the planned
-    amount.
+    amount. Accounts left out of totals are not counted unless account_id
+    names accounts; left_out is the number of matching items skipped.
     """
     workspace_id = request.auth.current_workspace_id
+    filters = (workspace_id, status, account_id, start_date, end_date)
+    options = dict(
+        type=type,
+        category_id=category_id,
+        budget_id=budget_id,
+        currency_code=currency_code,
+        search=search,
+        amount_gte=amount_gte,
+        amount_lte=amount_lte,
+        include_overdue=include_overdue,
+    )
     return {
-        'totals': PlannedTransactionService.totals(
-            workspace_id,
-            status,
-            account_id,
-            start_date,
-            end_date,
-            type=type,
-            category_id=category_id,
-            budget_id=budget_id,
-            currency_code=currency_code,
-            search=search,
-            amount_gte=amount_gte,
-            amount_lte=amount_lte,
-            include_overdue=include_overdue,
-            group_by=group_by,
-        )
+        'totals': PlannedTransactionService.totals(*filters, **options, group_by=group_by),
+        'left_out': PlannedTransactionService.left_out_count(*filters, **options),
     }
 
 
