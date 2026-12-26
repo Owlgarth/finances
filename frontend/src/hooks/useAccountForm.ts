@@ -221,6 +221,10 @@ export function useAccountForm({ open, account = null }: Options) {
       // entries.
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['accounts']) })
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
+      // Leaving an account out changes every total and budget at once.
+      if (account !== null && account.exclude_from_totals !== excludeFromTotals) {
+        queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, []) })
+      }
       toast.success(isEdit ? t('toast.updated') : t('toast.created'))
     },
     onError: (error) => toast.error(getApiErrorMessage(error, t('toast.saveFailed'))),

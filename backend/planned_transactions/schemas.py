@@ -174,6 +174,8 @@ class PlannedTransactionTotalsResponse(BaseModel):
     """Schema for planned transaction totals response."""
 
     totals: list[PlannedTransactionTotalsItem]
+    # Matching items that no total counts: their account is left out of totals.
+    left_out: int = 0
 
 
 class RecurringTransactionCreate(PlannedSides):

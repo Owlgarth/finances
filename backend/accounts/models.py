@@ -33,6 +33,8 @@ class Account(WorkspaceScopedModel):
     # Lucide icon key from common/appearance.json.
     icon = models.CharField(max_length=50, blank=True, null=True)
     note = models.TextField(blank=True, null=True)
+    # The account's own page and lists still show everything. Every sum over
+    # several accounts leaves it out: balances, budgets, spending and income.
     exclude_from_totals = models.BooleanField(default=False)
 
     class Meta:

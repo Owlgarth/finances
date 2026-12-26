@@ -69,6 +69,8 @@ class ReportService:
         bounded by the period's date range, grouped by the transaction's own
         currency, keyed in `outside_budget` - see
         TransactionService.uncategorized_and_income_by_currency.
+
+        Accounts flagged exclude_from_totals are in none of these figures.
         """
         budget = BudgetService.get(budget_id, workspace_id)
         period = PeriodService._get_period(workspace_id, budget_id, period_id)
@@ -289,10 +291,8 @@ class ReportService:
 
         Same sources as TransactionService.totals' type branch: whole
         transaction amounts grouped by the transaction's own currency,
-        adjustments excluded, account-less transactions counting. One
-        added rule: accounts flagged exclude_from_totals drop out here
-        too - the flag otherwise affects only the balance report, so
-        this aggregate applies the exclusion itself. Transfers are a
+        adjustments and accounts flagged exclude_from_totals excluded,
+        account-less transactions counting. Transfers are a
         separate model and never appear. Months with no records come
         back with zeros for every currency seen in the window so gaps
         stay visible, and values are never converted across currencies.
@@ -518,6 +518,7 @@ class ReportService:
                 transaction__date__gte=date_from,
                 transaction__date__lte=date_to,
             )
+            .exclude(transaction__account__exclude_from_totals=True)
             .filter(
                 Q(category__budget_id=budget_id) | Q(category__isnull=True, transaction__category__budget_id=budget_id)
             )
@@ -826,6 +827,15 @@ class ReportService:
         return (_CALENDAR_LAYER_RANK['forecast'], row['rule_id']), entry
 
     @staticmethod
+    def _counted(account_id: list | None, account) -> bool:
+        """True when a row on `account` feeds the calendar figures.
+
+        Accounts left out of totals stay in no figure unless the request
+        names accounts; account-less rows always count.
+        """
+        return bool(account_id) or account is None or not account.exclude_from_totals
+
+    @staticmethod
     def get_calendar(
         workspace_id: int,
         start_date: date,
@@ -867,8 +877,9 @@ class ReportService:
         Transactions, Transfers and Planned lists' filter builders, and
         the forecast layer narrows its rules with the same three
         filters, so a day's spent equals the Transactions list total
-        for the same day and filters. Values stay per currency, never
-        converted.
+        for the same day and filters. Accounts left out of totals keep
+        their entries but are in no figure, unless `account_id` names
+        accounts. Values stay per currency, never converted.
         The query count is constant in the range length and in per_day:
         one query per selected layer over the whole range (the forecast
         layer's own two plus one category map), then Python-side
@@ -913,6 +924,8 @@ class ReportService:
                 day = trans.date
                 key, entry = ReportService._calendar_transaction_entry(trans)
                 buckets[day].append((key, entry))
+                if not ReportService._counted(account_id, trans.account):
+                    continue
                 if trans.type == 'expense':
                     ReportService._calendar_add_total(day_totals, day, trans.currency.code, 'spent', trans.amount)
                 elif trans.type == 'income':
@@ -950,7 +963,7 @@ class ReportService:
             for planned in planned_rows:
                 key, entry = ReportService._calendar_planned_entry(planned, today)
                 buckets[planned.planned_date].append((key, entry))
-                if planned.type == 'transfer':
+                if planned.type == 'transfer' or not ReportService._counted(account_id, planned.account):
                     continue  # moved money is in no figure
                 figure = 'to_pay' if planned.type == 'expense' else 'to_receive'
                 ReportService._calendar_add_total(
@@ -982,7 +995,7 @@ class ReportService:
             for row in forecast_rows:
                 key, entry = ReportService._calendar_forecast_entry(row, forecast_categories.get(row['category_id']))
                 buckets[row['date']].append((key, entry))
-                if row['type'] == 'transfer':
+                if row['type'] == 'transfer' or (row['left_out'] and not account_id):
                     continue
                 # Net expected movement: income occurrences forward,
                 # expense ones backward (the cash-flow net arithmetic).

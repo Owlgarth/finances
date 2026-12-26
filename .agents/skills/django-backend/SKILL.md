@@ -45,6 +45,7 @@ def create_transaction(request: HttpRequest, data: TransactionCreate):
 - Every workspace-owned model inherits `WorkspaceScopedModel` (`common/models.py`): workspace FK, audit fields, `for_workspace()`, and a guard against changing `workspace_id` after creation. Creates always set `workspace_id`.
 - Every query is scoped: `Model.objects.for_workspace(workspace_id)`. A resource from another workspace is indistinguishable from a missing one (404). `get_or_create` on a scoped queryset repeats `workspace_id=` as an explicit kwarg, because queryset filters never reach the create path.
 - Services re-check authorization themselves (defense in depth); see §Service-Layer Authorization below.
+- Every sum over several accounts excludes `account__exclude_from_totals=True`, unless the request names accounts (the exclude keeps account-less rows; balances, budget figures, list totals and calendar figures all follow the rule, and totals responses report the skipped rows as `left_out`).
 
 ### Data Integrity
 - Any service method with more than one write runs under `@db_transaction.atomic`. `select_for_update()` only inside `atomic()`: it crashes in autocommit, and `TestCase` hides that because every test already runs in a transaction. Lock multiple rows in id order.

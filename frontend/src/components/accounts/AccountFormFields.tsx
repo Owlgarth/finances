@@ -274,14 +274,17 @@ export default function AccountFormFields({ form, formId, onSubmit }: Props) {
           />
         </div>
 
-        <label className="inline-flex items-center gap-3 text-xs text-text cursor-pointer">
-          <Switch
-            checked={form.excludeFromTotals}
-            onChange={form.setExcludeFromTotals}
-            aria-label={t('fields.excludeFromTotals')}
-          />
-          {t('fields.excludeFromTotals')}
-        </label>
+        <div>
+          <label className="inline-flex items-center gap-3 text-xs text-text cursor-pointer">
+            <Switch
+              checked={form.excludeFromTotals}
+              onChange={form.setExcludeFromTotals}
+              aria-label={t('fields.excludeFromTotals')}
+            />
+            {t('fields.excludeFromTotals')}
+          </label>
+          <p className="mt-1 text-xs text-text-muted">{t('fields.excludeFromTotalsHint')}</p>
+        </div>
       </form>
       {/* Mounts AFTER the form element: the sheet is the topmost overlay by
           mount order, and staying outside the form keeps Enter in its

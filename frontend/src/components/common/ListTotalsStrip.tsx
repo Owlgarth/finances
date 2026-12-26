@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import type { TransactionTotalItem } from '../../types'
 import { formatAmount } from '../../utils/format'
 
@@ -16,6 +17,9 @@ interface ListTotalsStripProps {
   tone: (group: string) => TotalsTone
   /** Trailing muted note, also exposed as its title tooltip. */
   help?: string
+  /** How many listed rows no total counts, because their account is left
+   *  out of totals. The strip says so, also when nothing else is counted. */
+  leftOut?: number
   isLoading: boolean
   /** Upper bound on the wrapped line count (e.g. the workspace's enabled
       currency count, which the owning page already has cached). While
@@ -37,8 +41,9 @@ const TONE_CLASS: Record<TotalsTone, string> = {
  * Purely visual: the owning page runs the query and passes the results -
  * no queries live here.
  */
-export default function ListTotalsStrip({ caption, items, groupLabel, tone, help, isLoading, lineCountHint }: ListTotalsStripProps) {
-  if (!isLoading && items.length === 0) return null
+export default function ListTotalsStrip({ caption, items, groupLabel, tone, help, leftOut = 0, isLoading, lineCountHint }: ListTotalsStripProps) {
+  const { t } = useTranslation('common')
+  if (!isLoading && items.length === 0 && leftOut === 0) return null
 
   // One skeleton pair per hinted line, never fewer than one.
   const skeletonLines = Math.max(1, lineCountHint ?? 1)
@@ -99,6 +104,7 @@ export default function ListTotalsStrip({ caption, items, groupLabel, tone, help
               ({help})
             </span>
           )}
+          {leftOut > 0 && <span className="text-text-muted">{t('totalsLeftOut', { count: leftOut })}</span>}
         </p>
       )}
     </div>

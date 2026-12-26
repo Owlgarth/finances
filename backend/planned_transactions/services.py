@@ -520,6 +520,9 @@ class PlannedTransactionService:
         sums, so the planned strip and the budget's scheduled figures
         cannot drift. The type filter and include_overdue match the list
         endpoint (filter parity).
+
+        Accounts flagged exclude_from_totals are not counted, unless the
+        request names accounts (the TransactionService.totals rule).
         """
         queryset = PlannedTransactionService._build_filtered_queryset(
             workspace_id,
@@ -537,6 +540,8 @@ class PlannedTransactionService:
             include_overdue=include_overdue,
         )
 
+        if not account_id:
+            queryset = queryset.exclude(account__exclude_from_totals=True)
         if group_by != 'type':
             queryset = queryset.exclude(type='transfer')
 
@@ -573,6 +578,18 @@ class PlannedTransactionService:
         return [{'group': r['currency_code'], 'currency': r['currency_code'], 'total': r['total']} for r in rows]
 
     @staticmethod
+    def left_out_count(workspace_id: int, status=None, account_id: list | None = None, *args, **filters) -> int:
+        """How many planned items match the filters but are in no total,
+        because their account is left out of totals."""
+        if account_id:
+            return 0
+        return (
+            PlannedTransactionService._build_filtered_queryset(workspace_id, status, None, *args, **filters)
+            .filter(account__exclude_from_totals=True)
+            .count()
+        )
+
+    @staticmethod
     def scheduled_by_category(workspace_id: int, budget_id: int, date_from: date, date_to: date) -> list[dict]:
         """Scheduled sums per (category, currency, type) for a budget period.
 
@@ -580,7 +597,8 @@ class PlannedTransactionService:
         'scheduled', 'scheduled_pending', 'scheduled_count',
         'scheduled_pending_count', 'last_paid_date'} for planned items
         dated within [date_from, date_to] whose category belongs to
-        `budget_id`, cancelled rows excluded. payment_amount resolves only
+        `budget_id`, cancelled rows and accounts left out of totals excluded.
+        payment_amount resolves only
         for done rows: a done item books what was paid (EFFECTIVE_AMOUNT),
         a pending item its planned amount even when it still carries a
         payment_amount (the data import or a direct write can pair them) -
@@ -604,6 +622,7 @@ class PlannedTransactionService:
                 planned_date__lte=date_to,
             )
             .exclude(status='cancelled')
+            .exclude(account__exclude_from_totals=True)
             .annotate(currency_code=F('currency__code'), category_name=F('category__name'))
             # order_by() clears any inherited ordering; left in place it
             # would enter the GROUP BY and split every row apart.
@@ -646,6 +665,7 @@ class PlannedTransactionService:
                 planned_date__lte=date_to,
                 status='pending',
             )
+            .exclude(account__exclude_from_totals=True)
             .annotate(
                 currency_code=F('currency__code'),
                 rn=Window(
@@ -1227,6 +1247,7 @@ class RecurringTransactionService:
                             'currency_code': rule.currency_code,
                             'type': rule.type,
                             'account_name': rule.account_text,
+                            'left_out': rule.account is not None and rule.account.exclude_from_totals,
                             'category_id': rule.category_id,
                             'category_name': rule.category_name,
                         }

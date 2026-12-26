@@ -120,5 +120,6 @@
   },
   "validation": {
     "amountInvalid": "Enter a valid amount"
-  }
+  },
+  "totalsLeftOut": "Not counted: {{count}} from accounts left out of totals"
 }

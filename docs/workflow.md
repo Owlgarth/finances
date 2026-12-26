@@ -85,6 +85,7 @@ there too).
   records lists the counts and offers Archive instead (archiving keeps the history
   while taking the account out of the totals), and the server refuses to delete any
   account holding transactions, transfers, planned items or recurring rules.
+- The account form's **"Leave out of totals"** switch takes an account out of every sum over several accounts - balances, budgets, spending, income, calendar figures - while its records stay in every list and on its own page; a request that names the account counts them.
 - Each currency may have one **default account**: the first account created in a
   currency becomes it automatically (the form says so instead of offering a switch);
   otherwise the account form's "Set as default for {currency}" switch takes the flag
@@ -245,6 +246,10 @@ is paid.
   a filter like any other: an active term shows as a removable **Search** chip
   and counts toward the Filters badge, and Clear all (or the chip's X) drops
   the URL param, the stored value and the restored hint together.
+- The totals strip under the filters sums the listed transactions by type, per
+  currency, and carries `left_out` - how many matching transactions are in no
+  total because their account is left out of totals; a non-zero count adds the
+  "Not counted: N from accounts left out of totals" note to the strip.
 - **Deleting a transaction or transfer** replaces the confirm dialog with a
   5-second **Undo** window: the row (or record) disappears at once and a toast
   offers Undo while the DELETE request is held back client-side - it is sent

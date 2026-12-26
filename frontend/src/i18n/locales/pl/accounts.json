@@ -6,7 +6,9 @@
   "explainer": "Konto to miejsce, gdzie trzymasz pieniądze: konto bankowe, karta, gotówka w portfelu lub oszczędności. Ma jedną walutę, a jego saldo wynika z salda początkowego plus transakcje i przelewy.",
   "emptyAddFirst": "Dodaj pierwsze konto",
   "showArchivedLabel": "Pokaż zarchiwizowane konta",
-  "totals": { "label": "Ogółem" },
+  "totals": {
+    "label": "Ogółem"
+  },
   "accountCard": {
     "setBalance": "Ustaw saldo…",
     "edit": "Edytuj",
@@ -99,6 +101,7 @@
     "startingBalanceWarning": "To zmienia saldo na każdą datę",
     "note": "Notatka",
     "excludeFromTotals": "Nie wliczaj do sum",
+    "excludeFromTotalsHint": "Pieniądze, wydatki i przychody z tego konta nie wchodzą do sum ani budżetów. Na jego stronie widać wszystko.",
     "useFirstFor": "Ustaw jako domyślne dla nowych transakcji w {{code}}",
     "defaultHint": "Każda waluta ma jedno konto domyślne; pierwsze konto w walucie staje się nim automatycznie",
     "willBeDefault": "To konto będzie domyślne dla {{code}}",
