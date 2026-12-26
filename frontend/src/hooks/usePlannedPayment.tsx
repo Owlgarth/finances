@@ -9,17 +9,18 @@ import { useWorkspace } from '../contexts/WorkspaceContext'
 import type { PlannedTransaction } from '../types'
 import { useAccounts } from './useDomain'
 import { normalizeAmountInput } from '../utils/amountInput'
+import { TYPE_SUFFIX } from '../utils/amountStyle'
 import { resolveAccountId } from '../utils/accountSelect'
 import { todayIsoDate } from '../utils/dates'
 import { getApiErrorMessage } from '../utils/errors'
 import ToastActions from '../components/common/ToastActions'
 
 /** Cache refresh and success notice shared by both ways of paying a planned
- *  item. The payment creates a transaction, so the item, the transaction
- *  list and the balances all refetch. That transaction is created
- *  in-request, so the response carries its id and the notice offers the
- *  ways onward: Undo (which unpays for real - the transaction is deleted
- *  and the item returns to To pay) and Open transaction. */
+ *  item. The payment creates a transaction, or a transfer for a planned
+ *  transfer, so the item, those lists and the balances all refetch. The
+ *  record is created in-request, so the response carries its id and the
+ *  notice offers the ways onward: Undo (which unpays for real - the record
+ *  is deleted and the item returns to To pay) and a link to it. */
 function usePaidEffects() {
   const { t } = useTranslation('planned')
   const { workspace } = useWorkspace()
@@ -44,6 +45,7 @@ function usePaidEffects() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transfers']) })
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['calendar']) })
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
@@ -55,17 +57,22 @@ function usePaidEffects() {
   const onPaid = (updated: PlannedTransaction) => {
     queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
     queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+    queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transfers']) })
     queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
     queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['budget-summary']) })
     queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
-    // The response proves the transaction exists only when it carries its
-    // id: then the notice carries the ways onward - Undo, one tap unpaying
-    // for real, and Open transaction, one tap opening the created
-    // transaction. Otherwise it claims nothing beyond the marking.
-    const transactionId = updated.transaction_id
-    if (transactionId != null) {
+    // The response proves the record exists only when it carries its id:
+    // then the notice carries the ways onward - Undo, one tap unpaying for
+    // real, and one tap opening the created transaction or transfer.
+    // Otherwise it claims nothing beyond the marking.
+    const created = updated.transfer_id != null
+      ? { label: t('record.openTransfer'), path: `/transfers/${updated.transfer_id}` }
+      : updated.transaction_id != null
+        ? { label: t('record.openTransaction'), path: `/transactions/${updated.transaction_id}` }
+        : null
+    if (created !== null) {
       const toastId = `planned-paid-${updated.id}`
-      const message = t(updated.type === 'income' ? 'paidToastIncome' : 'paidToast', { name: updated.name })
+      const message = t(`paidToast${TYPE_SUFFIX[updated.type]}`, { name: updated.name })
       toast.success(
         <span className="flex items-center">
           <span>{message}</span>
@@ -79,10 +86,10 @@ function usePaidEffects() {
                 },
               },
               {
-                label: t('record.openTransaction'),
+                label: created.label,
                 onClick: () => {
                   toast.dismiss(toastId)
-                  navigate(`/transactions/${transactionId}`)
+                  navigate(created.path)
                 },
               },
             ]}
@@ -91,13 +98,13 @@ function usePaidEffects() {
         { duration: 5000, id: toastId },
       )
     } else {
-      toast.success(t(updated.type === 'income' ? 'markedPaidToastIncome' : 'markedPaidToast'))
+      toast.success(t(`markedPaidToast${TYPE_SUFFIX[updated.type]}`))
     }
   }
   // The failure fallback names the action the way the row's own button
-  // does: "mark as received" on an income item, "mark as paid" otherwise.
+  // does.
   const onPayFailed = (error: unknown, type: PlannedTransaction['type']) =>
-    toast.error(getApiErrorMessage(error, t(type === 'income' ? 'payFailedIncome' : 'payFailed')))
+    toast.error(getApiErrorMessage(error, t(`payFailed${TYPE_SUFFIX[type]}`)))
   // The mutation's own onError already toasted; the null only tells the
   // host that nothing changed - the same contract as the status changes.
   const unpay = async (p: PlannedTransaction): Promise<PlannedTransaction | null> => {
@@ -140,6 +147,8 @@ export function usePlannedPayment() {
         account_id: p.account_id,
         currency_code: p.currency_code,
         category_id: p.category_id,
+        to_account_id: p.to_account_id,
+        counterparty: p.counterparty,
         planned_date: p.planned_date,
         status: 'cancelled',
       }),
@@ -191,7 +200,8 @@ export function usePlannedPayment() {
 
 /** State, validation and the save of the "Paid differently" form: the
  *  amount, date, account and category the payment books instead of the
- *  plan's own values. Seeded from the item, and again whenever a host
+ *  plan's own values, plus the received amount of a transfer to an account
+ *  in another currency. Seeded from the item, and again whenever a host
  *  re-targets a still-mounted form to another item. `submit` resolves true
  *  once the save succeeded (its cache invalidation is issued by then); a
  *  validation failure shows the errors and focuses the amount field
@@ -202,6 +212,7 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
   const { onPaid, onPayFailed } = usePaidEffects()
   const { data: accounts = [] } = useAccounts(false)
   const amountRef = useRef<HTMLInputElement>(null)
+  const receivedRef = useRef<HTMLInputElement>(null)
 
   const [seededId, setSeededId] = useState(planned.id)
   const [amount, setAmount] = useState(planned.amount)
@@ -211,6 +222,7 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
   const [date, setDate] = useState(defaultDate)
   const [accountId, setAccountId] = useState<number | null>(planned.account_id)
   const [categoryId, setCategoryId] = useState<number | null>(planned.category_id)
+  const [receivedAmount, setReceivedAmount] = useState('')
   const [amountTouched, setAmountTouched] = useState(false)
   const [showAllErrors, setShowAllErrors] = useState(false)
 
@@ -223,6 +235,7 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
     setDate(defaultDate)
     setAccountId(planned.account_id)
     setCategoryId(planned.category_id)
+    setReceivedAmount('')
     setAmountTouched(false)
     setShowAllErrors(false)
   }
@@ -261,9 +274,20 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
   if (!amount) amountError = t('form.amountRequired')
   else if (normAmount === null) amountError = tCommon('validation.amountInvalid')
 
+  // Two accounts in different currencies: nobody can know the rate before
+  // the day, so the received amount starts empty and is required.
+  const receivedCode = planned.type === 'transfer' && planned.to_currency_code !== currencyCode ? planned.to_currency_code : null
+  const normReceived = receivedCode === null ? null : normalizeAmountInput(receivedAmount)
+  let receivedError: string | undefined
+  if (receivedCode !== null && !receivedAmount) receivedError = t('form.amountRequired')
+  else if (receivedCode !== null && normReceived === null) receivedError = tCommon('validation.amountInvalid')
+
   // Display timing: an error stays hidden until the field's first invalid
   // blur or a failed submit, then tracks every keystroke.
-  const errors = { amount: amountTouched || showAllErrors ? amountError : undefined }
+  const errors = {
+    amount: amountTouched || showAllErrors ? amountError : undefined,
+    received: showAllErrors ? receivedError : undefined,
+  }
 
   const mutation = useMutation({
     // The normalized amount rides the mutate() argument: nothing at submit
@@ -280,8 +304,13 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
       amountRef.current?.focus()
       return false
     }
+    if (receivedError !== undefined) {
+      setShowAllErrors(true)
+      receivedRef.current?.focus()
+      return false
+    }
     try {
-      await mutation.mutateAsync({ payment_date: date, amount: normAmount, account_id: accountId, category_id: categoryId })
+      await mutation.mutateAsync({ payment_date: date, amount: normAmount, account_id: accountId, category_id: categoryId, ...(normReceived !== null ? { to_amount: normReceived } : {}) })
       return true
     } catch {
       // The mutation's onError already toasted.
@@ -295,7 +324,8 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
     amount !== planned.amount ||
     date !== defaultDate ||
     accountId !== planned.account_id ||
-    categoryId !== planned.category_id
+    categoryId !== planned.category_id ||
+    receivedAmount !== ''
 
   const onAmountBlur = () => {
     // Latches only on an invalid blur: a pristine field that merely loses
@@ -318,6 +348,10 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
     isSaving: mutation.isPending,
     isDirty,
     amountRef,
+    receivedRef,
+    receivedAmount,
+    setReceivedAmount,
+    receivedCode,
     onAmountBlur,
   }
 }

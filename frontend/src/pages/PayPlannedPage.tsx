@@ -10,6 +10,7 @@ import { usePayPlannedForm } from '../hooks/usePlannedPayment'
 import FormPage from '../components/layout/FormPage'
 import PageHeader from '../components/layout/PageHeader'
 import PayPlannedForm from '../components/transactions/PayPlannedForm'
+import { TYPE_SUFFIX } from '../utils/amountStyle'
 import { primaryButtonClass, secondaryButtonClass } from '../components/common/formStyles'
 import type { PlannedTransaction } from '../types'
 
@@ -52,12 +53,12 @@ function PayPlannedBody({ planned, stateSearch, onLeave }: PayPlannedBodyProps) 
     navigate(itemHandoverTarget(planned.id, stateSearch), { replace: true, state: { search: stateSearch } })
   }
 
-  // An income item's wording follows its type: the title reads "Received
-  // differently" and the submit "Mark as received" - its payment books a
-  // receipt, the same action words its record and list row use.
-  const titleKey = planned.type === 'income' ? 'pay.titleIncome' : 'pay.title'
-  const submitKey = planned.type === 'income' ? 'pay.submitIncome' : 'pay.submit'
-  const submittingKey = planned.type === 'income' ? 'pay.submittingIncome' : 'pay.submitting'
+  // The wording follows the item's type ("Received differently", "Mark as
+  // transferred"): the same action words its record and list row use.
+  const suffix = TYPE_SUFFIX[planned.type]
+  const titleKey = `pay.title${suffix}` as const
+  const submitKey = `pay.submit${suffix}` as const
+  const submittingKey = `pay.submitting${suffix}` as const
 
   return (
     <div className={PAGE_CLASS}>

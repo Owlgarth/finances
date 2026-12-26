@@ -17,11 +17,20 @@ interface Props {
 }
 
 /** Body of the "Paid differently" form: what was planned, then the amount,
- *  date, account and category the payment books instead. Presentational:
+ *  date, account and category the payment books instead. A transfer asks
+ *  for its From account and, when the receiving account is in another
+ *  currency, for what arrived there. Presentational:
  *  the state, the error timing and the save live in the form hook, and the
  *  buttons belong to the host (a page footer or a panel's action row). */
 export default function PayPlannedForm({ form, planned }: Props) {
   const { t } = useTranslation('planned')
+  // Words the transfer form already has.
+  const { t: tTransfers } = useTranslation('transfers')
+  const isTransfer = planned.type === 'transfer'
+  const accountLabel = isTransfer ? tTransfers('fields.from') : t('form.accountLabel')
+  const accountAria = isTransfer ? tTransfers('fields.fromAccount') : t('form.accountAria')
+  const toLabel = tTransfers('fields.to')
+  const receivedLabel = tTransfers('fields.amountReceived', { code: form.receivedCode ?? '' })
   // The Amount error stays hidden until the field's first invalid blur -
   // but a blur that the submit or Cancel button caused is the button's own
   // action, not that blur: an error row raised by it would move the button
@@ -35,10 +44,10 @@ export default function PayPlannedForm({ form, planned }: Props) {
   // along, so "No account" is only offered for an account-less plan: with
   // the plan holding one, a null override falls back to it, and an option
   // that silently books on that account would lie.
-  const pickers =
-    planned.account_id != null
-      ? accountOptions.filter((option) => option.value !== NO_ACCOUNT)
-      : accountOptions
+  // A transfer cannot leave from the account it goes to.
+  const pickers = accountOptions.filter(
+    (option) => !(planned.account_id != null && option.value === NO_ACCOUNT) && option.value !== planned.to_account_id,
+  )
   // The currency shown is the one the payment books in: the picked
   // account's, else the plan's own. The button is locked either way - the
   // execute input has no currency override - so the one-row list never
@@ -77,6 +86,26 @@ export default function PayPlannedForm({ form, planned }: Props) {
           if (!isButtonBlur(e)) form.onAmountBlur()
         }}
       />
+      {form.receivedCode !== null && (
+        <AmountField
+          id="pay-planned-received"
+          label={receivedLabel}
+          required
+          value={form.receivedAmount}
+          onChange={form.setReceivedAmount}
+          currency={{
+            label: t('form.currencyLabel'),
+            code: form.receivedCode,
+            currencies: [{ code: form.receivedCode, name: form.receivedCode, symbol: '' }],
+            onChange: () => {},
+            placeholder: t('form.selectCurrency'),
+            locked: true,
+            ariaLabel: t('form.currencyAria'),
+          }}
+          error={form.errors.received}
+          inputRef={form.receivedRef}
+        />
+      )}
       {form.currencyCode !== planned.currency_code && (
         <p role="status" className="text-xs text-text-muted">
           {t('pay.otherCurrency', { planned: planned.currency_code, code: form.currencyCode })}
@@ -90,27 +119,34 @@ export default function PayPlannedForm({ form, planned }: Props) {
           books instead. The same side-by-side pair the planned form uses. */}
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label htmlFor="pay-planned-account" className={labelClass}>{t('form.accountLabel')}</label>
+          <label htmlFor="pay-planned-account" className={labelClass}>{accountLabel}</label>
           <Select
             id="pay-planned-account"
             value={form.accountId ?? NO_ACCOUNT}
             onChange={form.handleAccountChange}
             options={pickers}
             placeholder={t('form.selectAccount')}
-            aria-label={t('form.accountAria')}
+            aria-label={accountAria}
             className="w-full"
           />
         </div>
-        <div>
-          <label htmlFor="pay-planned-category" className={labelClass}>{t('form.categoryLabel')}</label>
-          <CategoryPicker
-            id="pay-planned-category"
-            value={form.categoryId}
-            onChange={form.setCategoryId}
-            storedCategory={planned.category}
-            className="w-full"
-          />
-        </div>
+        {isTransfer ? (
+          <div className="min-w-0">
+            <span className={labelClass}>{toLabel}</span>
+            <p className="py-1.5 text-sm text-text truncate">{planned.to_account_name}</p>
+          </div>
+        ) : (
+          <div>
+            <label htmlFor="pay-planned-category" className={labelClass}>{t('form.categoryLabel')}</label>
+            <CategoryPicker
+              id="pay-planned-category"
+              value={form.categoryId}
+              onChange={form.setCategoryId}
+              storedCategory={planned.category}
+              className="w-full"
+            />
+          </div>
+        )}
       </div>
     </div>
   )
