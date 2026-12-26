@@ -1,0 +1,54 @@
+{
+  "open": "Show the tour",
+  "progress": "{{current}} of {{total}}",
+  "start": "Start the tour",
+  "notNow": "Not now",
+  "skip": "Skip",
+  "back": "Back",
+  "next": "Next",
+  "done": "Done",
+  "welcome": {
+    "title": "Welcome to Owlgarth Finances",
+    "body": "A short tour shows where things are and what they are for. It takes about a minute, and you can stop at any time."
+  },
+  "home": {
+    "title": "Home: where you stand today",
+    "body": "How much money you have, how much of the budget is left, and which payment is next. Press a number to see what it is made of."
+  },
+  "accounts": {
+    "title": "Accounts: where your money is",
+    "body": "Add one for each real place: a bank account, a card, cash, savings. Enter the balance it has today once. After that the app counts it from your records."
+  },
+  "add": {
+    "title": "Record what you spend and earn",
+    "body": "Enter the amount and pick a category. The category says what the money was for and counts it in your budget. One receipt for different things? Split it into items."
+  },
+  "activity": {
+    "title": "Three kinds of records",
+    "body": "Transactions: money you spent or earned. Planned: payments that are still ahead. Transfers: money that only moves, between your accounts or to and from a person."
+  },
+  "filters": {
+    "title": "Find any record",
+    "body": "Filter by account, category, tag, type or date. The filters in use are listed above the records, and you can save a set you need often."
+  },
+  "planned": {
+    "title": "Bills and income that repeat",
+    "body": "Add rent, a subscription or a salary once as a recurring rule, and the app prepares every payment. When you have paid one, mark it as paid: it becomes a transaction."
+  },
+  "budgets": {
+    "title": "Budgets: a plan for each category",
+    "body": "Decide how much to spend on each category in a period, for example a month. Your records fill in the rest, and you see what is left."
+  },
+  "reminders": {
+    "title": "Reminders before a payment",
+    "body": "The app tells you about payments that are coming or late. In Settings, under Notifications, choose what to hear about and how early."
+  },
+  "search": {
+    "title": "Go anywhere quickly",
+    "body": "Search opens any page, account or budget, and finds transactions and planned payments by name."
+  },
+  "finish": {
+    "title": "That is all",
+    "body": "This menu has your settings, and the tour if you want to see it again."
+  }
+}

@@ -24,6 +24,7 @@ declare module 'i18next' {
       notifications: typeof import('./locales/en/notifications.json')
       members: typeof import('./locales/en/members.json')
       settings: typeof import('./locales/en/settings.json')
+      tour: typeof import('./locales/en/tour.json')
       common: typeof import('./locales/en/common.json')
       numbers: typeof import('./locales/en/numbers.json')
     }
