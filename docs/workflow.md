@@ -131,6 +131,12 @@ their side reads "Another workspace" (a member with only read access sees the
 real name), and they can delete their own half only. With a single workspace
 the option is not offered at all.
 
+A transfer can also be planned ahead or repeat on a schedule (Planned
+transactions): the plan carries the same From/To sides, and marking it paid
+books a real transfer here - a monthly move to savings or to a person plans
+itself once, and each due occurrence waits as a pending planned item until it
+is paid.
+
 ## Budgets & Planning
 
 - A **Budget** has a cadence (monthly / every-N-weeks / custom). **Periods** are
@@ -295,26 +301,43 @@ is stored as `waiting`; it can be filled in and saved by hand.
 
 ## Planned Transactions
 
-Create scheduled transactions, optionally on an account and always in their own
-currency (locked to the account's whenever one is set) (member+). Rows open the
+Create scheduled transactions - expenses, income and transfers (member+) -
+optionally on an account (a transfer must have one: it is the side the money
+leaves) and always in their own
+currency (locked to the account's whenever one is set). A planned transfer asks
+where the money goes: another of the workspace's accounts or a person, the same
+sides a transfer has, and it carries no category - a monthly move to savings or
+to a person is planned once, and the recurring rule keeps the next occurrences
+queued. Rows open the
 item's record (`/planned/:id`, a full page below 1024px, the list's side panel at
 1024px+), where the fields edit in place through one-field saves and the actions
-live. **Mark as paid** (the execute action) books a real transaction in-request -
-the transaction and the done status land in one request - carrying the plan's
+live. **Mark as paid** (the execute action; on a transfer the button reads
+**Mark as transferred**) books the real record in-request - the booked record
+(a transaction, or a transfer paid to the plan's stored destination) and the
+done status land in one request - carrying the plan's
 account and currency unless the pay overrides re-target them, on the plan's
 own `planned_date` (server-side default: the planned date, or today when that
 is still ahead - paying early records today) at the
 planned amount, and marks the planned item done; a notice pops with the ways
-onward: Undo (which unpays for real - the booked transaction is deleted and the
-item returns to To pay) and an Open transaction link. **Paid differently** runs
+onward: Undo (which unpays for real - the booked record is deleted and the
+item returns to To pay) and an Open transaction link (an Open transfer on a
+transfer). **Paid differently** runs
 the same execute with a date + amount + account + category form prefilled from
 the plan (`/planned/:id/pay`, the same tier split): a supplied amount is stored
 on the plan's `payment_amount` (NULL = as planned) and booked instead of the
 planned one - an account in another currency needs the amount in that currency -
-the plan's own values never rewritten. A pending item can also be
+the plan's own values never rewritten. On a transfer the form drops the
+category and, when the destination account holds another currency, asks for the
+amount received in that currency - the rate is known only on the day, so the
+figure is entered on the day itself. Deleting a booked transfer on the
+transfers page puts its planned item back to To pay. A pending item can also be
 skipped (restorable from the record). The list
 shares the Transactions search/filters pattern, including the own-currency filter
 (URL-synced).
+
+Planned transfers leave the budget figures alone: a transfer has no category, so
+budgets, the "Left to spend" tile and the "Next bill" tile keep counting
+expenses and income only - money that only moves is neither spent nor earned.
 
 Entering the planned view opens on the member's saved view defaults (personal,
 per workspace - set from the page's **Save as default** button or the Settings
@@ -337,6 +360,8 @@ between the scheduled list and the workspace's recurring rules, which materializ
 pending planned transactions ahead of their due date (a nightly task; creating or
 editing a rule immediately generates its planned transactions up to the rule's
 upfront window, or through its `end_date` when `materialize_all` is set). A rule
+can be a transfer too: every occurrence it materializes carries the rule's
+destination. A rule
 on an archived account waits: nothing materializes while the account is archived
 (the row shows an Account archived chip). Resuming a paused rule - or the account
 coming back - continues from today: the occurrences that fell in between are
@@ -445,7 +470,7 @@ switching workspaces first when needed.
 
 | Reminder | Fires |
 |---|---|
-| Payment due | A pending expense is `hours_before` hours from its date (default 72, 24, and 0 - the day itself) |
+| Payment due | A pending expense or planned transfer is `hours_before` hours from its date (default 72, 24, and 0 - the day itself) |
 | Income expected | A pending income is `hours_before` hours from its date (default: the day itself; the kind starts switched off - the user opts in) |
 | Overdue | A pending item's date passed `hours_after` hours ago (default 24 and 168 - a day and a week) |
 | Budget limit | A running period's category spending reaches `percent` of its plan (default 80 and 100) |
@@ -464,8 +489,10 @@ its own.
 - **Export** (`GET /users/me/export`): a JSON of all workspaces, including line
   items, base64 receipt attachments and unsaved receipts with their photos, plus
   the reminder settings (the reminders themselves are not exported - the app
-  makes them again while their condition still holds).
-- **Import** (`POST /users/me/import`): restores a file made by the same app version,
+  makes them again while their condition still holds). The file is stamped
+  `"export_version": 8` - the one format this build writes.
+- **Import** (`POST /users/me/import`): restores a file of the current export
+  format (8; older files are refused - make a fresh export after updating),
   unsaved receipts included; `rename`/`skip` conflict strategies.
 
 ## Development

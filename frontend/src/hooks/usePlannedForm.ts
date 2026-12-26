@@ -12,6 +12,7 @@ import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
 import { resolveAccountId } from '../utils/accountSelect'
 import { NO_CATEGORY } from '../utils/categorySelect'
+import { EMPTY_SIDE, missingSide, sameSide, sideOf, sidePayload, type TransferSide } from '../utils/transferSide'
 import { useAccountOptions } from '../components/accounts/accountOptions'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import type { SelectOption } from '../components/common/Select'
@@ -24,6 +25,8 @@ export interface PlannedFormErrors {
   name?: string
   amount?: string
   currencyCode?: string
+  /** What a transfer still lacks: its account, its destination or the person's name. */
+  side?: NonNullable<ReturnType<typeof missingSide>>
 }
 
 /** A Select option with a plain-text label. */
@@ -219,6 +222,7 @@ interface SeedSnapshot {
   currencyCode: string | null
   categoryId: number | null
   plannedDate: string
+  side: TransferSide
 }
 
 /**
@@ -246,6 +250,7 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
   const [currencyCode, setCurrencyCode] = useState<string | null>(null)
   const [categoryId, setCategoryId] = useState<number | null>(null)
   const [plannedDate, setPlannedDate] = useState(todayIsoDate())
+  const [side, setSide] = useState<TransferSide>(EMPTY_SIDE)
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null)
 
   // Session tracker for the render-adjust below: the open flip or a
@@ -287,6 +292,7 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
       setAccountId(copyFrom.account_id)
       setCurrencyCode(copyFrom.currency_code)
       setCategoryId(copyFrom.category_id)
+      setSide(sideOf(copyFrom))
       // A copy is a new item starting today, never the source's date.
       setPlannedDate(todayIsoDate())
       // A copy IS a create, so it carries a key - a double-click or
@@ -306,6 +312,7 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
       setAccountId(seed.accountId)
       setCurrencyCode(seed.currencyCode)
       setCategoryId(null)
+      setSide(EMPTY_SIDE)
       setPlannedDate(initialDate ?? todayIsoDate())
       // Fresh key per session. Persists across submit retries within the
       // session - a double-click or network-blip replay returns the
@@ -357,7 +364,7 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
   // compares.
   if (open && seedSession !== session) {
     setSeedSession(session)
-    setSeedSnapshot({ type, name, amount, accountId, currencyCode, categoryId, plannedDate })
+    setSeedSnapshot({ type, name, amount, accountId, currencyCode, categoryId, plannedDate, side })
     setSubmitCount(0)
   }
 
@@ -369,7 +376,8 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
       accountId !== seedSnapshot.accountId ||
       currencyCode !== seedSnapshot.currencyCode ||
       categoryId !== seedSnapshot.categoryId ||
-      plannedDate !== seedSnapshot.plannedDate)
+      plannedDate !== seedSnapshot.plannedDate ||
+      !sameSide(side, seedSnapshot.side))
 
   const errors: PlannedFormErrors = {}
   if (!name.trim()) errors.name = t('form.nameRequired')
@@ -378,10 +386,11 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
   // Only reachable before the currencies query lands on an account-less
   // create: a picked account sets the code, and a copy seeds it.
   if (!currencyCode) errors.currencyCode = t('form.currencyRequired')
+  errors.side = missingSide(type, accountId, side) ?? undefined
 
   const mutation = useMutation({
     mutationFn: (normAmount: string) => {
-      const payload = { name: name.trim(), amount: normAmount, type, account_id: accountId, currency_code: currencyCode, category_id: categoryId, planned_date: plannedDate }
+      const payload = { name: name.trim(), amount: normAmount, type, account_id: accountId, currency_code: currencyCode, category_id: type === 'transfer' ? null : categoryId, ...sidePayload(type, side), planned_date: plannedDate }
       return plannedTransactionsApi.create(payload, { idempotencyKey: idempotencyKey ?? undefined })
     },
     onSuccess: () => {
@@ -403,7 +412,7 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
   const submit = async (): Promise<{ ok: boolean }> => {
     setSubmitCount((n) => n + 1)
     const normAmount = normalizeAmountInput(amount)
-    if (!name.trim() || !amount || normAmount === null || !currencyCode) return { ok: false }
+    if (!name.trim() || !amount || normAmount === null || !currencyCode || errors.side) return { ok: false }
     try {
       await mutation.mutateAsync(normAmount)
       return { ok: true }
@@ -446,6 +455,8 @@ export function usePlannedForm({ open, copyFrom = null, initialAccountId = null,
     setCurrencyCode,
     categoryId,
     setCategoryId,
+    side,
+    setSide,
     errors,
     submit,
     submitCount,

@@ -92,7 +92,8 @@
     "noDescription": "Brak opisu",
     "savesHint": "Zmiany zapisują się podczas edycji",
     "saveAndAddAnother": "Zapisz i dodaj kolejny",
-    "openAccountAria": "Otwórz konto {{name}}"
+    "openAccountAria": "Otwórz konto {{name}}",
+    "fromPlanned": "Z zaplanowanego: <link>{{name}}</link>"
   },
   "validation": {
     "chooseBoth": "Wybierz oba konta",

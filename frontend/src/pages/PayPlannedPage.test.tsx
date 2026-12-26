@@ -154,6 +154,10 @@ const PENDING_ITEM: PlannedTransaction = {
   workspace_id: 1,
   account_id: 11,
   account_name: 'Cash',
+  to_account_id: null,
+  to_account_name: null,
+  to_currency_code: null,
+  counterparty: '',
   currency_code: 'USD',
   name: 'Rent',
   amount: '50.00',
@@ -165,6 +169,7 @@ const PENDING_ITEM: PlannedTransaction = {
   payment_amount: null,
   status: 'pending',
   transaction_id: null,
+  transfer_id: null,
   recurring_id: null,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: null,
@@ -305,5 +310,38 @@ describe('PayPlannedPage account in another currency', () => {
     await waitFor(() =>
       expect(vi.mocked(plannedTransactionsApi.execute)).toHaveBeenCalledWith(5, expect.objectContaining({ amount: '46.10', account_id: 12 })),
     )
+  })
+
+  it('asks a transfer into another currency for the received amount', async () => {
+    const transfer: PlannedTransaction = {
+      ...PENDING_ITEM, type: 'transfer', name: 'To euros', to_account_id: 12, to_account_name: 'Euro card', to_currency_code: 'EUR',
+    }
+    vi.mocked(accountsApi.list).mockResolvedValue([ACCOUNT_A, ACCOUNT_EUR])
+    vi.mocked(plannedTransactionsApi.get).mockResolvedValue(transfer)
+    vi.mocked(plannedTransactionsApi.execute).mockResolvedValue(transfer)
+
+    renderWithProviders(
+      <UserPreferencesProvider>
+        <LanguageProvider>
+          <Routes>
+            <Route path="/planned/:id/pay" element={<PayPlannedPage />} />
+            <Route path="/planned/:id" element={null} />
+          </Routes>
+        </LanguageProvider>
+      </UserPreferencesProvider>,
+      { route: '/planned/5/pay' },
+    )
+    await screen.findByText('Transferred differently')
+    const received = await screen.findByLabelText(/Amount received \(EUR\)/)
+    const form = received.closest('form') as HTMLFormElement
+
+    fireEvent.submit(form)
+    expect(await screen.findByText('Amount is required')).toBeTruthy()
+    expect(vi.mocked(plannedTransactionsApi.execute)).not.toHaveBeenCalled()
+
+    fireEvent.change(received, { target: { value: '45' } })
+    fireEvent.submit(form)
+    await waitFor(() => expect(vi.mocked(plannedTransactionsApi.execute)).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(plannedTransactionsApi.execute).mock.calls[0][1]).toMatchObject({ amount: '50.00', to_amount: '45' })
   })
 })

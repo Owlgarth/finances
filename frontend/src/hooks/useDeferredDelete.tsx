@@ -186,6 +186,8 @@ export function useTransferDeferredDelete() {
     commit: (tr) => transfersApi.delete(tr.id),
     invalidationKeys: [
       wsKey(workspace?.id, ['transfers']),
+      // A planned item that this transfer paid is due again.
+      wsKey(workspace?.id, ['planned']),
       wsKey(workspace?.id, ['current-balances']),
       wsKey(workspace?.id, ['account-balance']),
     ],

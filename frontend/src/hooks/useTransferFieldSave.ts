@@ -86,6 +86,8 @@ export function useTransferFieldSave(transfer: Transfer): {
       // ['transfers', 'detail', id] entry (TanStack prefix match), which
       // is what re-renders the record with the saved row.
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transfers']) })
+      // A planned transfer shows what its payment moved.
+      queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['planned']) })
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['current-balances']) })
       queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['account-balance']) })
     },

@@ -74,7 +74,7 @@ class NotificationOut(BaseModel):
     name: str
     amount: Decimal
     currency_code: str
-    # expense | income for planned kinds.
+    # expense | income | transfer for planned kinds.
     planned_type: str | None = None
     planned_id: int | None = None
     account_id: int | None = None

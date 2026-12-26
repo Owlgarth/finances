@@ -473,6 +473,9 @@ export interface Transfer {
   date: string;
   description: string;
   rate: string | null;
+  /** The planned transfer this one paid. */
+  planned_id: number | null;
+  planned_name: string | null;
   created_at: string;
 }
 
@@ -494,7 +497,21 @@ export interface TransferPerson {
   last_date: string;
 }
 
-export interface PlannedTransaction {
+/** What a planned item or a recurring rule moves. */
+export type PlannedType = 'income' | 'expense' | 'transfer';
+
+/** Where a planned or recurring transfer goes: an account of the workspace,
+ *  or a person. Every field is empty for income and expenses. */
+export interface PlannedDestination {
+  to_account_id: number | null;
+  /** The account's or the person's name. */
+  to_account_name: string | null;
+  /** Set when the money goes to an account. */
+  to_currency_code: string | null;
+  counterparty: string;
+}
+
+export interface PlannedTransaction extends PlannedDestination {
   id: number;
   workspace_id: number;
   account_id: number | null;
@@ -502,7 +519,7 @@ export interface PlannedTransaction {
   currency_code: string;
   name: string;
   amount: string;
-  type: 'income' | 'expense';
+  type: PlannedType;
   category_id: number | null;
   /** The stored category when it is outside the active list (archived, or
       another budget's). The endpoint that nests it sends a slim row with
@@ -525,12 +542,14 @@ export interface PlannedTransaction {
   is_overdue?: boolean;
   status: 'pending' | 'done' | 'cancelled';
   transaction_id: number | null;
+  /** The transfer that paid an item of type transfer. */
+  transfer_id: number | null;
   recurring_id: number | null;
   created_at: string;
   updated_at: string | null;
 }
 
-export interface RecurringTransaction {
+export interface RecurringTransaction extends PlannedDestination {
   id: number;
   workspace_id: number;
   account_id: number | null;
@@ -540,7 +559,7 @@ export interface RecurringTransaction {
   currency_code: string;
   name: string;
   amount: string;
-  type: 'income' | 'expense';
+  type: PlannedType;
   category_id: number | null;
   /** The stored category when it is outside the active list (archived, or
       another budget's). The endpoint that nests it sends a slim row with
@@ -820,10 +839,11 @@ export interface CalendarEntry {
   start_date: string;
   end_date: string;
   status: 'upcoming' | 'overdue' | null;
-  /** Reuses TransactionType - the same income/expense/adjustment set; a
-   *  second union for the same three values could drift apart. */
-  type: TransactionType | null;
+  /** A planned or forecast transfer says so here; a booked one has no
+   *  type, its `kind` is already 'transfer'. */
+  type: TransactionType | 'transfer' | null;
   category: CalendarCategory | null;
+  /** "Main → Savings" for a planned or forecast transfer. */
   account_name: string | null;
   planned_id: number | null;
   rule_id: number | null;
@@ -1260,7 +1280,7 @@ export interface AppNotification {
   name: string;
   amount: string;
   currency_code: string;
-  planned_type: 'expense' | 'income' | null;
+  planned_type: PlannedType | null;
   planned_id: number | null;
   account_id: number | null;
   budget_id: number | null;

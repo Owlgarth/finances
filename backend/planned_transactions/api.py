@@ -250,6 +250,7 @@ def execute_planned(request: HttpRequest, planned_id: int, data: PlannedTransact
         amount=data.amount,
         account_id=data.account_id,
         category_id=data.category_id,
+        to_amount=data.to_amount,
     )
     return planned
 

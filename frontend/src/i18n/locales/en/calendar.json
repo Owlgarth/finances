@@ -53,6 +53,7 @@
   "entryActions": {
     "markPaid": "Mark as paid",
     "markPaidIncome": "Mark as received",
+    "markPaidTransfer": "Mark as transferred",
     "moveTo": "Move to date\u2026",
     "moreAria": "Actions for {{name}}"
   },
@@ -65,6 +66,7 @@
   "moveFailed": "Could not move the item",
   "payFailed": "Could not mark the item as paid",
   "payFailedIncome": "Could not mark the item as received",
+  "payFailedTransfer": "Could not mark the item as transferred",
   "overdueMore_one": "+{{count}} more overdue",
   "overdueMore_other": "+{{count}} more overdue",
   "moreEntries_one": "+{{count}} more",

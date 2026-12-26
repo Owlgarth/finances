@@ -75,11 +75,12 @@ export default function CalendarEntryRow({ entry, actions }: Props) {
   // Pay and move belong to a pending planned item: an upcoming or overdue
   // plan. Transactions, transfers, paid plans (no status) and forecasts
   // open their record and carry nothing else.
+  const suffix = entry.type === 'income' ? 'Income' : entry.type === 'transfer' ? 'Transfer' : ''
   const menu: ActionSheetAction[] =
     actions !== undefined && canWrite && entry.kind === 'planned' && entry.status !== null
       ? [
           {
-            label: t(entry.type === 'income' ? 'entryActions.markPaidIncome' : 'entryActions.markPaid'),
+            label: t(`entryActions.markPaid${suffix}`),
             icon: Check,
             disabled: actions.pending,
             onSelect: () => actions.markPaid(entry),
@@ -95,7 +96,7 @@ export default function CalendarEntryRow({ entry, actions }: Props) {
 
   const target = entryTarget(entry)
 
-  const iconKey = entry.kind === 'transaction' && entry.type !== null ? entry.type : entry.kind
+  const iconKey = entry.type !== null && (entry.kind === 'transaction' || entry.type === 'transfer') ? entry.type : entry.kind
   const Icon = ICON_BY_KEY[iconKey] || CalendarClock
   const leading = entry.category?.icon != null
     ? <RecordGlyph icon={entry.category.icon} color={entry.category.color} size={14} />
@@ -121,6 +122,9 @@ export default function CalendarEntryRow({ entry, actions }: Props) {
       </span>
       {entry.category !== null && (
         <span className="min-w-0 truncate text-text-muted">{entry.category.name}</span>
+      )}
+      {entry.type === 'transfer' && entry.account_name !== null && (
+        <span className="min-w-0 truncate text-text-muted">{entry.account_name}</span>
       )}
       {entry.status === 'overdue' && (
         <span className="shrink-0 text-[9px] font-mono uppercase tracking-wider text-warning-text border border-warning/40 rounded-sm px-1">

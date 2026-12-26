@@ -90,7 +90,8 @@
     "noDescription": "No description",
     "savesHint": "Changes save as you edit",
     "saveAndAddAnother": "Save and add another",
-    "openAccountAria": "Open {{name}} account"
+    "openAccountAria": "Open {{name}} account",
+    "fromPlanned": "From planned: <link>{{name}}</link>"
   },
   "validation": {
     "chooseBoth": "Choose both accounts",

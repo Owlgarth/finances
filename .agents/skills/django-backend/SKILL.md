@@ -185,6 +185,13 @@ class PlannedTransactionService:
             raise PlannedTransactionAlreadyExecutedError()  # Guard stays in public method
         PlannedTransactionService._execute_side_effects(planned, workspace_id)
 ```
+## A Planned Transfer Is Paid Through the Transfer Service
+
+A planned transfer is paid through `TransferService.create`, never by booking a
+transaction. Every pay path (the execute endpoint, a done-status PUT, a create with
+`status: 'done'`) branches on the plan's `type`: a transfer plan books the `Transfer`
+to the plan's stored destination (`to_account`/`counterparty`), income and expense
+plans keep booking through `TransactionService.create`.
 ## Service-Layer Authorization (Defense-in-Depth)
 
 Service methods that perform destructive operations should validate authorization themselves, not rely solely on API-layer checks. This prevents accidental misuse if the service is called from a management command or future endpoint:

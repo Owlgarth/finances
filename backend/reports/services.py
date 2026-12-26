@@ -792,7 +792,7 @@ class ReportService:
             'status': status,
             'type': planned.type,
             'category': ReportService._calendar_category(planned.category),
-            'account_name': planned.account_name,
+            'account_name': planned.account_text,
             'planned_id': None,
             'rule_id': None,
         }
@@ -944,12 +944,14 @@ class ReportService:
                     category_id=category_id,
                     currency_code=currency_code,
                 )
-                .select_related('account', 'category', 'currency')
+                .select_related('account', 'to_account', 'category', 'currency')
                 .order_by('planned_date', '-id')
             )
             for planned in planned_rows:
                 key, entry = ReportService._calendar_planned_entry(planned, today)
                 buckets[planned.planned_date].append((key, entry))
+                if planned.type == 'transfer':
+                    continue  # moved money is in no figure
                 figure = 'to_pay' if planned.type == 'expense' else 'to_receive'
                 ReportService._calendar_add_total(
                     day_totals, planned.planned_date, planned.currency.code, figure, planned.amount
@@ -980,6 +982,8 @@ class ReportService:
             for row in forecast_rows:
                 key, entry = ReportService._calendar_forecast_entry(row, forecast_categories.get(row['category_id']))
                 buckets[row['date']].append((key, entry))
+                if row['type'] == 'transfer':
+                    continue
                 # Net expected movement: income occurrences forward,
                 # expense ones backward (the cash-flow net arithmetic).
                 figure = 'forecast'
@@ -1026,7 +1030,7 @@ class ReportService:
                     category_id=category_id,
                     currency_code=currency_code,
                 )
-                .select_related('account', 'category', 'currency')
+                .select_related('account', 'to_account', 'category', 'currency')
                 .order_by('planned_date', '-id')
             )
             overdue = {

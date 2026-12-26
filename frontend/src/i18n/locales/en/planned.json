@@ -62,11 +62,14 @@
   "rowActions": {
     "markPaid": "Mark as paid",
     "markPaidIncome": "Mark as received",
+    "markPaidTransfer": "Mark as transferred",
     "markUnpaid": "Mark as unpaid",
     "paidDifferently": "Paid differently...",
     "paidDifferentlyIncome": "Received differently...",
+    "paidDifferentlyTransfer": "Transferred differently...",
     "paidDifferentlyShort": "Paid differently",
     "paidDifferentlyShortIncome": "Received differently",
+    "paidDifferentlyShortTransfer": "Transferred differently",
     "skip": "Skip",
     "copy": "Copy",
     "edit": "Edit",
@@ -78,7 +81,8 @@
   "deleteDialog": {
     "title": "Delete planned transaction",
     "message": "Delete \u201c{{name}}\u201d? <amount>{{amount}}</amount> on <date>{{date}}</date>.",
-    "paidNote": "The transaction it created stays."
+    "paidNote": "The transaction it created stays.",
+    "paidNoteTransfer": "The transfer it created stays."
   },
   "skipDialog": {
     "title": "Skip this planned item?",
@@ -87,10 +91,13 @@
   },
   "paidToast": "Paid: {{name}}",
   "paidToastIncome": "Received: {{name}}",
+  "paidToastTransfer": "Transferred: {{name}}",
   "markedPaidToast": "Marked as paid",
   "markedPaidToastIncome": "Marked as received",
+  "markedPaidToastTransfer": "Marked as transferred",
   "payFailed": "Failed to mark as paid",
   "payFailedIncome": "Failed to mark as received",
+  "payFailedTransfer": "Failed to mark as transferred",
   "unpayFailed": "Failed to mark as unpaid",
   "skippedToast": "Skipped",
   "skipFailed": "Failed to skip",
@@ -99,17 +106,21 @@
   "unpayDialog": {
     "title": "Mark as unpaid",
     "message": "Delete the transaction {{name}}, <amount>{{amount}}</amount> on <date>{{date}}</date>? The item goes back to To pay.",
+    "messageTransfer": "Delete the transfer {{name}}, <amount>{{amount}}</amount> on <date>{{date}}</date>? The item goes back to To pay.",
     "confirm": "Mark as unpaid"
   },
   "pay": {
     "title": "Paid differently",
     "titleIncome": "Received differently",
+    "titleTransfer": "Transferred differently",
     "context": "Planned: {{amount}} on {{date}}",
     "otherCurrency": "The plan is in {{planned}}. Enter what was paid in {{code}}.",
     "submit": "Mark as paid",
     "submitIncome": "Mark as received",
+    "submitTransfer": "Mark as transferred",
     "submitting": "Marking as paid...",
     "submittingIncome": "Marking as received...",
+    "submittingTransfer": "Marking as transferred...",
     "notFound": "Not found in this workspace",
     "backToList": "Back to planned items"
   },
@@ -118,19 +129,23 @@
     "backToList": "Back to planned items",
     "openRule": "Open recurring rule",
     "openTransaction": "Open transaction",
+    "openTransfer": "Open transfer",
     "plannedValue": "planned {{value}}",
     "paidSummary": "Paid <amount>{{amount}}</amount> on {{date}}",
     "paidSummaryAccount": "Paid <amount>{{amount}}</amount> on {{date}} from {{account}}",
     "paidSummaryCategory": "Paid <amount>{{amount}}</amount> on {{date}} in {{category}}",
     "paidSummaryFull": "Paid <amount>{{amount}}</amount> on {{date}} from {{account}}, {{category}}",
+    "paidSummaryTransfer": "Transferred <amount>{{amount}}</amount> on {{date}} from {{account}} to {{to}}",
     "restore": "Restore",
     "paidNote": "Amount, date, account and category come from the transaction. Only the name can be changed here.",
+    "paidNoteTransfer": "Amount, date and accounts come from the transfer. Only the name can be changed here.",
     "transactionPending": "The transaction is still being created. It will appear here and in Activity.",
     "status": {
       "upcoming": "Upcoming",
       "overdue": "Overdue",
       "paid": "Paid",
       "paidIncome": "Received",
+      "paidTransfer": "Transferred",
       "skipped": "Skipped"
     }
   },
@@ -243,6 +258,13 @@
     "saveFailed": "Failed to save",
     "nameRequired": "Name is required",
     "amountRequired": "Amount is required",
-    "currencyRequired": "Currency is required"
+    "currencyRequired": "Currency is required",
+    "transferMissing": {
+      "from": "Choose the account the money leaves",
+      "to": "Choose the account the money goes to",
+      "same": "Choose two different accounts",
+      "person": "Enter who gets the money"
+    },
+    "transferRateHint": "The accounts use different currencies. You enter the amount received in {{code}} on the day you transfer."
   }
 }

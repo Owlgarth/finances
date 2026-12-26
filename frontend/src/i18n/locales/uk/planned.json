@@ -70,11 +70,14 @@
   "rowActions": {
     "markPaid": "Позначити як сплачену",
     "markPaidIncome": "Позначити як отриману",
+    "markPaidTransfer": "Позначити як переказану",
     "markUnpaid": "Позначити як несплачену",
     "paidDifferently": "Сплатити інакше…",
     "paidDifferentlyIncome": "Отримати інакше…",
+    "paidDifferentlyTransfer": "Переказати інакше…",
     "paidDifferentlyShort": "Сплатити інакше",
     "paidDifferentlyShortIncome": "Отримати інакше",
+    "paidDifferentlyShortTransfer": "Переказати інакше",
     "skip": "Пропустити",
     "copy": "Копіювати",
     "edit": "Редагувати",
@@ -86,7 +89,8 @@
   "deleteDialog": {
     "title": "Видалити заплановану транзакцію",
     "message": "Видалити «{{name}}»? <amount>{{amount}}</amount> на <date>{{date}}</date>.",
-    "paidNote": "Створена нею транзакція залишається."
+    "paidNote": "Створена нею транзакція залишається.",
+    "paidNoteTransfer": "Створений нею переказ залишається."
   },
   "skipDialog": {
     "title": "Пропустити цю заплановану транзакцію?",
@@ -95,10 +99,13 @@
   },
   "paidToast": "Сплачено: {{name}}",
   "paidToastIncome": "Отримано: {{name}}",
+  "paidToastTransfer": "Переказано: {{name}}",
   "markedPaidToast": "Позначено як сплачену",
   "markedPaidToastIncome": "Позначено як отриману",
+  "markedPaidToastTransfer": "Позначено як переказану",
   "payFailed": "Не вдалося позначити як сплачену",
   "payFailedIncome": "Не вдалося позначити як отриману",
+  "payFailedTransfer": "Не вдалося позначити як переказану",
   "unpayFailed": "Не вдалося позначити як несплачену",
   "skippedToast": "Пропущено",
   "skipFailed": "Не вдалося пропустити",
@@ -107,17 +114,21 @@
   "unpayDialog": {
     "title": "Позначити як несплачену",
     "message": "Видалити транзакцію «{{name}}», <amount>{{amount}}</amount> на <date>{{date}}</date>? Запис повернеться до «До сплати».",
+    "messageTransfer": "Видалити переказ «{{name}}», <amount>{{amount}}</amount> на <date>{{date}}</date>? Запис повернеться до «До сплати».",
     "confirm": "Позначити як несплачену"
   },
   "pay": {
     "title": "Сплатити інакше",
     "titleIncome": "Отримати інакше",
+    "titleTransfer": "Переказати інакше",
     "context": "Заплановано: {{amount}} {{date}}",
     "otherCurrency": "План у {{planned}}. Введіть, скільки сплачено в {{code}}.",
     "submit": "Позначити як сплачену",
     "submitIncome": "Позначити як отриману",
+    "submitTransfer": "Позначити як переказану",
     "submitting": "Позначаємо як сплачену…",
     "submittingIncome": "Позначаємо як отриману…",
+    "submittingTransfer": "Позначаємо як переказану…",
     "notFound": "Не знайдено в цьому робочому просторі",
     "backToList": "Назад до планованих транзакцій"
   },
@@ -126,19 +137,23 @@
     "backToList": "Назад до запланованих транзакцій",
     "openRule": "Відкрити правило повторення",
     "openTransaction": "Відкрити транзакцію",
+    "openTransfer": "Відкрити переказ",
     "plannedValue": "заплановано {{value}}",
     "paidSummary": "Оплачено <amount>{{amount}}</amount> {{date}}",
     "paidSummaryAccount": "Оплачено <amount>{{amount}}</amount> {{date}} з {{account}}",
     "paidSummaryCategory": "Оплачено <amount>{{amount}}</amount> {{date}} у категорії {{category}}",
     "paidSummaryFull": "Оплачено <amount>{{amount}}</amount> {{date}} з {{account}}, {{category}}",
+    "paidSummaryTransfer": "Переказано <amount>{{amount}}</amount> {{date}}: {{account}} → {{to}}",
     "restore": "Відновити",
     "paidNote": "Сума, дата, рахунок і категорія беруться з транзакції. Тут можна змінити лише назву.",
+    "paidNoteTransfer": "Сума, дата й рахунки беруться з переказу. Тут можна змінити лише назву.",
     "transactionPending": "Транзакція ще створюється. Вона з'явиться тут і в розділі «Активність».",
     "status": {
       "upcoming": "Майбутня",
       "overdue": "Прострочена",
       "paid": "Сплачена",
       "paidIncome": "Отримана",
+      "paidTransfer": "Переказана",
       "skipped": "Пропущена"
     }
   },
@@ -271,6 +286,13 @@
     "saveFailed": "Не вдалося зберегти",
     "nameRequired": "Вкажіть назву",
     "amountRequired": "Вкажіть суму",
-    "currencyRequired": "Вкажіть валюту"
+    "currencyRequired": "Вкажіть валюту",
+    "transferMissing": {
+      "from": "Виберіть рахунок, з якого йдуть гроші",
+      "to": "Виберіть рахунок, на який надходять гроші",
+      "same": "Виберіть два різні рахунки",
+      "person": "Вкажіть, хто отримає гроші"
+    },
+    "transferRateHint": "Рахунки мають різні валюти. Отриману суму в {{code}} ви введете в день переказу."
   }
 }

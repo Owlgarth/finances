@@ -70,11 +70,14 @@
   "rowActions": {
     "markPaid": "Oznacz jako opłaconą",
     "markPaidIncome": "Oznacz jako otrzymaną",
+    "markPaidTransfer": "Oznacz jako przelaną",
     "markUnpaid": "Oznacz jako nieopłaconą",
     "paidDifferently": "Zapłać inaczej…",
     "paidDifferentlyIncome": "Otrzymaj inaczej…",
+    "paidDifferentlyTransfer": "Przelej inaczej…",
     "paidDifferentlyShort": "Zapłać inaczej",
     "paidDifferentlyShortIncome": "Otrzymaj inaczej",
+    "paidDifferentlyShortTransfer": "Przelej inaczej",
     "skip": "Pomiń",
     "copy": "Kopiuj",
     "edit": "Edytuj",
@@ -86,7 +89,8 @@
   "deleteDialog": {
     "title": "Usuń planowaną transakcję",
     "message": "Usunąć „{{name}}”? <amount>{{amount}}</amount> w dniu <date>{{date}}</date>.",
-    "paidNote": "Utworzona przez nią transakcja zostaje."
+    "paidNote": "Utworzona przez nią transakcja zostaje.",
+    "paidNoteTransfer": "Utworzony przez nią przelew zostaje."
   },
   "skipDialog": {
     "title": "Pominąć tę planowaną transakcję?",
@@ -95,10 +99,13 @@
   },
   "paidToast": "Opłacono: {{name}}",
   "paidToastIncome": "Otrzymano: {{name}}",
+  "paidToastTransfer": "Przelano: {{name}}",
   "markedPaidToast": "Oznaczono jako opłaconą",
   "markedPaidToastIncome": "Oznaczono jako otrzymaną",
+  "markedPaidToastTransfer": "Oznaczono jako przelaną",
   "payFailed": "Nie udało się oznaczyć jako opłaconej",
   "payFailedIncome": "Nie udało się oznaczyć jako otrzymanej",
+  "payFailedTransfer": "Nie udało się oznaczyć jako przelanej",
   "unpayFailed": "Nie udało się oznaczyć jako nieopłaconej",
   "skippedToast": "Pominięto",
   "skipFailed": "Nie udało się pominąć",
@@ -107,17 +114,21 @@
   "unpayDialog": {
     "title": "Oznacz jako nieopłaconą",
     "message": "Usunąć transakcję „{{name}}”, <amount>{{amount}}</amount> w dniu <date>{{date}}</date>? Pozycja wróci do „Do zapłaty”.",
+    "messageTransfer": "Usunąć przelew „{{name}}”, <amount>{{amount}}</amount> w dniu <date>{{date}}</date>? Pozycja wróci do „Do zapłaty”.",
     "confirm": "Oznacz jako nieopłaconą"
   },
   "pay": {
     "title": "Zapłać inaczej",
     "titleIncome": "Otrzymaj inaczej",
+    "titleTransfer": "Przelej inaczej",
     "context": "Zaplanowano: {{amount}} {{date}}",
     "otherCurrency": "Plan jest w {{planned}}. Wpisz, ile zapłacono w {{code}}.",
     "submit": "Oznacz jako opłaconą",
     "submitIncome": "Oznacz jako otrzymaną",
+    "submitTransfer": "Oznacz jako przelaną",
     "submitting": "Oznaczanie jako opłaconej…",
     "submittingIncome": "Oznaczanie jako otrzymanej…",
+    "submittingTransfer": "Oznaczanie jako przelanej…",
     "notFound": "Nie znaleziono w tej przestrzeni roboczej",
     "backToList": "Wróć do planowanych"
   },
@@ -126,19 +137,23 @@
     "backToList": "Wróć do planowanych transakcji",
     "openRule": "Otwórz regułę cykliczną",
     "openTransaction": "Otwórz transakcję",
+    "openTransfer": "Otwórz przelew",
     "plannedValue": "zaplanowano {{value}}",
     "paidSummary": "Opłacono <amount>{{amount}}</amount> {{date}}",
     "paidSummaryAccount": "Opłacono <amount>{{amount}}</amount> {{date}} z {{account}}",
     "paidSummaryCategory": "Opłacono <amount>{{amount}}</amount> {{date}} w kategorii {{category}}",
     "paidSummaryFull": "Opłacono <amount>{{amount}}</amount> {{date}} z {{account}}, {{category}}",
+    "paidSummaryTransfer": "Przelano <amount>{{amount}}</amount> {{date}}: {{account}} → {{to}}",
     "restore": "Przywróć",
     "paidNote": "Kwota, data, konto i kategoria pochodzą z transakcji. Tutaj można zmienić tylko nazwę.",
+    "paidNoteTransfer": "Kwota, data i konta pochodzą z przelewu. Tutaj można zmienić tylko nazwę.",
     "transactionPending": "Transakcja jest jeszcze tworzona. Pojawi się tutaj i w sekcji „Aktywność”.",
     "status": {
       "upcoming": "Nadchodząca",
       "overdue": "Zaległa",
       "paid": "Opłacona",
       "paidIncome": "Otrzymana",
+      "paidTransfer": "Przelana",
       "skipped": "Pominięta"
     }
   },
@@ -271,6 +286,13 @@
     "saveFailed": "Nie udało się zapisać",
     "nameRequired": "Podaj nazwę",
     "amountRequired": "Podaj kwotę",
-    "currencyRequired": "Wybierz walutę"
+    "currencyRequired": "Wybierz walutę",
+    "transferMissing": {
+      "from": "Wybierz konto, z którego wychodzą pieniądze",
+      "to": "Wybierz konto, na które trafiają pieniądze",
+      "same": "Wybierz dwa różne konta",
+      "person": "Podaj, kto otrzyma pieniądze"
+    },
+    "transferRateHint": "Konta mają różne waluty. Otrzymaną kwotę w {{code}} wpiszesz w dniu przelewu."
   }
 }

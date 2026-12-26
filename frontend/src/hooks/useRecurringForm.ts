@@ -10,6 +10,7 @@ import { useWorkspace } from '../contexts/WorkspaceContext'
 import { getApiErrorMessage } from '../utils/errors'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { todayIsoDate } from '../utils/dates'
+import { EMPTY_SIDE, missingSide, sameSide, sideOf, sidePayload, type TransferSide } from '../utils/transferSide'
 import { resolveAccountId } from '../utils/accountSelect'
 import { recurrenceSummary, type RecurrenceSummary } from '../utils/recurrenceSummary'
 import { useAccountOptions } from '../components/accounts/accountOptions'
@@ -40,6 +41,8 @@ export interface RecurringFormErrors {
   currencyCode?: string
   intervalCount?: string
   upfrontCount?: string
+  /** What a transfer still lacks: its account, its destination or the person's name. */
+  side?: NonNullable<ReturnType<typeof missingSide>>
 }
 
 interface Options {
@@ -88,6 +91,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const [accountId, setAccountId] = useState<number | null>(null)
   const [currencyCode, setCurrencyCode] = useState<string | null>(null)
   const [categoryId, setCategoryId] = useState<number | null>(null)
+  const [side, setSide] = useState<TransferSide>(EMPTY_SIDE)
   const [intervalKind, setIntervalKind] = useState<RecurringTransaction['interval_kind']>('monthly')
   // Grammar numerics ride as text state (inputMode=numeric inputs); parsed
   // and validated at submit, exactly like the amount field.
@@ -147,6 +151,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     accountId: number | null
     currencyCode: string | null
     categoryId: number | null
+    side: TransferSide
     intervalKind: RecurringTransaction['interval_kind']
     intervalCount: string
     startDate: string
@@ -181,6 +186,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       setAccountId(rule.account_id)
       setCurrencyCode(rule.currency_code)
       setCategoryId(rule.category_id)
+      setSide(sideOf(rule))
       setIntervalKind(rule.interval_kind)
       setIntervalCount(String(rule.interval_count))
       setStartDate(rule.start_date)
@@ -201,6 +207,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       setAccountId(fromPlanned.account_id)
       setCurrencyCode(fromPlanned.currency_code)
       setCategoryId(fromPlanned.category_id)
+      setSide(sideOf(fromPlanned))
       setIntervalKind('monthly')
       setIntervalCount('1')
       setStartDate(fromPlanned.planned_date)
@@ -219,6 +226,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       // enabled one).
       setCurrencyCode(accounts.length === 1 ? accounts[0].currency_code : (currencies[0]?.code ?? null))
       setCategoryId(null)
+      setSide(EMPTY_SIDE)
       setIntervalKind('monthly')
       setIntervalCount('1')
       setStartDate(todayIsoDate())
@@ -268,6 +276,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       accountId,
       currencyCode,
       categoryId,
+      side,
       intervalKind,
       intervalCount,
       startDate,
@@ -306,6 +315,7 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       accountId !== seedSnapshot.accountId ||
       currencyCode !== seedSnapshot.currencyCode ||
       categoryId !== seedSnapshot.categoryId ||
+      !sameSide(side, seedSnapshot.side) ||
       intervalKind !== seedSnapshot.intervalKind ||
       intervalCount !== seedSnapshot.intervalCount ||
       startDate !== seedSnapshot.startDate ||
@@ -342,6 +352,12 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
       ? { value: storedRule.account_id, label: `${storedRule.account_name ?? ''} (${storedRule.currency_code})` }
       : null
   const storedCategory = storedRule?.category ?? null
+  const storedSideOptions = [
+    ...(storedAccount ? [storedAccount] : []),
+    ...(storedRule?.to_account_id && storedRule.to_account_name
+      ? [{ value: storedRule.to_account_id, label: storedRule.to_account_name }]
+      : []),
+  ]
   const accountOptions = [...(storedAccount ? [storedAccount] : []), ...hookAccountOptions]
 
   // Picking an account locks the rule's currency to the account's (the
@@ -374,6 +390,8 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
   const upfrontCountNum = Number(upfrontCount)
   if (!Number.isInteger(upfrontCountNum) || upfrontCountNum < 1 || upfrontCountNum > 24)
     errors.upfrontCount = t('recurring.form.upfrontCountInvalid')
+  const missing = missingSide(type, accountId, side)
+  if (missing) errors.side = missing
   const firstError = Object.values(errors)[0] ?? null
 
   // The schedule sentence's parts (pure derivation; the fields component
@@ -390,7 +408,8 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
         type,
         account_id: accountId,
         currency_code: currencyCode,
-        category_id: categoryId,
+        category_id: type === 'transfer' ? null : categoryId,
+        ...sidePayload(type, side),
         interval_kind: intervalKind,
         interval_count: intervalCount,
         start_date: startDate,
@@ -476,6 +495,10 @@ export function useRecurringForm({ open, mode, rule = null, fromPlanned = null }
     handleAccountChange,
     setCurrencyCode,
     setCategoryId,
+    side,
+    setSide,
+    // The rule's own accounts when they were archived since.
+    storedSideOptions,
     // Derived option lists
     accountOptions,
     currencies,

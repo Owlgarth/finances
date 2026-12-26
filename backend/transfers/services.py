@@ -10,6 +10,7 @@ from accounts.exceptions import AccountNotFoundError
 from accounts.models import Account
 from accounts.services import AccountService
 from core.schemas.pagination import DEFAULT_PAGE_SIZE, paginate_queryset
+from planned_transactions.models import PlannedTransaction
 from transfers.exceptions import (
     TransferAccountArchivedError,
     TransferAccountsEqualError,
@@ -104,6 +105,7 @@ class TransferService:
         """Get a transfer as this user sees it and verify it belongs to the workspace."""
         transfer = (
             Transfer.objects.select_related(*_RESPONSE_RELATIONS)
+            .prefetch_related('planned_transactions')
             .for_workspace(workspace_id)
             .filter(id=transfer_id)
             .first()
@@ -124,7 +126,11 @@ class TransferService:
         page_size: int = DEFAULT_PAGE_SIZE,
     ) -> dict:
         """List transfers, optionally filtered by date range, account (either side) and person."""
-        queryset = Transfer.objects.for_workspace(workspace_id).select_related(*_RESPONSE_RELATIONS)
+        queryset = (
+            Transfer.objects.for_workspace(workspace_id)
+            .select_related(*_RESPONSE_RELATIONS)
+            .prefetch_related('planned_transactions')
+        )
 
         if date_from:
             queryset = queryset.filter(date__gte=date_from)
@@ -227,8 +233,20 @@ class TransferService:
         """Delete a transfer. Balances are computed, so nothing else to revert.
 
         Between workspaces both halves go, unless the user cannot write in
-        the other one: its half then stays and is no longer linked.
+        the other one: its half then stays and is no longer linked. A planned
+        transfer it paid waits to be paid again.
         """
+        # Locked before the transfer goes: afterwards nothing links to it.
+        plans = list(
+            PlannedTransaction.objects.for_workspace(workspace_id)
+            .select_for_update()
+            .filter(transfer_id=transfer_id)
+            .order_by('id')
+        )
+        for planned in plans:
+            planned.status = 'pending'
+            planned.payment_date = planned.payment_amount = planned.transfer_id = None
+            planned.save(update_fields=['status', 'payment_date', 'payment_amount', 'transfer', 'updated_at'])
         transfer = TransferService.get(user, transfer_id, workspace_id)
         ids = [transfer.id]
         if transfer.linked_transfer_id and not transfer.locked:

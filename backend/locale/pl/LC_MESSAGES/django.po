@@ -1537,3 +1537,25 @@ msgstr "Rok musi być między %(first)s a %(last)s"
 #: planned_transactions/exceptions.py:39
 msgid "This account uses another currency. Enter the amount paid in that currency."
 msgstr "Ten rachunek jest w innej walucie. Wpisz kwotę zapłaconą w tej walucie."
+
+
+#: planned_transactions/schemas.py:50
+msgid "Choose the account the money leaves"
+msgstr "Wybierz rachunek, z którego wychodzą pieniądze"
+
+
+#: planned_transactions/schemas.py:56
+msgid "Choose where the money goes"
+msgstr "Wybierz, dokąd trafiają pieniądze"
+
+
+#: users/services.py:1635
+#, python-format
+msgid "%(name)s: planned transfer has no valid destination"
+msgstr "%(name)s: zaplanowany przelew nie ma poprawnego odbiorcy"
+
+
+#: users/services.py:1773
+#, python-format
+msgid "%(name)s: recurring transfer has no valid destination"
+msgstr "%(name)s: cykliczny przelew nie ma poprawnego odbiorcy"

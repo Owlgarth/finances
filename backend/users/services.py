@@ -72,7 +72,7 @@ BOOKMARK_VISIBLE_LIMITS = (0, 3, 5, 8)
 # The one export format this build writes and reads. Raise it with every change
 # to the exported keys or their meaning: import_all_data accepts exactly this
 # number, so the importer never carries fallbacks for older files.
-EXPORT_VERSION = 7
+EXPORT_VERSION = 8
 
 # Valid enum values for the import's planned/recurring guards. Plain
 # tuples on purpose: tuple membership scans with ==, so a hand-edited
@@ -997,6 +997,7 @@ class UserService:
             'receipts': ReceiptService.export_open(ws.id),
             'transfers': [
                 {
+                    'ref': tr.id,
                     'date': tr.date.isoformat(),
                     'description': tr.description,
                     'counterparty': tr.counterparty,
@@ -1019,17 +1020,20 @@ class UserService:
                     'payment_date': pt.payment_date.isoformat() if pt.payment_date else None,
                     'payment_amount': pt.payment_amount,
                     'status': pt.status,
-                    # The transaction that paid it and the rule that made it,
-                    # by the `ref` those rows carry in this file.
+                    # The transaction or transfer that paid it and the rule
+                    # that made it, by the `ref` those rows carry in this file.
                     'transaction_ref': pt.transaction_id,
+                    'transfer_ref': pt.transfer_id,
                     'recurring_ref': pt.recurring_id,
                     'budget_name': pt.category.budget.name if pt.category else None,
                     'category_name': pt.category_name,
                     'account_name': pt.account_name,
+                    'to_account_name': pt.to_account.name if pt.to_account else None,
+                    'counterparty': pt.counterparty,
                     'currency_code': pt.currency_code,
                 }
                 for pt in PlannedTransaction.objects.for_workspace(ws.id).select_related(
-                    'account', 'category__budget', 'currency'
+                    'account', 'to_account', 'category__budget', 'currency'
                 )
             ],
             'recurring_transactions': [
@@ -1039,6 +1043,8 @@ class UserService:
                     'amount': rt.amount,
                     'type': rt.type,
                     'account_name': rt.account_name or None,
+                    'to_account_name': rt.to_account.name if rt.to_account else None,
+                    'counterparty': rt.counterparty,
                     'currency_code': rt.currency_code,
                     'budget_name': rt.category.budget.name if rt.category else None,
                     'category_name': rt.category_name,
@@ -1057,7 +1063,7 @@ class UserService:
                     'last_generated_date': rt.last_generated_date.isoformat() if rt.last_generated_date else None,
                 }
                 for rt in RecurringTransaction.objects.for_workspace(ws.id).select_related(
-                    'account', 'category__budget', 'currency'
+                    'account', 'to_account', 'category__budget', 'currency'
                 )
             ],
             'bookmarks': bookmarks,
@@ -1069,6 +1075,18 @@ class UserService:
             # saved settings (the preferences-section absence idiom).
             'member_settings': member_settings_row.settings if member_settings_row else None,
         }
+
+    @staticmethod
+    def _import_transfer_side(row: dict, account, account_map: dict) -> dict | None:
+        """Where a planned or recurring transfer goes; empty for other types, None when the row is broken."""
+        if row.get('type') != 'transfer':
+            return {}
+        to_name = row.get('to_account_name')
+        to_account = account_map.get(to_name) if to_name else None
+        counterparty = '' if to_name else str(row.get('counterparty') or '')[:120]
+        if account is None or to_account == account or not (to_account or counterparty):
+            return None
+        return {'to_account': to_account, 'counterparty': counterparty}
 
     @staticmethod
     def _export_bookmark_params(params, account_name_by_id, budget_name_by_id, category_qualified_by_id) -> dict:
@@ -1533,6 +1551,7 @@ class UserService:
             counts['imported_receipts'] += restored
             counts['files_not_restored'] += len(ws_data.get('receipts') or []) - restored
 
+            transfer_by_ref: dict[int, Transfer] = {}
             for tr_data in ws_data.get('transfers', []):
                 from_name, to_name = tr_data.get('from_account_name'), tr_data.get('to_account_name')
                 from_account, to_account = account_map.get(from_name), account_map.get(to_name)
@@ -1562,6 +1581,8 @@ class UserService:
                     updated_by=user,
                 )
                 counts['imported_transfers'] += 1
+                if isinstance(tr_data.get('ref'), int):
+                    transfer_by_ref[tr_data['ref']] = transfer
                 link_ref = tr_data.get('link_ref')
                 if is_cross and isinstance(link_ref, int):
                     # The first half waits for the second, which comes with another workspace.
@@ -1610,7 +1631,14 @@ class UserService:
                     account.currency if account else UserService._resolve_import_currency(workspace, currency_code)
                 )
                 category = category_map.get((pt_data.get('budget_name'), pt_data.get('category_name')))
-                transaction_ref = pt_data.get('transaction_ref')
+                transaction_ref, transfer_ref = pt_data.get('transaction_ref'), pt_data.get('transfer_ref')
+                is_transfer = pt_data.get('type') == 'transfer'
+                sides = UserService._import_transfer_side(pt_data, account, account_map)
+                if sides is None:
+                    skipped['errors'].append(
+                        _('%(name)s: planned transfer has no valid destination') % {'name': original_name}
+                    )
+                    continue
                 planned = PlannedTransaction.objects.create(
                     workspace=workspace,
                     account=account,
@@ -1618,12 +1646,20 @@ class UserService:
                     name=pt_data.get('name'),
                     amount=pt_data.get('amount'),
                     type=pt_data.get('type', 'expense'),
-                    category=category,
+                    category=None if is_transfer else category,
+                    **sides,
                     planned_date=UserService._parse_import_date(pt_data.get('planned_date')),
                     payment_date=UserService._parse_import_date(pt_data.get('payment_date')),
                     payment_amount=pt_data.get('payment_amount'),
                     status=pt_data.get('status', 'pending'),
-                    transaction=transaction_by_ref.get(transaction_ref) if isinstance(transaction_ref, int) else None,
+                    transaction=(
+                        transaction_by_ref.get(transaction_ref)
+                        if isinstance(transaction_ref, int) and not is_transfer
+                        else None
+                    ),
+                    transfer=(
+                        transfer_by_ref.get(transfer_ref) if isinstance(transfer_ref, int) and is_transfer else None
+                    ),
                     created_by=user,
                     updated_by=user,
                 )
@@ -1735,6 +1771,12 @@ class UserService:
                 # Unresolvable category imports category-less (the create-path
                 # degradation), mirroring the planned rows - no skip here.
                 category = category_map.get((rt_data.get('budget_name'), rt_data.get('category_name')))
+                sides = UserService._import_transfer_side(rt_data, account, account_map)
+                if sides is None:
+                    skipped['errors'].append(
+                        _('%(name)s: recurring transfer has no valid destination') % {'name': original_name}
+                    )
+                    continue
                 # Degradation, not skip (the category-resolution precedent
                 # above): a hand-edited materialize_all=true with a
                 # missing end_date would violate the
@@ -1770,8 +1812,9 @@ class UserService:
                 rule = RecurringTransaction.objects.create(
                     workspace=workspace,
                     account=account,
+                    **sides,
                     currency=currency,
-                    category=category,
+                    category=None if rt_data.get('type') == 'transfer' else category,
                     name=rt_data.get('name'),
                     amount=rt_data.get('amount'),
                     type=rt_data.get('type', 'expense'),

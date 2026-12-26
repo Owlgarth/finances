@@ -226,7 +226,7 @@ describe('useTransferForm with a person', () => {
       id: 5, workspace_id: 1, from_account_id: 11, from_account_name: 'Cash', from_currency_code: 'USD', from_amount: '9.00',
       to_account_id: null, to_account_name: 'Mom', to_currency_code: 'USD', to_amount: '9.00', counterparty: 'Mom',
       is_cross_workspace: false, other_account_id: null, locked: false,
-      date: '2026-01-01', description: '', rate: null, created_at: '2026-01-01T00:00:00Z',
+      date: '2026-01-01', description: '', rate: null, planned_id: null, planned_name: null, created_at: '2026-01-01T00:00:00Z',
     } satisfies Transfer
     const { result } = renderForm({ repeatFrom })
 

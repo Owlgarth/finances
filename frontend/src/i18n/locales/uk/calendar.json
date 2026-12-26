@@ -61,6 +61,7 @@
   "entryActions": {
     "markPaid": "Позначити як сплачену",
     "markPaidIncome": "Позначити як отриману",
+    "markPaidTransfer": "Позначити як переказану",
     "moveTo": "Перенести на дату…",
     "moreAria": "Дії для {{name}}"
   },
@@ -73,6 +74,7 @@
   "moveFailed": "Не вдалося перемістити запис",
   "payFailed": "Не вдалося позначити як сплачену",
   "payFailedIncome": "Не вдалося позначити як отриману",
+  "payFailedTransfer": "Не вдалося позначити як переказану",
   "overdueMore_one": "Ще {{count}} прострочена",
   "overdueMore_few": "Ще {{count}} прострочені",
   "overdueMore_many": "Ще {{count}} прострочених",
