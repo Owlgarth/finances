@@ -1,3 +1,5 @@
+import type { PlannedType } from '../types'
+
 /**
  * Signed-amount presentation shared by every ledger surface (transaction
  * tables, rows and records, planned rows, recurring rules): the semantic
@@ -6,8 +8,9 @@
  *
  * Colors follow the ledger idiom in design/components.md - income reads
  * positive, expense negative, auto-created facet adjustments warning-toned.
- * Planned items and rules only ever carry income or expense; the
- * adjustment key exists for the transaction surfaces.
+ * A planned or recurring transfer has no color and no sign: the money
+ * stays the user's or leaves without being spent. The adjustment key exists
+ * for the transaction surfaces.
  *
  * The sign prefix is a record lookup, not a JSX literal, so the
  * i18next/no-literal-string lint stays quiet. It is decorative (the type
@@ -22,7 +25,11 @@ export const TYPE_STYLE: Record<string, string> = {
   adjustment: 'text-warning-text',
 }
 
-export const SIGN_PREFIX: Partial<Record<'expense' | 'income', string>> = { expense: '-', income: '+' }
+export const SIGN_PREFIX: Partial<Record<PlannedType, string>> = { expense: '-', income: '+' }
+
+/** Ending of a wording key that differs by type: "Mark as paid", "Mark as
+ *  received", "Mark as transferred". */
+export const TYPE_SUFFIX = { expense: '', income: 'Income', transfer: 'Transfer' } as const satisfies Record<PlannedType, string>
 
 /** Semantic color class for a signed amount; empty for an unknown type. */
 export function signedAmountClass(type: string): string {

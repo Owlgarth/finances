@@ -92,7 +92,8 @@
     "noDescription": "Немає опису",
     "savesHint": "Зміни зберігаються під час редагування",
     "saveAndAddAnother": "Зберегти та додати ще один",
-    "openAccountAria": "Відкрити рахунок {{name}}"
+    "openAccountAria": "Відкрити рахунок {{name}}",
+    "fromPlanned": "Із запланованого: <link>{{name}}</link>"
   },
   "validation": {
     "chooseBoth": "Виберіть обидва рахунки",

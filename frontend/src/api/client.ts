@@ -13,7 +13,7 @@ import type {
   ImportResult, Account, AccountArchiveResponse, AccountBalance, AccountUsage, AccountType, CatalogCurrency, EnabledCurrencyRow, CurrencyUsage, PublicCurrency, Bookmark, Budget,
   BudgetUsage, Favorite, Tag,
   Cadence, Period, PeriodRange, Category, CategoryBudget, CategoryMergeRecord, CategoryMergeResult,
-  MergePreview, Transaction, TransactionType, Transfer, PlannedTransaction,
+  MergePreview, Transaction, TransactionType, Transfer, PlannedTransaction, PlannedType,
   RecurringTransaction, CategoryUsage,
   BudgetSummaryResponse, BudgetHistoryResponse, PaginatedResponse, TransactionItemsResponse, TransactionItemInput,
   TransactionAttachment, ExtractionConfig, ExtractionResult,
@@ -783,8 +783,11 @@ export interface PlannedInput {
   name: string;
   amount: string;
   /** Full-replace PUT: always send - an omitted key resets the row to 'expense' (backend default). */
-  type?: 'income' | 'expense';
+  type?: PlannedType;
   account_id?: number | null;
+  /** Transfers only: the receiving account, or the person's name. An omitted key clears it. */
+  to_account_id?: number | null;
+  counterparty?: string;
   currency_code?: string | null;
   category_id?: number | null;
   planned_date: string;
@@ -801,6 +804,8 @@ export interface PlannedInput {
 export interface PlannedExecuteInput {
   payment_date?: string;
   amount?: string;
+  /** Transfers to an account in another currency: what arrives. */
+  to_amount?: string;
   account_id?: number | null;
   category_id?: number | null;
 }
@@ -843,8 +848,11 @@ export interface RecurringInput {
   name: string;
   amount: string;
   /** Full-replace PUT: always send - an omitted key resets the rule to 'expense' (backend default). */
-  type?: 'income' | 'expense';
+  type?: PlannedType;
   account_id?: number | null;
+  /** Transfers only: the receiving account, or the person's name. An omitted key clears it. */
+  to_account_id?: number | null;
+  counterparty?: string;
   currency_code?: string | null;
   category_id?: number | null;
   interval_kind: 'daily' | 'weekly' | 'monthly';
