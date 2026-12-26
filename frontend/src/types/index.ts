@@ -727,7 +727,14 @@ export interface AccountBalanceRow {
   /** True when the balance stays out of the `totals` sums (it is reported
    *  under `excluded_totals` instead). */
   exclude_from_totals: boolean;
+  /** What the account holds today; records dated later are not in it. */
   balance: string;
+  /** What records dated after today will take from the account. */
+  reserved: string;
+  /** What records dated after today will bring to it. */
+  incoming: string;
+  /** Balance minus reserved. */
+  available: string;
 }
 
 export interface CurrentBalancesResponse {
@@ -735,6 +742,9 @@ export interface CurrentBalancesResponse {
   totals: Record<string, string>;
   /** Per-currency sums over accounts flagged exclude_from_totals. */
   excluded_totals: Record<string, string>;
+  /** The share of `totals` that later-dated records already claim, only for
+   *  currencies that have any. */
+  reserved_totals: Record<string, string>;
 }
 
 /** One month's income/spending/net in one currency. Values stay in each

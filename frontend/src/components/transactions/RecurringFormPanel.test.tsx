@@ -189,7 +189,7 @@ beforeEach(() => {
   vi.mocked(budgetsApi.listAllCategories).mockResolvedValue([])
   vi.mocked(budgetsApi.listCategories).mockResolvedValue([])
   vi.mocked(currenciesApi.enabled).mockResolvedValue([CURRENCY_USD])
-  vi.mocked(reportsApi.currentBalances).mockResolvedValue({ accounts: [], totals: {}, excluded_totals: {} } satisfies CurrentBalancesResponse)
+  vi.mocked(reportsApi.currentBalances).mockResolvedValue({ accounts: [], totals: {}, excluded_totals: {}, reserved_totals: {} } satisfies CurrentBalancesResponse)
   vi.mocked(authApi.getPreferences).mockResolvedValue(PREFERENCES)
 })
 

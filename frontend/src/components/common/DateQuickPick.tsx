@@ -114,9 +114,7 @@ export default function DateQuickPick({ value, onChange, disabled = false, 'aria
         disabled={disabled}
         className="hidden"
       />
-      {/* defaultValue keeps the typed key check compiling while the
-          later.dateHint catalog key is still absent; it renders itself. */}
-      {value > todayIso && <p role="status" className="mt-1.5 text-xs text-text-muted">{t('later.dateHint', { defaultValue: 'later.dateHint' })}</p>}
+      {value > todayIso && <p role="status" className="mt-1.5 text-xs text-text-muted">{t('later.dateHint')}</p>}
     </div>
   )
 }

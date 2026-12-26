@@ -47,6 +47,12 @@ describe('HomeSummary', () => {
     expect(link?.getAttribute('href')).toBe('/accounts')
   })
 
+  it('says how much of the money is already reserved', async () => {
+    currentBalances.mockResolvedValue({ accounts: [account('PLN', '1000.00')], totals: {}, excluded_totals: {}, reserved_totals: { PLN: '200.00' } })
+    renderWithProviders(<HomeSummary />)
+    expect((await screen.findByText('200.00 reserved')).closest('a')?.textContent).toBe('1,000.00 PLN200.00 reserved ·800.00 available')
+  })
+
   it('links what is left to the budget and the next bill to its record', async () => {
     renderWithProviders(<HomeSummary />)
     expect((await screen.findByText('-40.00 PLN')).closest('a')?.getAttribute('href')).toBe('/budgets/2')

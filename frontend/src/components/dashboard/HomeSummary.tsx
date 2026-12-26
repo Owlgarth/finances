@@ -11,6 +11,7 @@ import { useHomeBudget } from '../../hooks/useHomeBudget'
 import { toIsoDate } from '../../utils/dates'
 import { displayPeriodName, formatAmount, formatDayMonth, sumAmounts } from '../../utils/format'
 import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
+import ReservedNote from '../accounts/ReservedNote'
 import InfoHint from '../common/InfoHint'
 
 /** How far ahead the next bill is looked for. */
@@ -19,6 +20,8 @@ const BILL_WINDOW_DAYS = 31
 interface Money {
   code: string
   amount: string
+  /** The share of the amount that later-dated records already claim. */
+  reserved?: string
 }
 
 interface TileProps {
@@ -46,12 +49,14 @@ function Tile({ label, hint, hintAria, to, money, empty, note, loading = false }
         to={to}
         className="flex min-w-0 flex-col rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
       >
-        {money.map(({ code, amount }, i) => (
-          <span
-            key={code}
-            className={`font-mono tabular-nums break-words ${i === 0 ? 'text-lg font-medium' : 'text-xs'} ${amount.startsWith('-') ? 'text-negative-text' : 'text-text'}`}
+        {money.map(({ code, amount, reserved }, i) => (
+          <span key={code} className="block">
+            <span
+              className={`block font-mono tabular-nums break-words ${i === 0 ? 'text-lg font-medium' : 'text-xs'} ${amount.startsWith('-') ? 'text-negative-text' : 'text-text'}`}
           >
-            {formatAmount(amount)} {code}
+              {formatAmount(amount)} {code}
+            </span>
+            <ReservedNote balance={amount} reserved={reserved} />
           </span>
         ))}
         {money.length === 0 && !loading && <span className="text-sm text-text">{empty}</span>}
@@ -93,7 +98,7 @@ export default function HomeSummary() {
     if (account.exclude_from_totals) continue
     balancesByCode.set(account.currency_code, [...(balancesByCode.get(account.currency_code) ?? []), account.balance])
   }
-  const now = [...balancesByCode].map(([code, amounts]) => ({ code, amount: sumAmounts(amounts) })).sort(byRank)
+  const now = [...balancesByCode].map(([code, amounts]) => ({ code, amount: sumAmounts(amounts), reserved: balances?.reserved_totals?.[code] })).sort(byRank)
   if (now.length === 0) return null
 
   const free = Object.entries(summary?.totals ?? {})

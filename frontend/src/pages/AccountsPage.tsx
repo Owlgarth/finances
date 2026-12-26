@@ -16,6 +16,7 @@ import { formatAmount } from '../utils/format'
 import { getApiErrorMessage } from '../utils/errors'
 import ArchivedBadge from '../components/common/ArchivedBadge'
 import AccountFormPanel from '../components/accounts/AccountFormPanel'
+import ReservedNote from '../components/accounts/ReservedNote'
 import AccountRemoveSheet from '../components/accounts/AccountRemoveSheet'
 import { ACCOUNT_KINDS } from '../components/accounts/accountKinds'
 import SplitView from '../components/layout/SplitView'
@@ -63,7 +64,7 @@ export default function AccountsPage() {
     queryFn: () => transfersApi.getAll({ page_size: 10 }),
   })
 
-  const balanceByAccount = new Map((balances?.accounts ?? []).map((r) => [r.account_id, r.balance]))
+  const figuresByAccount = new Map((balances?.accounts ?? []).map((r) => [r.account_id, r]))
   // Cards stay in the API's (display_order, name) order - the user's own
   // ordering, which reorder mode rewrites. Only the per-currency totals
   // re-sort into enabled-currency creation order (the workspace's primary
@@ -240,9 +241,10 @@ export default function AccountsPage() {
           {currencyTotals.length > 0 && (
             <div className="mb-4 space-y-1 text-sm font-mono text-text">
               {currencyTotals.map(([code, total]) => (
-                <div key={code} className="whitespace-nowrap">
+                <div key={code}>
                   <span className="sr-only">{t('totals.label')} </span>
-                  {formatAmount(total)} {multiCurrency ? code : ''}
+                  <span className="whitespace-nowrap">{formatAmount(total)} {multiCurrency ? code : ''}</span>
+                  <ReservedNote balance={total} reserved={balances?.reserved_totals[code]} />
                 </div>
               ))}
             </div>
@@ -292,7 +294,8 @@ export default function AccountsPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {accounts.map((account) => {
                 const Icon = ACCOUNT_KINDS[account.type].icon
-                const balance = balanceByAccount.get(account.id) ?? account.opening_balance
+                const figures = figuresByAccount.get(account.id)
+                const balance = figures?.balance ?? account.opening_balance
                 return (
                   <Link
                     key={account.id}
@@ -354,6 +357,7 @@ export default function AccountsPage() {
                     <div className="mt-3 font-mono text-base text-text whitespace-nowrap">
                       {formatAmount(balance)} {multiCurrency ? account.currency_code : ''}
                     </div>
+                    <ReservedNote balance={balance} reserved={figures?.reserved} />
                   </Link>
                 )
               })}

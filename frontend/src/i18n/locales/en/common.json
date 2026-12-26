@@ -22,6 +22,15 @@
     "close": "Close"
   },
   "archivedBadge": "Archived",
+  "later": {
+    "reserved": "{{amount}} reserved",
+    "available": "{{amount}} available",
+    "incoming": "{{amount}} expected",
+    "reservedBadge": "Reserved",
+    "incomingBadge": "Expected",
+    "hint": "Dated in the future: the balance changes on that day.",
+    "dateHint": "This date is in the future: the balance changes on that day. Until then, money going out is shown as reserved."
+  },
   "undo": "Undo",
   "filters": {
     "toggle": "Filters",

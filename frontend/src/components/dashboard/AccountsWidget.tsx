@@ -7,6 +7,7 @@ import { wsKey } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAccounts, useEnabledCurrencies, useMultiCurrency } from '../../hooks/useDomain'
 import { formatAmount, sumAmounts } from '../../utils/format'
+import ReservedNote from '../accounts/ReservedNote'
 import { recordGlyph } from '../common/IconColorPicker'
 
 export default function AccountsWidget() {
@@ -70,8 +71,11 @@ export default function AccountsWidget() {
                   <span className="text-text truncate">{a.account_name}</span>
                 </span>
                 <span className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono text-text whitespace-nowrap">
-                    {formatAmount(a.balance)} {multiCurrency ? a.currency_code : ''}
+                  <span className="flex flex-col items-end">
+                    <span className="font-mono text-text whitespace-nowrap">
+                      {formatAmount(a.balance)} {multiCurrency ? a.currency_code : ''}
+                    </span>
+                    <ReservedNote balance={a.balance} reserved={a.reserved} />
                   </span>
                   {/* Muted text mark, never color alone: the figure stays
                       out of the totals below. */}
