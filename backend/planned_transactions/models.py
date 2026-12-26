@@ -11,7 +11,53 @@ from categories.models import Category
 from common.models import WorkspaceScopedModel
 
 
-class PlannedTransaction(WorkspaceScopedModel):
+class TransferDestination(models.Model):
+    """Where the money of a planned or recurring transfer goes.
+
+    A transfer leaves `account` for another account of the workspace or for a
+    person. Income and expenses leave both fields empty.
+    """
+
+    to_account = models.ForeignKey(
+        'accounts.Account', on_delete=models.PROTECT, null=True, blank=True, related_name='%(class)s_transfers'
+    )
+    counterparty = models.CharField(max_length=120, blank=True, default='')
+
+    class Meta:
+        abstract = True
+
+    @property
+    def to_account_name(self) -> str | None:
+        """The receiving account or person; None when the item is not a transfer."""
+        return self.to_account.name if self.to_account else self.counterparty or None
+
+    @property
+    def to_currency_code(self) -> str | None:
+        """What the receiving account holds; None for a person or no transfer."""
+        return self.to_account.currency.code if self.to_account else None
+
+    @property
+    def account_text(self) -> str | None:
+        """The account, or both sides of a transfer."""
+        return f'{self.account_name} → {self.to_account_name}' if self.to_account_name else self.account_name
+
+
+def transfer_has_two_sides(name: str) -> models.CheckConstraint:
+    """A transfer has a source, one destination and no category; nothing else has a destination."""
+    return models.CheckConstraint(
+        condition=(
+            (~Q(type='transfer') & Q(to_account__isnull=True, counterparty=''))
+            | (
+                Q(type='transfer', account__isnull=False, category__isnull=True)
+                & (Q(to_account__isnull=True) ^ Q(counterparty=''))
+                & ~Q(account=F('to_account'))
+            )
+        ),
+        name=name,
+    )
+
+
+class PlannedTransaction(WorkspaceScopedModel, TransferDestination):
     """Planned transaction model for future transactions.
 
     The planned amount books in the plan's own stored `currency`. When an
@@ -56,12 +102,12 @@ class PlannedTransaction(WorkspaceScopedModel):
     currency = models.ForeignKey('currencies.Currency', on_delete=models.PROTECT, related_name='planned_transactions')
     name = models.CharField(max_length=200)
     amount = models.DecimalField(max_digits=15, decimal_places=2)
-    # income | expense: what the plan books as when executed. Existing
-    # rows default to expense; adjustment is a Transaction-only type (a plan
-    # never books one).
+    # What the plan books as when executed: a transaction, or a Transfer for
+    # the type transfer. Adjustment is a Transaction-only type.
     TYPE_CHOICES = [
         ('income', 'Income'),
         ('expense', 'Expense'),
+        ('transfer', 'Transfer'),
     ]
 
     type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='expense')
@@ -78,6 +124,14 @@ class PlannedTransaction(WorkspaceScopedModel):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     transaction = models.ForeignKey(
         'transactions.Transaction',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='planned_transactions',
+    )
+    # The transfer that paid an item of type transfer.
+    transfer = models.ForeignKey(
+        'transfers.Transfer',
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
@@ -101,6 +155,7 @@ class PlannedTransaction(WorkspaceScopedModel):
                 condition=Q(recurring__isnull=False),
                 name='uniq_planned_per_recurring_date',
             ),
+            transfer_has_two_sides('planned_transfer_sides'),
         ]
 
     @property
@@ -121,9 +176,9 @@ class PlannedTransaction(WorkspaceScopedModel):
         execute time (the actual) wins; NULL means as-planned."""
         return self.payment_amount if self.payment_amount is not None else self.amount
 
-    # The paid_* properties read the linked transaction - the truth for a
-    # paid item. They all null out when the item is unpaid or its
-    # transaction is gone (FK SET_NULL); serialize read paths with
+    # The paid_* properties read the linked transaction or transfer - the
+    # truth for a paid item. They all null out when the item is unpaid or that
+    # record is gone (FK SET_NULL); serialize read paths with
     # select_related('transaction', 'transaction__account',
     # 'transaction__currency', 'transaction__category') so the five share
     # one fetched row.
@@ -135,6 +190,8 @@ class PlannedTransaction(WorkspaceScopedModel):
         The transaction is the truth even after a post-payment edit; the
         recorded payment_amount stays the at-pay-time actual.
         """
+        if self.transfer:
+            return self.transfer.from_amount
         return self.transaction.amount if self.transaction else None
 
     @property
@@ -142,19 +199,24 @@ class PlannedTransaction(WorkspaceScopedModel):
         """Currency the linked transaction booked in - an execute account
         override may sit in another currency than the plan's own. None
         when unpaid or the transaction is gone."""
+        if self.transfer:
+            return self.transfer.own_account.currency.code
         return self.transaction.currency.code if self.transaction else None
 
     @property
     def paid_date(self) -> date | None:
         """The date the linked transaction booked - null when unpaid or the
         transaction is gone (payment_date stays as paid)."""
-        return self.transaction.date if self.transaction else None
+        booked = self.transfer or self.transaction
+        return booked.date if booked else None
 
     @property
     def paid_account_name(self) -> str | None:
         """Account the linked transaction booked on - execute's account
         override may have moved it off the plan's own account. None
         when unpaid, the transaction is gone, or it booked account-less."""
+        if self.transfer:
+            return self.transfer.from_name
         if self.transaction is None or self.transaction.account is None:
             return None
         return self.transaction.account.name
@@ -185,7 +247,7 @@ class RecurringIntervalKind(models.TextChoices):
     MONTHLY = 'monthly', 'Monthly'
 
 
-class RecurringTransaction(WorkspaceScopedModel):
+class RecurringTransaction(WorkspaceScopedModel, TransferDestination):
     """Recurring payment rule that materializes into PlannedTransaction rows.
 
     Standalone schedule grammar (no budget-cadence linkage): interval_kind x
@@ -233,11 +295,12 @@ class RecurringTransaction(WorkspaceScopedModel):
     )
     name = models.CharField(max_length=200)
     amount = models.DecimalField(max_digits=15, decimal_places=2)
-    # income | expense, copied onto every materialized planned row;
-    # adjustment is a Transaction-only type. Existing rules default to expense.
+    # Copied onto every materialized planned row; adjustment is a
+    # Transaction-only type.
     TYPE_CHOICES = [
         ('income', 'Income'),
         ('expense', 'Expense'),
+        ('transfer', 'Transfer'),
     ]
 
     type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='expense')
@@ -267,6 +330,7 @@ class RecurringTransaction(WorkspaceScopedModel):
                 condition=Q(materialize_all=False) | Q(end_date__isnull=False),
                 name='recurring_materialize_all_requires_end',
             ),
+            transfer_has_two_sides('recurring_transfer_sides'),
         ]
 
     @property
@@ -275,7 +339,7 @@ class RecurringTransaction(WorkspaceScopedModel):
 
     @property
     def account_is_archived(self) -> bool:
-        return self.account is not None and self.account.is_archived
+        return any(account is not None and account.is_archived for account in (self.account, self.to_account))
 
     @property
     def currency_code(self) -> str:

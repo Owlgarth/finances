@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Optional
 
 from django.utils.translation import gettext as _
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 from common.dates import RecordDate
 from currencies.schemas import CurrencyCode
@@ -25,12 +25,44 @@ def _extract_user_id(value: Any) -> Optional[int]:
 UserIdOut = Annotated[Optional[int], BeforeValidator(_extract_user_id)]
 
 
-class PlannedTransactionCreate(BaseModel):
+class PlannedSides(BaseModel):
+    """What moves and between whom, shared by planned items and recurring rules.
+
+    income and expense book a transaction. transfer books a transfer from
+    account_id to to_account_id, or to the person named in counterparty; it
+    has no category.
+    """
+
+    type: str = Field(default='expense', pattern=r'^(income|expense|transfer)$')
+    account_id: Optional[int] = None
+    category_id: Optional[int] = None
+    to_account_id: Optional[int] = None
+    counterparty: str = Field('', max_length=120)
+
+    @model_validator(mode='after')
+    def sides_are_known(self):
+        self.counterparty = ' '.join(self.counterparty.split())
+        if self.type != 'transfer':
+            self.to_account_id, self.counterparty = None, ''
+            return self
+        self.category_id = None
+        if self.account_id is None:
+            raise ValueError(_('Choose the account the money leaves'))
+        if self.to_account_id == self.account_id:
+            raise ValueError(_('From and to accounts must differ'))
+        if self.to_account_id is not None:
+            self.counterparty = ''
+        elif not self.counterparty:
+            raise ValueError(_('Choose where the money goes'))
+        return self
+
+
+class PlannedTransactionCreate(PlannedSides):
     """Schema for creating or fully replacing a planned transaction.
 
     currency_code is optional when account_id is set (auto-derived from the
     account in the service) and required when the plan has no account.
-    type is income | expense: what execution books as. It rides the
+    type is what execution books as. It rides the
     full-replace PUT payload like status - the frontend always sends it;
     an omitted field stores the default expense (matching the model
     default, so pre-change clients keep creating expenses).
@@ -38,10 +70,7 @@ class PlannedTransactionCreate(BaseModel):
 
     name: str = Field(..., max_length=200)
     amount: Decimal = Field(..., gt=0)
-    type: str = Field(default='expense', pattern=r'^(income|expense)$')
-    account_id: Optional[int] = None
     currency_code: Optional[CurrencyCode] = None
-    category_id: Optional[int] = None
     planned_date: RecordDate
     status: str = Field(default='pending', pattern=r'^(pending|done|cancelled)$')
 
@@ -63,11 +92,13 @@ class PlannedTransactionExecute(BaseModel):
     and omitted account_id/category_id book on the plan's own
     account/category. The overrides apply to the transaction only -
     the plan's own values are never rewritten - and are validated like a
-    transaction create in the service.
+    transaction create in the service. A transfer takes no category_id, and
+    needs to_amount when the money arrives in another currency.
     """
 
     payment_date: Optional[RecordDate] = None
     amount: Optional[Decimal] = Field(None, gt=0)
+    to_amount: Optional[Decimal] = Field(None, gt=0)
     account_id: Optional[int] = None
     category_id: Optional[int] = None
 
@@ -100,6 +131,12 @@ class PlannedTransactionOut(BaseModel):
     workspace_id: int
     account_id: Optional[int] = None
     account_name: Optional[str] = None
+    # Transfers only. to_account_name is the account's or the person's name;
+    # to_currency_code is set when the money goes to an account.
+    to_account_id: Optional[int] = None
+    to_account_name: Optional[str] = None
+    to_currency_code: Optional[str] = None
+    counterparty: str = ''
     currency_code: str
     name: str
     amount: Decimal
@@ -117,6 +154,7 @@ class PlannedTransactionOut(BaseModel):
     is_overdue: bool = False
     status: str
     transaction_id: Optional[int]
+    transfer_id: Optional[int] = None
     recurring_id: Optional[int] = None
     created_by: UserIdOut = None
     updated_by: UserIdOut = None
@@ -127,7 +165,7 @@ class PlannedTransactionOut(BaseModel):
 class PlannedTransactionTotalsItem(BaseModel):
     """Schema for a single planned transaction totals group."""
 
-    group: str  # "income"/"expense" (when group_by=type), currency code (when group_by=currency) or category name (when group_by=category)
+    group: str  # "income"/"expense"/"transfer" (when group_by=type), currency code (when group_by=currency) or category name (when group_by=category)
     currency: str
     total: Decimal
 
@@ -138,12 +176,12 @@ class PlannedTransactionTotalsResponse(BaseModel):
     totals: list[PlannedTransactionTotalsItem]
 
 
-class RecurringTransactionCreate(BaseModel):
+class RecurringTransactionCreate(PlannedSides):
     """Schema for creating or fully replacing a recurring transaction rule.
 
     currency_code follows the planned-transaction contract: optional when
     account_id is set (derived from the account in the service), required
-    when the rule has no account. type is income | expense and is
+    when the rule has no account. type is
     copied onto every materialized planned row; it rides the full-replace
     PUT payload like is_active - the frontend always sends it; an omitted
     field stores the default expense (matching the model default).
@@ -163,10 +201,7 @@ class RecurringTransactionCreate(BaseModel):
 
     name: str = Field(..., max_length=200)
     amount: Decimal = Field(..., gt=0)
-    type: str = Field(default='expense', pattern=r'^(income|expense)$')
-    account_id: Optional[int] = None
     currency_code: Optional[CurrencyCode] = None
-    category_id: Optional[int] = None
     interval_kind: str = Field(..., pattern=r'^(daily|weekly|monthly)$')
     interval_count: int = Field(1, ge=1)
     start_date: RecordDate
@@ -195,6 +230,11 @@ class RecurringTransactionOut(BaseModel):
     account_name: Optional[str] = None
     # An archived account holds the rule: nothing is created until the account is back.
     account_is_archived: bool = False
+    # Transfers only, as in PlannedTransactionOut.
+    to_account_id: Optional[int] = None
+    to_account_name: Optional[str] = None
+    to_currency_code: Optional[str] = None
+    counterparty: str = ''
     currency_code: str
     name: str
     amount: Decimal

@@ -40,10 +40,12 @@ from planned_transactions.exceptions import (
     RecurringTransactionNotFoundError,
 )
 from planned_transactions.models import PlannedTransaction, PlannedTransactionIdempotencyKey, RecurringTransaction
-from planned_transactions.schemas import PlannedTransactionCreate, RecurringTransactionCreate
-from transactions.models import Transaction
+from planned_transactions.schemas import PlannedSides, PlannedTransactionCreate, RecurringTransactionCreate
 from transactions.schemas import TransactionCreate
 from transactions.services import TransactionService
+from transfers.exceptions import TransferAccountsEqualError
+from transfers.schemas import TransferCreate
+from transfers.services import TransferService
 
 # Upper bound on how many remaining occurrences a materialize_all rule may
 # have between its generation seed and end_date. _validate_materialize_all
@@ -75,17 +77,31 @@ PAID_DATE = Coalesce('transaction__date', 'payment_date', 'planned_date')
 # What a planned row books in a Sum, always in the plan's own currency:
 # - done, paid in the plan's currency: the transaction's amount, so a later
 #   edit of the transaction counts;
+# - done, by a transfer: the same with the amount that left the account;
 # - done, paid in another currency: the planned amount - the paid figure is
 #   money of another currency and must never be added to this one;
-# - done without a transaction (restored data): EFFECTIVE_AMOUNT;
+# - done without a transaction or transfer (restored data): EFFECTIVE_AMOUNT;
 # - pending or cancelled: the planned amount, even when a stale
 #   payment_amount rides along.
 # Every planned-amount sum in this module shares the expression so the
 # figures cannot drift.
 BOOKED_AMOUNT = Case(
     When(status='done', transaction__currency=F('currency'), then=F('transaction__amount')),
-    When(status='done', transaction__isnull=True, then=EFFECTIVE_AMOUNT),
+    When(status='done', transfer__from_account__currency=F('currency'), then=F('transfer__from_amount')),
+    When(status='done', transaction__isnull=True, transfer__isnull=True, then=EFFECTIVE_AMOUNT),
     default=F('amount'),
+)
+
+# What a response reads off a planned item, the record that paid it included.
+_RESPONSE_RELATIONS = (
+    'account',
+    'to_account__currency',
+    'category',
+    'currency',
+    'transaction__account',
+    'transaction__currency',
+    'transaction__category',
+    'transfer__from_account__currency',
 )
 
 
@@ -104,6 +120,14 @@ class PlannedTransactionService:
         if account.is_archived and account.id != stored_id:
             raise PlannedTransactionAccountArchivedError()
         return account
+
+    @staticmethod
+    def _transfer_side(data: PlannedSides, workspace_id: int, stored_id: int | None = None) -> dict:
+        """The fields that say where a transfer goes, the account checked like the one it leaves."""
+        return {
+            'to_account': PlannedTransactionService._resolve_account(workspace_id, data.to_account_id, stored_id),
+            'counterparty': data.counterparty,
+        }
 
     @staticmethod
     def _resolve_currency(workspace_id: int, account: Account | None, currency_code: str | None) -> Currency:
@@ -155,8 +179,8 @@ class PlannedTransactionService:
     ):
         """Build a filtered queryset for planned transactions.
 
-        type filters income | expense; unknown values match nothing
-        (filters are not resource lookups). List and totals both pass it,
+        type filters income | expense | transfer; unknown values match
+        nothing (filters are not resource lookups). List and totals both pass it,
         so the aggregation stays in filter parity with the list.
 
         include_overdue extends a start_date range back over every
@@ -169,7 +193,8 @@ class PlannedTransactionService:
         if status:
             queryset = queryset.filter(status=status)
         if account_id:
-            queryset = queryset.filter(account_id__in=account_id)
+            # A transfer belongs to both of its accounts.
+            queryset = queryset.filter(Q(account_id__in=account_id) | Q(to_account_id__in=account_id))
         if start_date:
             if include_overdue:
                 queryset = queryset.filter(
@@ -230,12 +255,14 @@ class PlannedTransactionService:
         account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
         PlannedTransactionService._validate_category(data.category_id, workspace_id)
+        transfer_side = PlannedTransactionService._transfer_side(data, workspace_id)
 
         if data.status == 'done':
             with db_transaction.atomic():
                 planned = PlannedTransaction.objects.create(
                     workspace_id=workspace_id,
                     account=account,
+                    **transfer_side,
                     currency=currency,
                     name=data.name,
                     amount=data.amount,
@@ -252,14 +279,14 @@ class PlannedTransactionService:
                 # no dispatch. The row is brand-new here (invisible to
                 # concurrent writers until commit), so unlike execute/update
                 # it needs no select_for_update read first.
-                trans = PlannedTransactionService._book_executed_transaction(user, planned, planned.payment_date)
-                planned.transaction_id = trans.id
+                PlannedTransactionService._book_payment(user, planned, planned.payment_date)
                 planned.save()
             return planned
 
         return PlannedTransaction.objects.create(
             workspace_id=workspace_id,
             account=account,
+            **transfer_side,
             currency=currency,
             name=data.name,
             amount=data.amount,
@@ -300,14 +327,18 @@ class PlannedTransactionService:
         return planned_date if planned_date <= today else today
 
     @staticmethod
-    def _book_executed_transaction(
+    def _book_payment(
         user,
         planned: PlannedTransaction,
         payment_date: date,
         account_id: int | None = None,
         category_id: int | None = None,
-    ) -> Transaction:
-        """Create the executed transaction for a done planned row (in-request).
+        to_amount: Decimal | None = None,
+    ) -> None:
+        """Create the record that pays a planned row and link it (in-request).
+
+        A transfer books a Transfer, anything else a Transaction. The caller
+        saves the planned row.
 
         Runs inside the caller's atomic block. The execute/update callers
         hold the planned row's lock and have re-checked
@@ -323,8 +354,25 @@ class PlannedTransactionService:
         a transaction without an account has no account to derive it from.
         """
         tx_account_id = account_id if account_id is not None else planned.account_id
+        if planned.type == 'transfer':
+            if tx_account_id == planned.to_account_id:
+                raise TransferAccountsEqualError()
+            planned.transfer = TransferService.create(
+                user,
+                planned.workspace_id,
+                TransferCreate(
+                    from_account_id=tx_account_id,
+                    to_account_id=planned.to_account_id,
+                    counterparty=planned.counterparty,
+                    from_amount=planned.effective_amount,
+                    to_amount=to_amount,
+                    date=payment_date,
+                    description=planned.name,
+                ),
+            )
+            return
         tx_category_id = category_id if category_id is not None else planned.category_id
-        return TransactionService.create(
+        planned.transaction = TransactionService.create(
             user,
             planned.workspace_id,
             TransactionCreate(
@@ -357,6 +405,9 @@ class PlannedTransactionService:
             or data.account_id != planned.account_id
             or currency_changed
             or data.category_id != planned.category_id
+            or data.to_account_id != planned.to_account_id
+            or data.counterparty != planned.counterparty
+            or (data.type != planned.type and 'transfer' in (data.type, planned.type))
         ):
             raise PlannedTransactionPaidReadOnlyError()
 
@@ -369,13 +420,7 @@ class PlannedTransactionService:
         """
         planned = (
             PlannedTransaction.objects.select_related(
-                'account',
-                'category',
-                'currency',
-                'transaction',
-                'transaction__account',
-                'transaction__currency',
-                'transaction__category',
+                *_RESPONSE_RELATIONS,
             )
             .for_workspace(workspace_id)
             .filter(id=planned_id)
@@ -406,8 +451,8 @@ class PlannedTransactionService:
     ) -> dict:
         """List planned transactions with optional filters and pagination.
 
-        type filters income | expense; unknown values match nothing (filters
-        are not resource lookups). ordering accepts type / -type alongside
+        type filters income | expense | transfer; unknown values match nothing
+        (filters are not resource lookups). ordering accepts type / -type alongside
         the other allowlisted fields.
 
         include_overdue extends a start_date range back over every pending
@@ -432,15 +477,7 @@ class PlannedTransactionService:
             include_overdue=include_overdue,
         )
         sort_order = ordering or 'planned_date'
-        queryset = queryset.select_related(
-            'account',
-            'category',
-            'currency',
-            'transaction',
-            'transaction__account',
-            'transaction__currency',
-            'transaction__category',
-        ).order_by(sort_order, '-id')
+        queryset = queryset.select_related(*_RESPONSE_RELATIONS).order_by(sort_order, '-id')
 
         items, total, page, page_size, total_pages = paginate_queryset(queryset, page, page_size)
         return {
@@ -471,8 +508,9 @@ class PlannedTransactionService:
         """Return aggregated totals grouped by type, currency or category.
 
         The type branch mirrors TransactionService.totals' default: one row
-        per (type, currency), `group` carrying the type. Planned items are
-        income | expense only - there is no adjustment branch to exclude.
+        per (type, currency), `group` carrying the type. The other two
+        branches leave transfers out: money that only moves is neither spent
+        nor earned.
 
         Done items sum EFFECTIVE_AMOUNT: what was paid when recorded,
         else the planned amount; pending and cancelled items book their
@@ -498,6 +536,9 @@ class PlannedTransactionService:
             amount_lte=amount_lte,
             include_overdue=include_overdue,
         )
+
+        if group_by != 'type':
+            queryset = queryset.exclude(type='transfer')
 
         if group_by == 'category':
             rows = (
@@ -678,6 +719,8 @@ class PlannedTransactionService:
                 return PlannedTransaction.objects.create(
                     workspace_id=rule.workspace_id,
                     account_id=rule.account_id,
+                    to_account_id=rule.to_account_id,
+                    counterparty=rule.counterparty,
                     currency_id=rule.currency_id,
                     name=rule.name,
                     amount=rule.amount,
@@ -726,7 +769,11 @@ class PlannedTransactionService:
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
         PlannedTransactionService._validate_category(data.category_id, workspace_id, planned.category_id)
 
+        transfer_side = PlannedTransactionService._transfer_side(data, workspace_id, planned.to_account_id)
+
         planned.account = account
+        planned.to_account = transfer_side['to_account']
+        planned.counterparty = transfer_side['counterparty']
         planned.currency = currency
         planned.name = data.name
         planned.amount = data.amount
@@ -742,21 +789,19 @@ class PlannedTransactionService:
 
         if data.status == 'done' and planned.status != 'done':
             paid_date = PlannedTransactionService._derive_payment_date(planned.planned_date, None)
-            trans = PlannedTransactionService._book_executed_transaction(user, planned, paid_date)
+            PlannedTransactionService._book_payment(user, planned, paid_date)
             planned.status = 'done'
             planned.payment_date = paid_date
-            planned.transaction_id = trans.id
 
         planned.save()
 
-        if planned.transaction_id:
-            mirror = Transaction.objects.filter(id=planned.transaction_id, workspace_id=workspace_id).first()
-            # The name is the only plan field that still mirrors onto
-            # the executed transaction (a fresh booking already carries it).
-            if mirror and mirror.description != planned.name:
-                mirror.description = planned.name
-                mirror.updated_by = user
-                mirror.save()
+        # The name is the only plan field that still mirrors onto the record
+        # that paid it (a fresh booking already carries it).
+        mirror = planned.transfer or planned.transaction
+        if mirror and mirror.description != planned.name:
+            mirror.description = planned.name
+            mirror.updated_by = user
+            mirror.save()
         return planned
 
     @staticmethod
@@ -782,6 +827,7 @@ class PlannedTransactionService:
         amount: Decimal | None = None,
         account_id: int | None = None,
         category_id: int | None = None,
+        to_amount: Decimal | None = None,
     ) -> PlannedTransaction:
         """Execute a planned transaction, booking the transaction in-request.
 
@@ -794,7 +840,8 @@ class PlannedTransactionService:
         is never rewritten), and an explicit payment_date is honored as
         given - the server-side default is the planned date, or today when
         the planned date is still ahead. An account in another currency needs
-        the amount in that currency.
+        the amount in that currency. A transfer whose money arrives in
+        another currency needs to_amount: the rate is known only on the day.
         """
         # Unlocked fast path: the 404 and the already-executed 400 cost no
         # row lock. The locked re-check below closes the concurrent race.
@@ -803,7 +850,7 @@ class PlannedTransactionService:
             raise PlannedTransactionAlreadyExecutedError()
 
         planned = PlannedTransactionService._get_planned_locked(planned_id, workspace_id)
-        if planned.status == 'done' or planned.transaction_id:
+        if planned.status == 'done' or planned.transaction_id or planned.transfer_id:
             raise PlannedTransactionAlreadyExecutedError()
 
         paid_date = PlannedTransactionService._derive_payment_date(planned.planned_date, payment_date)
@@ -818,10 +865,9 @@ class PlannedTransactionService:
             account = AccountService.get(account_id, workspace_id)
             if account.currency_id != planned.currency_id:
                 raise PlannedTransactionAmountRequiredError()
-        trans = PlannedTransactionService._book_executed_transaction(user, planned, paid_date, account_id, category_id)
+        PlannedTransactionService._book_payment(user, planned, paid_date, account_id, category_id, to_amount)
         planned.status = 'done'
         planned.payment_date = paid_date
-        planned.transaction_id = trans.id
         planned.updated_by = user
         planned.save()
         return planned
@@ -829,7 +875,7 @@ class PlannedTransactionService:
     @staticmethod
     @db_transaction.atomic
     def unpay(user, workspace_id: int, planned_id: int) -> PlannedTransaction:
-        """Undo a payment: delete the linked transaction, return to pending.
+        """Undo a payment: delete the linked transaction or transfer, return to pending.
 
         The transaction goes through TransactionService.delete, which sweeps
         attachment storage for it (and its linked adjustment) alongside the
@@ -841,10 +887,13 @@ class PlannedTransactionService:
         planned = PlannedTransactionService._get_planned_locked(planned_id, workspace_id)
         if planned.transaction_id:
             TransactionService.delete(workspace_id, planned.transaction_id)
+        if planned.transfer_id:
+            TransferService.delete(user, workspace_id, planned.transfer_id)
         planned.status = 'pending'
         planned.payment_date = None
         planned.payment_amount = None
         planned.transaction_id = None
+        planned.transfer_id = None
         planned.updated_by = user
         planned.save()
         return planned
@@ -876,7 +925,7 @@ class PlannedTransactionService:
         """Return serialisable planned transaction data filtered by status and date range."""
         queryset = PlannedTransactionService._build_filtered_queryset(
             workspace_id, status=status, start_date=start_date, end_date=end_date
-        ).select_related('account', 'category', 'currency')
+        ).select_related('account', 'to_account', 'category', 'currency')
 
         return [
             {
@@ -884,6 +933,7 @@ class PlannedTransactionService:
                 'amount': str(pt.amount),
                 'type': pt.type,
                 'account_name': pt.account_name,
+                'to_account_name': pt.to_account_name,
                 'currency_code': pt.currency_code,
                 'category_name': pt.category_name,
                 'planned_date': pt.planned_date.isoformat(),
@@ -1094,7 +1144,7 @@ class RecurringTransactionService:
         """
         queryset = (
             RecurringTransaction.objects.for_workspace(workspace_id)
-            .select_related('account', 'category', 'currency')
+            .select_related('account', 'to_account__currency', 'category', 'currency')
             .annotate(
                 pending_planned_count=Count('planned_transactions', filter=Q(planned_transactions__status='pending'))
             )
@@ -1143,12 +1193,12 @@ class RecurringTransactionService:
 
         rules_queryset = RecurringTransaction.objects.for_workspace(workspace_id).filter(is_active=True)
         if account_id:
-            rules_queryset = rules_queryset.filter(account_id__in=account_id)
+            rules_queryset = rules_queryset.filter(Q(account_id__in=account_id) | Q(to_account_id__in=account_id))
         if category_id:
             rules_queryset = rules_queryset.filter(category_id__in=category_id)
         if currency_code:
             rules_queryset = rules_queryset.filter(currency__code__in=currency_code)
-        rules = list(rules_queryset.select_related('account', 'category', 'currency').order_by('id'))
+        rules = list(rules_queryset.select_related('account', 'to_account', 'category', 'currency').order_by('id'))
         taken: set[tuple[int, date]] = set(
             PlannedTransaction.objects.for_workspace(workspace_id)
             .filter(
@@ -1176,7 +1226,7 @@ class RecurringTransactionService:
                             'amount': rule.amount,
                             'currency_code': rule.currency_code,
                             'type': rule.type,
-                            'account_name': rule.account_name,
+                            'account_name': rule.account_text,
                             'category_id': rule.category_id,
                             'category_name': rule.category_name,
                         }
@@ -1193,7 +1243,7 @@ class RecurringTransactionService:
         endpoints serialize pending_planned_count identically.
         """
         rule = (
-            RecurringTransaction.objects.select_related('account', 'category', 'currency')
+            RecurringTransaction.objects.select_related('account', 'to_account__currency', 'category', 'currency')
             .annotate(
                 pending_planned_count=Count('planned_transactions', filter=Q(planned_transactions__status='pending'))
             )
@@ -1225,6 +1275,7 @@ class RecurringTransactionService:
         account = PlannedTransactionService._resolve_account(workspace_id, data.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
         PlannedTransactionService._validate_category(data.category_id, workspace_id)
+        transfer_side = PlannedTransactionService._transfer_side(data, workspace_id)
         RecurringTransactionService._validate_end_date(data.start_date, data.end_date)
 
         planned = None
@@ -1247,6 +1298,7 @@ class RecurringTransactionService:
         rule = RecurringTransaction.objects.create(
             workspace_id=workspace_id,
             account=account,
+            **transfer_side,
             currency=currency,
             category_id=data.category_id,
             name=data.name,
@@ -1312,6 +1364,7 @@ class RecurringTransactionService:
         account = PlannedTransactionService._resolve_account(workspace_id, data.account_id, rule.account_id)
         currency = PlannedTransactionService._resolve_currency(workspace_id, account, data.currency_code)
         PlannedTransactionService._validate_category(data.category_id, workspace_id, rule.category_id)
+        transfer_side = PlannedTransactionService._transfer_side(data, workspace_id, rule.to_account_id)
         RecurringTransactionService._validate_end_date(data.start_date, data.end_date)
         # Before any mutation: the walk seeds from the rule's EXISTING pointer
         # and created_at (edits are future-only; the pointer never moves here)
@@ -1327,6 +1380,8 @@ class RecurringTransactionService:
         )
 
         rule.account = account
+        rule.to_account = transfer_side['to_account']
+        rule.counterparty = transfer_side['counterparty']
         rule.currency = currency
         rule.category_id = data.category_id
         rule.name = data.name
@@ -1387,6 +1442,7 @@ class RecurringTransactionService:
         if today is None:
             today = timezone.localdate()
         created = 0
-        for rule in RecurringTransaction.objects.filter(is_active=True).exclude(account__is_archived=True):
+        waiting = Q(account__is_archived=True) | Q(to_account__is_archived=True)
+        for rule in RecurringTransaction.objects.filter(is_active=True).exclude(waiting):
             created += RecurringTransactionService._generate_for_rule(rule, today)
         return created
