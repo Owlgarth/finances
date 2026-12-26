@@ -18,6 +18,7 @@ import { wsKey } from '../../api/queryKeys'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { deferDeleteCleanup, invalidateFamilyAfterDelete } from '../../api/queryClient'
 import { useMultiCurrency, useTransaction } from '../../hooks/useDomain'
+import { useTransfer } from '../../hooks/useTransfer'
 import { usePlannedFieldOptions } from '../../hooks/usePlannedForm'
 import { usePlannedFieldSave } from '../../hooks/usePlannedFieldSave'
 import { usePlannedPayment } from '../../hooks/usePlannedPayment'
@@ -26,6 +27,8 @@ import type { PlannedTransaction } from '../../types'
 import { NO_ACCOUNT, resolveAccountId } from '../../utils/accountSelect'
 import { NO_CATEGORY, resolveCategoryId } from '../../utils/categorySelect'
 import { normalizeAmountInput } from '../../utils/amountInput'
+import { TYPE_SUFFIX } from '../../utils/amountStyle'
+import { asksReceivedAmount } from '../../utils/transferSide'
 import { getApiErrorMessage } from '../../utils/errors'
 import { formatAmount, formatFullDate, formatQuickPickDate, formatShortDate, subtractAmounts } from '../../utils/format'
 import { controlHeightClass, destructiveButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../common/formStyles'
@@ -91,6 +94,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   // label and the invalid-amount message share the transactions wording:
   // one label per concept, read from its owning namespace.
   const { t: tTx } = useTranslation('transactions')
+  const { t: tTransfers } = useTranslation('transfers')
   const { save, isSaving } = usePlannedFieldSave(planned)
   const payment = usePlannedPayment()
   // The item's own stored values ride along: an account or a category
@@ -132,6 +136,8 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   // the loaded row, so a second edit committed before the refetch lands
   // would revert the first. The gate only blocks opening an editor - one
   // already in progress keeps its draft and settles on its own.
+  const isTransfer = planned.type === 'transfer'
+  const suffix = TYPE_SUFFIX[planned.type]
   const isOpenItem = planned.status === 'pending'
   const isPaid = planned.status === 'done'
   const isSkipped = planned.status === 'cancelled'
@@ -145,6 +151,8 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   // own record. The link arrives a moment after the payment (a background
   // job creates the transaction), so the query waits for it.
   const { data: transaction } = useTransaction(isPaid ? planned.transaction_id : null)
+  // A planned transfer is paid by a transfer instead.
+  const { data: transfer } = useTransfer(isPaid ? planned.transfer_id : null)
 
   // What the Amount, Date, Account and Category rows show. A paid item reads
   // its transaction; until that is loaded, or when the link is gone because
@@ -153,7 +161,17 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   // category branches test the transaction itself, never a field of it: a
   // loaded transaction with no account or category means exactly that, and
   // only a missing transaction falls back to the plan.
-  const values = isPaid
+  const values = isPaid && transfer
+    ? {
+        amount: transfer.from_amount,
+        currencyCode: transfer.from_currency_code,
+        date: transfer.date,
+        accountId: transfer.from_account_id,
+        accountName: transfer.from_account_name,
+        categoryId: null,
+        categoryName: null,
+      }
+    : isPaid
     ? {
         amount: transaction?.amount ?? planned.payment_amount ?? planned.amount,
         currencyCode: transaction?.currency_code ?? planned.currency_code,
@@ -173,6 +191,10 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
         categoryName: planned.category?.name,
       }
 
+  // The destination of a transfer, by the same rule: the transfer once paid.
+  const toAccountId = transfer ? transfer.to_account_id : planned.to_account_id
+  const toName = transfer?.to_account_name ?? planned.to_account_name ?? ''
+
   // An aliased translator never renders inline: resolve once per render.
   const detailsTitle = tTx('record.detailsTitle')
   const belongsToTitle = tTx('record.belongsToTitle')
@@ -189,7 +211,14 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   // The planned amount under a paid one that differs. The code rides along
   // even in a single-currency workspace: the two amounts must read apart.
   const plannedValue = t('record.plannedValue', { value: formatAmount(planned.amount, planned.currency_code) })
-  const paidNote = t('record.paidNote')
+  const paidNote = t(isTransfer ? 'record.paidNoteTransfer' : 'record.paidNote')
+  const accountLabel = isTransfer ? tTransfers('fields.from') : t('form.accountLabel')
+  const accountAria = isTransfer ? tTransfers('fields.fromAccount') : t('form.accountAria')
+  const toLabel = tTransfers(toAccountId != null ? 'fields.to' : 'fields.toPerson')
+  const toAria = tTransfers('fields.toAccount')
+  const openToAria = tTx('record.openAccountAria', { name: toName })
+  // A transfer keeps an account on its From side.
+  const accountChoices = isTransfer ? accountOptions.filter((option) => option.value !== NO_ACCOUNT) : accountOptions
   const transactionPendingNote = t('record.transactionPending')
   // The paid summary line: what the payment booked, in one sentence. It
   // reads the same values the rows below show - the linked transaction is
@@ -198,8 +227,9 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   // uses its loaded transaction, whose stand-in chain keeps the line honest
   // while the link is still pending or the transaction was deleted.) The
   // account and category clauses drop out when the payment carries none.
-  const paidSummaryKey =
-    values.accountId != null && values.categoryId != null
+  const paidSummaryKey = isTransfer
+    ? 'record.paidSummaryTransfer'
+    : values.accountId != null && values.categoryId != null
       ? 'record.paidSummaryFull'
       : values.accountId != null
         ? 'record.paidSummaryAccount'
@@ -221,7 +251,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
   // than a few minutes ago is never waiting. The age is read per render,
   // with no timer.
   const isTransactionPending =
-    isPaid && planned.transaction_id == null && !transaction && ageMs(planned.updated_at) < PENDING_WINDOW_MS
+    isPaid && !isTransfer && planned.transaction_id == null && !transaction && ageMs(planned.updated_at) < PENDING_WINDOW_MS
 
   const commitName = (name: string) => save({ name: name.trim() })
   const commitAmount = (draft: AmountDraft) => {
@@ -308,6 +338,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
                   amount: `${formatAmount(values.amount)} ${values.currencyCode}`,
                   date: formatShortDate(values.date),
                   account: values.accountName ?? '',
+                  to: toName,
                   category: values.categoryName ?? '',
                 }}
                 components={{ amount: <span className="font-mono tabular-nums whitespace-nowrap" /> }}
@@ -333,12 +364,13 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
             <>
               <button
                 type="button"
-                onClick={() => void payment.markPaid(planned)}
+                // The received amount in another currency has to be typed in.
+                onClick={() => (asksReceivedAmount(planned) ? onPayDifferently(planned) : void payment.markPaid(planned))}
                 disabled={payment.isPending}
                 className={`inline-flex items-center gap-1.5 ${primaryButtonClass}`}
               >
                 <CheckCircle size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t(planned.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')}
+                {t(`rowActions.markPaid${suffix}`)}
               </button>
               <button
                 type="button"
@@ -346,7 +378,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
                 className={`inline-flex items-center gap-1.5 ${secondaryButtonClass}`}
               >
                 <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
-                {t(planned.type === 'income' ? 'rowActions.paidDifferentlyIncome' : 'rowActions.paidDifferently')}
+                {t(`rowActions.paidDifferently${suffix}`)}
               </button>
             </>
           )}
@@ -478,7 +510,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
         />
       </Section>
 
-      {/* 4. Belongs to: Account and Category, each also a link to where the
+      {/* 4. Belongs to: Account and Category (From and To of a transfer), each also a link to where the
           value leads. A paid item closes the block with the reason its rows
           are read-only: a disabled row with no explanation reads as broken.
           While the link to its transaction is still missing a moment after
@@ -488,7 +520,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
           <LinkedRow<number | null>
             to={values.accountId != null ? `/accounts/${values.accountId}` : '/accounts'}
             linkLabel={openAccountAria}
-            label={t('form.accountLabel')}
+            label={accountLabel}
             value={values.accountId}
             display={
               values.accountId != null ? (
@@ -503,9 +535,9 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
                 <Select
                   value={bag.value ?? NO_ACCOUNT}
                   onChange={(v) => bag.onChange(resolveAccountId(v))}
-                  options={accountOptions}
+                  options={accountChoices}
                   placeholder={t('form.selectAccount')}
-                  aria-label={t('form.accountAria')}
+                  aria-label={accountAria}
                   className="w-full"
                 />
               </FieldEditorShell>
@@ -514,7 +546,48 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
             // the account sends the target account's currency with the patch.
             onSave={(account_id) => save({ account_id })}
           />
-          {values.categoryId != null ? (
+          {isTransfer ? (
+            toAccountId != null ? (
+              <LinkedRow<number | null>
+                to={`/accounts/${toAccountId}`}
+                linkLabel={openToAria}
+                label={toLabel}
+                value={toAccountId}
+                display={<span className="truncate">{toName}</span>}
+                disabled={valueRowsDisabled}
+                renderEditor={(bag) => (
+                  <FieldEditorShell bag={bag} escapeOnly>
+                    <Select
+                      value={bag.value}
+                      onChange={bag.onChange}
+                      options={accountChoices}
+                      placeholder={t('form.selectAccount')}
+                      aria-label={toAria}
+                      className="w-full"
+                    />
+                  </FieldEditorShell>
+                )}
+                onSave={(to_account_id) => save({ to_account_id })}
+              />
+            ) : (
+              <EditableField<string>
+                label={toLabel}
+                value={toName}
+                display={<span className="truncate">{toName}</span>}
+                disabled={valueRowsDisabled}
+                renderEditor={(bag) => (
+                  <input
+                    value={bag.value}
+                    onChange={(e) => bag.onChange(e.target.value)}
+                    maxLength={120} /* mirrors the backend counterparty max_length */
+                    {...bag.inputProps}
+                    className={inputClass}
+                  />
+                )}
+                onSave={(name) => save({ counterparty: name.trim() })}
+              />
+            )
+          ) : values.categoryId != null ? (
             <LinkedRow<number | null>
               to={`/transactions?category=${values.categoryId}`}
               linkLabel={openCategoryAria}
@@ -543,7 +616,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
       </div>
 
       {/* 5. Links: whole-row navigation out of the record. */}
-      {(planned.recurring_id != null || planned.transaction_id != null) && (
+      {(planned.recurring_id != null || planned.transaction_id != null || planned.transfer_id != null) && (
         <div className="divide-y divide-border">
           {planned.recurring_id != null && (
             <Link
@@ -557,6 +630,12 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
           {planned.transaction_id != null && (
             <Link to={`/transactions/${planned.transaction_id}`} className={LINK_ROW_CLASS}>
               <span>{t('record.openTransaction')}</span>
+              <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" className="text-text-muted shrink-0" />
+            </Link>
+          )}
+          {planned.transfer_id != null && (
+            <Link to={`/transfers/${planned.transfer_id}`} className={LINK_ROW_CLASS}>
+              <span>{t('record.openTransfer')}</span>
               <ChevronRight size={14} strokeWidth={1.5} aria-hidden="true" className="text-text-muted shrink-0" />
             </Link>
           )}
@@ -577,7 +656,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
         onConfirm={confirmSkip}
         onCancel={() => setSkipAsk(false)}
       />
-      {/* Unpaying deletes the transaction the payment created, so it asks
+      {/* Unpaying deletes the transaction or transfer the payment created, so it asks
           first and names that transaction - its description, its signed
           amount and its date. While the transaction is gone or not yet
           loaded, the plan's own record of the payment stands in (the
@@ -588,9 +667,9 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
         message={
           <Trans
             ns="planned"
-            i18nKey="unpayDialog.message"
+            i18nKey={isTransfer ? 'unpayDialog.messageTransfer' : 'unpayDialog.message'}
             values={{
-              name: transaction?.description ?? planned.name,
+              name: transfer?.description || (transaction?.description ?? planned.name),
               amount: `${formatAmount(values.amount)} ${values.currencyCode}`,
               date: formatQuickPickDate(values.date, 'date'),
             }}
@@ -624,6 +703,7 @@ export default function PlannedRecord({ planned, canWrite, onDeleted, onPayDiffe
               }}
             />
             {planned.transaction_id != null && ` ${t('deleteDialog.paidNote')}`}
+            {planned.transfer_id != null && ` ${t('deleteDialog.paidNoteTransfer')}`}
           </>
         }
         isPending={deleteMutation.isPending}

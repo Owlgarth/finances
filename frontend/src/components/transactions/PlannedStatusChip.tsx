@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { TYPE_SUFFIX } from '../../utils/amountStyle'
 import type { PlannedTransaction } from '../../types'
 import { toIsoDate } from '../../utils/dates'
 
@@ -16,6 +17,7 @@ const STATUS_KEY = {
   overdue: 'record.status.overdue',
   paid: 'record.status.paid',
   paidIncome: 'record.status.paidIncome',
+  paidTransfer: 'record.status.paidTransfer',
   skipped: 'record.status.skipped',
 } as const
 
@@ -49,9 +51,8 @@ export default function PlannedStatusChip({ planned }: Props) {
     : planned.status === 'cancelled' ? 'skipped'
     : isOverdue ? 'overdue'
     : 'upcoming'
-  // An income item's paid state reads "Received" (its payment books an
-  // income, not an expense); the styling stays the paid chip's.
-  const label =
-    status === 'paid' && planned.type === 'income' ? STATUS_KEY.paidIncome : STATUS_KEY[status]
+  // The paid state follows the type: "Received" for income, "Transferred"
+  // for a transfer. The styling stays the paid chip's.
+  const label = status === 'paid' ? STATUS_KEY[`paid${TYPE_SUFFIX[planned.type]}`] : STATUS_KEY[status]
   return <span className={`${CHIP_BASE} ${STATUS_CLASS[status]}`}>{t(label)}</span>
 }

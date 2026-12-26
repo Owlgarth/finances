@@ -4,7 +4,8 @@ import type { PlannedTransaction } from '../../types'
 import { useIsTouch } from '../../hooks/useBreakpoint'
 import { useMultiCurrency } from '../../hooks/useDomain'
 import { usePermissions } from '../../hooks/usePermissions'
-import { signedAmountClass } from '../../utils/amountStyle'
+import { signedAmountClass, TYPE_SUFFIX } from '../../utils/amountStyle'
+import { accountText } from '../../utils/transferSide'
 import { formatAmount, formatWeekdayDate, subtractAmounts } from '../../utils/format'
 import { stopActivationKeys, tappableProps } from '../../utils/tappable'
 import type { ActionSheetAction } from '../common/ActionSheet'
@@ -69,7 +70,7 @@ export default function PlannedRow({
   // the fallback while unpaid (or once the linked transaction is gone).
   const displayDate = planned.paid_date ?? planned.planned_date
   const displayCategory = planned.paid_category ?? planned.category
-  const displayAccountName = planned.paid_account_name ?? planned.account_name
+  const displayAccountName = accountText({ ...planned, account_name: planned.paid_account_name ?? planned.account_name })
   const displayAmount = planned.paid_amount ?? planned.amount
   const displayCurrency = planned.paid_currency_code ?? planned.currency_code
   // What booked differs from the plan in amount or currency, and the note
@@ -83,14 +84,15 @@ export default function PlannedRow({
   const dateClass = `shrink-0 font-mono text-xs whitespace-nowrap ${
     planned.is_overdue === true ? 'text-warning-text' : 'text-text-muted'
   }`
-  const markPaidLabel = t(planned.type === 'income' ? 'rowActions.markPaidIncome' : 'rowActions.markPaid')
+  const suffix = TYPE_SUFFIX[planned.type]
+  const markPaidLabel = t(`rowActions.markPaid${suffix}`)
 
   // Menu order is fixed: the primary pay actions first, Delete always last.
   // Mark as paid is not in it - it is the row's visible button on fine
   // pointers (and the check button on coarse ones).
   const menuActions: ActionSheetAction[] = [
     ...(pending
-      ? [{ label: t(planned.type === 'income' ? 'rowActions.paidDifferentlyIncome' : 'rowActions.paidDifferently'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) }]
+      ? [{ label: t(`rowActions.paidDifferently${suffix}`), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) }]
       : []),
     { label: t('rowActions.edit'), icon: Pencil, onSelect: () => onOpen(planned) },
     { label: t('rowActions.copy'), icon: Copy, onSelect: () => onCopy(planned) },
@@ -105,7 +107,7 @@ export default function PlannedRow({
     <SwipeRow
       enabled={isTouch && canWrite && pending}
       actions={[
-        { key: 'paidDifferently', label: t(planned.type === 'income' ? 'rowActions.paidDifferentlyShortIncome' : 'rowActions.paidDifferentlyShort'), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) },
+        { key: 'paidDifferently', label: t(`rowActions.paidDifferentlyShort${suffix}`), icon: SlidersHorizontal, onSelect: () => onOpenPay(planned) },
         { key: 'delete', label: t('rowActions.delete'), icon: Trash2, destructive: true, onSelect: () => onDelete(planned) },
       ]}
     >
@@ -159,7 +161,7 @@ export default function PlannedRow({
         <div className="flex items-center gap-3 shrink-0 pl-3">
           <div className="text-right">
             <span className={`font-mono whitespace-nowrap ${signedAmountClass(planned.type)}`}>
-              {planned.type === 'expense' ? '−' : '+'}
+              {planned.type === 'expense' ? '−' : planned.type === 'income' ? '+' : ''}
               {formatAmount(displayAmount)}
               {multiCurrency ? ' ' + displayCurrency : ''}
             </span>

@@ -17,7 +17,8 @@ import { useWorkspace } from '../contexts/WorkspaceContext'
 import { wsKey, wsPlaceholder } from '../api/queryKeys'
 import { useUpdateWorkspaceSettings, useWorkspaceSettings } from '../hooks/useWorkspaceSettings'
 import { useActivityScope } from '../hooks/useActivityScope'
-import { signedAmountClass } from '../utils/amountStyle'
+import { signedAmountClass, TYPE_SUFFIX } from '../utils/amountStyle'
+import { accountText, asksReceivedAmount } from '../utils/transferSide'
 import { formatAmount, formatFullDate, formatMonthYear, formatWeekdayDate } from '../utils/format'
 import { runBlobExport } from '../utils/blobExport'
 import { currencyLabel } from '../utils/currencies'
@@ -90,6 +91,7 @@ const EMPTY_BY_STATUS = {
 const TYPE_OPTIONS = [
   { value: 'income', labelKey: 'type.income' },
   { value: 'expense', labelKey: 'type.expense' },
+  { value: 'transfer', labelKey: 'type.transfer' },
 ] as const
 
 // Curated sort options; the backend's ORDERING_PATTERN allows more, but the
@@ -191,7 +193,8 @@ interface PlannedRecordFacets {
  */
 function plannedStillMatches(p: PlannedTransaction, f: PlannedRecordFacets): boolean {
   if (f.status !== 'all' && p.status !== f.status) return false
-  if (f.account.length && (p.account_id == null || !f.account.includes(p.account_id))) return false
+  // A transfer belongs to both of its accounts.
+  if (f.account.length && !f.account.some((id) => id === p.account_id || id === p.to_account_id)) return false
   if (f.type.length && !f.type.includes(p.type)) return false
   if (f.currency.length && !f.currency.includes(p.currency_code)) return false
   // The overdue pull extends the range back over pending rows, so a pulled
@@ -688,6 +691,13 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
       return
     }
     navigate(`/planned/${p.id}/pay`, { state: { search: searchParams.toString() } })
+  }
+
+  // One tap pays as planned. A transfer into another currency needs the
+  // received amount first, so its tap opens the form.
+  const payNow = (p: PlannedTransaction) => {
+    if (asksReceivedAmount(p)) openPay(p)
+    else void markPaid(p)
   }
 
   // A row tap or click opens the record. The tier fork lives INSIDE the
@@ -1384,6 +1394,8 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
         account_id: r.account_id,
         currency_code: r.currency_code,
         category_id: r.category_id,
+        to_account_id: r.to_account_id,
+        counterparty: r.counterparty,
         interval_kind: r.interval_kind,
         interval_count: r.interval_count,
         start_date: r.start_date,
@@ -1477,7 +1489,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   // state (openPay above). A cold deep link carries no state and keeps the
   // expense wording - the hold fallback as before.
   const payTitleType: PlannedTransaction['type'] =
-    payable?.type ?? (location.state?.payType === 'income' ? 'income' : 'expense')
+    payable?.type ?? (TYPE_OPTIONS.find((o) => o.value === location.state?.payType)?.value ?? 'expense')
 
   // The phone row and the 640+ toolbar both show it, each CSS-gated.
   const statusControl = (
@@ -1634,7 +1646,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                     selected={p.id === selectedId}
                     paymentPending={paymentPending}
                     onOpen={handleOpenRecord}
-                    onMarkPaid={markPaid}
+                    onMarkPaid={payNow}
                     onOpenPay={openPay}
                     onCopy={openCopy}
                     onSkip={setSkipping}
@@ -1649,7 +1661,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                     selected={p.id === selectedId}
                     paymentPending={paymentPending}
                     onOpen={handleOpenRecord}
-                    onMarkPaid={markPaid}
+                    onMarkPaid={payNow}
                     onOpenPay={openPay}
                     onCopy={openCopy}
                     onSkip={setSkipping}
@@ -1703,12 +1715,12 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                       </span>
                     </div>
                     <div className="text-[10px] font-mono text-text-muted truncate density-compact:hidden">
-                      {scheduleSummary(r)}{r.next_occurrence_date ? ` · ${formatWeekdayDate(r.next_occurrence_date)}` : ''}{r.category?.name ? ` · ${r.category.name}` : ''} · {r.account_name ?? t('noAccount')}
+                      {scheduleSummary(r)}{r.next_occurrence_date ? ` · ${formatWeekdayDate(r.next_occurrence_date)}` : ''}{r.category?.name ? ` · ${r.category.name}` : ''} · {accountText(r) ?? t('noAccount')}
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 pl-3">
                     <span className={`font-mono whitespace-nowrap ${signedAmountClass(r.type)}`}>
-                      {r.type === 'expense' ? '−' : '+'}
+                      {r.type === 'expense' ? '−' : r.type === 'income' ? '+' : ''}
                       {formatAmount(r.amount)}{multiCurrency ? ' ' + r.currency_code : ''}
                     </span>
                     {/* The menu is pointer-fine only; at every pointer type
@@ -1770,7 +1782,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               // while it holds the type seeded by the row click
               // ("Received differently" on income); a cold deep link keeps
               // the expense wording.
-              <DetailPanel title={t(payTitleType === 'income' ? 'pay.titleIncome' : 'pay.title')} onClose={handleClosePanel}>
+              <DetailPanel title={t(`pay.title${TYPE_SUFFIX[payTitleType]}`)} onClose={handleClosePanel}>
                 {payable ? (
                   <PlannedPayBody planned={payable} onClose={handleClosePanel} />
                 ) : (
@@ -1835,6 +1847,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
                   task, so the link, not the status, says a transaction exists
                   and stays. */}
               {deleting.transaction_id != null && ` ${t('deleteDialog.paidNote')}`}
+              {deleting.transfer_id != null && ` ${t('deleteDialog.paidNoteTransfer')}`}
             </>
           ) : undefined
         }
@@ -1982,10 +1995,10 @@ function PlannedPayBody({ planned, onClose }: PlannedPayBodyProps) {
             {form.isSaving ? (
               <>
                 <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                {t(planned.type === 'income' ? 'pay.submittingIncome' : 'pay.submitting')}
+                {t(`pay.submitting${TYPE_SUFFIX[planned.type]}`)}
               </>
             ) : (
-              t(planned.type === 'income' ? 'pay.submitIncome' : 'pay.submit')
+              t(`pay.submit${TYPE_SUFFIX[planned.type]}`)
             )}
           </button>
         </div>

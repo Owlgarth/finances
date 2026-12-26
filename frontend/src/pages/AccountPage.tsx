@@ -6,7 +6,7 @@ import { Archive, ArchiveRestore, ArrowLeftRight, ChevronDown, ChevronRight, Coi
 import { useTranslation } from 'react-i18next'
 import { accountsApi, plannedTransactionsApi, reportsApi, transactionsApi, transfersApi } from '../api/client'
 import { wsKey } from '../api/queryKeys'
-import type { Bookmark } from '../types'
+import type { Bookmark, PlannedTransaction, PlannedType } from '../types'
 import { useMultiCurrency } from '../hooks/useDomain'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useBookmarks } from '../hooks/useBookmarks'
@@ -14,6 +14,7 @@ import { usePermissions } from '../hooks/usePermissions'
 import { useBreakpoint, useIsTouch } from '../hooks/useBreakpoint'
 import { useMainScrollRestoration } from '../hooks/useMainScrollRestoration'
 import { SIGN_PREFIX, signedAmountClass } from '../utils/amountStyle'
+import { accountText } from '../utils/transferSide'
 import { formatAmount, formatShortDate } from '../utils/format'
 import { getApiErrorMessage } from '../utils/errors'
 import { monthRange, toIsoDate } from '../utils/dates'
@@ -280,6 +281,12 @@ export default function AccountPage() {
   // Hoisted out of the JSX like the labels above (the literal-string lint).
   const tSaveViewLabel = tTx('listFilters.saveView')
 
+  // Seen from one account, a planned transfer has a direction.
+  const directionHere = (item: PlannedTransaction): PlannedType => {
+    if (item.type !== 'transfer') return item.type
+    return item.to_account_id === account.id ? 'income' : 'expense'
+  }
+
   return (
     <div className="p-6 max-sm:p-0 max-w-5xl mx-auto">
       <PageHeader
@@ -416,10 +423,13 @@ export default function AccountPage() {
               <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="text-text truncate">{item.name}</div>
-                  <div className="text-[10px] font-mono text-text-muted">{formatShortDate(item.planned_date)}</div>
+                  <div className="text-[10px] font-mono text-text-muted truncate">
+                    {[formatShortDate(item.planned_date), item.type === 'transfer' ? accountText(item) : null].filter(Boolean).join(' · ')}
+                  </div>
                 </div>
                 <span className={`font-mono whitespace-nowrap ${signedAmountClass(item.type)}`}>
-                  {SIGN_PREFIX[item.type]}{formatAmount(item.amount)} {multiCurrency ? item.currency_code : ''}
+                  {SIGN_PREFIX[directionHere(item)]}
+                  {formatAmount(item.amount)} {multiCurrency ? item.currency_code : ''}
                 </span>
               </div>
             ))}

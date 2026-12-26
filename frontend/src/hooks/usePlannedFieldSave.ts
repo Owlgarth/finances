@@ -14,7 +14,7 @@ export type PlannedFieldPatch = Partial<Omit<PlannedInput, 'status'>>
  *  Type rides along - the server copies it onto that transaction the same
  *  way, so a paid item's income/expense can only change through the
  *  transaction, never through the plan row. */
-const PAID_LOCKED_FIELDS = ['amount', 'account_id', 'currency_code', 'category_id', 'planned_date', 'type'] as const satisfies readonly (keyof PlannedFieldPatch)[]
+const PAID_LOCKED_FIELDS = ['amount', 'account_id', 'currency_code', 'category_id', 'planned_date', 'type', 'to_account_id', 'counterparty'] as const satisfies readonly (keyof PlannedFieldPatch)[]
 
 /**
  * One-field saves for the planned item's record. `update` is a full-replace
@@ -60,6 +60,8 @@ export function usePlannedFieldSave(planned: PlannedTransaction): {
         account_id: planned.account_id,
         currency_code: planned.currency_code,
         category_id: planned.category_id,
+        to_account_id: planned.to_account_id,
+        counterparty: planned.counterparty,
         planned_date: planned.planned_date,
         status: planned.status,
         ...patch,
@@ -88,6 +90,7 @@ export function usePlannedFieldSave(planned: PlannedTransaction): {
       // at least), so every cached view of that transaction refetches too:
       // the record's own link leads straight to one.
       if (planned.transaction_id != null) queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transactions']) })
+      if (planned.transfer_id != null) queryClient.invalidateQueries({ queryKey: wsKey(workspace?.id, ['transfers']) })
     },
   })
 

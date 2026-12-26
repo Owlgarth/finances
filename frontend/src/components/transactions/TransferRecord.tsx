@@ -1,5 +1,6 @@
 import { Repeat, Trash2 } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import AmountField from './AmountField'
 import DateQuickPick from '../common/DateQuickPick'
 import EditableField from '../common/EditableField'
@@ -156,6 +157,23 @@ export default function TransferRecord({ transfer, canWrite, onRepeat, onDelete 
           </span>
         </div>
         <p className="text-xs text-text-muted">{kindNote}</p>
+        {transfer.planned_id != null && (
+          <p className="text-xs text-text-muted">
+            <Trans
+              ns="transfers"
+              i18nKey="record.fromPlanned"
+              values={{ name: transfer.planned_name ?? '' }}
+              components={{
+                link: (
+                  <Link
+                    to={`/planned/${transfer.planned_id}`}
+                    className="font-medium text-primary hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                  />
+                ),
+              }}
+            />
+          </p>
+        )}
         <span className="font-mono text-base whitespace-nowrap block">
           <span className="whitespace-nowrap">{formatAmount(transfer.from_amount)} {transfer.from_currency_code}</span>
           {crossCurrency && (
