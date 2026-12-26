@@ -6,6 +6,7 @@
 // (see useCalendar), so every action here also invalidates the ['calendar']
 // prefix directly - the refetch the calendar page is waiting on.
 
+import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +17,7 @@ import type { CalendarEntry } from '../types'
 import UndoToast from '../components/common/UndoToast'
 import { usePlannedPayment } from './usePlannedPayment'
 import { getApiErrorMessage } from '../utils/errors'
+import { asksReceivedAmount } from '../utils/transferSide'
 import { formatShortDate } from '../utils/format'
 
 /** The undo window: the notice holds five seconds, the same window the
@@ -48,6 +50,7 @@ export interface CalendarEntryActions {
 }
 
 export function useCalendarPlannedActions() {
+  const navigate = useNavigate()
   const { t } = useTranslation('calendar')
   const queryClient = useQueryClient()
   const { workspace } = useWorkspace()
@@ -68,12 +71,17 @@ export function useCalendarPlannedActions() {
       try {
         const row = await plannedTransactionsApi.get(entry.id)
         if (row.status !== 'pending') return
+        // What arrives in another currency has to be typed in first.
+        if (asksReceivedAmount(row)) {
+          navigate(`/planned/${row.id}/pay`)
+          return
+        }
         await payment.markPaid(row)
         invalidateCalendar()
       } catch (error) {
-        // The wording follows the item: "received" on income, "paid"
-        // otherwise - the same split the entry menus' labels use.
-        toast.error(getApiErrorMessage(error, t(entry.type === 'income' ? 'payFailedIncome' : 'payFailed')))
+        // The wording follows the item, as the entry menus' labels do.
+        const suffix = entry.type === 'income' ? 'Income' : entry.type === 'transfer' ? 'Transfer' : ''
+        toast.error(getApiErrorMessage(error, t(`payFailed${suffix}`)))
       }
     })()
   }
@@ -110,6 +118,8 @@ export function useCalendarPlannedActions() {
         account_id: row.account_id,
         currency_code: row.currency_code,
         category_id: row.category_id,
+        to_account_id: row.to_account_id,
+        counterparty: row.counterparty,
         planned_date: toDate,
         status: row.status,
       }

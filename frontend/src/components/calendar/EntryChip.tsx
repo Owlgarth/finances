@@ -92,11 +92,12 @@ export default function EntryChip({ entry, actions, draggable = false, dimmed = 
   // Pay and move belong to a pending planned item: an upcoming or overdue
   // plan. Transactions, transfers, paid plans (no status) and forecasts
   // open their record and carry nothing else.
+  const suffix = entry.type === 'income' ? 'Income' : entry.type === 'transfer' ? 'Transfer' : ''
   const menu: ActionSheetAction[] =
     actions !== undefined && canWrite && entry.kind === 'planned' && entry.status !== null
       ? [
           {
-            label: t(entry.type === 'income' ? 'entryActions.markPaidIncome' : 'entryActions.markPaid'),
+            label: t(`entryActions.markPaid${suffix}`),
             icon: Check,
             disabled: actions.pending,
             onSelect: () => actions.markPaid(entry),
@@ -111,7 +112,7 @@ export default function EntryChip({ entry, actions, draggable = false, dimmed = 
       : []
 
   const overdue = entry.status === 'overdue'
-  const iconKey = entry.kind === 'transaction' && entry.type !== null ? entry.type : entry.kind
+  const iconKey = entry.type !== null && (entry.kind === 'transaction' || entry.type === 'transfer') ? entry.type : entry.kind
   const Icon = ICON_BY_KEY[iconKey] || CalendarClock
 
   const labelParts = [entry.name]
