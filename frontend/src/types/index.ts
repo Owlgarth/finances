@@ -1213,6 +1213,8 @@ export interface TransactionTotalsResponse {
   totals?: TransactionTotalItem[];
   by_type?: TransactionTotalItem[];
   by_category?: TransactionTotalItem[];
+  /** Matching transactions that no total counts: their account is left out of totals. */
+  left_out: number;
 }
 
 // Field-identical to TransactionTotalItem - planned-transaction totals return the
@@ -1221,6 +1223,8 @@ export type PlannedTransactionTotalItem = TransactionTotalItem;
 
 export interface PlannedTransactionTotalsResponse {
   totals: PlannedTransactionTotalItem[];
+  /** Matching items that no total counts: their account is left out of totals. */
+  left_out: number;
 }
 
 // ============= Frequent Descriptions Types =============

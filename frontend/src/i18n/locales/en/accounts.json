@@ -6,7 +6,9 @@
   "explainer": "An account is a place your money is kept: a bank account, a card, cash in your wallet or savings. It has one currency, and its balance is worked out from the balance you start with plus its transactions and transfers.",
   "emptyAddFirst": "Add your first account",
   "showArchivedLabel": "Show archived accounts",
-  "totals": { "label": "Total" },
+  "totals": {
+    "label": "Total"
+  },
   "accountCard": {
     "setBalance": "Set balance\u2026",
     "edit": "Edit",
@@ -91,6 +93,7 @@
     "startingBalanceWarning": "This changes the balance on every date",
     "note": "Note",
     "excludeFromTotals": "Leave out of totals",
+    "excludeFromTotalsHint": "Its money, spending and income do not count in totals or budgets. Its own page still shows everything.",
     "useFirstFor": "Use first for new {{code}} transactions",
     "defaultHint": "Each currency has one default; the first account in a currency becomes it on its own",
     "willBeDefault": "This will be the default for {{code}}",

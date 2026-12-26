@@ -122,5 +122,6 @@
   },
   "validation": {
     "amountInvalid": "Wpisz prawidłową kwotę"
-  }
+  },
+  "totalsLeftOut": "Nie wliczono: {{count}} z kont poza sumą"
 }

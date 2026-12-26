@@ -1586,6 +1586,7 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
         <ListTotalsStrip
           caption={t('totals.caption', { count: data?.total ?? 0 })}
           items={totalsData?.totals ?? []}
+          leftOut={totalsData?.left_out}
           groupLabel={(group) => typeOptions.find((o) => o.value === group)?.label ?? group}
           tone={(group) => (group === 'income' ? 'positive' : group === 'expense' ? 'negative' : 'neutral')}
           isLoading={totalsIsLoading}
