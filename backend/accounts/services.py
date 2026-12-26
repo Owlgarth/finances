@@ -54,6 +54,8 @@ class AccountService:
             account.transactions.count()
             + account.planned_transactions.count()
             + account.recurring_transactions.count()
+            + account.plannedtransaction_transfers.count()
+            + account.recurringtransaction_transfers.count()
             + account.transfers_in.count()
             + account.transfers_out.count()
         )
@@ -268,7 +270,8 @@ class AccountService:
         if is_returning:
             if AccountService._ensure_default(workspace_id, account.currency) == account:
                 account.is_default_for_currency = True
-            RecurringTransactionService.skip_missed(account.recurring_transactions.filter(is_active=True))
+            for rules in (account.recurring_transactions, account.recurringtransaction_transfers):
+                RecurringTransactionService.skip_missed(rules.filter(is_active=True))
         account.new_default_account_id = new_default_account_id
         return account
 
@@ -368,8 +371,10 @@ class AccountService:
             'transaction_count': account.transactions.count(),
             'transfer_in_count': account.transfers_in.count(),
             'transfer_out_count': account.transfers_out.count(),
-            'planned_count': account.planned_transactions.count(),
-            'recurring_count': account.recurring_transactions.count(),
+            'planned_count': account.planned_transactions.count() + account.plannedtransaction_transfers.count(),
+            'recurring_count': (
+                account.recurring_transactions.count() + account.recurringtransaction_transfers.count()
+            ),
             'currency_code': account.currency.code,
             'balance': AccountService.balance(account),
             'can_delete': AccountService._record_count(account) == 0,

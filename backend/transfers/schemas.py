@@ -122,6 +122,9 @@ class TransferOut(BaseModel):
     # True when a change needs write access to the other workspace that the
     # user does not have. Deleting then removes this half only.
     locked: bool
+    # The planned item this transfer paid.
+    planned_id: int | None = None
+    planned_name: str | None = None
     date: date
     description: str
     rate: str | None = None
@@ -153,6 +156,8 @@ class TransferOut(BaseModel):
             'is_cross_workspace': value.is_cross_workspace,
             'other_account_id': link.own_account.id if link else None,
             'locked': value.locked,
+            'planned_id': value.planned_id,
+            'planned_name': value.planned_name,
             'date': value.date,
             'description': value.description,
             'created_at': value.created_at,

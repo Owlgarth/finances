@@ -76,6 +76,18 @@ class Transfer(WorkspaceScopedModel):
         return f'{self.date}: {self.from_name} → {self.to_name} ({self.from_amount})'
 
     @property
+    def planned_id(self) -> int | None:
+        """Id of the planned transfer this one paid; prefetch planned_transactions for lists."""
+        planned_rows = self.planned_transactions.all()
+        return planned_rows[0].id if planned_rows else None
+
+    @property
+    def planned_name(self) -> str | None:
+        """Name of that planned transfer."""
+        planned_rows = self.planned_transactions.all()
+        return planned_rows[0].name if planned_rows else None
+
+    @property
     def own_account(self):
         """The account this workspace surely has: the sending one when both are set."""
         return self.from_account or self.to_account
