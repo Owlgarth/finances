@@ -6,6 +6,7 @@ from django.db import transaction as db_transaction
 from django.db.models import ProtectedError
 
 from accounts.exceptions import (
+    AccountArchivedDefaultError,
     AccountCurrencyImmutableError,
     AccountDuplicateNameError,
     AccountInUseError,
@@ -80,7 +81,7 @@ class AccountService:
     @db_transaction.atomic
     def create(user, workspace_id: int, data: AccountCreate) -> Account:
         """Create a new account in an enabled currency."""
-        if Account.objects.for_workspace(workspace_id).filter(name=data.name).exists():
+        if Account.objects.for_workspace(workspace_id).filter(name__iexact=data.name).exists():
             raise AccountDuplicateNameError()
 
         currency = CurrencyCatalogService.get_enabled(workspace_id, data.currency_code)
@@ -128,7 +129,10 @@ class AccountService:
         if (
             data.name is not None
             and data.name != account.name
-            and Account.objects.for_workspace(workspace_id).filter(name=data.name).exclude(id=account_id).exists()
+            and Account.objects.for_workspace(workspace_id)
+            .filter(name__iexact=data.name)
+            .exclude(id=account_id)
+            .exists()
         ):
             raise AccountDuplicateNameError()
 
@@ -139,8 +143,10 @@ class AccountService:
         # currency, clear any *other* default in that currency first (currency is
         # immutable, so account.currency is the right filter). Then the setattr
         # loop below sets this account's flag to True and save() persists it.
-        # An explicit False just falls through to setattr (no clear needed).
+        # Switching the flag off hands it over after the save (_ensure_default).
         if update_data.get('is_default_for_currency') is True:
+            if account.is_archived:
+                raise AccountArchivedDefaultError()
             Account.objects.for_workspace(workspace_id).filter(
                 currency=account.currency, is_default_for_currency=True
             ).exclude(id=account_id).update(is_default_for_currency=False)
@@ -150,7 +156,29 @@ class AccountService:
 
         account.updated_by = user
         account.save()
+        if update_data.get('is_default_for_currency') is False:
+            if AccountService._ensure_default(workspace_id, account.currency, last_choice=account) == account:
+                account.is_default_for_currency = True
         return account
+
+    @staticmethod
+    def _ensure_default(workspace_id: int, currency, last_choice: Account | None = None) -> Account | None:
+        """Give the currency a default account when it has active accounts but no default.
+
+        The first active account by (display_order, name) gets the flag;
+        `last_choice` only when there is no other. Returns the promoted
+        account, None when nothing changed.
+        """
+        active = Account.objects.for_workspace(workspace_id).filter(currency=currency, is_archived=False)
+        if active.filter(is_default_for_currency=True).exists():
+            return None
+        ranked = list(active.order_by('display_order', 'name'))
+        successor = next((account for account in ranked if account != last_choice), None) or next(iter(ranked), None)
+        if successor:
+            # Same queryset-update discipline as every flag write in this
+            # service (the create/update pre-clears): no audit stamp.
+            Account.objects.for_workspace(workspace_id).filter(id=successor.id).update(is_default_for_currency=True)
+        return successor
 
     @staticmethod
     @db_transaction.atomic
@@ -161,10 +189,18 @@ class AccountService:
         ACTIVE account in the currency ordered by (display_order, name); the
         handover target rides back as the transient ``new_default_account_id``
         attribute on the returned instance (serialized by AccountArchiveOut,
-        None when nothing was handed over). Unarchiving never auto-promotes
-        to default.
+        None when nothing was handed over). An unarchived account becomes the
+        default only when its currency has none.
+
+        Recurring rules on an archived account wait: the generator skips them.
+        Unarchiving starts them again from today, without the payments that
+        fell in between.
         """
+        # Imported here: the planned transactions service imports this module.
+        from planned_transactions.services import RecurringTransactionService
+
         account = AccountService.get(account_id, workspace_id)
+        is_returning = account.is_archived and not data.is_archived
         account.is_archived = data.is_archived
         new_default_account_id = None
         if data.is_archived and account.is_default_for_currency:
@@ -175,21 +211,16 @@ class AccountService:
             # update_fields: auto_now stamps only the listed fields.
             account.updated_by = user
             account.save(update_fields=['is_archived', 'is_default_for_currency', 'updated_by', 'updated_at'])
-            successor = (
-                Account.objects.for_workspace(workspace_id)
-                .filter(currency=account.currency, is_archived=False)
-                .exclude(id=account.id)
-                .order_by('display_order', 'name')
-                .first()
-            )
+            successor = AccountService._ensure_default(workspace_id, account.currency)
             if successor:
-                # Same queryset-update discipline as every flag write in this
-                # service (the create/update pre-clears): no audit stamp.
-                Account.objects.for_workspace(workspace_id).filter(id=successor.id).update(is_default_for_currency=True)
                 new_default_account_id = successor.id
         else:
             account.updated_by = user
             account.save()
+        if is_returning:
+            if AccountService._ensure_default(workspace_id, account.currency) == account:
+                account.is_default_for_currency = True
+            RecurringTransactionService.skip_missed(account.recurring_transactions.filter(is_active=True))
         account.new_default_account_id = new_default_account_id
         return account
 
@@ -207,6 +238,7 @@ class AccountService:
             # a row created between the count and the delete) must surface as
             # the same domain 400, never as a server error.
             raise AccountInUseError()
+        AccountService._ensure_default(workspace_id, account.currency)
 
     @staticmethod
     @db_transaction.atomic

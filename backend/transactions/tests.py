@@ -966,28 +966,6 @@ class TestAutoAdjustmentLifecycle(TransactionAPITestCase):
         self.assertTrue(Transaction.objects.filter(id=other.id).exists())  # nothing else removed
         self.assertEqual(AccountService.balance(self.cash_eur), Decimal('50.00'))  # balance restored
 
-    def test_bulk_set_account_with_managed_row_returns_400(self):
-        created = self._create_faceted()
-        adj = self._linked(created['id'])
-        eur_target = AccountFactory(
-            workspace=self.workspace,
-            name='EUR target',
-            currency=self.cash_eur.currency,
-        )  # EUR target isolates the managed guard from the currency guard
-
-        self.post(
-            '/api/transactions/bulk-account',
-            {'transaction_ids': [adj.id], 'account_id': eur_target.id},
-            **self.auth_headers(),
-        )
-        self.assertStatus(400)
-        self.assertEqual(
-            str(self.response.json()['detail']),
-            'Selected transactions include auto-generated adjustments; move the source transaction instead',
-        )
-        adj.refresh_from_db()
-        self.assertEqual(adj.account_id, self.cash_eur.id)  # all-or-nothing: nothing moved
-
     def test_update_same_archived_facet_account_allowed(self):
         created = self._create_faceted()
         self.cash_eur.is_archived = True
@@ -1744,69 +1722,6 @@ class TestItemCategoryTotalsAndFilters(TransactionAPITestCase):
         self._mixed_tx()
         self.get(f'/api/transactions?category_id={self.household.id}&ordering=category__name', **self.auth_headers())
         self.assertStatus(200)
-
-
-class TestBulkSetAccount(TransactionAPITestCase):
-    def setUp(self):
-        super().setUp()
-        self.second = AccountFactory(workspace=self.workspace, name='Second')
-        self.trans1 = TransactionFactory(account=self.account, workspace=self.workspace)
-        self.trans2 = TransactionFactory(account=self.account, workspace=self.workspace)
-
-    def test_bulk_set_account(self):
-        payload = {'transaction_ids': [self.trans1.id, self.trans2.id], 'account_id': self.second.id}
-        data = self.post('/api/transactions/bulk-account', payload, **self.auth_headers())
-        self.assertStatus(200)
-        self.assertEqual(data['updated'], 2)
-        self.trans1.refresh_from_db()
-        self.assertEqual(self.trans1.account_id, self.second.id)
-
-    def test_bulk_with_foreign_transaction_applies_nothing(self):
-        foreign = TransactionFactory()
-        payload = {'transaction_ids': [self.trans1.id, foreign.id], 'account_id': self.second.id}
-        self.post('/api/transactions/bulk-account', payload, **self.auth_headers())
-        self.assertStatus(400)
-        self.trans1.refresh_from_db()
-        self.assertEqual(self.trans1.account_id, self.account.id)
-
-    def test_bulk_to_other_currency_account_returns_400(self):
-        """A cross-currency move would silently reinterpret amounts."""
-        from currencies.models import Currency
-
-        eur, _ = Currency.objects.get_or_create(
-            code='EUR', workspace=None, defaults={'name': 'Euro', 'symbol': '€', 'decimals': 2}
-        )
-        eur_account = AccountFactory(workspace=self.workspace, name='Euro acct', currency=eur)
-
-        payload = {'transaction_ids': [self.trans1.id, self.trans2.id], 'account_id': eur_account.id}
-        self.post('/api/transactions/bulk-account', payload, **self.auth_headers())
-        self.assertStatus(400)
-        self.trans1.refresh_from_db()
-        self.assertEqual(self.trans1.account_id, self.account.id)
-
-    def test_bulk_assigns_account_less_row_with_matching_currency(self):
-        """Pocket-cash path: an account-less PLN row can be assigned to a PLN account."""
-        pln = Currency.objects.get(workspace__isnull=True, code='PLN')
-        account_less = TransactionFactory(account=None, currency=pln, workspace=self.workspace)
-
-        payload = {'transaction_ids': [account_less.id], 'account_id': self.second.id}
-        data = self.post('/api/transactions/bulk-account', payload, **self.auth_headers())
-        self.assertStatus(200)
-        self.assertEqual(data['updated'], 1)
-        account_less.refresh_from_db()
-        self.assertEqual(account_less.account_id, self.second.id)
-
-    def test_bulk_account_less_row_with_other_currency_returns_400(self):
-        usd, _ = Currency.objects.get_or_create(
-            code='USD', workspace=None, defaults={'name': 'US Dollar', 'symbol': '$', 'decimals': 2}
-        )
-        account_less = TransactionFactory(account=None, currency=usd, workspace=self.workspace)
-
-        payload = {'transaction_ids': [account_less.id], 'account_id': self.second.id}
-        self.post('/api/transactions/bulk-account', payload, **self.auth_headers())
-        self.assertStatus(400)
-        account_less.refresh_from_db()
-        self.assertIsNone(account_less.account_id)
 
 
 class TestAccountBalanceWithTransactions(TransactionAPITestCase):

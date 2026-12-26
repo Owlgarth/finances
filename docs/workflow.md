@@ -71,9 +71,13 @@ there too).
 - Each currency may have one **default account**: the first account created in a
   currency becomes it automatically (the form says so instead of offering a switch);
   otherwise the account form's "Set as default for {currency}" switch takes the flag
-  over. At most one per currency - flagging a new default clears the previous one,
-  archiving a current default hands the flag to the first active account in that
-  currency (display order, then name), and unarchiving never auto-promotes.
+  over. The default can only be moved, not switched off: flagging a new default
+  clears the previous one, and switching the flag off hands it to the first other
+  active account in that currency (display order, then name; with none, the flag
+  stays). Archiving a current default hands it to the first active account left.
+  An unarchived account becomes the default when its currency has none - the first
+  active account by the same order. Account names ignore case: a name that differs
+  from an existing one only in case counts as taken.
 - Single-account, single-currency workspaces hide the account/currency chrome.
 
 ## Transfers
@@ -214,7 +218,7 @@ the option is not offered at all.
   never drafted.
 - The list supports account/type filters and pagination (plus a currency filter
   matching each transaction's stored own currency, hidden in single-currency
-  workspaces); bulk account reassignment is available. The remembered search is
+  workspaces). The remembered search is
   a filter like any other: an active term shows as a removable **Search** chip
   and counts toward the Filters badge, and Clear all (or the chip's X) drops
   the URL param, the stored value and the restored hint together.
@@ -281,14 +285,16 @@ item's record (`/planned/:id`, a full page below 1024px, the list's side panel a
 live. **Mark as paid** (the execute action) books a real transaction in-request -
 the transaction and the done status land in one request - carrying the plan's
 account and currency unless the pay overrides re-target them, on the plan's
-own `planned_date` (server-side default: today when that is still ahead) at the
+own `planned_date` (server-side default: the planned date, or today when that
+is still ahead - paying early records today) at the
 planned amount, and marks the planned item done; a notice pops with the ways
 onward: Undo (which unpays for real - the booked transaction is deleted and the
 item returns to To pay) and an Open transaction link. **Paid differently** runs
 the same execute with a date + amount + account + category form prefilled from
 the plan (`/planned/:id/pay`, the same tier split): a supplied amount is stored
 on the plan's `payment_amount` (NULL = as planned) and booked instead of the
-planned one, the plan's own values never rewritten. A pending item can also be
+planned one - an account in another currency needs the amount in that currency -
+the plan's own values never rewritten. A pending item can also be
 skipped (restorable from the record). The list
 shares the Transactions search/filters pattern, including the own-currency filter
 (URL-synced).
@@ -313,9 +319,13 @@ The **Recurring** button in the page header (URL-synced via `?view=`) toggles
 between the scheduled list and the workspace's recurring rules, which materialize
 pending planned transactions ahead of their due date (a nightly task; creating or
 editing a rule immediately generates its planned transactions up to the rule's
-upfront window, or through its `end_date` when `materialize_all` is set). A
-pending planned row can be made recurring: **Make recurring** adopts the existing
-row as the rule's first occurrence instead of duplicating it.
+upfront window, or through its `end_date` when `materialize_all` is set). A rule
+on an archived account waits: nothing materializes while the account is archived
+(the row shows an Account archived chip). Resuming a paused rule - or the account
+coming back - continues from today: the occurrences that fell in between are
+skipped, not caught up. A pending planned row can be made recurring:
+**Make recurring** adopts the existing row as the rule's first occurrence instead
+of duplicating it.
 
 ## Currencies
 

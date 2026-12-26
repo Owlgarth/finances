@@ -282,12 +282,27 @@
     },
     "deleteFailed": "Failed to delete workspace"
   },
+  "tags": {
+    "intro": "Labels everyone in this workspace can put on a transaction. New tags are created in the tag field of a transaction.",
+    "empty": "No tags yet.",
+    "nameAria": "New name for {{name}}",
+    "renameAria": "Rename {{name}}",
+    "deleteAria": "Delete {{name}}",
+    "save": "Save",
+    "cancel": "Cancel",
+    "renameFailed": "Couldn't rename the tag",
+    "deleted": "Tag deleted",
+    "deleteFailed": "Couldn't delete the tag",
+    "deleteTitle": "Delete tag",
+    "deleteMessage": "Delete “{{name}}”? It is removed from every transaction that has it. The transactions stay."
+  },
   "workspacePage": {
     "title": "Workspace",
     "sections": {
       "overview": "Overview",
       "general": "General",
       "currencies": "Currencies",
+      "tags": "Tags",
       "members": "Members",
       "invitations": "Invitations",
       "danger": "Danger zone"
@@ -295,6 +310,7 @@
     "summaries": {
       "general": "Name, icon and color",
       "currencies": "The currencies this workspace uses",
+      "tags": "Rename and delete tags",
       "members": "People with access and their roles",
       "invitations": "Pending email invitations",
       "danger": "Transfer ownership, leave or delete"

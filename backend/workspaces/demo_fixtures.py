@@ -12,6 +12,8 @@ budget estimates for both periods.
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.utils import timezone
+
 from accounts.models import Account, AccountType
 from budgeting.models import Budget, Cadence, CategoryBudget
 from budgeting.services import PeriodService
@@ -46,7 +48,7 @@ CATEGORY_ESTIMATES = {
 
 def get_previous_month_date_range() -> tuple[date, date]:
     """Get the start and end dates of the previous month."""
-    today = date.today()
+    today = timezone.localdate()
     first_of_current_month = date(today.year, today.month, 1)
     end_date = first_of_current_month - timedelta(days=1)
     start_date = date(end_date.year, end_date.month, 1)
@@ -272,7 +274,7 @@ def create_starter_fixtures(workspace_id: int | str, user_id: int | str) -> None
                 created_by_id=user_id,
             )
 
-    PeriodService.get_or_create_for_date(None, general_budget, date.today())
+    PeriodService.get_or_create_for_date(None, general_budget, timezone.localdate())
 
 
 def create_demo_fixtures(workspace_id: int | str, user_id: int | str) -> None:
@@ -303,7 +305,7 @@ def create_demo_fixtures(workspace_id: int | str, user_id: int | str) -> None:
     # Starter fixtures already created these; reuse them.
     category_map = {cat.name: cat for cat in Category.objects.filter(budget=general_budget)}
 
-    today = date.today()
+    today = timezone.localdate()
     prev_month_start, _end_date = get_previous_month_date_range()
     current_month_start = date(today.year, today.month, 1)
 

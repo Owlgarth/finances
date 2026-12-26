@@ -229,7 +229,7 @@ export default function AccountFormFields({ form, formId, onSubmit }: Props) {
           </div>
         )}
 
-        {form.defaultCode !== null && !form.isFirstInCurrency && (
+        {form.defaultCode !== null && form.canChooseDefault && (
           <div className="flex items-center gap-2">
             <label className={`inline-flex items-center gap-3 text-xs text-text cursor-pointer ${controlHeightClass}`}>
               <Switch
@@ -248,6 +248,10 @@ export default function AccountFormFields({ form, formId, onSubmit }: Props) {
 
         {form.defaultCode !== null && form.isFirstInCurrency && (
           <p className="text-xs text-text-muted">{t('fields.willBeDefault', { code: form.defaultCode })}</p>
+        )}
+
+        {form.defaultCode !== null && form.isCurrentDefault && (
+          <p className="text-xs text-text-muted">{t('fields.isDefault', { code: form.defaultCode })}</p>
         )}
 
         <IconColorPicker

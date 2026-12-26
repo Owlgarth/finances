@@ -7,8 +7,10 @@ from typing import Any, Optional
 from django.utils.translation import gettext as _
 from pydantic import AliasPath, BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from common.dates import RecordDate
+
 # A field called date with a default hides the type of the same name.
-OptionalDate = date | None
+OptionalDate = RecordDate | None
 
 
 class TransferCreate(BaseModel):
@@ -27,7 +29,7 @@ class TransferCreate(BaseModel):
     counterparty: str = Field('', max_length=120)
     from_amount: Decimal = Field(..., gt=0)
     to_amount: Optional[Decimal] = Field(None, gt=0)
-    date: date
+    date: RecordDate
     description: str = Field('', max_length=500)
 
     @model_validator(mode='after')
@@ -54,7 +56,7 @@ class TransferBetweenCreate(BaseModel):
     to_account_id: int
     from_amount: Decimal = Field(..., gt=0)
     to_amount: Decimal | None = Field(None, gt=0)
-    date: date
+    date: RecordDate
     description: str = Field('', max_length=500)
 
 

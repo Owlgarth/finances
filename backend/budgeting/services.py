@@ -37,6 +37,10 @@ from planned_transactions.models import PlannedTransaction, RecurringTransaction
 from transactions.models import Transaction, TransactionItem
 from workspaces.models import Workspace
 
+# How many skipped periods are created at once when a budget was left alone
+# for a while. Older ones appear when they are opened or get a transaction.
+MAX_GAP_PERIODS = 36
+
 
 class BudgetService:
     @staticmethod
@@ -225,7 +229,7 @@ class BudgetService:
     @db_transaction.atomic
     def create(user, workspace_id: int, data: BudgetCreate) -> Budget:
         """Create a new budget with a validated cadence."""
-        if Budget.objects.for_workspace(workspace_id).filter(name=data.name).exists():
+        if Budget.objects.for_workspace(workspace_id).filter(name__iexact=data.name).exists():
             raise BudgetDuplicateNameError()
 
         weeks, anchor = BudgetService._validated_cadence_fields(data.cadence, data.cadence_weeks, data.cadence_anchor)
@@ -265,7 +269,7 @@ class BudgetService:
         if (
             data.name is not None
             and data.name != budget.name
-            and Budget.objects.for_workspace(workspace_id).filter(name=data.name).exclude(id=budget_id).exists()
+            and Budget.objects.for_workspace(workspace_id).filter(name__iexact=data.name).exclude(id=budget_id).exists()
         ):
             raise BudgetDuplicateNameError()
 
@@ -460,6 +464,13 @@ class PeriodService:
         return period
 
     @staticmethod
+    def _gap_start(budget: Budget, start: date) -> date:
+        """The first day of the window MAX_GAP_PERIODS windows before `start`."""
+        for _window in range(MAX_GAP_PERIODS):
+            start, _end, _name = PeriodService.compute_range(budget, start - timedelta(days=1))
+        return start
+
+    @staticmethod
     def get_or_create_for_date(user, budget: Budget, target_date: date) -> Period:
         """Return the period of `budget` covering `target_date`, materializing it lazily.
 
@@ -473,8 +484,9 @@ class PeriodService:
         double-count actuals in reports, which aggregate by date range).
 
         When the derived range starts more than a day after the newest
-        existing period's end, every skipped period in between is
-        created first, each copying its predecessor's plan forward. Periods
+        existing period's end, the skipped periods in between are
+        created first (the nearest MAX_GAP_PERIODS of them), each copying its
+        predecessor's plan forward. Periods
         are never created before the budget's first one: a target predating
         it skips the gap fill and only the clamp math applies.
         """
@@ -493,7 +505,7 @@ class PeriodService:
                     # Fill the gap between the newest existing period and
                     # the derived range, one cadence window at a time, each
                     # period copying its predecessor's plan.
-                    walk = newest_end + timedelta(days=1)
+                    walk = max(newest_end + timedelta(days=1), PeriodService._gap_start(budget, start))
                     while walk < start:
                         gap = PeriodService._create_derived_period(budget, user, walk)
                         walk = gap.end_date + timedelta(days=1)
@@ -636,7 +648,7 @@ class PeriodService:
         holds live plan and actuals and can no longer be.
         """
         period = PeriodService._get_period(workspace_id, budget_id, period_id)
-        if not period.is_custom and period.start_date <= date.today():
+        if not period.is_custom and period.start_date <= timezone.localdate():
             raise PeriodNotEditableError()
         period.delete()
 

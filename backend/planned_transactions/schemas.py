@@ -7,6 +7,7 @@ from typing import Annotated, Any, Optional
 from django.utils.translation import gettext as _
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
+from common.dates import RecordDate
 from currencies.schemas import CurrencyCode
 
 
@@ -41,7 +42,7 @@ class PlannedTransactionCreate(BaseModel):
     account_id: Optional[int] = None
     currency_code: Optional[CurrencyCode] = None
     category_id: Optional[int] = None
-    planned_date: date
+    planned_date: RecordDate
     status: str = Field(default='pending', pattern=r'^(pending|done|cancelled)$')
 
     @field_validator('name')
@@ -58,13 +59,14 @@ class PlannedTransactionExecute(BaseModel):
     All fields optional: an omitted payment_date books on the plan's own
     planned_date (or today when that is still ahead), an omitted
     amount books the planned amount with payment_amount left NULL ("as
-    planned"), and omitted account_id/category_id book on the plan's own
+    planned"; required when account_id names an account in another currency),
+    and omitted account_id/category_id book on the plan's own
     account/category. The overrides apply to the transaction only -
     the plan's own values are never rewritten - and are validated like a
     transaction create in the service.
     """
 
-    payment_date: Optional[date] = None
+    payment_date: Optional[RecordDate] = None
     amount: Optional[Decimal] = Field(None, gt=0)
     account_id: Optional[int] = None
     category_id: Optional[int] = None
@@ -167,7 +169,7 @@ class RecurringTransactionCreate(BaseModel):
     category_id: Optional[int] = None
     interval_kind: str = Field(..., pattern=r'^(daily|weekly|monthly)$')
     interval_count: int = Field(1, ge=1)
-    start_date: date
+    start_date: RecordDate
     upfront_count: int = Field(1, ge=1, le=24)
     materialize_all: bool = False
     end_date: Optional[date] = None
@@ -191,6 +193,8 @@ class RecurringTransactionOut(BaseModel):
     workspace_id: int
     account_id: Optional[int] = None
     account_name: Optional[str] = None
+    # An archived account holds the rule: nothing is created until the account is back.
+    account_is_archived: bool = False
     currency_code: str
     name: str
     amount: Decimal

@@ -52,6 +52,7 @@
     "countRecurring_many": "{{count}} reguł cyklicznych",
     "countRecurring_other": "{{count}} reguł cyklicznych",
     "leftOutOfTotals": "{{amount}} nie zostanie wliczone do sum",
+    "rulesWait": "Reguły cykliczne tego konta czekają, aż przywrócisz je z archiwum.",
     "defaultMoved": "„{{name}}” jest teraz domyślne dla {{code}}"
   },
   "toast": {
@@ -101,6 +102,7 @@
     "useFirstFor": "Ustaw jako domyślne dla nowych transakcji w {{code}}",
     "defaultHint": "Każda waluta ma jedno konto domyślne; pierwsze konto w walucie staje się nim automatycznie",
     "willBeDefault": "To konto będzie domyślne dla {{code}}",
+    "isDefault": "To konto domyślne dla {{code}}. Aby to zmienić, ustaw jako domyślne inne konto.",
     "hintAria": "O {{field}}"
   },
   "formActions": {

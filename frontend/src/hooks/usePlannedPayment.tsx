@@ -10,6 +10,7 @@ import type { PlannedTransaction } from '../types'
 import { useAccounts } from './useDomain'
 import { normalizeAmountInput } from '../utils/amountInput'
 import { resolveAccountId } from '../utils/accountSelect'
+import { todayIsoDate } from '../utils/dates'
 import { getApiErrorMessage } from '../utils/errors'
 import ToastActions from '../components/common/ToastActions'
 
@@ -204,7 +205,10 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
 
   const [seededId, setSeededId] = useState(planned.id)
   const [amount, setAmount] = useState(planned.amount)
-  const [date, setDate] = useState(planned.planned_date)
+  // Paying early books today, like the one-tap "Mark as paid" on the server.
+  const today = todayIsoDate()
+  const defaultDate = planned.planned_date < today ? planned.planned_date : today
+  const [date, setDate] = useState(defaultDate)
   const [accountId, setAccountId] = useState<number | null>(planned.account_id)
   const [categoryId, setCategoryId] = useState<number | null>(planned.category_id)
   const [amountTouched, setAmountTouched] = useState(false)
@@ -216,7 +220,7 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
   if (seededId !== planned.id) {
     setSeededId(planned.id)
     setAmount(planned.amount)
-    setDate(planned.planned_date)
+    setDate(defaultDate)
     setAccountId(planned.account_id)
     setCategoryId(planned.category_id)
     setAmountTouched(false)
@@ -237,7 +241,16 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
   // plan) books the plan's own account-less state, so the currency falls
   // back to the plan's through the same derivation.
   const handleAccountChange = (value: number) => {
-    setAccountId(resolveAccountId(value))
+    const nextId = resolveAccountId(value)
+    const nextCode = accounts.find((a) => a.id === nextId)?.currency_code ?? planned.currency_code
+    setAccountId(nextId)
+    // The typed figure is money of the previous currency. The plan's own
+    // currency brings the planned amount back; any other one starts empty,
+    // because only the person paying knows what the bank took.
+    if (nextCode !== currencyCode) {
+      setAmount(nextCode === planned.currency_code ? planned.amount : '')
+      setAmountTouched(false)
+    }
   }
 
   // Raw validation on every render. The amount is shown exactly as the wire
@@ -280,7 +293,7 @@ export function usePayPlannedForm(planned: PlannedTransaction) {
   // item's own values, so the compare needs no snapshot state.
   const isDirty =
     amount !== planned.amount ||
-    date !== planned.planned_date ||
+    date !== defaultDate ||
     accountId !== planned.account_id ||
     categoryId !== planned.category_id
 
