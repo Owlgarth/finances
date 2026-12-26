@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 
 import { useAccounts } from './useDomain'
 import { isCalendarMonth } from '../utils/dates'
 import { formatMonthYear } from '../utils/format'
 import { intListParam } from '../utils/params'
 
-/** Shared scope chrome for the three Activity pages: the "Activity" title
+/** Shared scope chrome for the three Activity pages: the title (the
+ *  open tab's own name, the same word the tab and the sidebar row show)
  *  and a breadcrumb naming the current filtered scope - the month label
  *  when the URL range is an exact calendar month, plus the account name
  *  when exactly one account is filtered (the list pages' comma param and
@@ -17,6 +18,7 @@ import { intListParam } from '../utils/params'
  *  cache entry - no extra fetch. */
 export function useActivityScope(): { activityTitle: string; breadcrumb: string | undefined } {
   const { t } = useTranslation('nav')
+  const { pathname } = useLocation()
   const [searchParams] = useSearchParams()
   const { data: accounts = [] } = useAccounts(false)
 
@@ -32,5 +34,9 @@ export function useActivityScope(): { activityTitle: string; breadcrumb: string 
   const breadcrumb =
     [monthLabel, soleAccount?.name ?? null].filter((part): part is string => part !== null).join(' / ') || undefined
 
-  return { activityTitle: t('activity'), breadcrumb }
+  const activityTitle = pathname.startsWith('/planned')
+    ? t('planned')
+    : pathname.startsWith('/transfers') ? t('transfers') : t('transactions')
+
+  return { activityTitle, breadcrumb }
 }

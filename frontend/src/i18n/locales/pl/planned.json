@@ -16,7 +16,6 @@
   "saveDefaultsFailed": "Nie udało się zapisać ustawień domyślnych",
   "searchPlaceholder": "Szukaj nazw…",
   "searchAria": "Szukaj planowanych transakcji",
-  "sortAria": "Sortowanie",
   "status": {
     "all": "Wszystkie",
     "pending": "Do zapłaty",
@@ -146,7 +145,6 @@
   "recurring": {
     "tabPlanned": "Planowane",
     "tabRecurring": "Cykliczne",
-    "viewAria": "Przełącz między zaplanowanymi i cyklicznymi",
     "rulesButton_one": "Reguły cykliczne ({{count}} aktywna reguła)",
     "rulesButton_few": "Reguły cykliczne ({{count}} aktywne reguły)",
     "rulesButton_many": "Reguły cykliczne ({{count}} aktywnych reguł)",

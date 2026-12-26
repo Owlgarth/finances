@@ -1,6 +1,18 @@
 {
   "title": "Home",
   "viewAll": "View all →",
+  "summary": {
+    "aria": "Summary",
+    "aboutAria": "About: {{field}}",
+    "now": "Money now",
+    "nowHint": "What your accounts hold together. Accounts left out of the totals are not counted.",
+    "free": "Left to spend",
+    "freeHint": "This period's plan minus what is already spent and minus planned payments you have not paid yet.",
+    "bill": "Next bill",
+    "billHint_one": "Your nearest unpaid planned payment in the next {{count}} day.",
+    "billHint_other": "Your nearest unpaid planned payment in the next {{count}} days.",
+    "noBill": "Nothing to pay soon"
+  },
   "attention": {
     "uncategorized_one": "{{count}} uncategorized",
     "uncategorized_other": "{{count}} uncategorized",
@@ -31,6 +43,7 @@
     "statusOver": "Over",
     "statusNearLimit": "Near limit",
     "freeAfterScheduled": "Free after scheduled payments {{amount}}",
+    "freeExplained": "{{planned}} planned - {{spent}} spent - {{toPay}} still to pay = {{free}}",
     "paceTitle": "Spending pace",
     "paceSeriesSpent": "spent",
     "paceColDay": "Day",

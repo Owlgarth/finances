@@ -170,6 +170,8 @@
     "scheduledOverLine": "Заплановано {{pending}} до сплати · на {{difference}} більше за залишок",
     "scheduledPaidPending": "{{paid}} сплачено · {{pending}} до сплати",
     "freeAfterScheduledLabel": "Вільно після запланованих платежів",
+    "freeAfterScheduledHint": "План мінус витрачене й мінус заплановані платежі, які ще не сплачено.",
+    "freeAfterScheduledAria": "Пояснення: вільно після запланованих платежів",
     "expectedIncome": "Очікувані надходження",
     "notInAnyBudget": "Поза бюджетом",
     "uncategorizedCount_one": "{{count}} транзакція",

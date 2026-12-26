@@ -38,7 +38,6 @@ import OverflowMenu from '../components/common/OverflowMenu'
 import Pagination from '../components/common/Pagination'
 import SegmentedControl from '../components/common/SegmentedControl'
 import SearchInput from '../components/common/SearchInput'
-import Select from '../components/common/Select'
 import { recordGlyph } from '../components/common/IconColorPicker'
 import ListTotalsStrip from '../components/common/ListTotalsStrip'
 import PlannedRecord from '../components/transactions/PlannedRecord'
@@ -94,7 +93,7 @@ const TYPE_OPTIONS = [
 ] as const
 
 // Curated sort options; the backend's ORDERING_PATTERN allows more, but the
-// Select only offers what reads well in a divider-row list.
+// sort menu only offers what reads well in a divider-row list.
 const SORT_OPTIONS = [
   { value: 'planned_date', labelKey: 'sort.soonest' },
   { value: '-planned_date', labelKey: 'sort.latest' },
@@ -309,11 +308,10 @@ export default function Planned() {
   const { activityTitle, breadcrumb } = useActivityScope()
   const updateParams = createUpdateParams(setSearchParams)
 
-  // Phone-only home of the view switch: the segmented row hides below sm,
-  // so this button is the only way into the recurring view there. Same
-  // ['recurring'] key as the content's view-gated query - cache-shared and
-  // deduped - but unconditional, so the active-rule count is derivable
-  // above the arrival gate where the button lives.
+  // Home of the view switch's query: the ['recurring'] key matches the
+  // content's view-gated query - cache-shared and deduped - but the fetch is
+  // unconditional, so the active-rule count is derivable above the arrival
+  // gate where the button lives.
   const { data: recurringRules = [] } = useQuery({
     queryKey: wsKey(workspace?.id, ['recurring']),
     queryFn: () => recurringTransactionsApi.getAll(true),
@@ -339,8 +337,8 @@ export default function Planned() {
   const view: 'planned' | 'recurring' = rulePathOpen || rawView === 'recurring' ? 'recurring' : 'planned'
   // Any panel that is already open makes a later open a selection change.
   const panelPathOpen = itemPanelOpen || rulePathOpen
-  // Both view switches land on the bare list while a panel route is active
-  // (the phone one is hidden at the panel tier, so it never meets one).
+  // The view switch lands on the bare list while a panel route is active: no
+  // panel outlives the view it was opened from.
   const switchView = (target: 'planned' | 'recurring') => {
     if (panelPathOpen) navigate(listViewUrl(searchParams, target), { replace: true })
     else updateParams({ view: target === 'planned' ? null : target })
@@ -436,9 +434,8 @@ export default function Planned() {
               >
                 <Download size={13} className="inline mr-1" /> {t('exportView')}
               </button>
-              {/* Under 640 this button is the view switch (the segmented row is
-                  hidden below sm): opens the recurring view, toggles back from
-                  it - the same param write the segmented control performs. */}
+              {/* The view switch at every size: opens the recurring rules,
+                  toggles back from them. Phones show the icon alone. */}
               <button
                 type="button"
                 onClick={() => switchView(view === 'recurring' ? 'planned' : 'recurring')}
@@ -446,7 +443,7 @@ export default function Planned() {
                 title={rulesButtonLabel}
                 aria-label={rulesButtonLabel}
                 className={
-                  'sm:hidden shrink-0 flex items-center justify-center rounded-sm transition-colors ' +
+                  'shrink-0 flex items-center justify-center gap-1.5 rounded-sm text-xs font-medium transition-colors sm:border sm:border-border sm:px-3 ' +
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ' +
                   `${controlHeightClass} pointer-coarse:min-w-[44px] ` +
                   (view === 'recurring'
@@ -455,6 +452,7 @@ export default function Planned() {
                 }
               >
                 <Repeat size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span className="max-sm:hidden">{t('recurring.tabRecurring')}</span>
               </button>
               {/* Planned and recurring creation lives on this tab, not behind
                   the FAB - the button is visible on every tier, phones
@@ -870,8 +868,8 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   const dateFrom = rawFrom ?? defaultsLatch.range?.from ?? ''
   const dateTo = rawTo ?? defaultsLatch.range?.to ?? ''
   const page = intParam(searchParams, 'page') ?? 1
-  // Garbage ?ordering= values read as unset (status-filter idiom): the Select
-  // shows the default placeholder and the request sends nothing. Absent
+  // Garbage ?ordering= values read as unset (status-filter idiom): no sort
+  // option reads as selected and the request sends nothing. Absent
   // falls back to the still-live latch value before materialization.
   const ordering = SORT_OPTIONS.some((o) => o.value === rawOrdering)
     ? (rawOrdering as PlannedTransactionOrdering)
@@ -881,14 +879,6 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
 
   const updateParams = createUpdateParams(setSearchParams)
 
-  // A view switch with a panel route active lands on the bare list: no panel
-  // outlives the view it was opened from, and on a rule route a ?view= write
-  // alone could not leave the recurring view the path implies. Replace: an
-  // in-page selection write is not a history step.
-  const switchView = (next: 'planned' | 'recurring') => {
-    if (panelPathOpen) navigate(listViewUrl(searchParams, next), { replace: true })
-    else updateParams({ view: next === 'planned' ? null : next })
-  }
   // Rule panel close (X, Escape, a saved or deleted rule): replace keeps the
   // closed route out of Back's path. The view is written because the bare
   // list path does not imply it, so the rules stay on screen after the close.
@@ -1489,63 +1479,50 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
   const payTitleType: PlannedTransaction['type'] =
     payable?.type ?? (location.state?.payType === 'income' ? 'income' : 'expense')
 
+  // The phone row and the 640+ toolbar both show it, each CSS-gated.
+  const statusControl = (
+    <SegmentedControl
+      value={statusFilter}
+      onChange={(v) => updateParams({ status: v === 'all' ? null : v })}
+      options={statusOptions}
+      aria-label={t('statusAria')}
+      className="max-sm:flex-auto min-w-0 [&>*]:whitespace-nowrap"
+    />
+  )
+
   return (
     <>
-      {/* View switch for 640px and up, above the status control: it swaps
-          the whole page surface. Below 640 the header's recurring-rules
-          button owns the toggle instead. */}
-      <div className="sm:flex sm:flex-wrap sm:items-center sm:gap-x-4">
-        <div className="mb-3 hidden sm:flex">
-          <SegmentedControl
-            value={view}
-            onChange={switchView}
-            options={[
-              { value: 'planned', label: t('recurring.tabPlanned') },
-              { value: 'recurring', label: t('recurring.tabRecurring') },
-            ]}
-            aria-label={t('recurring.viewAria')}
+      {/* Month window above the status control (scope nesting: view picks
+          the surface, month scopes the dataset, status narrows within).
+          Phone-only row: its 640+ twin is the toolbar's stepper member
+          below (CSS-gated dual embed; the state is the URL). Always
+          present in the planned view: custom ranges and All time keep the
+          label-only stepper as the date entry point, with arrows only
+          while the range is an exact calendar month. The label opens the
+          phone filter sheet. */}
+      {view === 'planned' && (
+        // Phone-only: the shared stepper bakes a non-inline bottom margin
+        // into its root div; this wrapper tightens it under 640 without
+        // editing MonthStepper (the toolbar's inline twin has no margin to
+        // tighten and never matches this selector).
+        <div className="sm:hidden [&>div]:max-sm:mb-1.5">
+          <MonthStepper
+            label={stepperLabel}
+            onShift={exactMonth ? handleMonthShift : undefined}
+            onOpenEditor={() => setSheetOpen(true)}
           />
         </div>
+      )}
 
-        {/* Month window above the status control (scope nesting: view picks
-            the surface, month scopes the dataset, status narrows within).
-            Phone-only row: its 640+ twin is the toolbar's stepper member
-            below (CSS-gated dual embed; the state is the URL). Always
-            present in the planned view: custom ranges and All time keep the
-            label-only stepper as the date entry point, with arrows only
-            while the range is an exact calendar month. The label opens the
-            phone filter sheet. */}
-        {view === 'planned' && (
-          // Phone-only: the shared stepper bakes a non-inline bottom margin
-          // into its root div; this wrapper tightens it under 640 without
-          // editing MonthStepper (the toolbar's inline twin has no margin to
-          // tighten and never matches this selector).
-          <div className="sm:hidden [&>div]:max-sm:mb-1.5">
-            <MonthStepper
-              label={stepperLabel}
-              onShift={exactMonth ? handleMonthShift : undefined}
-              onOpenEditor={() => setSheetOpen(true)}
-            />
-          </div>
-        )}
-
-        {view === 'planned' && (
-          <div className="mb-3 max-sm:mb-1.5 flex max-sm:flex-wrap items-center justify-end gap-2">
-            {/* The Filters trigger rides the status row on phones: the two
-                control rows between the Activity tabs and the list are the
-                month stepper and this row. The trigger hides itself from sm
-                up (its own gate), where the status control keeps the row. */}
-            <SegmentedControl
-              value={statusFilter}
-              onChange={(v) => updateParams({ status: v === 'all' ? null : v })}
-              options={statusOptions}
-              aria-label={t('statusAria')}
-              className="max-sm:flex-auto min-w-0 [&>*]:whitespace-nowrap"
-            />
-            <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
-          </div>
-        )}
-      </div>
+      {view === 'planned' && (
+        <div className="sm:hidden mb-1.5 flex flex-wrap items-center justify-end gap-2">
+          {/* The two control rows between the Activity tabs and the list on
+              phones are the month stepper and this row; from 640 up the
+              toolbar below hosts the status control. */}
+          {statusControl}
+          <FiltersTrigger open={sheetOpen} count={activeCount} onOpen={() => setSheetOpen(true)} />
+        </div>
+      )}
 
       {/* 640+ toolbar (planned view only - the recurring view has no
           filter UI at all): stepper (its label opens the date editor
@@ -1576,22 +1553,19 @@ function PlannedContent({ settings, calendarStartDay, exportAction }: PlannedCon
               onChange={handleSearchChange}
               placeholder={t('searchPlaceholder')}
               aria-label={t('searchAria')}
-              className="flex-1 min-w-48 max-w-sm"
+              className="flex-1 min-w-40 max-w-sm"
               inputRef={searchInputRef}
             />
           }
-          sort={
-            <Select
-              value={ordering}
-              onChange={(v) => updateParams({ ordering: v === DEFAULT_SORT ? null : v })}
-              options={sortOptions}
-              placeholder={t('sort.soonest')}
-              aria-label={t('sortAria')}
-              className="w-48 shrink-0"
-            />
-          }
+          sort={{
+            value: ordering ?? DEFAULT_SORT,
+            options: sortOptions,
+            onChange: (v) => updateParams({ ordering: v === DEFAULT_SORT ? null : v }),
+          }}
           saveView={saveViewSpec}
-        />
+        >
+          {statusControl}
+        </FilterChipsBar>
       )}
 
       {/* Hidden while the list itself is unknown/empty: no rows, no totals. */}

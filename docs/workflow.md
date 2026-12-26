@@ -315,7 +315,7 @@ range.
 The Transactions and Transfers lists take the same range default: the saved
 range, or with none saved the current calendar month.
 
-The page's **Planned | Recurring** view switch (URL-synced via `?view=`) toggles
+The **Recurring** button in the page header (URL-synced via `?view=`) toggles
 between the scheduled list and the workspace's recurring rules, which materialize
 pending planned transactions ahead of their due date (a nightly task; creating or
 editing a rule immediately generates its planned transactions up to the rule's

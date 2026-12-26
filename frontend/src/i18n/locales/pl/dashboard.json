@@ -1,6 +1,20 @@
 {
   "title": "Start",
   "viewAll": "Zobacz wszystkie →",
+  "summary": {
+    "aria": "Podsumowanie",
+    "aboutAria": "Wyjaśnienie: {{field}}",
+    "now": "Pieniądze teraz",
+    "nowHint": "Suma na Twoich kontach. Konta pominięte w sumach nie są liczone.",
+    "free": "Zostało do wydania",
+    "freeHint": "Plan na ten okres minus to, co już wydano, i minus zaplanowane płatności, których jeszcze nie opłacono.",
+    "bill": "Następna płatność",
+    "billHint_one": "Najbliższa nieopłacona zaplanowana płatność w ciągu {{count}} dnia.",
+    "billHint_few": "Najbliższa nieopłacona zaplanowana płatność w ciągu {{count}} dni.",
+    "billHint_many": "Najbliższa nieopłacona zaplanowana płatność w ciągu {{count}} dni.",
+    "billHint_other": "Najbliższa nieopłacona zaplanowana płatność w ciągu {{count}} dnia.",
+    "noBill": "Brak płatności w najbliższym czasie"
+  },
   "attention": {
     "uncategorized_one": "{{count}} bez kategorii",
     "uncategorized_few": "{{count}} bez kategorii",
@@ -37,6 +51,7 @@
     "statusOver": "Ponad plan",
     "statusNearLimit": "Blisko limitu",
     "freeAfterScheduled": "Wolne po zaplanowanych płatnościach {{amount}}",
+    "freeExplained": "{{planned}} w planie - {{spent}} wydano - {{toPay}} do zapłaty = {{free}}",
     "paceTitle": "Tempo wydatków",
     "paceSeriesSpent": "wydane",
     "paceColDay": "Dzień",

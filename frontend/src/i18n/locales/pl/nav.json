@@ -8,6 +8,7 @@
   "settings": "Ustawienia",
   "home": "Start",
   "activity": "Aktywność",
+  "groupItems": "Pokaż pozycje w sekcji {{name}}",
   "search": "Szukaj",
   "expandSidebar": "Rozwiń panel boczny",
   "collapseSidebar": "Zwiń panel boczny",

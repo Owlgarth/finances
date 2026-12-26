@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import InfoHint from '../common/InfoHint'
 import { formatAmount } from '../../utils/format'
 
 interface BudgetSummaryCardProps {
@@ -39,7 +40,7 @@ export default function BudgetSummaryCard({
   expectedIncome,
 }: BudgetSummaryCardProps) {
   const { t } = useTranslation('budgets')
-  const rows: { label: string; value: string; swatch?: string; sub?: string }[] = [
+  const rows: { label: string; value: string; swatch?: string; sub?: string; hint?: string }[] = [
     { label: t('detail.colPlanned'), value: planned, swatch: 'bg-planned' },
     { label: t('detail.colActual'), value: actual, swatch: 'bg-actual' },
     { label: t('detail.colRemaining'), value: remaining, swatch: 'bg-remaining' },
@@ -48,16 +49,17 @@ export default function BudgetSummaryCard({
       value: scheduled,
       sub: t('detail.scheduledPaidPending', { paid: formatAmount(scheduledPaid), pending: formatAmount(scheduledPending) }),
     },
-    { label: t('detail.freeAfterScheduledLabel'), value: freeAfterScheduled },
+    { label: t('detail.freeAfterScheduledLabel'), value: freeAfterScheduled, hint: t('detail.freeAfterScheduledHint') },
     { label: t('detail.expectedIncome'), value: expectedIncome },
   ]
   return (
     <div className="bg-surface border border-border rounded-sm p-3 sm:grid sm:grid-cols-3 sm:gap-3">
-      {rows.map(({ label, value, swatch, sub }) => (
+      {rows.map(({ label, value, swatch, sub, hint }) => (
         <div key={label} className="flex items-center justify-between gap-2 sm:flex-col sm:items-start sm:gap-0.5">
           <span className="flex items-center gap-2 text-xs font-medium text-text-muted min-w-0">
             {swatch && <span className={`w-2.5 h-2.5 rounded-none shrink-0 ${swatch}`} aria-hidden="true" />}
             {label}
+            {hint && <InfoHint text={hint} ariaLabel={t('detail.freeAfterScheduledAria')} />}
           </span>
           {sub ? (
             <span className="flex flex-col items-end sm:items-start">

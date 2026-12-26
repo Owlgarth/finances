@@ -164,6 +164,8 @@
     "scheduledOverLine": "Scheduled {{pending}} to pay \u00B7 {{difference}} more than left",
     "scheduledPaidPending": "{{paid}} paid \u00B7 {{pending}} to pay",
     "freeAfterScheduledLabel": "Free after scheduled payments",
+    "freeAfterScheduledHint": "The plan minus what is spent and minus planned payments not paid yet.",
+    "freeAfterScheduledAria": "About free after scheduled payments",
     "expectedIncome": "Expected income",
     "notInAnyBudget": "Not in any budget",
     "uncategorizedCount_one": "{{count}} transaction",

@@ -10,10 +10,12 @@ import type { ChartSettingsGroup } from '../charts/ChartSettingsMenu'
 import Lines, { type LinePoint, type NeutralLine } from '../charts/Lines'
 import { budgetsApi, reportsApi } from '../../api/client'
 import { wsKey, wsPlaceholder } from '../../api/queryKeys'
-import { useBudgets, useMultiCurrency } from '../../hooks/useDomain'
+import { useMultiCurrency } from '../../hooks/useDomain'
+import { useHomeBudget } from '../../hooks/useHomeBudget'
 import { useChartSettings } from '../../hooks/useWorkspaceSettings'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { recordGlyph } from '../common/IconColorPicker'
+import InfoHint from '../common/InfoHint'
 import { getApiErrorMessage } from '../../utils/errors'
 import toast from 'react-hot-toast'
 import { displayPeriodName, formatAmount, formatDayMonth, subtractAmounts } from '../../utils/format'
@@ -49,35 +51,12 @@ export default function BudgetWidget() {
   const { t } = useTranslation('dashboard')
   const multiCurrency = useMultiCurrency()
   const { workspace } = useWorkspace()
-  const { data: budgets = [], isLoading: budgetsLoading } = useBudgets(false)
+  const { budget, budgetId, budgetsLoading, currentPeriod, summary, hasPlan } = useHomeBudget()
   const chartSettings = useChartSettings('budget')
   // The pace chart's comparison choice: the built-in compares the
   // previous period by the same day; 'none' turns the comparison line
   // and the compare sentence off.
   const compare = chartSettings.settings.compare ?? DEFAULT_COMPARE
-  const budgetId =
-    budgets.find((b) => b.id === workspace?.default_budget_id)?.id ?? budgets[0]?.id ?? null
-  const budget = budgets.find((b) => b.id === budgetId) ?? null
-
-  const { data: currentPeriod } = useQuery({
-    queryKey: wsKey(workspace?.id, ['current-period', budgetId]),
-    queryFn: () => budgetsApi.currentPeriod(budgetId!),
-    // Data-presence gate: `budget?.cadence !== 'custom'` alone is TRUE while
-    // budget is undefined and fires a doomed GET on every visit.
-    enabled: budgetId != null && budget != null && budget.cadence !== 'custom',
-    retry: false,
-  })
-
-  // Same family key as the detail page and the history view, so the periods
-  // page's delete invalidations and every save refresh this widget too.
-  const { data: summary } = useQuery({
-    queryKey: wsKey(workspace?.id, ['budget-summary', budgetId, currentPeriod?.id ?? null]),
-    queryFn: () => reportsApi.budgetSummary(budgetId!, currentPeriod!.id),
-    enabled: budgetId != null && currentPeriod != null,
-    // The workspace check keeps a switch from showing the previous
-    // workspace's figures while the new workspace's summary loads.
-    placeholderData: wsPlaceholder(workspace?.id),
-  })
 
   // The budget's active categories in display order - the input for the
   // item re-sort below. Same family key as the detail page's list, so the
@@ -101,11 +80,6 @@ export default function BudgetWidget() {
     [summary, categories],
   )
   const totals = Object.entries(summary?.totals ?? {})
-
-  // A period has a plan only when some category carries a planned amount
-  // above zero: the summary also lists categories with spending but no plan,
-  // and a row planned at zero is no plan either.
-  const hasPlan = summary?.items.some((i) => (parseAmountNumber(i.planned) ?? 0) > 0) ?? false
 
   // Pace tick for the current period; "today" is the local calendar date.
   const paceElapsed = currentPeriod != null ? elapsedShare(currentPeriod) : null
@@ -385,6 +359,16 @@ export default function BudgetWidget() {
                   <p className="font-mono text-xs text-text-muted">
                     {t('budget.freeAfterScheduled', { amount: formatAmount(tot.free_after_scheduled) })}
                     {multiCurrency ? ` ${code}` : ''}
+                    {' '}
+                    <InfoHint
+                      ariaLabel={t('summary.aboutAria', { field: t('summary.free') })}
+                      text={t('budget.freeExplained', {
+                        planned: formatAmount(tot.planned),
+                        spent: formatAmount(tot.actual),
+                        toPay: formatAmount(tot.scheduled_pending),
+                        free: formatAmount(tot.free_after_scheduled),
+                      })}
+                    />
                   </p>
                 )}
               </div>
