@@ -275,7 +275,8 @@ class CalendarEntry(BaseModel):
     start_date: date
     end_date: date
     status: Literal['upcoming', 'overdue'] | None
-    type: Literal['income', 'expense', 'adjustment'] | None
+    # transfer rides planned items and forecasts; a booked transfer has none.
+    type: Literal['income', 'expense', 'adjustment', 'transfer'] | None
     category: CalendarCategory | None
     account_name: str | None
     planned_id: int | None

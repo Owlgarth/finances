@@ -322,13 +322,17 @@ class NotificationService:
             PlannedTransaction.objects.for_workspace(workspace.id)
             .filter(
                 status='pending',
-                account_id__in=accounts,
                 planned_date__lte=until,
             )
-            .values_list('account_id', 'planned_date', 'type', 'amount')
+            .values_list('account_id', 'to_account_id', 'planned_date', 'type', 'amount')
         )
-        for account_id, on, kind, amount in pending:
-            movements.setdefault(account_id, []).append((on, amount if kind == 'income' else -amount))
+        for account_id, to_account_id, on, kind, amount in pending:
+            source, target = accounts.get(account_id), accounts.get(to_account_id)
+            if source:
+                movements.setdefault(source.id, []).append((on, amount if kind == 'income' else -amount))
+            # What arrives in another currency is not known before the day.
+            if target and source and target.currency_id == source.currency_id:
+                movements.setdefault(target.id, []).append((on, amount))
         for account_id, on, amount in AccountService.later_movements(accounts, until):
             movements.setdefault(account_id, []).append((on, amount))
         figures = AccountService.figures(accounts[account_id] for account_id in movements)
