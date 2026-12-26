@@ -393,6 +393,9 @@ frontend/src/
 │   │                       #   ReceiptImageViewer, AttachmentReadResult,
 │   │                       #   DropUploadZone, ScanReceiptButton,
 │   │                       #   ReceiptReadyNotice, ReceiptPaneGuardContext
+│   ├── tour/               # GuidedTour (the first-visit guided tour over the
+│   │                       #   real pages; steps + card placement in
+│   │                       #   utils/tour.ts, targets carry data-tour marks)
 │   ├── modals/budgets/     # PeriodFormModal (custom-period add/edit)
 │   └── modals/bookmarks/   # BookmarkFormModal (create/edit bookmarks)
 ├── contexts/
@@ -468,7 +471,8 @@ frontend/src/
 │                           #   (member-settings blob to fresh-visit URL params),
 │                           #   formDraft (/new draft persistence: localStorage
 │                           #   per user + workspace, 24h expiry, debounced
-│                           #   writes, generation-guarded clears)
+│                           #   writes, generation-guarded clears), tour (the
+│                           #   guided tour's steps and card placement)
 └── types/index.ts          # TypeScript interfaces
 ```
 
