@@ -61,7 +61,8 @@ there too).
   the transaction and transfer lists badge it "Reserved" or "Expected"; under the
   balance a muted line shows what later-dated records claim and what is left ("4.20
   reserved · 995.80 available"), on the account page also what they bring ("500.00
-  expected"). The rule lives in `AccountService.figures`; budgets are untouched -
+  expected"); a date field holding a future date says the balance changes on that
+  day. The rule lives in `AccountService.figures`; budgets are untouched -
   actuals still count a record on its own date, future-dated or not.
 - **Accounts page** (admin+ to mutate): create, reorder (a header Reorder mode that
   rewrites the active cards' order), each card opens the **account page**
@@ -439,7 +440,7 @@ switching workspaces first when needed.
 | Income expected | A pending income is `hours_before` hours from its date (default: the day itself; the kind starts switched off - the user opts in) |
 | Overdue | A pending item's date passed `hours_after` hours ago (default 24 and 168 - a day and a week) |
 | Budget limit | A running period's category spending reaches `percent` of its plan (default 80 and 100) |
-| Low balance | An account's pending payments would overdraw it within `days_ahead` days (default 7, one step; accounts already below zero are left alone) |
+| Low balance | An account's pending payments and reserved money (records dated after today) would overdraw it within `days_ahead` days (default 7, one step; accounts already below zero are left alone) |
 
 Only the nearest passed moment of a payment reminds: a payment added a day ahead gets
 the one-day reminder, not the three-day one as well. Each reminder fires once - its

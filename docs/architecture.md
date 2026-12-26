@@ -292,7 +292,8 @@ for one user never holds up the others. Each check walks the user's rules across
 non-muted workspaces - payments due and overdue (hours relative to the payment's date
 at the settings' remind-at time), budget limits (a running period's category spending
 reaching a share of its plan) and low balances (an account whose pending payments
-would overdraw it within N days; accounts already below zero are left alone). Each
+and later-dated records would overdraw it within N days; accounts already below
+zero are left alone). Each
 reminder becomes a `Notification` row guarded by a per-user dedup key (kind, the
 thing, the step), so a repeat run creates nothing and a run that was missed is caught
 up by the next one; the kinds with email enabled go out as one email per run to a
