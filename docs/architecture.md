@@ -78,13 +78,16 @@ Workspace (top-level container)
 │                             two linked rows, one per workspace; replaces exchanges)
 │     ├── PlannedTransaction (scheduled future transaction, optionally on this
 │                               account - stores its own currency, equal to the
-│                               account's whenever one is set; income | expense
-│                               type - what execution books as; rows
+│                               account's whenever one is set; income |
+│                               expense | transfer type - what execution books
+│                               as; a transfer names its destination (another
+│                               account of the workspace or a person); rows
 │                               materialized by a recurring rule link back to
 │                               it via a nullable FK)
 │     └── RecurringTransaction (recurrence rule that materializes planned
 │                               transactions ahead of their due date; optionally
-│                               on this account; its type copies onto every row
+│                               on this account; can itself be a transfer, and
+│                               its type and destination copy onto every row
 │                               it materializes)
 │
 ├── ReceiptCapture           (a receipt photo stored and read in the background
@@ -220,21 +223,31 @@ parsers that delegate to services. Apps with async work have a `tasks.py`.
 
 **Planned transaction execution** - paying books in-request: the execute endpoint,
 a pending PUT to `status: 'done'`, and a create with `status: 'done'` (idempotency-key
-path included) create the `Transaction` and set `status='done'` + `payment_date` in one
-database transaction, and the response itself carries `transaction_id` - the booking is
-part of the request's transaction and works with the Celery worker stopped.
+path included) create the payment record - the `Transaction`, or the `Transfer` for a
+transfer plan, booked through `TransferService.create` to the plan's stored destination
+(`to_account`/`counterparty`) - and set `status='done'` + `payment_date` in one
+database transaction, and the response itself carries `transaction_id` (`transfer_id`
+on a transfer plan) - the booking is part of the request's transaction and works with
+the Celery worker stopped.
 An omitted request date books on the plan's own `planned_date` (or today when that is
 still ahead; today is the user's calendar day - each request activates the user's
 timezone); a supplied amount is stored on `payment_amount` - NULL means as planned
 on an account in the plan's own currency, an override account in another currency
 requires an explicit amount - and the plan's own `amount` is never rewritten;
-optional `account_id`/`category_id`
-overrides re-target where the transaction books (validated like a transaction create).
+a transfer whose destination account holds another currency requires `to_amount`,
+the amount received - the rate is known only on the day; optional
+`account_id`/`category_id`
+overrides re-target where the payment books (validated like a transaction create; a
+transfer takes the account override only).
 The booking builds on `TransactionService.create`, so the transaction carries the picked
 account's derived currency (the plan's own stored currency when account-less) and the
-plan's own `type` (an income plan books income). Undoing a payment (`POST .../unpay`)
-deletes the linked transaction - attachment storage swept with it - and returns
-the item to pending with `payment_date`/`payment_amount` cleared; a done item is
+plan's own `type` (an income plan books income); a transfer plan books an ordinary
+transfer instead - never a transaction - so the row carries both sides like any other.
+Undoing a payment (`POST .../unpay`)
+deletes the linked transaction - attachment storage swept with it - or the linked
+transfer, and returns the item to pending with `payment_date`/`payment_amount` cleared
+(the nullable `transfer` FK is `SET_NULL`, so deleting the booked transfer on the
+transfers side re-opens the item the same way); a done item is
 read-only over PUT (`planned_paid_read_only`) and reverting its status raises, so
 unpay is the way back. `POST .../restore` returns a cancelled item to pending.
 
@@ -510,8 +523,8 @@ const { data } = useQuery({
 | `transaction_attachments` | Receipt file metadata + extraction state |
 | `receipt_captures` | Stored receipts: a receipt photo read in the background before it becomes a transaction (state, parse result, nullable link to that transaction) |
 | `transfers_transfer` | Money moved between accounts, or between an account and a person (`counterparty`) |
-| `planned_transactions` | Scheduled transactions |
-| `recurring_transactions` | Recurrence rules that materialize planned transactions |
+| `planned_transactions` | Scheduled transactions - income, expense or transfer; a transfer row names its destination (`to_account` / `counterparty`, held to it by the `planned_transfer_sides` check: one destination, no category, never onto the account it leaves) and carries the `SET_NULL` link to the `Transfer` that paid it |
+| `recurring_transactions` | Recurrence rules that materialize planned transactions - transfers included: type and destination copy onto every row (the `recurring_transfer_sides` check) |
 | `bookmarks` | Personal quick-access bookmarks (budget + currency view, an account, or a saved filter set), one row per user per workspace |
 | `tags` | Workspace-shared transaction labels (M2M to transactions; case-insensitive unique name per workspace) |
 | `transaction_favorites` | Personal saved transaction templates - one user's quick fills for the create flow, position-ordered |
